@@ -484,7 +484,9 @@ class Radar:
         if gone:                                         # 12.11: гипотезы со сроком в прошлом — сохранить уже без них
             self.st.save("mind", m)
         byid = {x["id"]: x for x in self.analyzed()}
-        th = [dict(t, refs=[{"id": r, "title": byid[r]["title"], "url": byid[r].get("url")} for r in t.get("refs") or [] if r in byid])
+        ana = list(byid.values())
+        th = [dict(t, text=I.no_fake_src(t.get("text"), ana),        # №1165: и в тезисах, записанных до 1.0.94
+                   refs=[{"id": r, "title": byid[r]["title"], "url": byid[r].get("url")} for r in t.get("refs") or [] if r in byid])
               for t in m.get("theses") or []]
         watch = [self.item_view(x) for x in self.st.items() if x.get("watch")][:20]
         return {"mission": self.conf()["mission"], "v": m.get("v", 0), "theses": th, "hyps": m.get("hyps") or [],

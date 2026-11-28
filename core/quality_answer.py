@@ -520,11 +520,22 @@ _CHANGE_ASK = re.compile(r"(?<![а-яё])(?:измени|исправь|попр
                          r"отредактируй|отредактировать|изменить|исправить|поправить|заменить|переписать|внести|дописать)", re.I)
 
 
+# Стенд 28.11 (Gemini, «посоветуй, что посмотреть»): «Человек, который изменил всё» — название фильма, а проверка нашла в
+# нём «изменил» (= «сделала без действия»): фразу с фильмом вырезала и дописала «до дела так и не дошло». Названия в
+# кавычках — не слова Лиры о себе: проверки «сказала, что сделала» их не читают.
+_QUOTED = re.compile(r"«[^«»\n]{1,120}»|„[^“\n]{1,120}“|“[^”\n]{1,120}”|\"[^\"\n]{1,120}\"")
+
+
+def unquoted(text):
+    """Текст без того, что в кавычках (названия фильмов, книг, файлов, цитаты) — для проверок «сказала, что сделала»."""
+    return _QUOTED.sub("«»", str(text or ""))
+
+
 def saved_claim(ask, answer, called=()):
     """Ответ говорит «записала/запомнила/исправила», а за ход ничего не изменено (ни одного действия или — на просьбу
     изменить — только посмотрела: прочитала, поискала) -> подсказка модели или ""."""
     looked = bool(called) and not set(called) - INFO_TOOLS_ALL and bool(_CHANGE_ASK.search(ask or ""))
-    if (called and not looked) or not _SAVED.search(answer or "") or (ask or "").rstrip().endswith("?"):
+    if (called and not looked) or not _SAVED.search(unquoted(answer)) or (ask or "").rstrip().endswith("?"):
         return ""
     return ("ПРОВЕРКА: ты написал(а), что сделал(а) (записала, запомнила, поправила, готово), но " + (
             "только посмотрел(а) — прочитать и найти не значит изменить" if looked else "ничего не вызвал(а)") + " — ничего "
@@ -549,7 +560,7 @@ NOTE_TOOLS = {"save_note", "update_note", "lab_write", "write_file", "remember"}
 def note_claim(ask, answer, called=()):
     """Ответ говорит «сохранила в заметки», а ни save_note, ни update_note за ход не было -> подсказка модели или ""."""
     a = answer or ""
-    if set(called or ()) & NOTE_TOOLS or not _NOTE_SAID.search(a) or a.rstrip().endswith("?"):
+    if set(called or ()) & NOTE_TOOLS or not _NOTE_SAID.search(unquoted(a)) or a.rstrip().endswith("?"):
         return ""
     return ("ПРОВЕРКА: ты написал(а), что сохранил(а) это в заметки, но save_note за этот ход не вызван — заметки нет. "
             "Сохрани сейчас: save_note с понятным заголовком и всем текстом целиком (не пересказом), потом одной фразой скажи, "
@@ -732,8 +743,9 @@ def action_claim(ask, answer, called=()):
     a = (answer or "").strip()
     if called or not a or len(a) > 300 or a.endswith("?"):
         return ""
-    fut = _ACTION_FUT.search(a) and _ACTION_ASK.search(ask or "") and not _OFFER.search(a)
-    if not (_ACTION.search(a) or fut):
+    u = unquoted(a)
+    fut = _ACTION_FUT.search(u) and _ACTION_ASK.search(ask or "") and not _OFFER.search(u)
+    if not (_ACTION.search(u) or fut):
         return ""
     return (f"ПРОВЕРКА: ты сказал(а) «{a[:80]}», но ничего не сделал(а) — действие не выполнено, на устройстве ничего не "
             "произошло. Выполни его сейчас нужным инструментом (звонок близкому — close_call, сообщение — close_send, "
@@ -755,7 +767,7 @@ NO_TOOLS_GIVEUP = {
 def no_tools_claim(ask, answer):
     """Действия отключены (модель отвечала без инструментов), просили действие, а ответ говорит «включила / открываю»."""
     a = (answer or "").strip()
-    return bool(a) and not a.endswith("?") and bool(_ACTION_ASK.search(ask or "")) and bool(_NT_SAID.search(a))
+    return bool(a) and not a.endswith("?") and bool(_ACTION_ASK.search(ask or "")) and bool(_NT_SAID.search(unquoted(a)))
 
 
 # Экзамен владельца 12.11, call_fallback: «Позвони жене, а не ответит за 30 секунд — напиши ей…» — ответ «позвонила, она не

@@ -391,6 +391,8 @@ def _said(low, x):
     запланировано» его роняла)."""
     for m in re.finditer(re.escape(x), low):
         head = re.split(r"[.!?\n]", low[:m.start()])[-1]
+        if re.search(r"(?<![а-яё])(?:не|ни)\s+(?:[а-яё]+\s+)?$", head):
+            continue                                   # стенд 28.11: «пока не отправила» — честно, а не «отправила»
         if not re.search(r"(?<![а-яё])(?:больше|кроме\s+(?:этого|того|него|неё|нее)|остальн\w*|других|ещё|еще)(?![а-яё])", head):
             return True
     return False

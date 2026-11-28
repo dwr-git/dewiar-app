@@ -222,7 +222,7 @@ const radio = (() => {
 let httpN = 0;
 const pendingHttp = {};
 N.on("http_chunk", e => { const p = pendingHttp[e.id]; if (p && p.onChunk) p.onChunk(e.text); });
-N.on("http_done", e => { const p = pendingHttp[e.id]; if (p) { delete pendingHttp[e.id]; p.resolve({ status: e.status, body: e.body, url: e.url || "" }); } });
+N.on("http_done", e => { const p = pendingHttp[e.id]; if (p) { delete pendingHttp[e.id]; p.resolve({ status: e.status, body: e.body, url: e.url || "", pre: e.pre || "" }); } });
 N.on("http_error", e => { const p = pendingHttp[e.id]; if (p) { delete pendingHttp[e.id];
   const err = new Error(netErr(e.error, p.url)); err.net = true; err.raw = String(e.error || ""); err.url = p.url || ""; p.reject(err); } });
 /* idle — поток ответа молчит дольше idle мс (мобильная связь «зависла», а соединение не рвётся) — обрываем сами

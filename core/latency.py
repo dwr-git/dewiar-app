@@ -84,6 +84,8 @@ class Latency:
                 rec["acts"] = int(c.get("acts", 0))
             if "i_kb" in c:
                 rec["kb"] = c["i_kb"]
+            if "i_pre" in c:
+                rec["pre"] = c["i_pre"]
             if how:
                 rec["how"] = how
             if 0 <= rec["total"] < 120:

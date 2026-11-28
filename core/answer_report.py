@@ -95,6 +95,20 @@ class ReportMixin:
                 lines += ["== Рентген последних ответов (путь · модель · подсказка · действия · проверки)", xb, ""]
         except Exception:  # noqa: BLE001
             pass
+        try:                                           # 29.11: стенд мерил 92 %, а в жизни «пообещала и не сделала» — 28 на 100.
+            mf = STATE_DIR / "misses.jsonl"            # Промахи хода за 7 дней (просьба и сказанное, по 160 знаков) — из них
+            if mf.exists():                            # сценарии стенда «Из отчётов» и поиск ложных срабатываний проверок
+                ms = []
+                for ln in mf.read_text(encoding="utf-8", errors="replace").splitlines()[-25:]:
+                    try:
+                        r = json.loads(ln)
+                    except ValueError:
+                        continue
+                    ms.append(f"- {datetime.fromtimestamp(float(r.get('t') or 0)):%d.%m %H:%M} · {r.get('kind')} · «{r.get('ask')}» → «{r.get('said')}»")
+                if ms:
+                    lines += ["== Промахи хода за 7 дней (вид · просьба → что сказала)"] + ms + [""]
+        except Exception:  # noqa: BLE001
+            pass
         lines += ["== Состояние", json.dumps(self.status, ensure_ascii=False, indent=1, default=str), ""]
         lines += ["== Настройки (без ключей)", json.dumps(clean(self.s.snapshot()), ensure_ascii=False, indent=1), ""]
         try:

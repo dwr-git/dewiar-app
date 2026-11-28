@@ -368,7 +368,7 @@ const radio = (() => {
 let httpN = 0;
 const pendingHttp = {};
 N.on("http_chunk", e => { const p = pendingHttp[e.id]; if (p && p.onChunk) p.onChunk(e.text); });
-N.on("http_done", e => { const p = pendingHttp[e.id]; if (p) { delete pendingHttp[e.id]; p.resolve({ status: e.status, body: e.body, url: e.url || "" }); } });
+N.on("http_done", e => { const p = pendingHttp[e.id]; if (p) { delete pendingHttp[e.id]; p.resolve({ status: e.status, body: e.body, url: e.url || "", pre: e.pre || "" }); } });
 N.on("http_error", e => { const p = pendingHttp[e.id]; if (p) { delete pendingHttp[e.id];
   const err = new Error(netErr(e.error, p.url)); err.net = true; err.raw = String(e.error || ""); err.url = p.url || ""; p.reject(err); } });
 /* idle — поток ответа молчит дольше idle мс (мобильная связь «зависла», а соединение не рвётся) — обрываем сами
@@ -2601,6 +2601,17 @@ function wellFormed(o) {
   return o;
 }
 let NO_GZ = "";                         // адрес облака Dewiar, не принявший сжатый запрос (сайт старше 1.0.67)
+/* «Голос без пауз», 1.0.94 (как core/llm.py _pre_pack): правила и описания действий — 90 % запроса, одинаковые от хода к
+   ходу; облаку, которое это умеет (X-Dewiar-Pre-On), — один раз (dewiar_pre_put), дальше — отпечаток (dewiar_pre) и новое.
+   Сайт забыл — 409 pre_unknown, тогда целиком. Отпечаток — не криптография: хранится под ключом этого человека. */
+let PRE_ON = "";
+const PRE_OK = new Set();
+function preHash(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57, h3 = 0x9e3779b1, h4 = 0x85ebca6b;
+  for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); h3 = Math.imul(h3 ^ c, 2246822507); h4 = Math.imul(h4 ^ c, 3266489909); }
+  return [h1, h2, h3, h4, str.length].map(x => (x >>> 0).toString(16).padStart(8, "0")).join("");
+}
 async function llmStream(messages, tools, onText, signal, opt = {}) {
   const model = await resolveModel();
   const think = opt.think != null ? !!opt.think : thinkMode() === "on";
@@ -2797,9 +2808,24 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
   // заголовок сжатия требует CORS-предзапроса) шлют как раньше
   const gz = !D.web && !D.mock && !ollama && brainKind() === "dewiar" && NO_GZ !== llmBase();
   if (gz) hdr["Content-Encoding"] = "gzip";
-  const r = await http("POST", url, { headers: hdr, body, stream: true, timeout: 180000, signal, idle: opt.idle || 75000,
+  let wire = body, preH = "", preMode = "";
+  const m0 = body.messages && body.messages[0];
+  if (gz && PRE_ON === llmBase() && m0 && m0.role === "system" && typeof m0.content === "string" && S.llm.pre !== false) {
+    preH = preHash(JSON.stringify([m0.content, body.tools || []]));
+    if (PRE_OK.has(llmBase() + "|" + preH) && !opt.preFull) {
+      wire = Object.assign({}, body, { messages: body.messages.slice(1), dewiar_pre: preH }); delete wire.tools; preMode = "use";
+    } else { wire = Object.assign({}, body, { dewiar_pre_put: preH }); preMode = "put"; }
+  }
+  const r = await http("POST", url, { headers: hdr, body: wire, stream: true, timeout: 180000, signal, idle: opt.idle || 75000,
     onChunk: (chunk) => { if (err) return; buf += chunk; const parts = buf.split("\n"); buf = parts.pop(); try { parts.forEach(line); } catch (e) { err = e; } } });
   if (buf) { try { line(buf); } catch (e) { err = err || e; } }
+  { const [on, ph] = String(r.pre || "").split("|");
+    if (on === "on" && brainKind() === "dewiar") PRE_ON = llmBase();
+    if (preH && ph === preH) PRE_OK.add(llmBase() + "|" + preH); }
+  if (r.status === 409 && preMode === "use" && /pre_unknown/.test(String(r.body || ""))) {
+    PRE_OK.delete(llmBase() + "|" + preH); plog("info", "Dewiar cloud: the site forgot the request start — sending it whole");
+    return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { preFull: true }));
+  }
   if (!err) { gateEnd(); feedInner("", true); }      // остаток, придержанный на случай разрезанного тега
   if (r.status >= 400 && gz && (r.status === 400 || r.status === 415) && /bad_request|Нужен JSON|gzip/i.test(String(r.body || ""))) {
     NO_GZ = llmBase(); plog("info", "Dewiar cloud: gzip request rejected (old site) — sending uncompressed");
@@ -11100,6 +11126,38 @@ N.on("pause", () => { if (state === "listening") stopListen(), setState("idle");
 /* Что пришло снаружи (MainActivity.handle): при запуске — через Dewiar.takeIntent(), когда страница уже открыта — событием
    intent. listen — кнопка помощника, type — ярлык «написать», say — текст из «Поделиться», import — файл настроек,
    link — ссылка dewiar:// (QR с настройками или адрес сервера). */
+/* 1.0.94 (человек 28.11: «записываю разговоры, потом расшифровываю, чтобы ничего не забыть — файлом записи с телефона в Dewiar
+   не поделиться»): запись из «Поделиться» расшифровывает сервер распознавания (тот же, что слушает голос; AudioFile.java режет
+   на куски и шлёт по очереди), текст — заметкой в папку «Разговоры» и вложением в поле ввода: «Кратко… дела — запиши». */
+let audioJob = null;
+function audioShared(name) {
+  closeSheets();
+  const ce = cloudEars();
+  const c = S.stt.engine === "server" && S.stt.url ? { url: S.stt.url, key: S.stt.key || "", model: S.stt.model || "" } : ce ? { url: ce.url, key: ce.key, model: "gigaam" } : null;
+  if (!c || !D.transcribeShared) {
+    showBot("Чтобы расшифровать запись, нужно распознавание на сервере: войдите аккаунтом dewiar.pro (Настройки → Мозг) или укажите свой сервер распознавания (Настройки → Слух).");
+    return;
+  }
+  audioJob = { id: uid("a"), name: name || "запись" };
+  setState("thinking"); showBot(`Расшифровываю «${audioJob.name}»…`, "wait");
+  D.transcribeShared(audioJob.id, sttServerUrl(c.url), c.key, c.model);
+}
+N.on("audio_progress", e => { if (audioJob && e.id === audioJob.id) showBot(`Расшифровываю «${audioJob.name}»: готово ${Math.round((e.sec || 0) / 6) / 10} мин…`, "wait"); });
+N.on("audio_error", e => { if (!audioJob || e.id !== audioJob.id) return; audioJob = null; setState("idle");
+  showBot("Не получилось расшифровать запись: " + String(e.error || "")); });
+N.on("audio_text", e => {
+  if (!audioJob || e.id !== audioJob.id) return;
+  const nm = String(e.name || audioJob.name), text = String(e.text || "").trim();
+  audioJob = null; setState("idle");
+  if (!text) { showBot("В записи не нашлось речи."); return; }
+  const n = notes();
+  n.push({ id: uid("n"), title: "Разговор: " + nm.replace(/\.[a-z0-9]{2,4}$/i, ""), text, time: Date.now(), folder: "Разговоры" }); saveNotes(n);
+  attached = attached.concat([{ kind: "text", name: "Расшифровка «" + nm + "»", text: text.slice(0, ATT_TEXT), cut: text.length > ATT_TEXT }]).slice(0, ATT_MAX);
+  renderAtts(); $("#typebox").classList.add("on");
+  if (!$("#typed").value) { $("#typed").value = "Кратко: о чём разговор и о чём договорились. Дела из него — запиши."; typedGrow(); }
+  showBot(`Расшифровка (${Math.max(1, Math.round((e.sec || 0) / 60))} мин) — в заметках, папка «Разговоры». Отправьте — выделю главное и дела.`);
+  setTimeout(() => $("#typed").focus(), 300);
+});
 function handleIntent(e) {
   if (!e || !e.action) return;
   if (e.action === "listen") { closeSheets(); listen(); }
@@ -11110,6 +11168,7 @@ function handleIntent(e) {
     closeSheets(); attached = attached.concat((e.images || []).map((url, i) => ({ kind: "image", name: "фото " + (i + 1), url }))).slice(0, ATT_MAX);
     renderAtts(); $("#typebox").classList.add("on"); if (e.text && !$("#typed").value) { $("#typed").value = String(e.text).slice(0, 2000); typedGrow(); }
     $("#typed").placeholder = "Например: напомни завтра в 10"; setTimeout(() => $("#typed").focus(), 300); }
+  else if (e.action === "audio") audioShared(e.name);         // 1.0.94: запись разговора — расшифровать
   else if (e.action === "note") openNoteSoon(e.id);           // «Посмотреть вложения» в окне напоминания
   else if (e.action === "capture") captureStart();             // значок «Записать» на рабочем столе
   else if (e.action === "import") { try { const m = JSON.parse(e.text); if (!cfgAsk(m)) return; applyConfig(m, ""); showBot("Настройки с компьютера применены. Мозг: " + brainName() + "."); } catch (x) { showBot("Файл настроек не подошёл: " + x.message, "err"); } }

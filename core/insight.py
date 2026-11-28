@@ -499,11 +499,11 @@ def brief_prompt(mission, items, tr, lang="ru"):
 def parse_brief(raw, items):
     d = _json_obj(raw) or {}
     ids = {x["id"] for x in items}
-    head = str(d.get("headline") or "").strip()
+    head = no_fake_src(str(d.get("headline") or "").strip(), items)
     if not head:
         return None
-    pts = [str(p).strip() for p in (d.get("points") or []) if str(p).strip()][:5]
-    main = [{"id": str(m.get("id")), "why": str(m.get("why") or "").strip()[:600]}
+    pts = [no_fake_src(str(p).strip(), items) for p in (d.get("points") or []) if str(p).strip()][:5]
+    main = [{"id": str(m.get("id")), "why": no_fake_src(str(m.get("why") or "").strip(), items)[:600]}
             for m in (d.get("main") or []) if isinstance(m, dict) and str(m.get("id")) in ids][:3]
     return {"headline": head[:200], "points": pts, "main": main, "at": int(time.time()), "n": len(items)}
 
@@ -529,6 +529,30 @@ def evolve_prompt(mission, mind, items, lang="ru"):
     return system, user
 
 
+_PAREN = re.compile(r'\s*["«“]*\(([^()]{3,80})\)["»”]*')
+
+
+def no_fake_src(text, items):
+    """№1165 (28.11, «откуда эти фантазии? …Высокогорский ГОК (Ведомости Галактического Кольца)»): маленькая модель
+    подписывает тезис и пункт брифа источником, которого нет. Скобка «(Название Издания)» — 2–6 слов с большой буквы, без
+    цифр — остаётся, только если такой источник среди прочитанных (их названия, по первым буквам слов); иначе — прочь.
+    Скобки с числами, одно слово («(ГОК)») и пояснения со строчной — как есть. Двойные кавычки «""» — одинарные."""
+    names = {re.sub(r"\W+", " ", str(x.get("src_name") or "")).casefold().strip() for x in items}
+    names.discard("")
+
+    def known(inner):
+        w = re.sub(r"\W+", " ", inner).casefold().strip()
+        return any(w in n or (n in w and len(w.split()) <= len(n.split()) + 1) for n in names)
+
+    def fix(m):
+        inner = m.group(1).strip()
+        words = inner.split()
+        if re.search(r"\d", inner) or not 2 <= len(words) <= 6 or not inner[:1].isupper() or known(inner):
+            return m.group(0)
+        return ""
+    return _PAREN.sub(fix, re.sub(r'""+', '"', str(text or ""))).strip()
+
+
 def apply_evolve(mind, raw, items):
     """Ответ «эволюции» -> новый разум (версия +1, запись в дневник). Тезис без ссылок на настоящие материалы — мимо."""
     d = _json_obj(raw)
@@ -536,7 +560,7 @@ def apply_evolve(mind, raw, items):
         return None
     ids = {x["id"] for x in items}
     m = dict(mind)
-    th = [{"text": str(t.get("text")).strip()[:300], "refs": [r for r in (t.get("refs") or []) if r in ids][:5]}
+    th = [{"text": no_fake_src(str(t.get("text")).strip(), items)[:300], "refs": [r for r in (t.get("refs") or []) if r in ids][:5]}
           for t in (d.get("theses") or []) if isinstance(t, dict) and str(t.get("text") or "").strip()]
     th = [t for t in th if t["refs"]][:8]
     hyps = list(m.get("hyps") or [])

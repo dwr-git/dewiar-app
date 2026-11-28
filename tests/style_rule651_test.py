@@ -50,7 +50,7 @@ ok("rule = Q.style_rule(text)" in src and "Q.add_style_rule(self.workspace.root 
    and 'called.add("remember")' in src, "ядро: правило пишет программа, «записала» — правда")
 ok("Q.style_rules_line(self.workspace.root / Q.TALK_LESSONS_FILE)" in src, "ядро: правило — к каждому вопросу (_turn_context)")
 ok("тот же «записала» второй раз — в тексте не повторяем" in src, "ядро: повтор «записала» после просьбы — не в тексте")
-i, j = src.find("style_saved = True"), src.find("fix = reminder_missing(")
+i, j = src.find("style_saved = True"), src.find('("reminder", lambda: reminder_missing(')
 ok(0 < i < j, "правило записывается до проверки «записала без действия»")
 
 sc = {x["id"]: x for x in json.loads((ROOT / "data/exam/scenarios.json").read_text(encoding="utf-8"))["scenarios"]}

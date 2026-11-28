@@ -593,6 +593,9 @@ class HealthMixin:
                 kb.setdefault(b, []).append(x["hdr"])
         if kb:
             out["kb_by"] = {b: [len(v), _med(v)] for b, v in kb.items()}
+        cl = [x for x in xs if x.get("how") == "dewiar" and x.get("kb")]
+        if cl:                                           # 1.0.94: сколько запросов ушло «только новым»
+            out["pre"] = [sum(1 for x in cl if x.get("pre") == "use"), len(cl)]
         out["cc"] = device_country()                     # «Рентген дороги» (1.0.70): дорога — по странам
         out["_n"] = len(xs)
         return out

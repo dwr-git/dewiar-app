@@ -648,6 +648,38 @@ N.on("pause", () => { if (state === "listening") stopListen(), setState("idle");
 /* Что пришло снаружи (MainActivity.handle): при запуске — через Dewiar.takeIntent(), когда страница уже открыта — событием
    intent. listen — кнопка помощника, type — ярлык «написать», say — текст из «Поделиться», import — файл настроек,
    link — ссылка dewiar:// (QR с настройками или адрес сервера). */
+/* 1.0.94 (человек 28.11: «записываю разговоры, потом расшифровываю, чтобы ничего не забыть — файлом записи с телефона в Dewiar
+   не поделиться»): запись из «Поделиться» расшифровывает сервер распознавания (тот же, что слушает голос; AudioFile.java режет
+   на куски и шлёт по очереди), текст — заметкой в папку «Разговоры» и вложением в поле ввода: «Кратко… дела — запиши». */
+let audioJob = null;
+function audioShared(name) {
+  closeSheets();
+  const ce = cloudEars();
+  const c = S.stt.engine === "server" && S.stt.url ? { url: S.stt.url, key: S.stt.key || "", model: S.stt.model || "" } : ce ? { url: ce.url, key: ce.key, model: "gigaam" } : null;
+  if (!c || !D.transcribeShared) {
+    showBot("Чтобы расшифровать запись, нужно распознавание на сервере: войдите аккаунтом dewiar.pro (Настройки → Мозг) или укажите свой сервер распознавания (Настройки → Слух).");
+    return;
+  }
+  audioJob = { id: uid("a"), name: name || "запись" };
+  setState("thinking"); showBot(`Расшифровываю «${audioJob.name}»…`, "wait");
+  D.transcribeShared(audioJob.id, sttServerUrl(c.url), c.key, c.model);
+}
+N.on("audio_progress", e => { if (audioJob && e.id === audioJob.id) showBot(`Расшифровываю «${audioJob.name}»: готово ${Math.round((e.sec || 0) / 6) / 10} мин…`, "wait"); });
+N.on("audio_error", e => { if (!audioJob || e.id !== audioJob.id) return; audioJob = null; setState("idle");
+  showBot("Не получилось расшифровать запись: " + String(e.error || "")); });
+N.on("audio_text", e => {
+  if (!audioJob || e.id !== audioJob.id) return;
+  const nm = String(e.name || audioJob.name), text = String(e.text || "").trim();
+  audioJob = null; setState("idle");
+  if (!text) { showBot("В записи не нашлось речи."); return; }
+  const n = notes();
+  n.push({ id: uid("n"), title: "Разговор: " + nm.replace(/\.[a-z0-9]{2,4}$/i, ""), text, time: Date.now(), folder: "Разговоры" }); saveNotes(n);
+  attached = attached.concat([{ kind: "text", name: "Расшифровка «" + nm + "»", text: text.slice(0, ATT_TEXT), cut: text.length > ATT_TEXT }]).slice(0, ATT_MAX);
+  renderAtts(); $("#typebox").classList.add("on");
+  if (!$("#typed").value) { $("#typed").value = "Кратко: о чём разговор и о чём договорились. Дела из него — запиши."; typedGrow(); }
+  showBot(`Расшифровка (${Math.max(1, Math.round((e.sec || 0) / 60))} мин) — в заметках, папка «Разговоры». Отправьте — выделю главное и дела.`);
+  setTimeout(() => $("#typed").focus(), 300);
+});
 function handleIntent(e) {
   if (!e || !e.action) return;
   if (e.action === "listen") { closeSheets(); listen(); }
@@ -658,6 +690,7 @@ function handleIntent(e) {
     closeSheets(); attached = attached.concat((e.images || []).map((url, i) => ({ kind: "image", name: "фото " + (i + 1), url }))).slice(0, ATT_MAX);
     renderAtts(); $("#typebox").classList.add("on"); if (e.text && !$("#typed").value) { $("#typed").value = String(e.text).slice(0, 2000); typedGrow(); }
     $("#typed").placeholder = "Например: напомни завтра в 10"; setTimeout(() => $("#typed").focus(), 300); }
+  else if (e.action === "audio") audioShared(e.name);         // 1.0.94: запись разговора — расшифровать
   else if (e.action === "note") openNoteSoon(e.id);           // «Посмотреть вложения» в окне напоминания
   else if (e.action === "capture") captureStart();             // значок «Записать» на рабочем столе
   else if (e.action === "import") { try { const m = JSON.parse(e.text); if (!cfgAsk(m)) return; applyConfig(m, ""); showBot("Настройки с компьютера применены. Мозг: " + brainName() + "."); } catch (x) { showBot("Файл настроек не подошёл: " + x.message, "err"); } }

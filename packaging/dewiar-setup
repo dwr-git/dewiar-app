@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "1.0.93"
+VERSION = "1.0.94"
 APP = Path("/opt/dewiar")
 HOME = Path.home()
 UNIT_DIR = HOME / ".config/systemd/user"

@@ -916,6 +916,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                     self.lat.mark(k_[2:], wi[k_])
                             if wi.get("kb"):
                                 self.lat.info("kb", wi["kb"])
+                            if wi.get("pre"):                  # 1.0.94: «только новое» — use / put
+                                self.lat.info("pre", wi["pre"])
                     if turn.cancel.is_set():
                         break
                     if kind == "tools":
@@ -1064,19 +1066,28 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         except Exception:  # noqa: BLE001
                             log.debug("правило общения", exc_info=True)
                 if not calls and not turn.cancel.is_set() and step < 5 and specs and not saved_checked and not gate_only and not info_q:
-                    fix = reminder_missing(text, turn.full, called) or money_claim(text, step_text, called) \
-                        or saved_claim(text, step_text, called) \
-                        or (note_claim(text, step_text, called) if "save_note" in {x.get("name") for x in specs or []} else "") \
-                        or call_claim(text, step_text, called) \
-                        or mail_claim(text, step_text, self._mail_on(), called) \
-                        or (mail_fresh_missing(text, step_text, self._mail_on(), set(called) | set(getattr(turn, "mail_fetched", ()) or ()))
-                            if "read_emails" in {x.get("name") for x in specs or []} else "") \
-                        or found_pics_claim(text, step_text, called) \
-                        or action_claim(text, step_text, called) or bare_done(text, step_text, called) \
-                        or (task_claim(step_text, called) if any(x.get("name") == "start_task" for x in specs or []) else "")
+                    # 29.11: какая именно проверка сработала — в журнал, в пульс (chk_<имя>, только числа) и в журнал промахов:
+                    # «Сказала „готово“» срабатывало и на «привет, что ты умеешь?» — без имени не найти, какая врёт
+                    _names = {x.get("name") for x in specs or []}
+                    _checks = (("reminder", lambda: reminder_missing(text, turn.full, called)), ("money", lambda: money_claim(text, step_text, called)),
+                               ("saved", lambda: saved_claim(text, step_text, called)),
+                               ("note", lambda: note_claim(text, step_text, called) if "save_note" in _names else ""),
+                               ("call", lambda: call_claim(text, step_text, called)),
+                               ("mail", lambda: mail_claim(text, step_text, self._mail_on(), called)),
+                               ("mail_fresh", lambda: mail_fresh_missing(text, step_text, self._mail_on(), set(called) | set(getattr(turn, "mail_fetched", ()) or ()))
+                                if "read_emails" in _names else ""),
+                               ("pics", lambda: found_pics_claim(text, step_text, called)), ("action", lambda: action_claim(text, step_text, called)),
+                               ("done", lambda: bare_done(text, step_text, called)),
+                               ("task", lambda: task_claim(step_text, called) if "start_task" in _names else ""))
+                    fix, fired = "", ""
+                    for fired, fn_ in _checks:
+                        fix = fn_()
+                        if fix:
+                            break
                     if fix:
                         saved_checked = True
-                        log.info("✋ Сказала «готово/записала» или не поставила просимое напоминание — прошу сделать")
+                        self.day_miss("claim_" + fired, turn.asked or text, step_text)
+                        log.info("✋ Сказала «готово/записала» или не поставила просимое напоминание (%s) — прошу сделать", fired)
                         retract()
                         msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, {"role": "user", "content": fix}]
                         if turn.full.strip() and not turn.full.endswith(" "):
