@@ -102,9 +102,43 @@
   body.neu #yn button:not(.yes) { background: var(--glass); box-shadow: 3px 3px 7px var(--neu-dark), -3px -3px 7px var(--neu-light); }
   body.neu #team { background: var(--glass); box-shadow: 8px 8px 20px var(--neu-dark), -8px -8px 20px var(--neu-light); }
 
+  /* эквалайзер из точек под пластинкой, пока играет музыка (владелец 29.11, эскиз: «как может выглядеть на виджете»):
+     настоящий спектр (mm_vis.bands), холст — во всю ширину карточки за обликом; rqDraw */
+  #rq { position: absolute; left: 0; width: 100%; pointer-events: none; z-index: 0; opacity: 0; transition: opacity .6s ease; }
+  #card.radio-eq #rq { opacity: 1; }
+  body.noblur #card.radio-eq:not(.holo-on) #bubble { background: linear-gradient(180deg, rgb(255 255 255 / 9%), rgb(255 255 255 / 14%)); }
+  body.noblur.light #card.radio-eq:not(.holo-on) #bubble { background: linear-gradient(180deg, rgb(255 255 255 / 45%), rgb(255 255 255 / 70%)); }
   #orb { position: relative; width: calc(228px * var(--ok, 1)); height: calc(228px * var(--ok, 1)); flex: none; cursor: pointer; transition: width .35s ease, height .35s ease; }
   #card.busy #orb { width: calc(150px * var(--ok, 1)); height: calc(150px * var(--ok, 1)); }        /* есть текст — сфера уступает место */
   #orb canvas { width: 100%; height: 100%; display: block; }
+  #orb canvas, #orb #tarc { transition: opacity .35s ease; }
+  #card.holo-on #orb canvas, #card.holo-on #orb #tarc { opacity: 0; }
+  #orb::before { transition: opacity .35s ease; }
+  #card.holo-on #orb::before { opacity: 0; }
+  /* строка «Лира · Стоп» на время показа съезжает к ответу — над ней открывается экран образа */
+  #card.holo-on #bubble { z-index: 4; transform: translateY(var(--holo-dy, 0px)); }
+  /* на тёмном экране светлая «неоморфная» тень строки — белым ореолом (владелец 29.11): пока показ — мягкая тёмная тень
+     снизу и тонкий блик сверху, строка лежит на крае экрана, а не светится */
+  /* капсула на время показа — ровно та, что понравилась владельцу (29.11, «Жемчужная», говорит): почти прозрачное стекло
+     7 % с размытием — верх берёт цвет экрана, низ — виджета; мягкая тень вниз и тонкий блик; «Стоп» — светлая, выпуклая.
+     Во всех темах одинаково; надпись — тёмная в светлых темах, белая в тёмных */
+  #card.holo-on.holo-banner #bubble { background: rgb(255 255 255 / 7%) !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    box-shadow: 0 10px 26px -12px rgba(6,8,28,.6), 0 2px 6px -2px rgba(6,8,28,.35), inset 0 1px 0 rgba(255,255,255,.55) !important; }
+  body.light #card.holo-on.holo-banner #say { color: var(--ink, #2a3140); }
+  /* без настоящего размытия (Linux, holoFrost): граница неба под капсулой — плавным переходом, как сквозь матовое стекло */
+  body.noblur #card.holo-on.holo-banner #bubble { background: linear-gradient(180deg, rgba(var(--fr-sky, 44,48,96), .42) 0%,
+      rgba(var(--fr-sky, 44,48,96), .7) 24%, rgba(var(--fr-mid, 140,144,172), .94) 50%, rgba(var(--fr-card, 236,240,247), .82) 78%,
+      rgba(var(--fr-card, 236,240,247), .72) 100%) !important; }
+  /* «Цветное стекло» (assets/skins.css, vivid): стекло и у панели кнопок, «Стоп» — светлая, как во время показа */
+  body.vivid #bar { -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+  body.vivid #stopb { background: rgba(255,255,255,.92); color: #2a3140; box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(4,6,24,.3); }
+  body.vivid #stopb::before { opacity: 0; }
+  body.vivid #stopb:hover, body.vivid #stopb:focus-visible { background: #fff; color: #e0436b; }
+  #card.holo-on.holo-banner #stopb { background: #e4e9f0 !important; color: #2a3140 !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 1px 3px rgba(6,8,28,.25) !important; }
+  #card.holo-on.holo-banner #corner, #card.holo-on.holo-banner #corner-l { color: #fff; z-index: 6; }   /* значки сверху — светлые на экране */
+  #card.holo-on.holo-banner #corner svg, #card.holo-on.holo-banner #corner-l svg { stroke: #fff; }
+  #card #bubble.holo-mv { transition: transform .7s cubic-bezier(.3,.7,.2,1), background .3s, box-shadow .3s; }
+  .holo-host.on { transition: opacity .55s ease, transform .95s cubic-bezier(.18,.86,.2,1), left .4s ease, top .4s ease, width .4s ease, height .4s ease; }   /* «Лира показывает»: портрет стал образом из частиц (holo.js) */
 
   /* Строка состояния под портретом — не кнопка: стекло, слева точка. Слушает, думает, говорит — точка светится и
      дышит. «Ваша очередь» (ответ закончен, можно говорить без имени) — под надписью тонкая светлая черта тает к центру:
@@ -117,7 +151,7 @@
   #bubble.hear #lvl i { opacity: .95; }
   @media (prefers-reduced-motion: reduce) { #lvl i { transition: none; } }
   #bubble { flex: none; margin-top: 4px; position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 9px;
-            background: var(--glass); box-shadow: var(--glass-shadow); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+            background: var(--glass); box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--glass-blur, blur(10px)); backdrop-filter: var(--glass-blur, blur(10px));
             color: #fff; border-radius: 999px; padding: 6px 18px 8px 15px; min-width: 120px; font-size: calc(13.5px * var(--okt, 1)); letter-spacing: .01em; transition: background .3s; }
   #bubble::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.28); transition: background .3s, box-shadow .3s; }
   #bubble.live { background: rgb(255 255 255 / 7%); }
@@ -164,7 +198,7 @@
   #mid { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; padding: 10px 0 8px; }
   #mid::before, #mid::after { content: ""; flex: 1 1 0; min-height: 0; margin: -4px 0; }
   #cap { display: none; flex: 0 1 auto; min-height: 0; width: 100%; overflow: hidden; padding: 10px 13px; border-radius: 18px; background: var(--glass); font-size: calc(13.5px * var(--dw-text, 1) * var(--okt, 1)); line-height: 1.42; cursor: default;
-         box-shadow: var(--glass-shadow); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+         box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--glass-blur, blur(10px)); backdrop-filter: var(--glass-blur, blur(10px)); }
   #cap.show { display: flex; flex-direction: column; }
   #cap > * { flex: none; }
   #cap.err { background: rgba(255,90,120,.14); }
@@ -486,6 +520,7 @@
   #looks .la input:checked { background: var(--ink); } #looks .la input:checked::after { left: 15px; }
   body.light #looks { background: #fff; box-shadow: 0 14px 40px rgba(20,30,60,.18); }
   body.light #looks .lg button.cur img { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--ink); }
+  #looks .la + .la { border-top: 0; margin-top: 2px; padding-top: 6px; }
   body.light #looks .la { border-top-color: rgba(20,20,40,.08); } body.light #looks .la input { background: rgba(20,20,40,.15); }
   body.light #looks .la input:checked::after, body.neu #looks .la input:checked::after { background: var(--glass, #fff); }
   body.neu #looks { background: var(--glass); box-shadow: 8px 8px 20px var(--neu-dark), -8px -8px 20px var(--neu-light); }
@@ -679,11 +714,11 @@
 </head>
 <body>
 <div id="reader"><div class="rh"><b id="rd-title">Ответ целиком</b><button class="btn" id="rd-x" title="Закрыть (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div id="rd-body"></div></div>
-<div id="card">
+<div id="card"><canvas id="rq" aria-hidden="true"></canvas>
   <div id="orb" title="Нажмите — говорить. Удерживайте (или пробел) — диктовка любой длины, отпустите — отправлю"><canvas id="cv"></canvas>
     <svg id="tarc" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="tarcg" gradientUnits="userSpaceOnUse" x1="10" y1="0" x2="90" y2="100"><stop class="s1" offset="0"/><stop class="s2" offset="1"/></linearGradient></defs><circle class="tk" cx="50" cy="50" r="48.5"/><circle class="fg" cx="50" cy="50" r="48.5" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0" stroke="url(#tarcg)" transform="rotate(-90 50 50)"/><circle class="bead" cx="50" cy="1.5" r="1.45"/></svg><span id="tmini"></span></div>
   <div id="bubble"><span id="lvl" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="say">Подключаюсь…</span><button id="stopb" type="button" aria-label="Остановить ответ" title="Остановить: замолчать и не отвечать дальше (Esc)"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2.2"/></svg>Стоп</button></div>
-  <div id="looks" hidden role="dialog" aria-label="Образ"><div class="lg" id="looks-g"></div><label class="la"><span>Сама — по времени дня</span><input type="checkbox" id="looks-auto"></label></div>
+  <div id="looks" hidden role="dialog" aria-label="Образ"><div class="lg" id="looks-g"></div><label class="la"><span>Сама — по времени дня</span><input type="checkbox" id="looks-auto"></label><label class="la" title="Днём — любая тема, вечером — тёмная; выбрать одну — в студии, «Оформление»"><span>Тема — каждый день новая</span><input type="checkbox" id="skin-auto"></label></div>
   <div id="mid">
     <div id="cap"><div class="you" id="you" translate="no"></div><div id="act" title="Ход работы"></div><div class="bot" id="bot" translate="no"></div><div id="media"></div><button id="more">Открыть целиком</button></div>
     <div id="yn"><button class="yes" id="y">Да</button><button id="ya" hidden title="Команды, которые только смотрят, на этом сервере — дальше без вопроса">Всегда</button><button id="n">Нет</button></div>
@@ -760,6 +795,7 @@
 <button id="grow" aria-label="Развернуть"><svg viewBox="0 0 24 24"><path d="M4 10V4h6M20 14v6h-6M4 4l6 6M20 20l-6-6"/></svg></button>
 
 <script src="assets/entities.js"></script>
+<script src="assets/holo.js"></script>
 <script src="assets/skins.js"></script>
 <script src="assets/dewiar.js"></script>
 <script src="assets/rich.js"></script>
@@ -772,16 +808,23 @@ const $ = (id) => document.getElementById(id);
 // «speaking» (голос с сервера приходит через несколько секунд после начала ответа)
 const entity = new DewiarEntity($("cv"), { style: "nexus", color: "#8A9BFF", plate: false, tone: "mono", fx: "bars", voiceLevels: true, lookGain: 0.5 });
 const VOICE_FX = ["bars", "pulse", "wave"];
+let lookUi = {}, skinAuto = false;           // «Тема — каждый день новая» (ui.skin_auto, assets/skins.js dewiarSkinAuto)
+setInterval(() => { if (skinAuto && !document.body.classList.contains("skin-" + dewiarSkinAuto())) applyLook(lookUi); }, 60000);   // утро и вечер — новая тема без перезапуска
 function applyLook(ui) {                      // тема карточки и облика (assets/skins.*) + чем голос отзывается вокруг портрета
   ui = ui || {};
   const top = ui.on_top === true;              // идея №48: «окошко Лиры поверх всех окон» — выключатель в «Оформлении» (с 1.0.71 выкл.)
   // №438: при загрузке окно уже создано как выбрано — зовём только при смене (вызов сразу после старта вешал окно)
   if (window.__onTop !== top) { const first = window.__onTop === undefined; window.__onTop = top;
     if (!first) try { const a = api(); if (a && a.set_on_top) a.set_on_top(top); } catch (e) { } }
-  const sk = window.dewiarSkin ? dewiarSkin(ui.skin) : { id: "brand" };
+  lookUi = ui; skinAuto = ui.skin_auto === true;
+  const sk = window.dewiarSkinPick ? dewiarSkinPick(ui.skin, skinAuto) : { id: "brand" };
   (window.DEWIAR_SKIN_IDS || ["brand"]).forEach(k => document.body.classList.toggle("skin-" + k, k === sk.id));
   document.body.classList.toggle("light", !!sk.light);
   document.body.classList.toggle("neu", !!sk.neu);
+  document.body.classList.toggle("vivid", !!sk.vivid);
+  // Linux без ускорения (app.py): backdrop-filter не размывает — матовое стекло рисуем сами (holoFrost)
+  document.body.classList.toggle("noblur", /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) && ui.gpu !== true);
+  if ($("skin-auto")) $("skin-auto").checked = skinAuto;
   entity.tone = sk.tone || "mono";
   entity.fx = VOICE_FX.includes(ui.voice_fx) ? ui.voice_fx : "bars";
   applyZoom(ui);
@@ -957,6 +1000,7 @@ function looksOpen(on) {
 }
 $("bubble").addEventListener("click", e => { if (e.target.closest("#stopb") || !$("bubble").classList.contains("looks")) return; e.stopPropagation(); looksOpen(); });
 $("looks-auto").addEventListener("change", e => core.call("persona_look", { id: current.id, auto: e.target.checked }).catch(showErr));
+$("skin-auto").addEventListener("change", e => core.call("settings_save", { patch: { ui: { skin_auto: e.target.checked } } }).catch(showErr));
 document.addEventListener("click", e => { if (!$("looks").hidden && !e.target.closest("#looks, #bubble")) looksOpen(false); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("looks").hidden) looksOpen(false); });
 function setRadio(r) {
@@ -966,6 +1010,55 @@ function setRadio(r) {
   setState(state);
 }
 core.on("radio", setRadio);
+/* Эквалайзер под пластинкой (29.11): пока играет радио или своя музыка, виджет виден и нет показа «Лира показывает» —
+   спектр из ядра (mm_vis, ~7 раз в секунду) и столбики светящихся точек от низа пластинки до середины капсулы с именем */
+const RQ = { bands: new Array(8).fill(0), sm: new Array(8).fill(0), pk: [], raf: 0, poll: 0, t0: performance.now() };
+const rqOn = () => !!radioNow && !document.hidden && !document.body.classList.contains("mini") && !$("card").classList.contains("holo-on");
+async function rqPoll() {
+  clearTimeout(RQ.poll); RQ.poll = 0;
+  if (!rqOn()) return;
+  try { const v = await core.call("mm_vis"); RQ.bands = v && v.playing && Array.isArray(v.bands) ? v.bands : RQ.bands.map(() => 0); } catch (e) { /* ядро занято */ }
+  RQ.poll = setTimeout(rqPoll, 140);
+}
+function rqDraw(now) {
+  const on = rqOn(), cv = $("rq"), card = $("card"), orb = $("orb"), bub = $("bubble");
+  card.classList.toggle("radio-eq", on);
+  for (let i = 0; i < 8; i++) { const b = on ? RQ.bands[i] || 0 : 0; RQ.sm[i] += (b - RQ.sm[i]) * (b > RQ.sm[i] ? .45 : .12); }
+  if (!on && RQ.sm.every(v => v < .01)) { RQ.raf = 0; return; }
+  const top = orb.offsetTop + orb.offsetHeight * .3, bottom = bub.offsetTop + bub.offsetHeight / 2, W = card.clientWidth, H = Math.max(40, bottom - top);
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  cv.style.top = top + "px"; cv.style.height = H + "px";
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches, t = still ? 0 : (now - RQ.t0) / 1000, light = document.body.classList.contains("light");
+  const pitch = 6, dot = 2.2, cols = Math.max(16, Math.floor(W / 11)), cw = W / cols, base = H - 4, maxH = H - 10;
+  // за капсулой — как сквозь матовое стекло (владелец 29.11, Ubuntu: «капсула должна быть размыта внутри… как будто нет»):
+  // там, где backdrop-filter не размывает (Linux без ускорения, body.noblur), точки под капсулой — мягкие пятна, а не чёткие
+  const fx0 = bub.offsetLeft - 6, fx1 = bub.offsetLeft + bub.offsetWidth + 6, fy0 = bub.offsetTop - top - 6, frost = document.body.classList.contains("noblur");
+  if (RQ.pk.length !== cols) RQ.pk = new Array(cols).fill(0);
+  g.globalCompositeOperation = light ? "source-over" : "lighter";
+  for (let i = 0; i < cols; i++) {
+    const x = i / (cols - 1) * 7, k = Math.floor(x), fr = x - k, v0 = RQ.sm[k] * (1 - fr) + RQ.sm[Math.min(7, k + 1)] * fr;
+    const edge = Math.sin(Math.PI * (i + .5) / cols) ** .6;                       // к краям столбики ниже — пластинка в центре
+    const v = Math.min(1, v0 * edge * (.82 + .18 * Math.sin(i * 1.7 + t * 2.3))), hgt = v * maxH, rows = Math.floor(hgt / pitch), cx = i * cw + cw / 2;
+    RQ.pk[i] = Math.max(RQ.pk[i] - .5, hgt);
+    for (let r = 0; r <= rows; r++) {
+      const f = r * pitch / maxH, y = base - r * pitch, a = .25 + .5 * f + .2 * v;
+      const c = light ? `${92 + 60 * f | 0},${104 - 40 * f | 0},230` : `${225 + 30 * f | 0},${215 - 70 * f | 0},255`, A = light ? a * .8 : a;
+      if (frost && cx > fx0 && cx < fx1 && y > fy0) {                         // под стеклом: размытое пятно
+        const gr = g.createRadialGradient(cx, y, 0, cx, y, 7); gr.addColorStop(0, `rgba(${c},${A * .32})`); gr.addColorStop(1, `rgba(${c},0)`);
+        g.fillStyle = gr; g.fillRect(cx - 7, y - 7, 14, 14); continue;
+      }
+      g.fillStyle = `rgba(${c},${A})`; g.fillRect(cx - dot / 2, y - dot / 2, dot, dot);
+    }
+    const py = base - RQ.pk[i] - pitch;
+    if (RQ.pk[i] > pitch * 1.5 && !(frost && cx > fx0 && cx < fx1 && py > fy0)) { g.fillStyle = light ? "rgba(70,80,200,.85)" : "rgba(255,255,255,.9)"; g.fillRect(cx - dot / 2, py - dot / 2, dot, dot); }
+  }
+  RQ.raf = still ? 0 : requestAnimationFrame(rqDraw);
+}
+function rqStart() { if (rqOn()) { if (!RQ.raf) RQ.raf = requestAnimationFrame(rqDraw); if (!RQ.poll) rqPoll(); } else $("card").classList.remove("radio-eq"); }
+core.on("radio", rqStart);
+document.addEventListener("visibilitychange", rqStart);
 /* Детский режим: снимок при подключении и событие «kids» — класс body.kids, сколько минут осталось, кнопки */
 let KIDS = null;
 function setKids(k) {
@@ -1248,6 +1341,95 @@ let textOnly = false;
 function setTextOnly(on) { textOnly = !!on; $("b-voice").classList.toggle("on", textOnly); $("b-voice").title = textOnly ? window.t("hud.voice_on") : window.t("hud.voice_off"); }
 $("b-voice").onclick = guard($("b-voice"), () => core.call("settings_save", { patch: { tts: { text_only: !textOnly } } })
   .then(s => { setTextOnly(s.tts.text_only); showCap("", textOnly ? window.t("hud.voice_off_t") : window.t("hud.voice_on_t")); hideCapLater(2500); }).catch(showErr));
+/* ---------- «Лира показывает» (1.0.95, ui/assets/holo.js): пока рассказывает — лицо становится образом из частиц ----------
+   Сатурн к «почему у Сатурна кольца», облако и дождь к погоде, лиса в лесу к сказке; к делам и болтовне — ничего.
+   Область показа — от верха карточки до ответа; портрет прячется и «перетекает» в образ, потом обратно.
+   Выключить — студия → «Оформление» → «Образы из частиц». Вид: свечение на тёмной теме, чернила на светлой. */
+let holoOn = true, holoLook = "auto", holoQ = "", holoP = null, holoHost = null;
+/* Где окно: от верхних значков до строки «Лира · Стоп», которая встаёт ровно над ответом (владелец 29.11: «накладки там,
+   где Лира, Стоп и рассказ»). Считается от того, где ответ на самом деле, и пересчитывается, когда карточка ответа растёт. */
+function holoLayout(look) {
+  const card = $("card"), cap = $("cap"), orb = $("orb"), bubble = $("bubble");
+  const cr = card.getBoundingClientRect(), orR = orb.getBoundingClientRect(), bub = bubble.getBoundingClientRect();
+  const natTop = bubble.offsetTop;                    // где строка без сдвига: offsetTop не видит transform (сдвиг ещё едет)
+  const capTop = cap.classList.contains("show") ? cap.getBoundingClientRect().top - cr.top : cr.height - 64;
+  const ox = orR.left + orR.width / 2 - cr.left, oy = orR.top + orR.height / 2 - cr.top;
+  const pillTop = capTop - 6 - bub.height, top = 30, bottom = pillTop - 6;
+  let box;
+  if (look === "banner") {                            // экран во всю ширину; «Лира · Стоп» — посередине на его нижнем крае
+    box = { l: -1, t: -1, w: cr.width + 2, h: Math.max(150, pillTop + bub.height / 2) + 1 };   // на пиксель за край: без светлой кромки на изгибе
+    return { box, banner: true, dy: Math.round(Math.max(-60, Math.min(260, pillTop - natTop))), from: { x: 0, y: -10, s: 0.985 } };
+  }
+  if (look === "portal") {
+    const D = Math.max(Math.min(orR.width, 96), Math.min(cr.width - 22, 340, bottom - top));
+    const cy = Math.min(Math.max(oy, top + D / 2), Math.max(top + D / 2, bottom - D / 2));
+    box = { l: ox - D / 2, t: cy - D / 2, w: D, h: D };
+  } else box = { l: 0, t: 0, w: cr.width, h: Math.max(120, bottom) };
+  const dy = Math.round(Math.max(-60, Math.min(260, pillTop - natTop)));
+  return { box, dy, from: look === "portal" ? { x: ox - (box.l + box.w / 2), y: oy - (box.t + box.h / 2), s: Math.min(1, orR.width * 0.72 / box.w) } : null };
+}
+function holoPlace(host, L) {
+  Object.assign(host.style, { left: L.box.l + "px", top: L.box.t + "px", width: L.box.w + "px", height: L.box.h + "px" });
+  if (host.classList.contains("l-banner") || L.banner) {    // верхние углы — ровно как у самой карточки (владелец 29.11: «чтобы вверху скруглялось красиво»)
+    const r = (parseFloat(getComputedStyle($("card")).borderTopLeftRadius) || 0) + 1 + "px";
+    host.style.borderRadius = r + " " + r + " 0 0";
+  }
+  $("card").style.setProperty("--holo-dy", L.dy + "px");
+}
+const holoRelayout = () => { if (holoP && holoP.alive && holoHost) holoPlace(holoHost, holoLayout(holoLook !== "auto" ? holoLook : (mode === "mini" ? "portal" : "banner"))); };
+new ResizeObserver(() => requestAnimationFrame(holoRelayout)).observe($("cap"));
+window.addEventListener("resize", () => requestAnimationFrame(holoRelayout));
+function holoStop(fast) { if (holoP) { const p = holoP; holoP = null; p.stop(fast); } }
+function holoSet(ui) { ui = ui || {}; holoOn = ui.holo !== false; holoLook = ui.holo_look || "auto"; if (!holoOn) holoStop(true); }
+/* Матовое стекло капсулы без backdrop-filter (владелец 29.11, Ubuntu: «капсула прозрачная без матовости стекла, на
+   изначальном примере была размытость, которая линию разграничения экранов сглаживала»). На Linux WebKitGTK рисует без
+   композитинга (app.py: WEBKIT_DISABLE_COMPOSITING_MODE, пока ui.gpu выкл.) — backdrop-filter там не размывает ничего.
+   Размытие рисуем сами: под капсулой плавный переход «небо → карточка» (как размытая граница), body.noblur. */
+function holoFrost(host) {
+  const hex = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec((h || "").trim()); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16, n >> 8 & 255, n & 255]; };
+  const b2 = hex(host.style.getPropertyValue("--b2")), b3 = hex(host.style.getPropertyValue("--b3"));
+  const sky = b2 && b3 ? b2.map((v, i) => Math.round(v * 0.45 + b3[i] * 0.55)) : [44, 48, 96];
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle($("card")).backgroundColor || "");
+  const cardc = m && (m[4] === undefined || +m[4] > 0.5) ? [+m[1], +m[2], +m[3]] : document.body.classList.contains("light") ? [236, 240, 247] : [30, 34, 46];
+  const bs = $("bubble").style;
+  bs.setProperty("--fr-sky", sky.join(","));
+  bs.setProperty("--fr-mid", sky.map((v, i) => Math.round((v + cardc[i]) / 2)).join(","));
+  bs.setProperty("--fr-card", cardc.join(","));
+}
+function holoStart(text) {
+  if (!holoOn || !window.Holo || !Holo.ok() || !holoQ || state === "offline") return;
+  const q = holoQ;
+  Holo.ready().then(() => {
+    if (q !== holoQ || holoP) return;
+    const pl = Holo.plan(q, text), el = Holo.eligible();
+    if (el) core.call("holo_seen", { kind: el, shown: !!pl }).catch(() => {});   // пакет: показала / нечего показать — только вид
+    if (!pl) return;
+    const card = $("card"), bubble = $("bubble");
+    const look = holoLook !== "auto" ? holoLook : (mode === "mini" ? "portal" : "banner");
+    const host = document.createElement("div");
+    const L = holoLayout(look);
+    holoPlace(host, L);
+    bubble.classList.add("holo-mv");
+    card.appendChild(host); holoHost = host;
+    const from = L.from;
+    card.classList.toggle("holo-banner", look === "banner");
+    holoP = Holo.play(host, $("cv"), pl, { look, from: look === "portal" || look === "banner" ? from : null, tint: current && current.color, voice: !textOnly && !TEXT_MODE,
+      onOpen: () => card.classList.add("holo-on"), onClose: () => { card.classList.remove("holo-on"); rqStart(); },
+      onEnd: () => { host.remove(); if (holoHost === host) holoHost = null; } });
+    if (!holoP) { host.remove(); holoHost = null; card.classList.remove("holo-on"); return; }
+    if (look === "banner") holoFrost(host);
+    if (state === "speaking") holoP.speaking(true);
+    setTimeout(holoRelayout, 450); setTimeout(holoRelayout, 1300); setTimeout(holoRelayout, 2600);    // портрет ужимается, ответ дописывается — место уточняется
+  }).catch(() => {});
+}
+core.on("heard", e => { holoQ = (e && e.text) || ""; holoStop(true); })
+  .on("answer", e => { if (e && e.done && e.text) holoStart(e.text); })
+  .on("state", e => { if (!holoP) return; if (e.state === "speaking") holoP.speaking(true); else if (e.state === "thinking") holoStop(true); else holoP.speaking(false); })
+  .on("level", e => { if (holoP && e.src === "voice") holoP.level(e.v); })
+  .on("interrupted", () => holoStop(true))
+  .on("hello", d => holoSet(d.settings && d.settings.ui))
+  .on("settings", e => holoSet((e.settings || {}).ui));
+
 /* ---------- таймеры: обратный отсчёт ---------- */
 let TMR = [], tmrTick = 0;
 const tmrAt = (x) => new Date(x.at).getTime(), tmrFrom = (x) => new Date(x.created || x.at).getTime();

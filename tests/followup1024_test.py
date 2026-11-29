@@ -39,7 +39,7 @@ async def go():
             e = json.loads(await asyncio.wait_for(ws.recv(), 10))
             if e.get("type") == "reply" and e.get("id") == n:
                 CTX.update(e.get("data") or {}); break
-        for t in ["привет, как дела?", "Обновись", "а теперь?", "расскажи анекдот"]:
+        for t in ["привет, как дела?", "Обновись", "а теперь?", "расскажи анекдот", "попробуй ещё раз"]:
             await call("say", text=t); 
             end = time.time() + 15
             while time.time() < end:
@@ -53,7 +53,10 @@ reqs = [json.loads(l)["messages"] for l in open(LOG, encoding="utf-8")]
 upd = ANS.get("Обновись", "")
 ok("обновлени" in upd.lower(), f"«Обновись» — быстрый ответ без модели: {upd[:80]!r}")
 ok(ANS.get("а теперь?") == upd, f"«а теперь?» сразу после — та же проверка ещё раз: {ANS.get('а теперь?', '')[:80]!r}")
-last = reqs[-1] if reqs else []
+# стенд 29.11: «попробуй ещё раз» после ответа модели — не прошлая быстрая команда («Обновись», сброс разговора), а модель
+ok(ANS.get("попробуй ещё раз") and ANS.get("попробуй ещё раз") != upd and any("попробуй ещё раз" in str(m[-1]["content"]) for m in reqs),
+   f"«попробуй ещё раз» после ответа модели — снова модель, не прошлая быстрая команда: {ANS.get('попробуй ещё раз', '')[:60]!r}")
+last = next((m for m in reversed(reqs) if "расскажи анекдот" in str(m[-1]["content"])), [])
 flat = [(m["role"], str(m["content"])) for m in last]
 ok(any(r == "user" and c.strip() == "Обновись" for r, c in flat) and any(r == "assistant" and "обновлени" in c.lower() for r, c in flat),
    "следующий вопрос модели — с быстрым обменом в истории (контекст не теряется)")

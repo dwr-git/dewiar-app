@@ -25,6 +25,7 @@
     try { localStorage.setItem("studio_skin", sk.id); } catch (e) { }
     root.classList.toggle("st-light", !!sk.light);
     root.classList.toggle("st-neu", !!sk.neu);
+    root.classList.toggle("st-vivid", !!sk.vivid);    // «Цветное стекло» (1.0.97): фон ярче — подписи плотнее (theme.css)
     root.classList.toggle("st-skin", sk.id !== "brand");
     root.dataset.skin = sk.id;
     Object.values(VARS).forEach(v => root.style.removeProperty(v));

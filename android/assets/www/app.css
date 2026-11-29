@@ -109,6 +109,23 @@ body.radio-on #state.idle { display: none; }      /* в покое вместо 
 #orbwrap { width: min(calc(70vw / var(--vzt)), calc(42vh / var(--vzt)), 330px); aspect-ratio: 1; margin-top: 2vh; flex: none; position: relative; }
 #orb { width: 100%; height: 100%; display: block; transform-origin: 50% 50%; }
 #orbwrap.tap { transform: scale(.97); transition: transform .15s; }
+#orbwrap { transition: opacity .35s ease; } body.holo-on #orbwrap { opacity: 0; }   /* «Лира показывает» (holo.js): портрет стал экраном с образом */
+body.holo-on #top .ib svg { stroke: #fff; } body.holo-on #top .ib { color: #fff; }       /* значки сверху — светлые на экране */
+/* «Говорю · Стоп» на крае экрана — капсулой, как «Лира · Стоп» в виджете (владелец 29.11: третий «плоховато») */
+body.holo-pill #statebar { background: rgb(255 255 255 / 7%) !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 10px 26px -12px rgba(6,8,28,.6), 0 2px 6px -2px rgba(6,8,28,.35), inset 0 1px 0 rgba(255,255,255,.55) !important; transition: background .3s, box-shadow .3s; }
+/* «Лира» сверху — то же стекло; она целиком на экране — имя белое */
+body.holo-on #who { background: rgb(255 255 255 / 10%) !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 8px 20px -10px rgba(6,8,28,.5), inset 0 1px 0 rgba(255,255,255,.55) !important; }
+body.holo-pill #statebar { width: fit-content; margin-inline: auto; align-items: center; gap: 10px; padding: 5px 6px 5px 16px; border-radius: 999px; }
+body.holo-pill #state { margin-top: 0; min-height: 0; font-size: 12px; }
+body.light.holo-pill #state { color: var(--ink, #2a3140) !important; }
+body:not(.light).holo-pill #state { color: #fff !important; }
+body.holo-pill #stopx { position: static; transform: none; margin-left: 0; background: #e4e9f0 !important; color: #2a3140 !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 1px 3px rgba(6,8,28,.25) !important; }
+body.holo-on #who span, body.holo-on #who svg { color: #fff !important; stroke: #fff; }
+body.holo-pill #stopx { position: static; transform: none; margin-left: 0; background: #e4e9f0 !important; color: #2a3140 !important; box-shadow: 2px 2px 5px #c2c9d4, -2px -2px 5px #ffffff !important; }
+body.holo-on #who span, body.holo-on #who svg { color: #fff !important; stroke: #fff; }
+body.holo-pill #stopx[hidden] { display: none; }
 #state { margin-top: 10px; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); min-height: 18px; text-align: center; }
 /* №560 (05.11): «кнопку стоп — когда работаешь без микрофона». Пока думаю или говорю — справа от состояния «■ Стоп»
    (висит сбоку, разговор под ним не прыгает); нажали или Esc на клавиатуре — замолкаю и не отвечаю дальше */
@@ -569,6 +586,10 @@ body.light {
   --good: #11885a; --bad: #c0304f;
 }
 body.light :is(.card, .tile, .it, .dday, details.brainalt > summary, #bot.framed, .who, .pill) { box-shadow: var(--glass-shadow); }
+/* «Цветное стекло» (skins.js vivid, 29.11): панели — прозрачное стекло с размытием поверх яркого неба, «Стоп» — светлая */
+body.vivid { --frost: var(--glass); --frost-hi: rgb(255 255 255 / 16%); }
+body.vivid :is(.card, .tile, .who, .pill, #bot.framed) { box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+body.vivid #stopx { background: rgba(255,255,255,.92); color: #2a3140; box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(4,6,24,.3); }
 body.light .tile.on, body.light .dday[open], body.light .pi.on { background: #fff; box-shadow: 0 14px 30px -16px rgba(20,30,60,.4); }
 body.light .tile svg { color: var(--ink); }
 body.light .tile.easy { background: linear-gradient(135deg, rgba(124,92,255,.2), rgba(255,122,198,.16)), var(--glass); }

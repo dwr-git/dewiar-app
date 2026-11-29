@@ -712,7 +712,7 @@ document.addEventListener("keydown", (e) => {
 /* ---------- события ядра ---------- */
 function applyTheme(ui) {                       // тема виджета и студии (ui.skin) — и у суфлёра
   if (!window.dewiarSkin) return;
-  const sk = dewiarSkin((ui || {}).skin);
+  const sk = window.dewiarSkinPick ? dewiarSkinPick((ui || {}).skin, (ui || {}).skin_auto === true) : dewiarSkin((ui || {}).skin);   // тема дня — как у виджета
   (window.DEWIAR_SKIN_IDS || []).forEach(k => document.body.classList.toggle("skin-" + k, k === sk.id));
   document.body.classList.toggle("skinned", true);
   document.body.classList.toggle("light", !!sk.light); document.body.classList.toggle("neu", !!sk.neu);

@@ -793,6 +793,32 @@ def _gz_send(p, url, body):
     return {"content": gzip.compress(raw, 5)}, dict(hdrs, **{"Content-Encoding": "gzip"}), True
 
 
+_PRE_ON = set()                      # 1.0.94: хосты облака, которые умеют «только новое» (X-Dewiar-Pre-On)
+_PRE_KNOWN = set()                   # (хост, отпечаток) — начало запроса уже лежит на сайте
+
+
+def _pre_pack(p, url, body):
+    """«Голос без пауз», 1.0.94 — «присылать только новое». 90 % запроса к облаку Dewiar — правила (system) и описания
+    действий (tools), одинаковые от хода к ходу; сжатые — 20–25 КБ, а сети по пути в РФ «замирают» после ~16 КБ. Сайт,
+    который это умеет (X-Dewiar-Pre-On), получает их один раз (dewiar_pre_put = отпечаток), дальше — только отпечаток
+    (dewiar_pre) и новое. Нет на сайте — 409 pre_unknown, тогда целиком (_pre_full). Выключить — профиль "pre": false или
+    DEWIAR_NO_PRE. -> (тело, отпечаток, "use" | "put" | "")."""
+    host = _host_of(url)
+    msgs = body.get("messages") or []
+    if not p.get("cloud") or p.get("pre") is False or os.environ.get("DEWIAR_NO_PRE") or host not in _PRE_ON \
+            or not msgs or msgs[0].get("role") != "system" or not isinstance(msgs[0].get("content"), str):
+        return body, "", ""
+    import hashlib
+    h = hashlib.sha256(json.dumps({"s": msgs[0]["content"], "t": body.get("tools") or []}, ensure_ascii=False,
+                                  sort_keys=True).encode("utf-8")).hexdigest()[:32]
+    if (host, h) in _PRE_KNOWN and not p.get("_pre_full"):
+        out = {k: v for k, v in body.items() if k != "tools"}
+        out["messages"] = msgs[1:]
+        out["dewiar_pre"] = h
+        return out, h, "use"
+    return dict(body, dewiar_pre_put=h), h, "put"
+
+
 _SURR = re.compile("[\ud800-\udfff]")
 
 
@@ -905,13 +931,29 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
             col.net_enums = frozenset(net_enums([t.get("parameters") for t in tools_all or []]))
         bare = BareCallCatcher(known_names if prompt_tools_mode(p) or native else [])
         got_text = False
-        send, hdrs, gz = _gz_send(p, url, body)
+        wire, pre_h, pre_mode = _pre_pack(p, url, body) if not native and p.get("kind") != "anthropic" else (body, "", "")
+        send, hdrs, gz = _gz_send(p, url, wire)
+        if pre_mode and st is not None:
+            st["pre"] = pre_mode
+        if st is not None and gz:
+            # 1.0.93 («Голос без пауз»): размер запроса на проводе — ТСПУ «замирает» после ~16 КБ к зарубежным адресам;
+            # в пакете — заголовки по размеру запроса: есть ли ступенька после 16 КБ
+            st["kb"] = round(len(send["content"]) / 1024, 1)
         if st is not None:
             send = dict(send, extensions={"trace": _road_trace(st)})
         with _stream_retry("POST", url, **send, headers=hdrs, timeout=timeout) as r:
+            if p.get("cloud") and r.headers.get("x-dewiar-pre-on"):
+                _PRE_ON.add(_host_of(url))
+            if pre_h and r.headers.get("x-dewiar-pre") == pre_h:
+                _PRE_KNOWN.add((_host_of(url), pre_h))
             if r.status_code >= 400:
                 r.read()
                 err = r.text.lower()
+                if pre_mode == "use" and r.status_code == 409 and "pre_unknown" in err:
+                    _PRE_KNOWN.discard((_host_of(url), pre_h))   # сайт начала не помнит (стёр, другой сервер) — целиком
+                    log.info("Облако не помнит начало запроса — шлю целиком")
+                    yield from stream_events(dict(p, _pre_full=True), system, messages, cancel, tools, _retry)
+                    return
                 if gz and r.status_code in (400, 415) and re.search(r"bad_request|нужен json|gzip", err):
                     _NO_GZ.add(_host_of(url))          # сайт ещё старый (без req_body) — этому серверу шлём как раньше
                     log.info("Облако Dewiar не принимает сжатый запрос — шлю несжатым")

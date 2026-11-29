@@ -593,6 +593,12 @@ public final class Bridge {
     /** Пока держат кнопку — без «тринька» распознавателя на каждом перезапуске (Speech.quiet). */
     @JavascriptInterface public void sttQuiet(boolean on) { a.speech.quiet(on); }
 
+    /** 1.0.94: расшифровать запись из «Поделиться» сервером распознавания (url — …/audio/transcriptions). */
+    @JavascriptInterface public void transcribeShared(String id, String url, String key, String model) {
+        android.net.Uri u = a.sharedAudio;
+        if (u == null) { try { a.event("audio_error", new org.json.JSONObject().put("id", id).put("error", "запись не найдена — поделитесь ею ещё раз")); } catch (Exception ignored) { } return; }
+        AudioFile.transcribe(a, u, url, key, model, id);
+    }
     @JavascriptInterface public void listenServer(int g, String url, String key, String model) { a.speech.holdRec = false; a.speech.listenServer(g, url, key, model); }
 
     /** «Удерживайте и говорите» через сервер: запись, пока держат, целиком — на распознавание (Speech.holdRec). */

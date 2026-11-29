@@ -137,3 +137,24 @@ html body.skin-vision > #card, html body.skin-vision #scene, .lk-prev.skin-visio
 }
 .skin-vision { --glass: rgba(255,255,255,.14); --glass-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 10px 26px rgba(0,0,0,.18);
   --muted: rgba(255,255,255,.75); }
+
+/* «Цветное стекло» (29.11, владелец: «в стекле таком можно даже несколько цветных градиентных тем… Просто ВАУ!!!»):
+   небо из трёх цветных полей поверх диагонального градиента и редкие звёзды; панели — почти прозрачное стекло
+   (--glass 9 %) с размытием и насыщением (--glass-blur), тень снизу и тонкий блик по кромке. Белый текст; «Стоп» —
+   светлая (hud.html / app.css: body.vivid). Тот же вид, что у капсулы во время «Лира показывает». */
+.skin-skynight, .skin-skyamethyst, .skin-skylagoon, .skin-skyemerald, .skin-skysunset, .skin-skydawn {
+  --skin-bg: radial-gradient(1px 1px at 20% 30%, #fff8, transparent), radial-gradient(1px 1px at 70% 20%, #fff8, transparent),
+             radial-gradient(1px 1px at 40% 70%, #fff6, transparent), radial-gradient(1px 1px at 85% 60%, #fff7, transparent),
+             radial-gradient(1px 1px at 10% 55%, #fff6, transparent), radial-gradient(1.2px 1.2px at 58% 88%, #fff5, transparent),
+             radial-gradient(circle at 18% 88%, var(--sk1), transparent 55%), radial-gradient(circle at 85% 12%, var(--sk2), transparent 55%),
+             radial-gradient(circle at 45% 45%, var(--sk3), transparent 55%), linear-gradient(150deg, var(--sk4) 0%, var(--sk5) 55%, var(--sk6) 100%);
+  --glass: rgb(255 255 255 / 9%); --glass-blur: blur(14px) saturate(1.4);
+  --glass-shadow: 0 12px 30px -14px rgba(4,6,24,.65), inset 0 1px 0 rgba(255,255,255,.45), inset 0 0 0 1px rgba(255,255,255,.12);
+  --muted: rgba(255,255,255,.74);
+}
+.skin-skynight { --sk1: rgba(120,119,198,.5); --sk2: rgba(255,119,198,.32); --sk3: rgba(120,219,255,.26); --sk4: #141630; --sk5: #2b2b5f; --sk6: #314a8b; }
+.skin-skyamethyst { --sk1: rgba(190,110,255,.48); --sk2: rgba(255,140,210,.34); --sk3: rgba(110,90,255,.3); --sk4: #1d0f36; --sk5: #3c1d6b; --sk6: #5e2a88; }
+.skin-skylagoon { --sk1: rgba(40,190,255,.4); --sk2: rgba(120,255,225,.22); --sk3: rgba(60,120,255,.3); --sk4: #0a2238; --sk5: #0f4266; --sk6: #14667a; }
+.skin-skyemerald { --sk1: rgba(30,200,120,.4); --sk2: rgba(160,255,190,.18); --sk3: rgba(20,120,110,.4); --sk4: #0c3220; --sk5: #145a41; --sk6: #1c786d; }
+.skin-skysunset { --sk1: rgba(255,120,60,.45); --sk2: rgba(200,70,160,.4); --sk3: rgba(255,200,110,.2); --sk4: #371610; --sk5: #662447; --sk6: #5a308d; }
+.skin-skydawn { --sk1: rgba(255,150,120,.42); --sk2: rgba(255,120,180,.3); --sk3: rgba(255,215,150,.22); --sk4: #2e1226; --sk5: #5e2445; --sk6: #833e55; }

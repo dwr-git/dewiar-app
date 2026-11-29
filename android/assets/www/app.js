@@ -368,7 +368,7 @@ const radio = (() => {
 let httpN = 0;
 const pendingHttp = {};
 N.on("http_chunk", e => { const p = pendingHttp[e.id]; if (p && p.onChunk) p.onChunk(e.text); });
-N.on("http_done", e => { const p = pendingHttp[e.id]; if (p) { delete pendingHttp[e.id]; p.resolve({ status: e.status, body: e.body, url: e.url || "" }); } });
+N.on("http_done", e => { const p = pendingHttp[e.id]; if (p) { delete pendingHttp[e.id]; p.resolve({ status: e.status, body: e.body, url: e.url || "", pre: e.pre || "" }); } });
 N.on("http_error", e => { const p = pendingHttp[e.id]; if (p) { delete pendingHttp[e.id];
   const err = new Error(netErr(e.error, p.url)); err.net = true; err.raw = String(e.error || ""); err.url = p.url || ""; p.reject(err); } });
 /* idle — поток ответа молчит дольше idle мс (мобильная связь «зависла», а соединение не рвётся) — обрываем сами
@@ -737,7 +737,8 @@ function hLoad() { try { return JSON.parse(prefGet("health") || "{}") || {}; } c
 function hSave(h) { try { prefSet("health", JSON.stringify(h)); } catch (e) { } }
 function hCount(k, n = 1) { const h = hLoad(); h[k] = (h[k] || 0) + n; hSave(h); }
 // «Чем пользуются» (13.11, владелец: «понять, чем пользуются и чем нет»): листы sh:имя и умения pt:имя — только имена и числа
-function hUse(k) { if (!/^(sh|pt):[a-z][a-z0-9_]{0,40}$/.test(k)) return; const h = hLoad(); h.uses = h.uses || {}; if (!(k in h.uses) && Object.keys(h.uses).length >= 150) return; h.uses[k] = (h.uses[k] || 0) + 1; hSave(h); }
+function hUse(k) { if (!/^(sh|pt):[a-z][a-z0-9_]{0,40}$|^holo_(ask|weather|news|story|show|miss)$/.test(k)) return;   // holo_ — «Лира показывает» (1.0.96)
+  const h = hLoad(); h.uses = h.uses || {}; if (!(k in h.uses) && Object.keys(h.uses).length >= 150) return; h.uses[k] = (h.uses[k] || 0) + 1; hSave(h); }
 /* «Голос без пауз» (04.11): подсказка в токенах и сколько из неё сервер взял из кэша начала запроса — как llm.last_usage */
 function usageOf(o) {
   const t = o.timings;                                         // llama.cpp: prompt_n — прочитано заново, cache_n — из кэша
@@ -931,7 +932,7 @@ function complaintsHtml() {
 const BUG_RX = /^(?:(?:сообщи|передай|напиши|отправь|скажи)\s+(?:разработчик\S*\s+)?(?:об?\s+)?(?:ошибк\S*|проблем\S*|баг\S*|сбо\S*)|отправь\s+жалобу(?:\s+разработчик\S*)?|пожалуйся(?:\s+разработчик\S*)?|(?:передай|скажи|напиши)\s+разработчик\S*)(?:\s*[:,.—-]\s*|\s+)?(?:что\s+)?([\s\S]*)$/i;
 /* Жалоба оборвалась на паузе (отчёт №90, 19.10: «передай разработчику приложения что» ушло как есть — «меня до конца
    дослушай»): хвост — служебное слово или пусто — переспросить и дописать следующую фразу к началу (как core/health.py). */
-const BUG_LEAD = /^(?:(?:этого\s+|этой\s+)?(?:приложени\S*|программ\S*|dewiar\S*|девиар\S*|лиры|ассистент\S*)\s*[,:]?\s*)?(?:что\s+|о\s+том,?\s+что\s+)?/i;
+const BUG_LEAD = /^(?:разработчик\S*\s*[,:—-]?\s*)?(?:(?:этого\s+|этой\s+)?(?:приложени\S*|программ\S*|dewiar\S*|девиар\S*|лиры|ассистент\S*)\s*[,:]?\s*)?(?:что\s+|о\s+том,?\s+что\s+)?/i;
 const BUG_TAIL = new Set("что чтобы и а но или в во на про о об у с со к ко по за для из от до когда если потому как где это вот ну типа не очень приложения программы мне меня там тут так".split(" "));
 function bugNote(raw) {
   const s = String(raw || "").trim().replace(/^[\s.,:;—-]+|[\s.,:;—-]+$/g, "").replace(BUG_LEAD, "").replace(/^[\s.,:;—-]+|[\s.,:;—-]+$/g, "");
@@ -940,18 +941,38 @@ function bugNote(raw) {
   if (BUG_TAIL.has(w[w.length - 1])) return [w.length > 2 ? s : "", true];
   return [s, false];
 }
-let bugPrefix = "";
+let bugPrefix = "", bugCtx = "";
+/* №1164 (28.11, как core/health.py): «да что за ерунда? сообщи о проблеме разработчикам» — просьба последним предложением;
+   без сути сразу после разговора — «передать то, что было?», «да» — жалоба с последними вопросами */
+function bugSplit(t) {
+  let m = t.match(BUG_RX); if (m) return ["", m];
+  const parts = t.trim().replace(/([.!?…])\s+/g, "$1\u0001").split("\u0001");   // без «взгляда назад» — старый Safari
+  if (parts.length > 1 && parts.length <= 4 && (m = parts[parts.length - 1].match(BUG_RX))) return [parts.slice(0, -1).join(" ").trim(), m];
+  return null;
+}
+function bugContext() {
+  const last = history.filter(x => x.role === "assistant" && x.t).pop();
+  if (!last || Date.now() - last.t > 6e5) return "";
+  return history.filter(x => x.role === "user" && typeof x.content === "string" && x.content.trim()).slice(-2)
+    .map(x => "«" + x.content.split("\n\n")[0].replace(/\s+/g, " ").trim().slice(0, 160) + "»").join("; ");
+}
 async function bugQuick(text) {
   const t = text.trim();
   let note;
   if (bugWait && Date.now() - bugWait < 40000) {
     bugWait = 0;
     if (/^(отмена|отмени|не надо|ничего|передумал\S*|забудь)\W*$/i.test(t)) { bugPrefix = ""; return { say: "Хорошо, не отправляю." }; }
-    note = (bugPrefix + " " + t).trim(); bugPrefix = "";
+    const ctx = bugCtx; bugCtx = "";
+    note = ctx && /^(да|ага|угу|давай|передай|отправь|конечно|да,?\s*(?:передай|отправь|это)|yes|yeah|sure|ok|okay)\W*$/i.test(t) ? ctx : (bugPrefix + " " + t).trim(); bugPrefix = "";
   } else {
-    const m = t.match(BUG_RX); if (!m) return null;
-    const [n, cut] = bugNote(m[1]);
-    if (cut) { bugWait = Date.now(); bugPrefix = n; return { say: n ? "Слушаю — договорите, что передать разработчику." : "Что случилось? Расскажите одной-двумя фразами — передам разработчику." }; }
+    const sp = bugSplit(t); if (!sp) return null;
+    const [pre, m] = sp;
+    let [n, cut] = bugNote(m[1]);
+    const rest = String(m[1] || "").replace(/^[\s.,:;—!?-]+|[\s.,:;—!?-]+$/g, "").replace(/^разработчик\S*/i, "").replace(/^[\s.,:;—!?-]+/, "");
+    const ctx = cut && !rest ? bugContext() : "";
+    if (pre && !n && !ctx) [n, cut] = bugNote(pre);
+    if (cut) { bugWait = Date.now(); bugPrefix = n; bugCtx = ctx ? (pre ? pre + " " : "") + "Проблема в разговоре выше, последние вопросы: " + ctx : "";
+      return { say: n ? "Слушаю — договорите, что передать разработчику." : ctx ? "Передать разработчику то, что сейчас было в разговоре? Скажите «да» — или расскажите, что случилось." : "Что случилось? Расскажите одной-двумя фразами — передам разработчику." }; }
     note = n;
   }
   try { const r = await complaintSend(note, S.who, false, "голосом"); return { say: gfix(`Передал разработчику — жалоба №${r.id}. Когда ответят или исправят, скажу. Спасибо, что помогаете!`) }; }
@@ -1278,7 +1299,8 @@ function lookAuto(looks, now = new Date()) {
   return pool[order[i]];
 }
 let lookHour = -1;          // «Сама — по времени дня»: сменился час — новое лицо без перезапуска (владелец 21.11)
-setInterval(() => { const h = new Date().getHours(); if (lookHour !== -1 && h !== lookHour && typeof applyPersona === "function") { try { applyPersona(); } catch (e) { } } lookHour = h; }, 60000);
+// сменился час — и тема («каждый день новая»: утром и вечером своя): applyLook сам зовёт applyPersona
+setInterval(() => { const h = new Date().getHours(); if (lookHour !== -1 && h !== lookHour && typeof applyLook === "function") { try { applyLook(); } catch (e) { } } lookHour = h; }, 60000);
 function lookIsAuto(p) { const pr = (S.looks || {})[p.id] || {}; return pr.auto !== undefined ? !!pr.auto : !("look" in pr); }
 function lookOf(p) {
   if (!p || !(p.looks || []).length || p.kids) return "";
@@ -1431,7 +1453,8 @@ function miniOrb(p) {          // значок персонажа без фот�
 // skins.js — общий с виджетом: все темы, и светлые (body.light — тёмный текст), и неоморфизм (body.neu — app.css)
 const PHONE_SKINS = (window.DEWIAR_SKINS || []).slice();
 const SKINS = PHONE_SKINS.length ? PHONE_SKINS.map(x => x.id) : ["brand"];
-const lookSkin = () => (SKINS.includes(S.skin) ? S.skin : SKINS.includes("neusky") ? "neusky" : SKINS[0]);   // 20.10: по умолчанию — «Небесный»
+const lookSkin = () => { const id = S.skin_auto === true && window.dewiarSkinAuto ? dewiarSkinAuto() : S.skin;   // «Тема — каждый день новая» (29.11)
+  return SKINS.includes(id) ? id : SKINS.includes("neusky") ? "neusky" : SKINS[0]; };   // 20.10: по умолчанию — «Небесный»
 // 28.10: звонки — пять, выбрал владелец (звуки Android Open Source Project, Apache 2.0); фирменный — «Пульс».
 // Прежние (Струна, Чаша, Колодец…) убраны: у кого были выбраны — звенит «Пульс» (Sounds.current).
 const ALARM_SOUNDS = [["signature", "Пульс · фирменный", "Ритм с басом — бодро и собранно"], ["noon", "Полдень", "Светлый грув с ударными"],
@@ -1446,6 +1469,7 @@ function applyLook(fromPersona) {
   const sk = window.dewiarSkin ? dewiarSkin(lookSkin()) : {};
   document.body.classList.toggle("light", !!sk.light);
   document.body.classList.toggle("neu", !!sk.neu);
+  document.body.classList.toggle("vivid", !!sk.vivid);
   try { const v = lookSkin() + (sk.light ? " light" : "") + (sk.neu ? " neu" : ""); if (D.pref("look_body") !== v) D.setPref("look_body", v); } catch (e) { }   // для index.html: тема до первой отрисовки
   // строка состояния и панель жестов — в цвет темы: светлым темам — светлые полосы и тёмные значки
   const bar = sk.neu ? getComputedStyle(document.body).getPropertyValue("--glass").trim() : (LOOK_BAR[sk.id] || "#0B0B10");
@@ -1477,6 +1501,7 @@ function setState(s) {
   if (state === "listening" && s === "idle" && S.sounds !== false) earcon("sleep");
   state = s;
   if (orb) orb.set({ state: s, level: s === "speaking" ? 0.3 : 0 });
+  if (holoP) { if (s === "speaking") holoP.speaking(true); else if (s === "listening" || s === "thinking") holoStop(true); else holoP.speaking(false); }
   $("#state").textContent = holdTalk && s === "listening" ? (holdCancel ? "Отпустите — отменить" : "Говорите · отпустите — отправлю") : STATE_RU[s] || "";
   $("#state").classList.toggle("idle", s === "idle");
   const sx = $("#stopx"); if (sx) sx.hidden = !(s === "thinking" || s === "speaking") || holdTalk;   // №560: «Стоп» без микрофона
@@ -1490,6 +1515,47 @@ function setState(s) {
   if (s === "idle") radio.resumeAfterTalk();
 }
 let radioDucked = false;
+/* «Лира показывает» (1.0.95, ui/assets/holo.js — тот же файл, что в виджете компьютера): объясняю или рассказываю —
+   портрет раскрывается в круглое окно с образом из частиц (Сатурн, кит, лиса в лесу, дождь), потом снова лицо.
+   Без лишнего запроса к модели; в лёгком режиме, без WebGL и на слабом телефоне — не показываем. «Ещё → Оформление →
+   Лёгкий режим» — переключатель «Образы из частиц». */
+let holoP = null, holoHost = null;
+function holoPlacePhone(host) {
+  // экран кончается на середине строки «Говорю · Стоп» — она лежит на его крае капсулой, как «Лира · Стоп» в виджете
+  const sb = $("#statebar").getBoundingClientRect(), h = Math.max(160, Math.round(sb.top + sb.height / 2));
+  const o = $("#orbwrap").getBoundingClientRect(), cx = o.left + o.width / 2, full = cx * 2 >= innerWidth - 4;
+  // планшет лёжа: портрет в левой колонке, ответ справа — экран только над левой колонкой
+  const w = full ? innerWidth : Math.round(cx * 2);
+  Object.assign(host.style, { left: "0px", top: "0px", width: w + "px", height: h + "px", borderRadius: "0", zIndex: "0" });   // под #stage (z 1): капсула и ответ — поверх экрана   // низ прямой (владелец 29.11: «скругления только по верху»)
+}
+const holoRelayoutPhone = () => { if (holoP && holoP.alive && holoHost) holoPlacePhone(holoHost); };
+window.addEventListener("resize", () => requestAnimationFrame(holoRelayoutPhone));
+function holoStop(fast) { if (holoP) { const p = holoP; holoP = null; p.stop(fast); } }
+function holoAfter(q, text) {
+  if (S.holo === false || liteState || !window.Holo || !orb || !Holo.ok() || !q || !text) return;
+  Holo.ready().then(() => {
+    if (holoP || q !== holoQ) return;
+    const pl = Holo.plan(q, text), el = Holo.eligible();
+    if (el) hUse(pl ? "holo_" + el : "holo_miss");             // пакет: показала / нечего показать — только вид
+    if (!pl) return;
+    // экран во всю ширину верха (как в виджете, владелец 29.11: «чтобы везде работало, и на телефоне»): от верха до строки
+    // «Говорю · Стоп», низ прямой; лицо перетекает в него из портрета
+    const wrap = $("#orbwrap"), host = document.createElement("div");
+    host.style.position = "fixed";
+    document.body.classList.add("holo-pill");               // строка состояния — капсулой (до замера: она меняет размер)
+    holoPlacePhone(host);
+    document.body.appendChild(host); holoHost = host;
+    const o = wrap.getBoundingClientRect(), hb = host.getBoundingClientRect();
+    holoP = Holo.play(host, $("#orb"), pl, { look: "banner", from: { x: o.left + o.width / 2 - (hb.left + hb.width / 2), y: o.top + o.height / 2 - (hb.top + hb.height / 2), s: Math.min(1, o.width * 0.8 / hb.width) },
+      tint: persona().color, voice: true,
+      onOpen: () => document.body.classList.add("holo-on"), onClose: () => document.body.classList.remove("holo-on", "holo-pill"),
+      onEnd: () => { host.remove(); if (holoHost === host) holoHost = null; } });
+    if (!holoP) { host.remove(); holoHost = null; document.body.classList.remove("holo-pill"); return; }
+    setTimeout(holoRelayoutPhone, 450); setTimeout(holoRelayoutPhone, 1300);
+    if (state === "speaking") holoP.speaking(true);
+  }).catch(() => {});
+}
+let holoQ = "";
 function toast(t, ms = 2200) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), ms); }
 /* Версия движка страниц (Android System WebView / Chrome): у части планшетов (Huawei без сервисов Google) он старый,
    и новое оформление может выглядеть иначе — в жалобе и пульсе видно, какой. -> " · WebView 99" или "" */
@@ -1680,6 +1746,9 @@ let sttSysUntil = 0;
 let sttNetUntil = 0, sttNetFails = [], sttNetRetryAt = 0;
 const STT_NET = [1, 2];                             // SpeechRecognizer.ERROR_NETWORK_TIMEOUT, ERROR_NETWORK
 const STT_DENIED = /ответил (40[1-3]|429)\b/;
+// 1.0.95 (владелец 29.11: «пропадает электричество — всё перестаёт работать»): сервер распознавания молчит (5xx, нет
+// связи, тайм-аут) — 10 минут слушает сам телефон, без ошибок на экране; потом снова пробуем сервер
+const STT_DOWN = /ответил 5\d\d\b|timed? ?out|timeout|failed to connect|unable to resolve|connection|connect|refused|reset|unreachable|EOF|нет связи/i;
 function sttServerUrl(u) { return u.replace(/\/+$/, "") + (/(transcriptions)$/.test(u) ? "" : "/audio/transcriptions"); }
 async function listen() {
   stopVoice();
@@ -1861,6 +1930,13 @@ N.on("stt_error", e => {
     if (/ответил 402\b/.test(String(e.msg || "")) && S.llm.cloud) { showCard(payCardHtml(null, true)); payCardWire(); }
     return;
   }
+  if (sttVia === "server" && e.code === -2 && STT_DOWN.test(String(e.msg || "")) && !STT_DENIED.test(String(e.msg || "")) && D.recognizer() && !heardPartial && !dict) {
+    vCount("stt_down"); plog("warn", "распознавание: сервер молчит — 10 минут слушает телефон: " + clip(e.msg, 160));
+    sttSysUntil = Date.now() + 10 * 60e3; setState("idle"); showYou("");
+    toast("Сервер распознавания не отвечает — пока слушает сам телефон. Скажите ещё раз.", 5000);
+    setTimeout(() => { if (state === "idle" && !busy) listen(); }, 700);
+    return;
+  }
   if (sttVia === "system" && STT_NET.includes(e.code) && !heardPartial && !dict) {
     const now = Date.now(); sttNetFails = sttNetFails.filter(t => now - t < 600e3).concat(now); vCount("stt_net");
     const c = Date.now() < sttSysUntil ? null : cloudEars();
@@ -1993,7 +2069,7 @@ function say(text, retry = 0) {
   const tsp = tn ? DewiarTone.speedOf(tn) : 1;
   if (tn) window.DEWIAR_TONE = { tone: tn, at: Date.now() };
   const cv = (S.tts.engine === "cloud" || (S.tts.engine === "system" && !ttsOk())) ? cloudVoice() : null;
-  const srvDown = Date.now() - srvVoiceDownAt < 120e3 && ttsOk();   // голос сервера только что не ответил — пока свой
+  const srvDown = Date.now() - srvVoiceDownAt < 600e3 && ttsOk();   // голос сервера не ответил — 10 минут свой (1.0.95: было 2 — при отключении света каждая фраза ждала отказа)
   const fem = persona().gender === "female";
   if (S.tts.engine === "eleven" && S.tts.el_key) {           // ElevenLabs своим ключом: голос героя или героини
     const vid = (fem ? S.tts.el_voice_f : S.tts.el_voice_m) || EL_VOICES[fem ? "f" : "m"];
@@ -2581,6 +2657,17 @@ function wellFormed(o) {
   return o;
 }
 let NO_GZ = "";                         // адрес облака Dewiar, не принявший сжатый запрос (сайт старше 1.0.67)
+/* «Голос без пауз», 1.0.94 (как core/llm.py _pre_pack): правила и описания действий — 90 % запроса, одинаковые от хода к
+   ходу; облаку, которое это умеет (X-Dewiar-Pre-On), — один раз (dewiar_pre_put), дальше — отпечаток (dewiar_pre) и новое.
+   Сайт забыл — 409 pre_unknown, тогда целиком. Отпечаток — не криптография: хранится под ключом этого человека. */
+let PRE_ON = "";
+const PRE_OK = new Set();
+function preHash(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57, h3 = 0x9e3779b1, h4 = 0x85ebca6b;
+  for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); h3 = Math.imul(h3 ^ c, 2246822507); h4 = Math.imul(h4 ^ c, 3266489909); }
+  return [h1, h2, h3, h4, str.length].map(x => (x >>> 0).toString(16).padStart(8, "0")).join("");
+}
 async function llmStream(messages, tools, onText, signal, opt = {}) {
   const model = await resolveModel();
   const think = opt.think != null ? !!opt.think : thinkMode() === "on";
@@ -2777,9 +2864,24 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
   // заголовок сжатия требует CORS-предзапроса) шлют как раньше
   const gz = !D.web && !D.mock && !ollama && brainKind() === "dewiar" && NO_GZ !== llmBase();
   if (gz) hdr["Content-Encoding"] = "gzip";
-  const r = await http("POST", url, { headers: hdr, body, stream: true, timeout: 180000, signal, idle: opt.idle || 75000,
+  let wire = body, preH = "", preMode = "";
+  const m0 = body.messages && body.messages[0];
+  if (gz && PRE_ON === llmBase() && m0 && m0.role === "system" && typeof m0.content === "string" && S.llm.pre !== false) {
+    preH = preHash(JSON.stringify([m0.content, body.tools || []]));
+    if (PRE_OK.has(llmBase() + "|" + preH) && !opt.preFull) {
+      wire = Object.assign({}, body, { messages: body.messages.slice(1), dewiar_pre: preH }); delete wire.tools; preMode = "use";
+    } else { wire = Object.assign({}, body, { dewiar_pre_put: preH }); preMode = "put"; }
+  }
+  const r = await http("POST", url, { headers: hdr, body: wire, stream: true, timeout: 180000, signal, idle: opt.idle || 75000,
     onChunk: (chunk) => { if (err) return; buf += chunk; const parts = buf.split("\n"); buf = parts.pop(); try { parts.forEach(line); } catch (e) { err = e; } } });
   if (buf) { try { line(buf); } catch (e) { err = err || e; } }
+  { const [on, ph] = String(r.pre || "").split("|");
+    if (on === "on" && brainKind() === "dewiar") PRE_ON = llmBase();
+    if (preH && ph === preH) PRE_OK.add(llmBase() + "|" + preH); }
+  if (r.status === 409 && preMode === "use" && /pre_unknown/.test(String(r.body || ""))) {
+    PRE_OK.delete(llmBase() + "|" + preH); plog("info", "Dewiar cloud: the site forgot the request start — sending it whole");
+    return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { preFull: true }));
+  }
   if (!err) { gateEnd(); feedInner("", true); }      // остаток, придержанный на случай разрезанного тега
   if (r.status >= 400 && gz && (r.status === 400 || r.status === 415) && /bad_request|Нужен JSON|gzip/i.test(String(r.body || ""))) {
     NO_GZ = llmBase(); plog("info", "Dewiar cloud: gzip request rejected (old site) — sending uncompressed");
@@ -3418,6 +3520,7 @@ async function ask(text, opts = {}) {
       turnMedia && turnMedia.length ? { img: turnMedia.map(x => ({ src: x.src, full: x.full, page: x.page, title: x.title, author: x.author, license: x.license })) } : {})); saveH(); convAfter();
     if (!opts.hidden) { dayTurn(text, (sink.text() || final).trim() || quiet); try { dayLogAdd(text, (sink.text() || final).trim() || quiet); } catch (x) { } }
     if (turnAbort === ctl) frameAnswer(sink.text() || final);
+    if (turnAbort === ctl && !opts.hidden) { holoQ = text; holoAfter(text, (sink.text() || final).trim()); }   // «Лира показывает»
     netRecovered(); fsMark("answer"); hCount("turns"); hCount("net_ok"); pauseOk(); setTimeout(() => { try { noticeOffer(); } catch (e) { } }, 4000);
     if (isRefused(sink.text() || final)) hCount("refused");
     if (S.llm.cloud) setTimeout(() => cloudBalance(false).catch(() => {}), 1500);
@@ -6695,9 +6798,12 @@ function renderLookPanel() {
   box.innerHTML = `<div class="card plook"><b>Образ ${esc(p.name === "Лира" ? "Лиры" : p.name === "Патрик" ? "Патрика" : p.name)}</b>`
     + `<div class="plg">${all.map(x => `<button class="${x.id === cur ? "on" : ""}" data-l="${esc(x.id)}"><img src="${x.img}" alt="" loading="lazy"><span>${esc(x.name)}</span></button>`).join("")}</div>`
     + `<div class="sw" style="margin:12px 0 0"><div>Сама — по времени дня<small>Каждый час — новый образ, ночью — домашний</small></div>`
-    + `<label class="tg"><input type="checkbox" id="plook-auto" ${auto ? "checked" : ""}><i></i></label></div></div>`;
+    + `<label class="tg"><input type="checkbox" id="plook-auto" ${auto ? "checked" : ""}><i></i></label></div>`
+    + `<div class="sw" style="margin:10px 0 0"><div>Тема — каждый день новая<small>Днём — любая, вечером — тёмная</small></div>`
+    + `<label class="tg"><input type="checkbox" id="pskin-auto" ${S.skin_auto === true ? "checked" : ""}><i></i></label></div></div>`;
   $$("#plook .plg button").forEach(b => b.onclick = () => { setLook(b.dataset.l); renderLookPanel(); });
   $("#plook-auto").onchange = (e) => { setLook(undefined, e.target.checked); renderLookPanel(); };
+  $("#pskin-auto").onchange = (e) => { S.skin_auto = e.target.checked; saveS(); applyLook(); };   // 29.11, по умолчанию выкл.
 }
 /* своя память у персонажа (0.56): «Общая» — одна на всех, «Своя» — помнит только то, что рассказали ему (синхронизируется) */
 function renderMemPanel() {
@@ -8107,7 +8213,6 @@ function appsHtml() {
     t.push(["month", "Мой месяц", "дела и траты"], ["radio", "Радио", "станции и жанры"], ["senior", "Для старших", "лекарства и присмотр"], ["tricks", "Что я умею", "фразы-примеры"], ["lessons", "Видеоуроки", "мультфильмы по минуте"], ["qa", "Вопрос — ответ", "как сделать…"], ["news", "Что нового", "в этой версии"]);
     return `<div class="apps">${t.map(([k, n, sub]) => `<button class="app a-${k}" data-app="${k}"><span class="ai"><svg viewBox="0 0 24 24">${APPS_IC[k]}</svg></span><b>${n}</b><small>${sub}</small></button>`).join("")}</div>`;
   }
-  t.push(["soul", "Душа", "дневник и характер"]);
   if (!kidsOn()) t.push(["clients", window.t("apps.clients"), window.t("apps.clients_d")]);   // 0.9.32: отчёты 657, 658 — бизнес-инструменты и на телефоне
   if (!kidsOn() && typeof blogHas === "function" && blogHas()) t.push(["blog", window.t("phone.blog.title"), blogDraftsN() ? window.t("phone.blog.app_n", { n: blogDraftsN() }) : window.t("phone.blog.app_d")]);   // 0.93: статьи своего сайта
   if (!kidsOn()) t.push(["work", "Работа", wkJobs().length ? "поручения" : "для сотрудников"]);   // 28.10, владелец: «при чём здесь „по коду“»
@@ -8115,8 +8220,10 @@ function appsHtml() {
   if (!kidsOn()) t.push(["month", "Мой месяц", "дела и траты"]);
   if (!kidsOn()) t.push(["safe", "Сейф", "пароли с компьютера"]);       // 03.11: пароли — подглядеть с телефона (safe.js)
   t.push(["radio", "Радио", "станции и жанры"]);
-  t.push(["tricks", "Что я умею", "фразы-примеры"], ["course", "Курсы", "урок в день"], ["lessons", "Видеоуроки", "мультфильмы по минуте"], ["qa", "Вопрос — ответ", "как сделать…"]);
+  t.push(["course", "Курсы", "урок в день"], ["lessons", "Видеоуроки", "мультфильмы по минуте"], ["qa", "Вопрос — ответ", "как сделать…"]);
   t.push(["pc", window.t("apps.pc"), window.t("apps.pc_d")]);           // 0.9.32: что есть только на компьютере и как поручить ему отсюда (отчёт 658)
+  // вычитание 28.11 (как «Ещё» в студии): «на раз» — в конце: душа, что я умею, режимы, что нового
+  t.push(["soul", "Душа", "дневник и характер"], ["tricks", "Что я умею", "фразы-примеры"]);
   t.push(["senior", "Для старших", "для мамы и папы"], ["kids", "Детский режим", kidsOn() ? "включён" : "для ребёнка"], ["news", "Что нового", "в этой версии"]);
   return `<div class="apps">${t.map(([k, n, sub]) => `<button class="app a-${k}${k === "lessons" && lsnNew().length ? " new" : ""}" data-app="${k}"><span class="ai"><svg viewBox="0 0 24 24">${APPS_IC[k]}</svg></span><b>${n}</b><small>${sub}</small></button>`).join("")}</div>`;
 }
@@ -8431,6 +8538,8 @@ function renderSettings() {
     liteApply();
     if (setTab === "lite") h.push(`<div class="card"><label class="f" style="margin-top:0"><span>Для слабых телефонов и экономии батареи</span><select id="ap-lite">${opt([["auto", "Сам, когда нужно"], ["on", "Всегда"], ["off", "Никогда"]], S.lite || "auto")}</select></label>
       <p class="hint" id="lite-now" style="margin:6px 2px 0">${liteOn() ? `Сейчас включён: ${esc(liteWhyNow)}.` : "Сейчас выключен."} Портрет в покое неподвижен, проверки реже, «Близкие» без постоянной связи — раз в 15 минут.</p></div>`);
+    if (setTab === "lite") h.push(`<div class="card"><div class="sw" style="margin:0"><div>Образы из частиц<small>Когда я объясняю или рассказываю сказку, портрет раскрывается в окно с тем, о чём речь: Сатурн, кит, лиса в лесу, дождь. В лёгком режиме не показываю.</small></div>
+      <label class="tg"><input type="checkbox" id="ap-holo" ${S.holo !== false ? "checked" : ""}><i></i></label></div></div>`);
     // звук напоминаний: свои мягкие мелодии (Sounds.java, res/raw), системный или свой файл; ▶ — послушать
     const snd = (() => { try { return JSON.parse(D.alarmSound ? D.alarmSound() : "{}"); } catch (e) { return {}; } })();
     if (setTab === "sound" && D.notice) h.push(`<div class="card"><div class="sw" style="margin:0"><div>Лира заметила<small>Дождь или снег сегодня, жара, мороз, день рождения близкого — одно уведомление, когда есть повод; не чаще раза в день и не ночью.${S.notice && S.notice.on && !wqHome() ? " Скажите Лире свой город — и она будет предупреждать о погоде." : ""}</small></div>
@@ -8543,13 +8652,14 @@ function wireSettings(info) {
     const ok = await pulseSend(); r.className = ok ? "res ok" : "res bad";
     r.textContent = ok ? "Готово — обновите список «Где» в кабинете." : (S.pulse === false ? "«Анонимный пульс» выключен — включите его ниже, и телефон появится." : "Не получилось — проверьте интернет."); };
   if ($("#ap-lang")) $("#ap-lang").onchange = (e) => { S.lang = e.target.value; saveS(); if (window.dwSetLang) dwSetLang(S.lang, phoneSysLang()); lang2Apply(); };
-  $$(".skm").forEach(b => b.onclick = () => { S.skin = b.dataset.skin; saveS(); applyLook(); $$(".skm").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); });
+  $$(".skm").forEach(b => b.onclick = () => { if (S.skin_auto) toast("Тема больше не меняется сама — включить снова можно в образе персонажа"); S.skin = b.dataset.skin; S.skin_auto = false; saveS(); applyLook(); $$(".skm").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); });
     const c = PHONE_SKINS.find(x => x.id === b.dataset.skin), n = $("#sk-now"); if (c && n) n.innerHTML = `Сейчас — <b>${esc(c.name)}</b>${c.sub ? `<small>${esc(c.sub)}</small>` : ""}`; });
   if (g("ap-fx")) g("ap-fx").onchange = () => { S.voice_fx = g("ap-fx").value; saveS(); applyLook(); };
   if (g("ap-tilt")) g("ap-tilt").onchange = () => { S.tilt = g("ap-tilt").checked; saveS(); tiltSync(); };
   $$("[data-feat]").forEach(x => x.onchange = () => { S.features = Object.assign({}, S.features || {}, { [x.dataset.feat]: x.checked }); saveS(); featApply();
     if (x.dataset.feat === "close" && g("ft-sub")) g("ft-sub").classList.toggle("off", !x.checked);
     toast(x.checked ? "Включено" : "Выключено — включить можно здесь же", 2200); });
+  if (g("ap-holo")) g("ap-holo").onchange = () => { S.holo = g("ap-holo").checked; saveS(); if (!S.holo) holoStop(true); };   // «Лира показывает» (1.0.95)
   if (g("ap-lite")) g("ap-lite").onchange = () => { S.lite = g("ap-lite").value; saveS(); liteApply();
     g("lite-now").textContent = (liteOn() ? `Сейчас включён: ${liteWhyNow}.` : "Сейчас выключен.") + " Портрет в покое неподвижен, проверки реже, «Близкие» без постоянной связи — раз в 15 минут."; };
   // звук напоминаний: нажатие — выбрать и послушать (ещё раз — стоп); «Свой звук» без файла — сразу выбор файла
@@ -10247,8 +10357,9 @@ function personaEditor(id) {
       <label class="f"><span>Кто это — одной строкой</span><input id="pe-role" maxlength="60" value="${esc(x.role || "")}" placeholder="подруга, тренер по английскому, бизнес-советник"></label>
       <label class="f"><span>Характер и как говорит</span><textarea id="pe-about" rows="4" maxlength="1200" placeholder="Весёлая, отвечает коротко, любит шутить; разбирается в фитнесе и питании. Обращается на «ты».">${esc(x.about || "")}</textarea></label>
       <div class="pe-colors" id="pe-c">${PE_COLORS.map(c => `<button data-c="${c}" style="--c:${c}" class="${c === x.color ? "on" : ""}" aria-label="Цвет ${c}"></button>`).join("")}</div>
-      <p class="hint" style="margin:6px 0 10px">Облик, имя и характер — на этом телефоне; с синхронизацией — и на компьютере. Голос — по полу: женский или мужской. Знания из своих документов — в листе «Кто отвечает» → «Знания».</p>
+      <p class="hint" style="margin:6px 0 10px">Облик, имя и характер — на этом телефоне; с синхронизацией — и на компьютере. Голос — по полу: женский или мужской.</p>
       <button class="btn p w" id="pe-save">Сохранить</button>
+      <button class="btn w" id="pe-kb" style="margin-top:8px">Знания: документы для ответов</button>
       ${x.id ? `<button class="btn w" id="pe-del" style="margin-top:8px">Удалить персонажа</button>` : ""}
       <div class="res" id="pe-res"></div></div>`;
   const showAva = () => { $("#pe-img").innerHTML = peAvatar ? `<img src="${peAvatar}" alt="">` : `<i>+</i>`; };
@@ -10259,18 +10370,24 @@ function personaEditor(id) {
     const f = ev.target.files && ev.target.files[0]; if (!f) return;
     try { peAvatar = await squareAvatar(f, 384); showAva(); } catch (e) { $("#pe-res").className = "res bad"; $("#pe-res").textContent = "Фото не открылось: " + e.message; }
   };
-  $("#pe-save").onclick = () => {
+  /* 28.11 (человек на скриншоте: «добавить базу данных» в «Своём персонаже»): знания — тем же листом «Кто отвечает»,
+     но отсюда одной кнопкой: сохранить персонажа и сразу открыть выбор его баз */
+  $("#pe-kb").onclick = () => { if (!save(true)) return; $("#who").click();
+    setTimeout(() => { const k = $("#pkb"); if (k) k.scrollIntoView({ block: "start", behavior: "smooth" }); if ($("#kb-edit")) kbPicker(S.persona); }, 350); };
+  $("#pe-save").onclick = () => save(false);
+  function save(quiet) {
     const name = $("#pe-name").value.trim().replace(/\s+/g, " "), r = $("#pe-res");
-    if (!/^[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё -]{1,23}$/.test(name)) { r.className = "res bad"; r.textContent = "Имя — буквами, от двух до 24: на него персонаж будет откликаться."; return; }
+    if (!/^[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё -]{1,23}$/.test(name)) { r.className = "res bad"; r.textContent = "Имя — буквами, от двух до 24: на него персонаж будет откликаться."; return false; }
     const clash = PERSONAS.find(p => p.id !== x.id && p.name.toLowerCase().replace(/ё/g, "е") === name.toLowerCase().replace(/ё/g, "е"));
-    if (clash) { r.className = "res bad"; r.textContent = `Имя «${clash.name}» уже занято — выберите другое.`; return; }
+    if (clash) { r.className = "res bad"; r.textContent = `Имя «${clash.name}» уже занято — выберите другое.`; return false; }
     const v = { id: x.id || uid("u"), name, gender: ($("#pe-g .on") || {}).dataset ? $("#pe-g .on").dataset.g : "female",
       role: $("#pe-role").value.trim(), about: $("#pe-about").value.trim(), color: ($("#pe-c .on") || { dataset: { c: PE_COLORS[0] } }).dataset.c, avatar: peAvatar };
     const l = myPersonas().filter(q => q.id !== v.id); l.push(v);
-    try { prefSet("my_personas", JSON.stringify(l)); } catch (e) { r.className = "res bad"; r.textContent = "Не сохранилось: " + e.message; return; }
+    try { prefSet("my_personas", JSON.stringify(l)); } catch (e) { r.className = "res bad"; r.textContent = "Не сохранилось: " + e.message; return false; }
     myPersonasApply(); S.persona = v.id; saveS(); applyPersona(); closeSheets(); syncSoon();
-    showYou(""); showBot(`${v.name} — с вами. Зовите по имени.`); say(gfix(`Привет! Это ${v.name}.`));
-  };
+    showYou(""); showBot(`${v.name} — с вами. Зовите по имени.`); if (!quiet) say(gfix(`Привет! Это ${v.name}.`));
+    return true;
+  }
   if ($("#pe-del")) $("#pe-del").onclick = () => {
     if (!confirm(`Удалить персонажа «${x.name}»? Разговор и заметки останутся.`)) return;
     prefSet("my_personas", JSON.stringify(myPersonas().filter(q => q.id !== x.id)));
@@ -11072,6 +11189,38 @@ N.on("pause", () => { if (state === "listening") stopListen(), setState("idle");
 /* Что пришло снаружи (MainActivity.handle): при запуске — через Dewiar.takeIntent(), когда страница уже открыта — событием
    intent. listen — кнопка помощника, type — ярлык «написать», say — текст из «Поделиться», import — файл настроек,
    link — ссылка dewiar:// (QR с настройками или адрес сервера). */
+/* 1.0.94 (человек 28.11: «записываю разговоры, потом расшифровываю, чтобы ничего не забыть — файлом записи с телефона в Dewiar
+   не поделиться»): запись из «Поделиться» расшифровывает сервер распознавания (тот же, что слушает голос; AudioFile.java режет
+   на куски и шлёт по очереди), текст — заметкой в папку «Разговоры» и вложением в поле ввода: «Кратко… дела — запиши». */
+let audioJob = null;
+function audioShared(name) {
+  closeSheets();
+  const ce = cloudEars();
+  const c = S.stt.engine === "server" && S.stt.url ? { url: S.stt.url, key: S.stt.key || "", model: S.stt.model || "" } : ce ? { url: ce.url, key: ce.key, model: "gigaam" } : null;
+  if (!c || !D.transcribeShared) {
+    showBot("Чтобы расшифровать запись, нужно распознавание на сервере: войдите аккаунтом dewiar.pro (Настройки → Мозг) или укажите свой сервер распознавания (Настройки → Слух).");
+    return;
+  }
+  audioJob = { id: uid("a"), name: name || "запись" };
+  setState("thinking"); showBot(`Расшифровываю «${audioJob.name}»…`, "wait");
+  D.transcribeShared(audioJob.id, sttServerUrl(c.url), c.key, c.model);
+}
+N.on("audio_progress", e => { if (audioJob && e.id === audioJob.id) showBot(`Расшифровываю «${audioJob.name}»: готово ${Math.round((e.sec || 0) / 6) / 10} мин…`, "wait"); });
+N.on("audio_error", e => { if (!audioJob || e.id !== audioJob.id) return; audioJob = null; setState("idle");
+  showBot("Не получилось расшифровать запись: " + String(e.error || "")); });
+N.on("audio_text", e => {
+  if (!audioJob || e.id !== audioJob.id) return;
+  const nm = String(e.name || audioJob.name), text = String(e.text || "").trim();
+  audioJob = null; setState("idle");
+  if (!text) { showBot("В записи не нашлось речи."); return; }
+  const n = notes();
+  n.push({ id: uid("n"), title: "Разговор: " + nm.replace(/\.[a-z0-9]{2,4}$/i, ""), text, time: Date.now(), folder: "Разговоры" }); saveNotes(n);
+  attached = attached.concat([{ kind: "text", name: "Расшифровка «" + nm + "»", text: text.slice(0, ATT_TEXT), cut: text.length > ATT_TEXT }]).slice(0, ATT_MAX);
+  renderAtts(); $("#typebox").classList.add("on");
+  if (!$("#typed").value) { $("#typed").value = "Кратко: о чём разговор и о чём договорились. Дела из него — запиши."; typedGrow(); }
+  showBot(`Расшифровка (${Math.max(1, Math.round((e.sec || 0) / 60))} мин) — в заметках, папка «Разговоры». Отправьте — выделю главное и дела.`);
+  setTimeout(() => $("#typed").focus(), 300);
+});
 function handleIntent(e) {
   if (!e || !e.action) return;
   if (e.action === "listen") { closeSheets(); listen(); }
@@ -11082,6 +11231,7 @@ function handleIntent(e) {
     closeSheets(); attached = attached.concat((e.images || []).map((url, i) => ({ kind: "image", name: "фото " + (i + 1), url }))).slice(0, ATT_MAX);
     renderAtts(); $("#typebox").classList.add("on"); if (e.text && !$("#typed").value) { $("#typed").value = String(e.text).slice(0, 2000); typedGrow(); }
     $("#typed").placeholder = "Например: напомни завтра в 10"; setTimeout(() => $("#typed").focus(), 300); }
+  else if (e.action === "audio") audioShared(e.name);         // 1.0.94: запись разговора — расшифровать
   else if (e.action === "note") openNoteSoon(e.id);           // «Посмотреть вложения» в окне напоминания
   else if (e.action === "capture") captureStart();             // значок «Записать» на рабочем столе
   else if (e.action === "import") { try { const m = JSON.parse(e.text); if (!cfgAsk(m)) return; applyConfig(m, ""); showBot("Настройки с компьютера применены. Мозг: " + brainName() + "."); } catch (x) { showBot("Файл настроек не подошёл: " + x.message, "err"); } }

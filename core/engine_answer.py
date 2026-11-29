@@ -64,7 +64,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         # 24.10 (владелец: «попросил обновиться — нет; „а теперь“ — она что-то не связанное»): короткое «а теперь?»,
         # «ещё раз», «проверь ещё раз» сразу после быстрой команды без модели — та же команда ещё раз
         lq = getattr(self, "_last_quick", None)
-        if not raw and not quiet and not images and lq and time.monotonic() - lq[1] < 600 and REPEAT_RX.match(text):
+        if not raw and not quiet and not images and lq and time.monotonic() - lq[1] < 600 and REPEAT_RX.match(text) \
+                and not __import__("conversation").is_new_conversation(lq[0]):   # «ещё раз» не стирает разговор второй раз
             log.info("🔁 «%s» — повторяю «%s»", text, lq[0])
             text = lq[0]
         if not raw and not quiet and not images and self.alarm and not via and self._alarm_voice(text):
@@ -229,6 +230,10 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         if handoff:
             self.emit("handoff", **{"from": prev, "to": handoff, "name": self.personas.get(handoff)["name"],
                                     "role": self.personas.get(handoff).get("role", "")})
+        # стенд 29.11 («Из отчётов», обе модели 0 из 3): «Найди курс евро» (модель) → «попробуй ещё раз» — и «Хорошо, начинаем с
+        # чистого листа»: повторялась последняя БЫСТРАЯ команда (сброс разговора в начале), хотя после неё отвечала модель.
+        # «Ещё раз» — про последний ход; ход модели — забываем быструю команду
+        self._last_quick = None
         with self._turn_lock:
             self._cancel_locked()
             self.turn_n += 1
@@ -891,7 +896,10 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     else:
                         log.info("Модель %s не приняла картинку (%s) — отвечаю без неё", prof.get("model"), e)
                         from health import why_kind
-                        if why_kind(e) != "timeout":         # не дождались — не значит «не видит» (№885: сервер был медленным)
+                        # «не видит картинок» запоминаем только по отказу самой модели (400/422 или непонятная ошибка):
+                        # не дождались (№885), занято/429, нет связи, ключ, заряд, 5xx — временное, а не «слепая» на 15 минут
+                        # (№1150, 28.11: после одного 429 Лира четверть часа не видела картинок)
+                        if why_kind(e) in ("rejected", "other"):
                             self._blind.add(blind_key)
                         msgs = _drop_images(msgs)
                         events = stream_events(prof, system, msgs, cancel=turn.cancel, tools=specs or None)
@@ -911,6 +919,10 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                             for k_ in ("t_conn", "t_tls", "t_sent", "t_hdr", "t_line"):   # 1.0.70: и дорога по шагам
                                 if wi.get(k_):
                                     self.lat.mark(k_[2:], wi[k_])
+                            if wi.get("kb"):
+                                self.lat.info("kb", wi["kb"])
+                            if wi.get("pre"):                  # 1.0.94: «только новое» — use / put
+                                self.lat.info("pre", wi["pre"])
                     if turn.cancel.is_set():
                         break
                     if kind == "tools":
@@ -1059,19 +1071,28 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         except Exception:  # noqa: BLE001
                             log.debug("правило общения", exc_info=True)
                 if not calls and not turn.cancel.is_set() and step < 5 and specs and not saved_checked and not gate_only and not info_q:
-                    fix = reminder_missing(text, turn.full, called) or money_claim(text, step_text, called) \
-                        or saved_claim(text, step_text, called) \
-                        or (note_claim(text, step_text, called) if "save_note" in {x.get("name") for x in specs or []} else "") \
-                        or call_claim(text, step_text, called) \
-                        or mail_claim(text, step_text, self._mail_on(), called) \
-                        or (mail_fresh_missing(text, step_text, self._mail_on(), set(called) | set(getattr(turn, "mail_fetched", ()) or ()))
-                            if "read_emails" in {x.get("name") for x in specs or []} else "") \
-                        or found_pics_claim(text, step_text, called) \
-                        or action_claim(text, step_text, called) or bare_done(text, step_text, called) \
-                        or (task_claim(step_text, called) if any(x.get("name") == "start_task" for x in specs or []) else "")
+                    # 29.11: какая именно проверка сработала — в журнал, в пульс (chk_<имя>, только числа) и в журнал промахов:
+                    # «Сказала „готово“» срабатывало и на «привет, что ты умеешь?» — без имени не найти, какая врёт
+                    _names = {x.get("name") for x in specs or []}
+                    _checks = (("reminder", lambda: reminder_missing(text, turn.full, called)), ("money", lambda: money_claim(text, step_text, called)),
+                               ("saved", lambda: saved_claim(text, step_text, called)),
+                               ("note", lambda: note_claim(text, step_text, called) if "save_note" in _names else ""),
+                               ("call", lambda: call_claim(text, step_text, called)),
+                               ("mail", lambda: mail_claim(text, step_text, self._mail_on(), called)),
+                               ("mail_fresh", lambda: mail_fresh_missing(text, step_text, self._mail_on(), set(called) | set(getattr(turn, "mail_fetched", ()) or ()))
+                                if "read_emails" in _names else ""),
+                               ("pics", lambda: found_pics_claim(text, step_text, called)), ("action", lambda: action_claim(text, step_text, called)),
+                               ("done", lambda: bare_done(text, step_text, called)),
+                               ("task", lambda: task_claim(step_text, called) if "start_task" in _names else ""))
+                    fix, fired = "", ""
+                    for fired, fn_ in _checks:
+                        fix = fn_()
+                        if fix:
+                            break
                     if fix:
                         saved_checked = True
-                        log.info("✋ Сказала «готово/записала» или не поставила просимое напоминание — прошу сделать")
+                        self.day_miss("claim_" + fired, turn.asked or text, step_text)
+                        log.info("✋ Сказала «готово/записала» или не поставила просимое напоминание (%s) — прошу сделать", fired)
                         retract()
                         msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, {"role": "user", "content": fix}]
                         if turn.full.strip() and not turn.full.endswith(" "):

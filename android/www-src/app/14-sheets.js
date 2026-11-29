@@ -81,9 +81,12 @@ function renderLookPanel() {
   box.innerHTML = `<div class="card plook"><b>Образ ${esc(p.name === "Лира" ? "Лиры" : p.name === "Патрик" ? "Патрика" : p.name)}</b>`
     + `<div class="plg">${all.map(x => `<button class="${x.id === cur ? "on" : ""}" data-l="${esc(x.id)}"><img src="${x.img}" alt="" loading="lazy"><span>${esc(x.name)}</span></button>`).join("")}</div>`
     + `<div class="sw" style="margin:12px 0 0"><div>Сама — по времени дня<small>Каждый час — новый образ, ночью — домашний</small></div>`
-    + `<label class="tg"><input type="checkbox" id="plook-auto" ${auto ? "checked" : ""}><i></i></label></div></div>`;
+    + `<label class="tg"><input type="checkbox" id="plook-auto" ${auto ? "checked" : ""}><i></i></label></div>`
+    + `<div class="sw" style="margin:10px 0 0"><div>Тема — каждый день новая<small>Днём — любая, вечером — тёмная</small></div>`
+    + `<label class="tg"><input type="checkbox" id="pskin-auto" ${S.skin_auto === true ? "checked" : ""}><i></i></label></div></div>`;
   $$("#plook .plg button").forEach(b => b.onclick = () => { setLook(b.dataset.l); renderLookPanel(); });
   $("#plook-auto").onchange = (e) => { setLook(undefined, e.target.checked); renderLookPanel(); };
+  $("#pskin-auto").onchange = (e) => { S.skin_auto = e.target.checked; saveS(); applyLook(); };   // 29.11, по умолчанию выкл.
 }
 /* своя память у персонажа (0.56): «Общая» — одна на всех, «Своя» — помнит только то, что рассказали ему (синхронизируется) */
 function renderMemPanel() {

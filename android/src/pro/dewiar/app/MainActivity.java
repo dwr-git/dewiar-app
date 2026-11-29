@@ -26,6 +26,7 @@ import org.json.JSONObject;
  *  намерения (кнопка помощника, ярлыки, ссылки dewiar://, «Поделиться») и кнопка «Назад».
  *  Слух, голос и радио живут в Speech, Tts, Radio; радио одно на приложение и переживает пересоздание экрана. */
 public class MainActivity extends Activity implements Net.Sink {
+    volatile Uri sharedAudio;                         // 1.0.94: запись из «Поделиться» — до расшифровки (AudioFile)
     WebView web;
     android.widget.FrameLayout root;                   // корень окна: на Android 15+ — отступы под панели (Compat.edgeInsets)
     Speech speech;
@@ -198,6 +199,10 @@ public class MainActivity extends Activity implements Net.Sink {
                 for (Uri u : us) { if (imgs.length() >= 4) break; String d = image(u); if (!d.isEmpty()) imgs.put(d); }
                 String t = i.getStringExtra(Intent.EXTRA_TEXT);
                 if (imgs.length() > 0) pending = new JSONObject().put("action", "images").put("images", imgs).put("text", t == null ? "" : t);
+            } else if (Intent.ACTION_SEND.equals(a) && String.valueOf(i.getType()).startsWith("audio/")) {
+                // 1.0.94: запись разговора — расшифровать (страница зовёт transcribeShared с адресом распознавания)
+                Uri st = i.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (st != null) { sharedAudio = st; pending = new JSONObject().put("action", "audio").put("name", AudioFile.name(this, st)); }
             } else if (Intent.ACTION_SEND.equals(a)) {
                 Uri st = i.getParcelableExtra(Intent.EXTRA_STREAM);
                 String t = i.getStringExtra(Intent.EXTRA_TEXT);

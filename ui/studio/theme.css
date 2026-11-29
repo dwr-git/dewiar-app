@@ -15,6 +15,19 @@ html.st-skin:not(.st-light):not([data-skin="neon"]) :is(nav button.cur, .stabs b
 html.st-skin:not(.st-light):not([data-skin="neon"]) :is(#help .tplay, #wlc .tplay) {
   box-shadow: 0 10px 26px -14px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.16);
 }
+/* «Цветное стекло» (1.0.97, skins.js vivid): небо ярче тёмных тем — второстепенный текст плотнее, выбранное — светлой
+   капсулой с тёмным текстом (как «Стоп»), «ошибка» — светлее, недоступные кнопки — не такие бледные */
+html.st-skin.st-vivid:not(.st-light) { --muted: rgba(255,255,255,.88); --dim: rgba(255,255,255,.78); --bad: #FFD0DA; --accent: #E2ECFF; }
+html.st-vivid .card .role { color: #fff; background: color-mix(in srgb, var(--c) 34%, rgba(0,0,0,.2)); }
+html.st-vivid .sh-g.off .sh-gh b { opacity: .9; }
+html.st-vivid :is(.sh-it.off .sh-t b, .sh-it.off .sh-ic) { opacity: .78; }
+html.st-vivid .co-m:not(.on):not(:hover) { opacity: .86; }
+html.st-vivid :is(.nt-fc.on) { background: rgba(255,255,255,.92); color: #2a3140; }
+html.st-vivid :is(.nt-fc.on) small { color: rgba(42,49,64,.7); }
+html.st-vivid .btn:disabled { opacity: .8; }
+/* урок дня на светлом стекле акцента — тёмный текст (белый на #A9C8FF не читался — контраст 1,6) */
+html.st-skin:not(.st-light):not([data-skin="neon"]) .cs-days li.today { color: #1f2640; }
+html.st-skin:not(.st-light):not([data-skin="neon"]) .cs-days li.today :is(small, span) { color: rgba(31,38,64,.78); }
 /* переключатели на обоях (YouTube 27.10: «вкл и выкл чуть подсветили — слегка сливаются»): «вкл» — мягкий зелёный с белой
    ручкой справа, «выкл» — тёмная дорожка и приглушённая ручка слева: видно с одного взгляда, не только по положению */
 html.st-skin:not(.st-light) .tg i { background: rgba(0,0,0,.28); }

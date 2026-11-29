@@ -185,6 +185,7 @@
   "hello",
   "hold_end",
   "hold_start",
+  "holo_seen",
   "home_connect",
   "home_forget",
   "home_get",

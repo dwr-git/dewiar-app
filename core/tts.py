@@ -58,9 +58,16 @@ def _en_spans(text):
     """Где в тексте английское: настоящие обороты (_real_english) и отдельные слова строчными (apple, weather) — кроме
     известных программ и сервисов (их русское чтение — speechnorm._KNOWN) и форматов (_EN_TECH). Слово с большой буквы
     (Linux, Telegram) и аббревиатуры — по-русски."""
-    from speechnorm import _KNOWN
+    from speechnorm import _KNOWN, EN_NAMES
     spans, names = [], []
+    for n in sorted(EN_NAMES, key=len, reverse=True):          # №1170: имена из музыки — английским голосом целиком
+        for m in re.finditer(r"(?<![A-Za-z])" + re.escape(n) + r"(?![A-Za-z])", text):
+            if not any(a < m.end() and m.start() < b for a, b in spans):
+                spans.append((m.start(), m.end()))
+    named = list(spans)
     for m in _EN_RUN.finditer(text):
+        if any(a < m.end() and m.start() < b for a, b in named):   # внутри или вокруг имени из музыки — уже решено
+            continue
         (spans if _real_english(m.group(0), _KNOWN) else names).append((m.start(), m.end()))
     for m in _EN_WORD.finditer(text):
         w = m.group(0).lower()

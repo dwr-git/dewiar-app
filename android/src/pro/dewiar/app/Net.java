@@ -90,11 +90,11 @@ public final class Net {
                             }
                         }
                         if (batch.length() > 0) sink.event("http_chunk", new JSONObject().put("id", id).put("text", batch.toString()));
-                        sink.event("http_done", new JSONObject().put("id", id).put("status", code).put("body", ""));
+                        sink.event("http_done", new JSONObject().put("id", id).put("status", code).put("body", "").put("pre", pre(c)));
                     } else {
                         String text = in == null ? "" : readAll(in);
                         // url — куда привели переадресации (короткая ссылка на карту → полный адрес с координатами)
-                        sink.event("http_done", new JSONObject().put("id", id).put("status", code).put("body", text).put("url", c.getURL().toString()));
+                        sink.event("http_done", new JSONObject().put("id", id).put("status", code).put("body", text).put("url", c.getURL().toString()).put("pre", pre(c)));
                     }
                     break;
                 } catch (Throwable e) {
@@ -179,5 +179,12 @@ public final class Net {
             throw new Exception("сервер распознавания ответил " + code + (why.isEmpty() ? "" : ": " + (why.length() > 200 ? why.substring(0, 200) : why)));
         }
         return text;
+    }
+
+    /** 1.0.94 («присылать только новое»): облако Dewiar сообщает, что умеет (X-Dewiar-Pre-On) и что запомнило начало
+     *  запроса (X-Dewiar-Pre) -> «on|отпечаток» или "". */
+    private static String pre(java.net.HttpURLConnection c) {
+        String on = c.getHeaderField("X-Dewiar-Pre-On"), h = c.getHeaderField("X-Dewiar-Pre");
+        return on == null && h == null ? "" : (on == null ? "" : "on") + "|" + (h == null ? "" : h);
     }
 }

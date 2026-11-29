@@ -217,7 +217,8 @@ function lookAuto(looks, now = new Date()) {
   return pool[order[i]];
 }
 let lookHour = -1;          // «Сама — по времени дня»: сменился час — новое лицо без перезапуска (владелец 21.11)
-setInterval(() => { const h = new Date().getHours(); if (lookHour !== -1 && h !== lookHour && typeof applyPersona === "function") { try { applyPersona(); } catch (e) { } } lookHour = h; }, 60000);
+// сменился час — и тема («каждый день новая»: утром и вечером своя): applyLook сам зовёт applyPersona
+setInterval(() => { const h = new Date().getHours(); if (lookHour !== -1 && h !== lookHour && typeof applyLook === "function") { try { applyLook(); } catch (e) { } } lookHour = h; }, 60000);
 function lookIsAuto(p) { const pr = (S.looks || {})[p.id] || {}; return pr.auto !== undefined ? !!pr.auto : !("look" in pr); }
 function lookOf(p) {
   if (!p || !(p.looks || []).length || p.kids) return "";
@@ -370,7 +371,8 @@ function miniOrb(p) {          // значок персонажа без фот�
 // skins.js — общий с виджетом: все темы, и светлые (body.light — тёмный текст), и неоморфизм (body.neu — app.css)
 const PHONE_SKINS = (window.DEWIAR_SKINS || []).slice();
 const SKINS = PHONE_SKINS.length ? PHONE_SKINS.map(x => x.id) : ["brand"];
-const lookSkin = () => (SKINS.includes(S.skin) ? S.skin : SKINS.includes("neusky") ? "neusky" : SKINS[0]);   // 20.10: по умолчанию — «Небесный»
+const lookSkin = () => { const id = S.skin_auto === true && window.dewiarSkinAuto ? dewiarSkinAuto() : S.skin;   // «Тема — каждый день новая» (29.11)
+  return SKINS.includes(id) ? id : SKINS.includes("neusky") ? "neusky" : SKINS[0]; };   // 20.10: по умолчанию — «Небесный»
 // 28.10: звонки — пять, выбрал владелец (звуки Android Open Source Project, Apache 2.0); фирменный — «Пульс».
 // Прежние (Струна, Чаша, Колодец…) убраны: у кого были выбраны — звенит «Пульс» (Sounds.current).
 const ALARM_SOUNDS = [["signature", "Пульс · фирменный", "Ритм с басом — бодро и собранно"], ["noon", "Полдень", "Светлый грув с ударными"],
@@ -385,6 +387,7 @@ function applyLook(fromPersona) {
   const sk = window.dewiarSkin ? dewiarSkin(lookSkin()) : {};
   document.body.classList.toggle("light", !!sk.light);
   document.body.classList.toggle("neu", !!sk.neu);
+  document.body.classList.toggle("vivid", !!sk.vivid);
   try { const v = lookSkin() + (sk.light ? " light" : "") + (sk.neu ? " neu" : ""); if (D.pref("look_body") !== v) D.setPref("look_body", v); } catch (e) { }   // для index.html: тема до первой отрисовки
   // строка состояния и панель жестов — в цвет темы: светлым темам — светлые полосы и тёмные значки
   const bar = sk.neu ? getComputedStyle(document.body).getPropertyValue("--glass").trim() : (LOOK_BAR[sk.id] || "#0B0B10");
@@ -416,6 +419,7 @@ function setState(s) {
   if (state === "listening" && s === "idle" && S.sounds !== false) earcon("sleep");
   state = s;
   if (orb) orb.set({ state: s, level: s === "speaking" ? 0.3 : 0 });
+  if (holoP) { if (s === "speaking") holoP.speaking(true); else if (s === "listening" || s === "thinking") holoStop(true); else holoP.speaking(false); }
   $("#state").textContent = holdTalk && s === "listening" ? (holdCancel ? "Отпустите — отменить" : "Говорите · отпустите — отправлю") : STATE_RU[s] || "";
   $("#state").classList.toggle("idle", s === "idle");
   const sx = $("#stopx"); if (sx) sx.hidden = !(s === "thinking" || s === "speaking") || holdTalk;   // №560: «Стоп» без микрофона
@@ -429,6 +433,47 @@ function setState(s) {
   if (s === "idle") radio.resumeAfterTalk();
 }
 let radioDucked = false;
+/* «Лира показывает» (1.0.95, ui/assets/holo.js — тот же файл, что в виджете компьютера): объясняю или рассказываю —
+   портрет раскрывается в круглое окно с образом из частиц (Сатурн, кит, лиса в лесу, дождь), потом снова лицо.
+   Без лишнего запроса к модели; в лёгком режиме, без WebGL и на слабом телефоне — не показываем. «Ещё → Оформление →
+   Лёгкий режим» — переключатель «Образы из частиц». */
+let holoP = null, holoHost = null;
+function holoPlacePhone(host) {
+  // экран кончается на середине строки «Говорю · Стоп» — она лежит на его крае капсулой, как «Лира · Стоп» в виджете
+  const sb = $("#statebar").getBoundingClientRect(), h = Math.max(160, Math.round(sb.top + sb.height / 2));
+  const o = $("#orbwrap").getBoundingClientRect(), cx = o.left + o.width / 2, full = cx * 2 >= innerWidth - 4;
+  // планшет лёжа: портрет в левой колонке, ответ справа — экран только над левой колонкой
+  const w = full ? innerWidth : Math.round(cx * 2);
+  Object.assign(host.style, { left: "0px", top: "0px", width: w + "px", height: h + "px", borderRadius: "0", zIndex: "0" });   // под #stage (z 1): капсула и ответ — поверх экрана   // низ прямой (владелец 29.11: «скругления только по верху»)
+}
+const holoRelayoutPhone = () => { if (holoP && holoP.alive && holoHost) holoPlacePhone(holoHost); };
+window.addEventListener("resize", () => requestAnimationFrame(holoRelayoutPhone));
+function holoStop(fast) { if (holoP) { const p = holoP; holoP = null; p.stop(fast); } }
+function holoAfter(q, text) {
+  if (S.holo === false || liteState || !window.Holo || !orb || !Holo.ok() || !q || !text) return;
+  Holo.ready().then(() => {
+    if (holoP || q !== holoQ) return;
+    const pl = Holo.plan(q, text), el = Holo.eligible();
+    if (el) hUse(pl ? "holo_" + el : "holo_miss");             // пакет: показала / нечего показать — только вид
+    if (!pl) return;
+    // экран во всю ширину верха (как в виджете, владелец 29.11: «чтобы везде работало, и на телефоне»): от верха до строки
+    // «Говорю · Стоп», низ прямой; лицо перетекает в него из портрета
+    const wrap = $("#orbwrap"), host = document.createElement("div");
+    host.style.position = "fixed";
+    document.body.classList.add("holo-pill");               // строка состояния — капсулой (до замера: она меняет размер)
+    holoPlacePhone(host);
+    document.body.appendChild(host); holoHost = host;
+    const o = wrap.getBoundingClientRect(), hb = host.getBoundingClientRect();
+    holoP = Holo.play(host, $("#orb"), pl, { look: "banner", from: { x: o.left + o.width / 2 - (hb.left + hb.width / 2), y: o.top + o.height / 2 - (hb.top + hb.height / 2), s: Math.min(1, o.width * 0.8 / hb.width) },
+      tint: persona().color, voice: true,
+      onOpen: () => document.body.classList.add("holo-on"), onClose: () => document.body.classList.remove("holo-on", "holo-pill"),
+      onEnd: () => { host.remove(); if (holoHost === host) holoHost = null; } });
+    if (!holoP) { host.remove(); holoHost = null; document.body.classList.remove("holo-pill"); return; }
+    setTimeout(holoRelayoutPhone, 450); setTimeout(holoRelayoutPhone, 1300);
+    if (state === "speaking") holoP.speaking(true);
+  }).catch(() => {});
+}
+let holoQ = "";
 function toast(t, ms = 2200) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), ms); }
 /* Версия движка страниц (Android System WebView / Chrome): у части планшетов (Huawei без сервисов Google) он старый,
    и новое оформление может выглядеть иначе — в жалобе и пульсе видно, какой. -> " · WebView 99" или "" */

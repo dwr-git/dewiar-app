@@ -15,6 +15,17 @@ function wellFormed(o) {
   return o;
 }
 let NO_GZ = "";                         // адрес облака Dewiar, не принявший сжатый запрос (сайт старше 1.0.67)
+/* «Голос без пауз», 1.0.94 (как core/llm.py _pre_pack): правила и описания действий — 90 % запроса, одинаковые от хода к
+   ходу; облаку, которое это умеет (X-Dewiar-Pre-On), — один раз (dewiar_pre_put), дальше — отпечаток (dewiar_pre) и новое.
+   Сайт забыл — 409 pre_unknown, тогда целиком. Отпечаток — не криптография: хранится под ключом этого человека. */
+let PRE_ON = "";
+const PRE_OK = new Set();
+function preHash(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57, h3 = 0x9e3779b1, h4 = 0x85ebca6b;
+  for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); h3 = Math.imul(h3 ^ c, 2246822507); h4 = Math.imul(h4 ^ c, 3266489909); }
+  return [h1, h2, h3, h4, str.length].map(x => (x >>> 0).toString(16).padStart(8, "0")).join("");
+}
 async function llmStream(messages, tools, onText, signal, opt = {}) {
   const model = await resolveModel();
   const think = opt.think != null ? !!opt.think : thinkMode() === "on";
@@ -211,9 +222,24 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
   // заголовок сжатия требует CORS-предзапроса) шлют как раньше
   const gz = !D.web && !D.mock && !ollama && brainKind() === "dewiar" && NO_GZ !== llmBase();
   if (gz) hdr["Content-Encoding"] = "gzip";
-  const r = await http("POST", url, { headers: hdr, body, stream: true, timeout: 180000, signal, idle: opt.idle || 75000,
+  let wire = body, preH = "", preMode = "";
+  const m0 = body.messages && body.messages[0];
+  if (gz && PRE_ON === llmBase() && m0 && m0.role === "system" && typeof m0.content === "string" && S.llm.pre !== false) {
+    preH = preHash(JSON.stringify([m0.content, body.tools || []]));
+    if (PRE_OK.has(llmBase() + "|" + preH) && !opt.preFull) {
+      wire = Object.assign({}, body, { messages: body.messages.slice(1), dewiar_pre: preH }); delete wire.tools; preMode = "use";
+    } else { wire = Object.assign({}, body, { dewiar_pre_put: preH }); preMode = "put"; }
+  }
+  const r = await http("POST", url, { headers: hdr, body: wire, stream: true, timeout: 180000, signal, idle: opt.idle || 75000,
     onChunk: (chunk) => { if (err) return; buf += chunk; const parts = buf.split("\n"); buf = parts.pop(); try { parts.forEach(line); } catch (e) { err = e; } } });
   if (buf) { try { line(buf); } catch (e) { err = err || e; } }
+  { const [on, ph] = String(r.pre || "").split("|");
+    if (on === "on" && brainKind() === "dewiar") PRE_ON = llmBase();
+    if (preH && ph === preH) PRE_OK.add(llmBase() + "|" + preH); }
+  if (r.status === 409 && preMode === "use" && /pre_unknown/.test(String(r.body || ""))) {
+    PRE_OK.delete(llmBase() + "|" + preH); plog("info", "Dewiar cloud: the site forgot the request start — sending it whole");
+    return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { preFull: true }));
+  }
   if (!err) { gateEnd(); feedInner("", true); }      // остаток, придержанный на случай разрезанного тега
   if (r.status >= 400 && gz && (r.status === 400 || r.status === 415) && /bad_request|Нужен JSON|gzip/i.test(String(r.body || ""))) {
     NO_GZ = llmBase(); plog("info", "Dewiar cloud: gzip request rejected (old site) — sending uncompressed");

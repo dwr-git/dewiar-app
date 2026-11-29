@@ -105,6 +105,19 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
         if why and not need_confirm:
             log.info("🛡 %s — спрашиваю «Выполнить?»: %s", name, why)
             need_confirm = True
+        if need_confirm and not force:
+            # стенд 29.11 (rep_skill_missing, Qwen): run_command({}) — пустая команда, и человеку «Жду вашего „да“ — кнопкой
+            # «Выполнить»» на ничего. Без обязательных полей спрашивать нечего — модели сразу ошибка, человека не тревожим
+            try:
+                from tools import TOOLS as _TT
+                sch = (_TT.get(name) or (None, {}))[1] or {}
+                miss = [k for k in sch.get("required") or [] if not str((args or {}).get(k) or "").strip()]
+            except Exception:  # noqa: BLE001
+                miss = []
+            if miss:
+                log.info("🛠 %s без %s — не спрашиваю «Выполнить?», возвращаю модели", name, ", ".join(miss))
+                return (f"Ошибка: {name} вызван без {', '.join(miss)} — ничего не выполнено и человека не спрашивали. Если это "
+                        "действие и правда нужно — вызови его заново с заполненными полями; не нужно — ответь словами, что нашла.")
         if need_confirm or force:
             question = warn_q or self.toolbox.describe(name, args)
             # №353 (пакет 27.10 12:22): разбор сервера — двадцать команд подряд, и каждая — «На сервере … выполнить?

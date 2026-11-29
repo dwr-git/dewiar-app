@@ -135,6 +135,15 @@ res = e._use_tool(Turn(6), {"name": "run_command", "args": {"command": "echo y"}
 ok("НЕ отказ" in res and not res.startswith("Пользователь отказался") and not RAN, f"молчание: модели — «ответа не было, спроси ещё раз»: {res[:90]}")
 ok(any(k == "tool" and d.get("error", "").startswith("ответа не было") for k, d in e.events), "в окне: «ответа не было — спрошу ещё раз»")
 
+# стенд 29.11 (rep_skill_missing): run_command({}) — без команды человека не спрашиваем, модели — ошибка
+e = E()
+asked_ = []
+e._confirm = lambda *a, **k: asked_.append(1) or True
+res = e._use_tool(Turn(7), {"name": "run_command", "args": {}}, drained())
+ok(not asked_ and not RAN and "ничего не выполнено" in str(res), f"пустая команда — без «Выполнить?»: {str(res)[:80]}")
+res = e._use_tool(Turn(8), {"name": "delete_files", "args": {}}, drained())
+ok(not asked_ and str(res).startswith("Ошибка: delete_files вызван без"), f"любое действие с подтверждением без обязательных полей — без вопроса человеку: {str(res)[:80]}")
+
 
 # ---------- настоящее ядро: набранное «давай», пока ждём «Выполнить?» ----------
 def free():

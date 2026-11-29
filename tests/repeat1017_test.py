@@ -169,7 +169,7 @@ spoken = cf.feed("Включаю.\n[в этом ответе выполнено 
 ok(spoken == "Включаю.\nГотово." and EA.ACTS_RX.sub("", "Включаю. [в этом ответе выполнено инструментами: x]") == "Включаю.",
    f"пометку модель могла повторить — вслух и на экране её нет: {spoken!r}")
 ok("self._call_cmd(text, via)" in srctext.text(ROOT, "core/engine_answer.py"), "быстрый звонок стоит перед моделью")
-ok("or action_claim(text, step_text, called)" in srctext.text(ROOT, "core/engine_answer.py"), "проверка стоит в ходе разговора")
+ok('("action", lambda: action_claim(text, step_text, called))' in srctext.text(ROOT, "core/engine_answer.py"), "проверка стоит в ходе разговора")
 if fails:
     print("\n".join(l for l in log.splitlines() if "dewiar" in l)[-3000:])
 print("\nИТОГ:", "всё прошло" if not fails else f"не прошло {len(fails)}")
