@@ -23,6 +23,8 @@ function mmNow(s) {
   $("#mm-pp").title = s && s.paused || !n ? "Играть" : "Пауза";
   if ($("#mm-time")) $("#mm-time").hidden = !n;
   if (s && s.vis) mmVisTake(s.vis);
+  if ($("#mm-holo-tg")) $("#mm-holo-tg").setAttribute("aria-pressed", String(mmHoloOn()));
+  if (n && !s.paused) mmHolo(n.path || n.title, [n.title, n.album, s.what].filter(Boolean).join(" "), [n.genre, n.artist, n.album, s.what].filter(Boolean).join(" "));
   const f = $("#mm-heart"); f.hidden = !n; if (n) { f.classList.toggle("on", !!n.fav); f.title = n.fav ? "Убрать из любимого" : "В любимое"; }
 }
 function mmStats(s) {
@@ -327,7 +329,60 @@ function rsNowCard(s, L) {
   $("#mm-prev").title = $("#mm-prev").ariaLabel = "Предыдущая станция"; $("#mm-next").title = $("#mm-next").ariaLabel = "Следующая станция";
   const f = $("#mm-heart"); f.hidden = false; f.classList.toggle("on", !!L.fav); f.title = L.fav ? "Убрать из моих станций" : "В мои станции";
   if (s.vis) mmVisTake(s.vis);
+  if (!L.paused) mmHolo(L.url || L.name, L.title || "", [L.name, L.tags].filter(Boolean).join(" "));
 }
+/* «Образы к песням» (владелец 29.11: «можно сделать… посмотреть дизайн»; «не переизбыток ли» — потому скромно): когда
+   начинается песня или станция и страница «Музыка» открыта — один спокойный образ из частиц справа вверху плеера, 18 с.
+   Слова песни не разбираем (пение сквозь музыку распознаётся плохо и тяжело): сначала предмет из русского названия
+   («Звезда по имени Солнце» → звезда), иначе — по жанру и станции (джаз — труба, рок — гитара), иначе — нота. На паузе,
+   на другой странице или с выключенной капсулой «✦ Образы» (music.holo) — ничего. */
+const MUSIC_HOLO = [
+  [/джаз|jazz|блюз|blues|swing|свинг|лаунж|lounge|soul|соул/i, ["trumpet", "piano", "note"]],
+  [/рок|rock|metal|метал|панк|punk|grunge|гранж/i, ["guitar", "drum", "microphone"]],
+  [/класси|classic|оркестр|orchestr|опер|opera|барокко|baroque/i, ["violin", "piano", "note"]],
+  [/танц|dance|house|хаус|techno|техно|edm|trance|транс|club|клуб|disco|диско/i, ["dancer", "headphones", "speaker"]],
+  [/релакс|relax|chill|чил|ambient|эмбиент|sleep|медитац|lo-?fi/i, ["moon", "wave", "stars"]],
+  [/новост|news|talk|разговор/i, ["radio", "microphone"]],
+  [/ретро|retro|oldies|ностальг|[78]0-?[хе]|[78]0s/i, ["radio", "note", "musician"]],
+  [/поп|pop|хит|hits/i, ["microphone", "note", "headphones"]],
+];
+const MMH = { key: "", stop: null, n: 0 };
+function mmHoloOn() { return typeof get !== "function" || get("music.holo") !== false; }   // без настроек (отдельная страница) — вкл.
+function mmHoloPick(key, title, genre) {
+  let h = 0; for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  // целый предмет, не «небо» и не «звёздное поле» (env — фон сцены: в одиночку это россыпь точек прямоугольником)
+  const found = (/[а-яё]/i.test(title) && window.Holo ? Holo._find(title, { tags: true }) : []).filter(x => !x.a.env && x.a.shape);
+  if (found.length) return found[0].a.id;
+  const row = MUSIC_HOLO.find(([rx]) => rx.test(genre + " " + title));
+  const ids = row ? row[1] : ["note", "headphones", "musician", "speaker"];
+  return ids[h % ids.length];
+}
+function mmHolo(key, title, genre) {
+  if (!key || key === MMH.key) return;
+  MMH.key = key;
+  const box = $("#mm-now");
+  if (!box || !mmHoloOn() || document.hidden || !box.offsetParent || !window.Holo || !Holo.ok()) return;
+  const n = ++MMH.n;
+  Holo.ready().then(() => {
+    if (n !== MMH.n || !mmHoloOn()) return;
+    const id = mmHoloPick(key, title, genre);
+    if (MMH.stop) { MMH.stop.stop(true); MMH.stop = null; }
+    box.querySelectorAll(".mm-holo").forEach(x => x.remove());
+    const host = document.createElement("div"); host.className = "mm-holo"; box.prepend(host);
+    MMH.stop = Holo.play(host, null, { kind: "show", mood: "night", chars: 14.5 * 14, scenes: [{ one: id, at: 0 }] },
+      { look: "glow", onEnd: () => { host.remove(); if (n === MMH.n) MMH.stop = null; } });
+  }).catch(() => {});
+}
+function mmHoloTg() {
+  const b = $("#mm-holo-tg"); if (!b) return;
+  b.setAttribute("aria-pressed", String(mmHoloOn()));
+  b.onclick = () => { const on = !mmHoloOn(); save({ music: { holo: on } }); b.setAttribute("aria-pressed", String(on));
+    if (!on && MMH.stop) { MMH.stop.stop(true); MMH.stop = null; }
+    if (on) { const k = MMH.key; MMH.key = ""; const d = mmData || {}, t = d.now, L = d.live;
+      if (t) mmHolo(k, [t.title, t.album].filter(Boolean).join(" "), [t.genre, t.artist, t.album].join(" ")); else if (L) mmHolo(k, L.title || "", [L.name, L.tags].join(" ")); }
+    toast(on ? "Образы к песням — включены" : "Образы к песням — выключены"); };
+}
+mmHoloTg();
 if ($("#mm-tabs")) {
   $$("#mm-tabs [data-mt]").forEach(b => b.onclick = () => rsTab(b.dataset.mt));
   $("#mm-tabs").onkeydown = (e) => { if (!/^Arrow(Left|Right)$/.test(e.key)) return; e.preventDefault();

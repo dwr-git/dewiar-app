@@ -16,6 +16,14 @@ class NameMixin:
                 pass
         while not self.stopping.is_set():
             kind, pcm, uid = self.check_q.get()
+            if kind == "utt" and uid == getattr(self, "_wake_follow_uid", -1):
+                # фраза сразу после имени, которое подтвердилось в прошлой фразе (быстрый слух услышал «Лира» уже после её
+                # конца и ждал следующую — _wake_pending_after): это вопрос, имя в нём искать не нужно
+                self._wake_follow_uid = -1
+                log.info("🎤 Вопрос после имени — распознаю")
+                self.stt_q.put((pcm, True, False))
+                self.set_state("thinking")
+                continue
             if kind == "stop":
                 self._stop_check(pcm, uid)
                 continue
@@ -36,6 +44,13 @@ class NameMixin:
             except Exception as e:  # noqa: BLE001
                 log.debug("проверка имени не удалась: %s", e)
                 continue
+            ahead = kind == "utt" and self.vosk_wake_check == uid + 1
+            if ahead:
+                # Владелец 29.11 (Ubuntu): «говорю „Лира“ — слышу звук… второго звука нет»; «„Лира, как дела“ — звук есть,
+                # ответа нет». Короткое «Лира» кончилось раньше, чем быстрый слух выдал имя, — и он ждал на сверку СЛЕДУЮЩУЮ
+                # фразу. Но имя было в этой: сверяем её. Раньше ожидание оставалось, следующая фраза («как дела») шла на
+                # сверку имени — имени в ней нет, вопрос пропадал с «отбоем»; а если человек молчал — не звучало ничего
+                self.vosk_wake_check = uid
             pid, _ = find_name(text, self._wake_aliases(), strict=True)
             short = len(pcm) / 2 / RATE <= 1.6 and len(text.split()) <= 2
             if not pid and self.vosk_wake_check == uid and text and (
@@ -65,6 +80,8 @@ class NameMixin:
                     self.set_state("idle")
                     self._wake_dismiss()
                 continue
+            if ahead and short:
+                self._wake_follow_uid = uid + 1            # было только имя — следующая фраза уже вопрос
             if self.vosk_wake_check == uid:
                 self.vosk_wake_check = -1
                 self._wake_soft_tone = 0.0                  # подтвердилось — «отбоя» не будет

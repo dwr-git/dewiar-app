@@ -419,7 +419,8 @@
       <div class="bp-main">
         <div class="co-card bp-try">
           <h3>Проверить ответ</h3>
-          <p class="co-tip">Так бот ответит незнакомому человеку: характер, «О чём бот» и знания — без вашей памяти.</p>
+          <!-- №1179 (29.11): «в „Проверить ответ“ не учитывает поправки из заметок» — так задумано (заметки боту не видны), подсказка говорит, куда писать поправки -->
+          <p class="co-tip">Так бот ответит незнакомому человеку: характер, «О чём бот» и знания — без вашей памяти и заметок. Поправки для бота пишите в «О чём бот» или в его знания.</p>
           <div class="bp-chat" id="bp-chat"><div class="bp-empty">Спросите, как спросил бы посетитель.</div></div>
           <div class="bp-ask"><input type="text" id="bp-q" maxlength="500" placeholder="Например: какие у вас есть зелёные чаи?"><button class="btn primary" id="bp-send">Спросить</button></div>
         </div>
@@ -898,6 +899,7 @@
     <div class="mm-top">
       <div class="mm-now idle" id="mm-now">
         <canvas class="mm-vis" id="mm-vis" aria-hidden="true"></canvas>
+        <button class="mm-holo-tg" id="mm-holo-tg" type="button" aria-pressed="true" title="В начале песни — образ из частиц по названию и жанру">✦ Образы</button>
         <div class="mm-cover" id="mm-cover">♪</div>
         <div class="mm-np"><div id="mm-np"></div>
           <div class="mm-time" id="mm-time" hidden><span id="mm-t0">0:00</span>
@@ -3033,6 +3035,7 @@
 <script src="studio/refs.js"></script>
 <script src="studio/notes.js"></script>
 <script src="studio/pay.js"></script>
+<script src="assets/holo.js"></script>
 <script src="studio/mymusic.js"></script>
 <script src="studio/kids.js"></script>
 <script src="studio/family.js"></script>

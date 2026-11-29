@@ -2371,6 +2371,16 @@ html.st-light .brainpick .bp.on { background: color-mix(in srgb, var(--accent) 1
 .mm-now { border-radius: 26px; padding: 22px 24px; display: flex; gap: 22px; align-items: center; color: #EEF0FF; position: relative; overflow: hidden; isolation: isolate;
   background: linear-gradient(135deg, #2b2540, #3b3560 60%, #4a3f7a); box-shadow: 0 24px 40px -26px rgba(40,30,80,.75); min-height: 168px; }
 .mm-vis { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+/* «Образы к песням» (29.11): образ из частиц справа вверху плеера, края растворяются в фоне; переключатель — стеклянная
+   капсула в углу плеера, одна на «Мою музыку» и «Радио» */
+.mm-holo { position: absolute; top: 0; right: 0; width: min(46%, 460px); height: calc(100% - 96px); min-height: 150px; z-index: 0;
+  -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent); mask-image: radial-gradient(closest-side, #000 62%, transparent); }
+.mm-holo-tg { position: absolute; top: 14px; right: 16px; z-index: 2; border: 0; cursor: pointer; font: 600 12px/1 var(--font, inherit);
+  padding: 7px 12px; border-radius: 999px; color: rgba(255,255,255,.62); background: rgb(255 255 255 / 7%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.25); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: color .2s, background .2s; }
+.mm-holo-tg[aria-pressed="true"] { color: #fff; background: rgb(255 255 255 / 14%); }
+.mm-holo-tg:hover, .mm-holo-tg:focus-visible { color: #fff; background: rgb(255 255 255 / 20%); }
+.mm-now.idle .mm-holo-tg { display: none; }
 .mm-cover, .mm-np { position: relative; }
 .mm-cover { width: 124px; height: 124px; flex: none; border-radius: 22px; display: grid; place-items: end start; padding: 12px;
   font: 600 12px/1.25 Unbounded, Manrope, sans-serif; color: rgba(255,255,255,.85); overflow: hidden; word-break: break-word;

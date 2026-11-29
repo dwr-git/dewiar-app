@@ -207,6 +207,14 @@ class ListenMixin:
                     self._wake_tone_at = now                   # на само имя уже прозвучало — после сверки не повторять
                     if soft and self.state not in ("listening", "thinking"):
                         self._wake_soft_tone = now             # сигнал прозвучал до сверки — не подтвердится, будет «отбой»
+            soft_at = getattr(self, "_wake_soft_tone", 0.0)
+            if soft_at and self.vosk_wake_check >= 0 and not in_speech and self.state == "idle" and now - soft_at > 8:
+                # «слушаю» прозвучало до сверки, а сверять нечего: фраза так и не пришла или ушла мимо очереди — не держим
+                # человека в неизвестности: «отбой» (владелец 29.11: «второго звука о том, что она уже не слушает, нет»)
+                log.info("🎧 Имя «%s» так и не подтвердилось за 8 с — отбой", getattr(self, "_vosk_wake_word", ""))
+                self.vosk_wake_check = -1
+                self._wake_count("wake_no")
+                self._wake_dismiss()
             a = np.frombuffer(frame, dtype=np.int16).astype(np.float32)
             rms = float(np.sqrt(np.mean(a * a)))
             if self.state == "listening":                  # для журнала: насколько громко было, пока ждали вопрос

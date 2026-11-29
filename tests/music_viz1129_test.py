@@ -18,6 +18,13 @@ ok("эквалайзер из светящихся точек" in mm and "MMV.pk
 hud = (ROOT / "ui/hud.html").read_text(encoding="utf-8")
 ok("frost && cx > fx0 && cx < fx1 && y > fy0" in hud and "body.noblur #card.radio-eq:not(.holo-on) #bubble" in hud,
    "Linux без ускорения: точки за капсулой — мягкими пятнами, как сквозь матовое стекло (владелец 29.11, Ubuntu)")
+import json
+sys.path.insert(0, str(ROOT / "core"))
+from settings import DEFAULTS
+ok(DEFAULTS["music"].get("holo") is True and 'id="mm-holo-tg"' in (ROOT / "ui/settings.html").read_text(encoding="utf-8"),
+   "«Образы к песням»: по умолчанию вкл., капсула «✦ Образы» в плеере студии")
+ok("document.hidden || !box.offsetParent" in mm and "!x.a.env" in mm and "if (n && !s.paused) mmHolo(" in mm and "if (!L.paused) mmHolo(" in mm,
+   "образ — только когда играет и страница «Музыка» открыта; не фон-«небо» (владелец 29.11: «не испортит ничего?»)")
 from playwright.sync_api import sync_playwright
 CORE = r"""(() => { const ready = () => { if (!window.core) return setTimeout(ready, 5);
   core.retry = () => {}; core.connect = () => {}; if (core.ws) { core.ws.onclose = null; try { core.ws.close(); } catch (e) {} } core.connected = true;
