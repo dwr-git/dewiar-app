@@ -727,7 +727,7 @@ function wireSettings(info) {
     const ok = await pulseSend(); r.className = ok ? "res ok" : "res bad";
     r.textContent = ok ? "Готово — обновите список «Где» в кабинете." : (S.pulse === false ? "«Анонимный пульс» выключен — включите его ниже, и телефон появится." : "Не получилось — проверьте интернет."); };
   if ($("#ap-lang")) $("#ap-lang").onchange = (e) => { S.lang = e.target.value; saveS(); if (window.dwSetLang) dwSetLang(S.lang, phoneSysLang()); lang2Apply(); };
-  $$(".skm").forEach(b => b.onclick = () => { S.skin = b.dataset.skin; saveS(); applyLook(); $$(".skm").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); });
+  $$(".skm").forEach(b => b.onclick = () => { if (S.skin_auto) toast("Тема больше не меняется сама — включить снова можно в образе персонажа"); S.skin = b.dataset.skin; S.skin_auto = false; saveS(); applyLook(); $$(".skm").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", String(x === b)); });
     const c = PHONE_SKINS.find(x => x.id === b.dataset.skin), n = $("#sk-now"); if (c && n) n.innerHTML = `Сейчас — <b>${esc(c.name)}</b>${c.sub ? `<small>${esc(c.sub)}</small>` : ""}`; });
   if (g("ap-fx")) g("ap-fx").onchange = () => { S.voice_fx = g("ap-fx").value; saveS(); applyLook(); };
   if (g("ap-tilt")) g("ap-tilt").onchange = () => { S.tilt = g("ap-tilt").checked; saveS(); tiltSync(); };

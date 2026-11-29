@@ -217,7 +217,7 @@ function bindFields() {
   $("#ttsextra").onchange = () => { try { save({ tts: { remote: { extra: JSON.parse($("#ttsextra").value || "{}") } } }); } catch (e) { toast("Это не JSON"); } };
 }
 function refreshStatic() {
-  if (window.studioSkin) studioSkin(get("ui.skin"));     // студия — в стиле виджета (studio/theme.js)
+  if (window.studioSkin) studioSkin(get("ui.skin_auto") === true && window.dewiarSkinAuto ? dewiarSkinAuto() : get("ui.skin"));     // студия — в стиле виджета (studio/theme.js)
   featuresApply();
   if (window.DewiarZoom) { const zc = DewiarZoom.apply(get("ui")); if (window.zoomSync) zoomSync();   // масштаб и текст (look.js)
     try { localStorage.setItem("studio_zoom", JSON.stringify(zc)); } catch (e) { } }       // №834: на следующий запуск — сразу

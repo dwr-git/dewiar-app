@@ -119,6 +119,11 @@
   #card.holo-on.holo-banner #bubble { background: rgb(255 255 255 / 7%) !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     box-shadow: 0 10px 26px -12px rgba(6,8,28,.6), 0 2px 6px -2px rgba(6,8,28,.35), inset 0 1px 0 rgba(255,255,255,.55) !important; }
   body.light #card.holo-on.holo-banner #say { color: var(--ink, #2a3140); }
+  /* «Цветное стекло» (assets/skins.css, vivid): стекло и у панели кнопок, «Стоп» — светлая, как во время показа */
+  body.vivid #bar { -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+  body.vivid #stopb { background: rgba(255,255,255,.92); color: #2a3140; box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(4,6,24,.3); }
+  body.vivid #stopb::before { opacity: 0; }
+  body.vivid #stopb:hover, body.vivid #stopb:focus-visible { background: #fff; color: #e0436b; }
   #card.holo-on.holo-banner #stopb { background: #e4e9f0 !important; color: #2a3140 !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 1px 3px rgba(6,8,28,.25) !important; }
   #card.holo-on.holo-banner #corner, #card.holo-on.holo-banner #corner-l { color: #fff; z-index: 6; }   /* значки сверху — светлые на экране */
   #card.holo-on.holo-banner #corner svg, #card.holo-on.holo-banner #corner-l svg { stroke: #fff; }
@@ -136,7 +141,7 @@
   #bubble.hear #lvl i { opacity: .95; }
   @media (prefers-reduced-motion: reduce) { #lvl i { transition: none; } }
   #bubble { flex: none; margin-top: 4px; position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 9px;
-            background: var(--glass); box-shadow: var(--glass-shadow); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+            background: var(--glass); box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--glass-blur, blur(10px)); backdrop-filter: var(--glass-blur, blur(10px));
             color: #fff; border-radius: 999px; padding: 6px 18px 8px 15px; min-width: 120px; font-size: calc(13.5px * var(--okt, 1)); letter-spacing: .01em; transition: background .3s; }
   #bubble::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.28); transition: background .3s, box-shadow .3s; }
   #bubble.live { background: rgb(255 255 255 / 7%); }
@@ -183,7 +188,7 @@
   #mid { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; padding: 10px 0 8px; }
   #mid::before, #mid::after { content: ""; flex: 1 1 0; min-height: 0; margin: -4px 0; }
   #cap { display: none; flex: 0 1 auto; min-height: 0; width: 100%; overflow: hidden; padding: 10px 13px; border-radius: 18px; background: var(--glass); font-size: calc(13.5px * var(--dw-text, 1) * var(--okt, 1)); line-height: 1.42; cursor: default;
-         box-shadow: var(--glass-shadow); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+         box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--glass-blur, blur(10px)); backdrop-filter: var(--glass-blur, blur(10px)); }
   #cap.show { display: flex; flex-direction: column; }
   #cap > * { flex: none; }
   #cap.err { background: rgba(255,90,120,.14); }
@@ -505,6 +510,7 @@
   #looks .la input:checked { background: var(--ink); } #looks .la input:checked::after { left: 15px; }
   body.light #looks { background: #fff; box-shadow: 0 14px 40px rgba(20,30,60,.18); }
   body.light #looks .lg button.cur img { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--ink); }
+  #looks .la + .la { border-top: 0; margin-top: 2px; padding-top: 6px; }
   body.light #looks .la { border-top-color: rgba(20,20,40,.08); } body.light #looks .la input { background: rgba(20,20,40,.15); }
   body.light #looks .la input:checked::after, body.neu #looks .la input:checked::after { background: var(--glass, #fff); }
   body.neu #looks { background: var(--glass); box-shadow: 8px 8px 20px var(--neu-dark), -8px -8px 20px var(--neu-light); }
@@ -702,7 +708,7 @@
   <div id="orb" title="Нажмите — говорить. Удерживайте (или пробел) — диктовка любой длины, отпустите — отправлю"><canvas id="cv"></canvas>
     <svg id="tarc" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="tarcg" gradientUnits="userSpaceOnUse" x1="10" y1="0" x2="90" y2="100"><stop class="s1" offset="0"/><stop class="s2" offset="1"/></linearGradient></defs><circle class="tk" cx="50" cy="50" r="48.5"/><circle class="fg" cx="50" cy="50" r="48.5" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0" stroke="url(#tarcg)" transform="rotate(-90 50 50)"/><circle class="bead" cx="50" cy="1.5" r="1.45"/></svg><span id="tmini"></span></div>
   <div id="bubble"><span id="lvl" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="say">Подключаюсь…</span><button id="stopb" type="button" aria-label="Остановить ответ" title="Остановить: замолчать и не отвечать дальше (Esc)"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2.2"/></svg>Стоп</button></div>
-  <div id="looks" hidden role="dialog" aria-label="Образ"><div class="lg" id="looks-g"></div><label class="la"><span>Сама — по времени дня</span><input type="checkbox" id="looks-auto"></label></div>
+  <div id="looks" hidden role="dialog" aria-label="Образ"><div class="lg" id="looks-g"></div><label class="la"><span>Сама — по времени дня</span><input type="checkbox" id="looks-auto"></label><label class="la" title="Днём — любая тема, вечером — тёмная; выбрать одну — в студии, «Оформление»"><span>Тема — каждый день новая</span><input type="checkbox" id="skin-auto"></label></div>
   <div id="mid">
     <div id="cap"><div class="you" id="you" translate="no"></div><div id="act" title="Ход работы"></div><div class="bot" id="bot" translate="no"></div><div id="media"></div><button id="more">Открыть целиком</button></div>
     <div id="yn"><button class="yes" id="y">Да</button><button id="ya" hidden title="Команды, которые только смотрят, на этом сервере — дальше без вопроса">Всегда</button><button id="n">Нет</button></div>
@@ -792,16 +798,21 @@ const $ = (id) => document.getElementById(id);
 // «speaking» (голос с сервера приходит через несколько секунд после начала ответа)
 const entity = new DewiarEntity($("cv"), { style: "nexus", color: "#8A9BFF", plate: false, tone: "mono", fx: "bars", voiceLevels: true, lookGain: 0.5 });
 const VOICE_FX = ["bars", "pulse", "wave"];
+let lookUi = {}, skinAuto = false;           // «Тема — каждый день новая» (ui.skin_auto, assets/skins.js dewiarSkinAuto)
+setInterval(() => { if (skinAuto && !document.body.classList.contains("skin-" + dewiarSkinAuto())) applyLook(lookUi); }, 60000);   // утро и вечер — новая тема без перезапуска
 function applyLook(ui) {                      // тема карточки и облика (assets/skins.*) + чем голос отзывается вокруг портрета
   ui = ui || {};
   const top = ui.on_top === true;              // идея №48: «окошко Лиры поверх всех окон» — выключатель в «Оформлении» (с 1.0.71 выкл.)
   // №438: при загрузке окно уже создано как выбрано — зовём только при смене (вызов сразу после старта вешал окно)
   if (window.__onTop !== top) { const first = window.__onTop === undefined; window.__onTop = top;
     if (!first) try { const a = api(); if (a && a.set_on_top) a.set_on_top(top); } catch (e) { } }
-  const sk = window.dewiarSkin ? dewiarSkin(ui.skin) : { id: "brand" };
+  lookUi = ui; skinAuto = ui.skin_auto === true;
+  const sk = window.dewiarSkinPick ? dewiarSkinPick(ui.skin, skinAuto) : { id: "brand" };
   (window.DEWIAR_SKIN_IDS || ["brand"]).forEach(k => document.body.classList.toggle("skin-" + k, k === sk.id));
   document.body.classList.toggle("light", !!sk.light);
   document.body.classList.toggle("neu", !!sk.neu);
+  document.body.classList.toggle("vivid", !!sk.vivid);
+  if ($("skin-auto")) $("skin-auto").checked = skinAuto;
   entity.tone = sk.tone || "mono";
   entity.fx = VOICE_FX.includes(ui.voice_fx) ? ui.voice_fx : "bars";
   applyZoom(ui);
@@ -977,6 +988,7 @@ function looksOpen(on) {
 }
 $("bubble").addEventListener("click", e => { if (e.target.closest("#stopb") || !$("bubble").classList.contains("looks")) return; e.stopPropagation(); looksOpen(); });
 $("looks-auto").addEventListener("change", e => core.call("persona_look", { id: current.id, auto: e.target.checked }).catch(showErr));
+$("skin-auto").addEventListener("change", e => core.call("settings_save", { patch: { ui: { skin_auto: e.target.checked } } }).catch(showErr));
 document.addEventListener("click", e => { if (!$("looks").hidden && !e.target.closest("#looks, #bubble")) looksOpen(false); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("looks").hidden) looksOpen(false); });
 function setRadio(r) {

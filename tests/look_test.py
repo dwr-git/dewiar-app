@@ -86,10 +86,10 @@ for (const fx of ["bars", "pulse", "wave"]) for (const tone of ["mono", "color"]
       $('nav button[data-p="look"]').click(); }""", IMG)
     pg.wait_for_timeout(600)
     cards = pg.evaluate("() => [$$('#lk-skins .lk').length, $$('#lk-fx .lk canvas').length, $('#lk-skins .lk.on').dataset.skin, $('#lk-fx .lk.on').dataset.fx, $$('#lk-skins .lk-group').length]")
-    ok(cards[0] >= 10 and cards[1:] == [3, "calm", "bars", 6], f"фоны по группам, три живых образца анимации, выбранное отмечено: {cards}")
+    ok(cards[0] >= 10 and cards[1:] == [3, "calm", "bars", 7], f"фоны по группам, три живых образца анимации, выбранное отмечено: {cards}")
     pg.click('.lk[data-skin="graphite"]'); pg.wait_for_timeout(300)
     pg.click('.lk[data-fx="wave"]'); pg.wait_for_timeout(300)
-    ok(pg.evaluate("saved") == [{"ui": {"skin": "graphite"}}, {"ui": {"voice_fx": "wave"}}] and pg.evaluate("$('#lk-skins .lk.on').dataset.skin") == "graphite",
+    ok(pg.evaluate("saved") == [{"ui": {"skin": "graphite", "skin_auto": False}}, {"ui": {"voice_fx": "wave"}}] and pg.evaluate("$('#lk-skins .lk.on').dataset.skin") == "graphite",
        f"выбор сохраняется сразу: {pg.evaluate('saved')}")
     # студия сама — в выбранном стиле: фон темы, светлые — тёмный текст, неоморфизм — двойные тени
     th = lambda: pg.evaluate("() => [document.documentElement.className, getComputedStyle(document.body).color, getComputedStyle(document.body).backgroundImage.slice(0, 60), getComputedStyle($('.lk.on')).boxShadow]")

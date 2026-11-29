@@ -217,7 +217,8 @@ function lookAuto(looks, now = new Date()) {
   return pool[order[i]];
 }
 let lookHour = -1;          // «Сама — по времени дня»: сменился час — новое лицо без перезапуска (владелец 21.11)
-setInterval(() => { const h = new Date().getHours(); if (lookHour !== -1 && h !== lookHour && typeof applyPersona === "function") { try { applyPersona(); } catch (e) { } } lookHour = h; }, 60000);
+// сменился час — и тема («каждый день новая»: утром и вечером своя): applyLook сам зовёт applyPersona
+setInterval(() => { const h = new Date().getHours(); if (lookHour !== -1 && h !== lookHour && typeof applyLook === "function") { try { applyLook(); } catch (e) { } } lookHour = h; }, 60000);
 function lookIsAuto(p) { const pr = (S.looks || {})[p.id] || {}; return pr.auto !== undefined ? !!pr.auto : !("look" in pr); }
 function lookOf(p) {
   if (!p || !(p.looks || []).length || p.kids) return "";
@@ -370,7 +371,8 @@ function miniOrb(p) {          // значок персонажа без фот�
 // skins.js — общий с виджетом: все темы, и светлые (body.light — тёмный текст), и неоморфизм (body.neu — app.css)
 const PHONE_SKINS = (window.DEWIAR_SKINS || []).slice();
 const SKINS = PHONE_SKINS.length ? PHONE_SKINS.map(x => x.id) : ["brand"];
-const lookSkin = () => (SKINS.includes(S.skin) ? S.skin : SKINS.includes("neusky") ? "neusky" : SKINS[0]);   // 20.10: по умолчанию — «Небесный»
+const lookSkin = () => { const id = S.skin_auto === true && window.dewiarSkinAuto ? dewiarSkinAuto() : S.skin;   // «Тема — каждый день новая» (29.11)
+  return SKINS.includes(id) ? id : SKINS.includes("neusky") ? "neusky" : SKINS[0]; };   // 20.10: по умолчанию — «Небесный»
 // 28.10: звонки — пять, выбрал владелец (звуки Android Open Source Project, Apache 2.0); фирменный — «Пульс».
 // Прежние (Струна, Чаша, Колодец…) убраны: у кого были выбраны — звенит «Пульс» (Sounds.current).
 const ALARM_SOUNDS = [["signature", "Пульс · фирменный", "Ритм с басом — бодро и собранно"], ["noon", "Полдень", "Светлый грув с ударными"],
@@ -385,6 +387,7 @@ function applyLook(fromPersona) {
   const sk = window.dewiarSkin ? dewiarSkin(lookSkin()) : {};
   document.body.classList.toggle("light", !!sk.light);
   document.body.classList.toggle("neu", !!sk.neu);
+  document.body.classList.toggle("vivid", !!sk.vivid);
   try { const v = lookSkin() + (sk.light ? " light" : "") + (sk.neu ? " neu" : ""); if (D.pref("look_body") !== v) D.setPref("look_body", v); } catch (e) { }   // для index.html: тема до первой отрисовки
   // строка состояния и панель жестов — в цвет темы: светлым темам — светлые полосы и тёмные значки
   const bar = sk.neu ? getComputedStyle(document.body).getPropertyValue("--glass").trim() : (LOOK_BAR[sk.id] || "#0B0B10");

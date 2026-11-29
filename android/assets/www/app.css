@@ -586,6 +586,10 @@ body.light {
   --good: #11885a; --bad: #c0304f;
 }
 body.light :is(.card, .tile, .it, .dday, details.brainalt > summary, #bot.framed, .who, .pill) { box-shadow: var(--glass-shadow); }
+/* «Цветное стекло» (skins.js vivid, 29.11): панели — прозрачное стекло с размытием поверх яркого неба, «Стоп» — светлая */
+body.vivid { --frost: var(--glass); --frost-hi: rgb(255 255 255 / 16%); }
+body.vivid :is(.card, .tile, .who, .pill, #bot.framed) { box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+body.vivid #stopx { background: rgba(255,255,255,.92); color: #2a3140; box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(4,6,24,.3); }
 body.light .tile.on, body.light .dday[open], body.light .pi.on { background: #fff; box-shadow: 0 14px 30px -16px rgba(20,30,60,.4); }
 body.light .tile svg { color: var(--ink); }
 body.light .tile.easy { background: linear-gradient(135deg, rgba(124,92,255,.2), rgba(255,122,198,.16)), var(--glass); }

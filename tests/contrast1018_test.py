@@ -83,7 +83,7 @@ try:
                 break
         time.sleep(2)
         tok = (tmp / "cfg/token").read_text().strip()
-        for sk in ("neusky", "snow", "brand"):
+        for sk in ("neusky", "snow", "brand") + tuple(os.environ.get("DEWIAR_VIVID", "skydawn skylagoon").split()):   # «Цветное стекло» — самые светлые (1.0.97)
             pg = b.new_page(viewport={"width": 1280, "height": 1600})
             pg.add_init_script(FAKE + f" try {{ localStorage.setItem('studio_skin', '{sk}'); }} catch (e) {{}}")
             pg.goto((ROOT / "ui/settings.html").as_uri() + f"?port={PORT}&token={tok}"); pg.wait_for_timeout(2200)
@@ -97,7 +97,7 @@ try:
                 bad += [dict(x, sel=f"{n}: {x['sel']}") for x in audit(pg, "section.cur", 2.4)
                         if not x["sel"].startswith("b") or "calendar" != n]          # дни соседнего месяца в календаре — нарочно бледные
             cls = pg.evaluate("document.documentElement.className")
-            ok(not bad and (("st-light" in cls) == (sk != "brand")), f"студия, «{sk}» ({cls}), {len(navs)} разделов: всё читается: {show(bad)}")
+            ok(not bad and (("st-light" in cls) == (sk in ("neusky", "snow"))), f"студия, «{sk}» ({cls}), {len(navs)} разделов: всё читается: {show(bad)}")
             pg.close()
         # ---------- телефон ----------
         www = tmp / "www"

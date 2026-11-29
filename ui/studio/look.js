@@ -13,7 +13,7 @@ if (typeof IS_WIN !== "undefined" && IS_WIN && $("#lk-sharp")) $("#lk-sharp").st
 
 function loadLook() {
   const ui = (S && S.ui) || {};
-  const skin = window.dewiarSkin ? dewiarSkin(ui.skin).id : "brand";
+  const skin = window.dewiarSkinPick ? dewiarSkinPick(ui.skin, ui.skin_auto === true).id : "brand";   // «каждый день новая» — отмечена сегодняшняя
   const fx = LOOK_FX.some(x => x[0] === ui.voice_fx) ? ui.voice_fx : "bars";
   const p = personas.find(x => x.id === "lira") || personas.find(x => x.id === active) || personas[0] || {};
   const img = p.avatar_url || "";
@@ -34,10 +34,13 @@ function loadLook() {
     e.set({ state: "speaking", level: 0.45 });
     lookEnts.push(e);
   });
-  $$("#lk-skins .lk").forEach(b => b.onclick = () => save({ ui: { skin: b.dataset.skin } }).then(async () => {
+  // выбрали тему сами — «Тема — каждый день новая» (окно образов в виджете) выключается, как у образов
+  $$("#lk-skins .lk").forEach(b => b.onclick = () => { const wasAuto = (S.ui || {}).skin_auto === true;
+    return save({ ui: { skin: b.dataset.skin, skin_auto: false } }).then(async () => {
     if (window.studioSkin) studioSkin(b.dataset.skin);
+    if (wasAuto) toast("Тема больше не меняется сама — включить снова можно в окне образов");
     if ((S.ui || {}).plugin_theme) { await lookPtReset(true); toast("Тема из плагина снята — теперь выбранный фон"); }   // выбрали фон — он и виден
-    loadLook(); }));
+    loadLook(); }); });
   lookPt();
   $$("#lk-fx .lk").forEach(b => b.onclick = () => save({ ui: { voice_fx: b.dataset.fx } }).then(loadLook));
 }
