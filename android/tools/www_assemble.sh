@@ -9,6 +9,8 @@ W="$1"; mkdir -p "$W"
 python3 "$ROOT/tools/app_join.py" --check >/dev/null || { echo "app.js не совпадает с частями android/www-src/app — соберите: python3 tools/app_join.py" >&2; exit 1; }   # 1.0.18: app.js собран из частей
 cp -r "$HERE/assets/www/." "$W/"
 cp "$ROOT/ui/assets/entities.js" "$W/entities.js"
+cp "$ROOT/ui/assets/holo.js" "$W/holo.js"                  # «Лира показывает» (1.0.95): тот же файл, что в виджете
+mkdir -p "$W/holo" && cp "$ROOT/ui/assets/holo/morph-core.js" "$ROOT/ui/assets/holo/lib.js" "$W/holo/"   # движок и библиотека — грузятся, только когда есть что показать
 cp "$ROOT/ui/assets/skins.css" "$ROOT/ui/assets/skins.js" "$W/"     # темы оформления — те же, что у виджета
 cp "$ROOT/ui/assets/privacy.js" "$W/"                    # «Ваши данные» — тот же текст, что в студии
 cp "$ROOT/ui/assets/secretpage.js" "$W/"                 # «Сейф»: секретная страница для чтения — тот же код, что в студии

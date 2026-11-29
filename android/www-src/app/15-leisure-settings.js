@@ -613,6 +613,8 @@ function renderSettings() {
     liteApply();
     if (setTab === "lite") h.push(`<div class="card"><label class="f" style="margin-top:0"><span>Для слабых телефонов и экономии батареи</span><select id="ap-lite">${opt([["auto", "Сам, когда нужно"], ["on", "Всегда"], ["off", "Никогда"]], S.lite || "auto")}</select></label>
       <p class="hint" id="lite-now" style="margin:6px 2px 0">${liteOn() ? `Сейчас включён: ${esc(liteWhyNow)}.` : "Сейчас выключен."} Портрет в покое неподвижен, проверки реже, «Близкие» без постоянной связи — раз в 15 минут.</p></div>`);
+    if (setTab === "lite") h.push(`<div class="card"><div class="sw" style="margin:0"><div>Образы из частиц<small>Когда я объясняю или рассказываю сказку, портрет раскрывается в окно с тем, о чём речь: Сатурн, кит, лиса в лесу, дождь. В лёгком режиме не показываю.</small></div>
+      <label class="tg"><input type="checkbox" id="ap-holo" ${S.holo !== false ? "checked" : ""}><i></i></label></div></div>`);
     // звук напоминаний: свои мягкие мелодии (Sounds.java, res/raw), системный или свой файл; ▶ — послушать
     const snd = (() => { try { return JSON.parse(D.alarmSound ? D.alarmSound() : "{}"); } catch (e) { return {}; } })();
     if (setTab === "sound" && D.notice) h.push(`<div class="card"><div class="sw" style="margin:0"><div>Лира заметила<small>Дождь или снег сегодня, жара, мороз, день рождения близкого — одно уведомление, когда есть повод; не чаще раза в день и не ночью.${S.notice && S.notice.on && !wqHome() ? " Скажите Лире свой город — и она будет предупреждать о погоде." : ""}</small></div>
@@ -732,6 +734,7 @@ function wireSettings(info) {
   $$("[data-feat]").forEach(x => x.onchange = () => { S.features = Object.assign({}, S.features || {}, { [x.dataset.feat]: x.checked }); saveS(); featApply();
     if (x.dataset.feat === "close" && g("ft-sub")) g("ft-sub").classList.toggle("off", !x.checked);
     toast(x.checked ? "Включено" : "Выключено — включить можно здесь же", 2200); });
+  if (g("ap-holo")) g("ap-holo").onchange = () => { S.holo = g("ap-holo").checked; saveS(); if (!S.holo) holoStop(true); };   // «Лира показывает» (1.0.95)
   if (g("ap-lite")) g("ap-lite").onchange = () => { S.lite = g("ap-lite").value; saveS(); liteApply();
     g("lite-now").textContent = (liteOn() ? `Сейчас включён: ${liteWhyNow}.` : "Сейчас выключен.") + " Портрет в покое неподвижен, проверки реже, «Близкие» без постоянной связи — раз в 15 минут."; };
   // звук напоминаний: нажатие — выбрать и послушать (ещё раз — стоп); «Свой звук» без файла — сразу выбор файла

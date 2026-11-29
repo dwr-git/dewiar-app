@@ -416,6 +416,7 @@ function setState(s) {
   if (state === "listening" && s === "idle" && S.sounds !== false) earcon("sleep");
   state = s;
   if (orb) orb.set({ state: s, level: s === "speaking" ? 0.3 : 0 });
+  if (holoP) { if (s === "speaking") holoP.speaking(true); else if (s === "listening" || s === "thinking") holoStop(true); else holoP.speaking(false); }
   $("#state").textContent = holdTalk && s === "listening" ? (holdCancel ? "Отпустите — отменить" : "Говорите · отпустите — отправлю") : STATE_RU[s] || "";
   $("#state").classList.toggle("idle", s === "idle");
   const sx = $("#stopx"); if (sx) sx.hidden = !(s === "thinking" || s === "speaking") || holdTalk;   // №560: «Стоп» без микрофона
@@ -429,6 +430,27 @@ function setState(s) {
   if (s === "idle") radio.resumeAfterTalk();
 }
 let radioDucked = false;
+/* «Лира показывает» (1.0.95, ui/assets/holo.js — тот же файл, что в виджете компьютера): объясняю или рассказываю —
+   портрет раскрывается в круглое окно с образом из частиц (Сатурн, кит, лиса в лесу, дождь), потом снова лицо.
+   Без лишнего запроса к модели; в лёгком режиме, без WebGL и на слабом телефоне — не показываем. «Ещё → Оформление →
+   Лёгкий режим» — переключатель «Образы из частиц». */
+let holoP = null;
+function holoStop(fast) { if (holoP) { const p = holoP; holoP = null; p.stop(fast); } }
+function holoAfter(q, text) {
+  if (S.holo === false || liteState || !window.Holo || !orb || !Holo.ok() || !q || !text) return;
+  Holo.ready().then(() => {
+    if (holoP || q !== holoQ) return;
+    const pl = Holo.plan(q, text); if (!pl) return;
+    const wrap = $("#orbwrap"), host = document.createElement("div");
+    Object.assign(host.style, { left: "0", top: "0", width: "100%", height: "100%" });
+    wrap.appendChild(host);
+    holoP = Holo.play(host, $("#orb"), pl, { look: "portal", from: { x: 0, y: 0, s: 0.8 }, tint: persona().color, voice: true,
+      onOpen: () => wrap.classList.add("holo-on"), onClose: () => wrap.classList.remove("holo-on"), onEnd: () => host.remove() });
+    if (!holoP) { host.remove(); return; }
+    if (state === "speaking") holoP.speaking(true);
+  }).catch(() => {});
+}
+let holoQ = "";
 function toast(t, ms = 2200) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), ms); }
 /* Версия движка страниц (Android System WebView / Chrome): у части планшетов (Huawei без сервисов Google) он старый,
    и новое оформление может выглядеть иначе — в жалобе и пульсе видно, какой. -> " · WebView 99" или "" */

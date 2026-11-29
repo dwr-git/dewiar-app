@@ -25,7 +25,8 @@
 </div>
 
 > **In English.** Dewiar is a voice assistant with a team of AI characters for Windows, Ubuntu and Android. Call it
-> by name and talk: it sets reminders (with screenshots attached), calls and messages your people, builds walking
+> by name and talk — and when it explains something or tells a story, its portrait opens into a sphere showing it in
+> glowing particles. It sets reminders (with screenshots attached), calls and messages your people, builds walking
 > routes, reads receipts from a photo, remembers what you told it — and how that changed, runs big tasks (even code
 > fixes against tests) in the background. Risky actions need your "yes". Any model works: your own (vLLM, Ollama,
 > llama.cpp, LM Studio) or a cloud one. Every release passes a 50+ scenario exam judged by a separate model.
@@ -40,6 +41,15 @@
 
 <div align="center">
 <img src="docs/img/team.webp" width="880" alt="Команда: Лира, Патрик и готовые персонажи">
+</div>
+
+**Лира показывает.** Объясняет, рассказывает сказку или погоду — и портрет раскрывается в шар с образом из частиц:
+Сатурн к «почему у Сатурна кольца?», кит в океане, облака и дождь, лиса в лесу. Пока звучит голос, образы сменяются по
+фразам, потом снова собираются в лицо. Без лишнего запроса к модели — из коллекции почти в 500 образов; на команды и
+дела не показывает. Компьютер и телефон; выключается в «Оформлении».
+
+<div align="center">
+<img src="docs/img/holo.webp" width="880" alt="Лира показывает: Сатурн, кит, погода и сказка — образы из частиц в шаре">
 </div>
 
 **Руки и глаза.** Открывает сайты и программы, ищет в интернете, ставит напоминания и будильники, управляет
@@ -186,7 +196,7 @@ flowchart LR
 | `server/` | Серверы речи и синтеза для своей машины с видеокартой (`install-server.sh`) |
 | `packaging/`, `tools/` | Пакет `.deb`, установщики Windows, выпуск версии одной командой |
 | `data/` | Облики персонажей, встроенные навыки, модель VAD, радио |
-| `tests/` | 845 наборов проверок: настоящее ядро, окна в Chromium, телефон на подменённом мосте |
+| `tests/` | 846 наборов проверок: настоящее ядро, окна в Chromium, телефон на подменённом мосте |
 
 </details>
 

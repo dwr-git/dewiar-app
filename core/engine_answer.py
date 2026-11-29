@@ -64,7 +64,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         # 24.10 (владелец: «попросил обновиться — нет; „а теперь“ — она что-то не связанное»): короткое «а теперь?»,
         # «ещё раз», «проверь ещё раз» сразу после быстрой команды без модели — та же команда ещё раз
         lq = getattr(self, "_last_quick", None)
-        if not raw and not quiet and not images and lq and time.monotonic() - lq[1] < 600 and REPEAT_RX.match(text):
+        if not raw and not quiet and not images and lq and time.monotonic() - lq[1] < 600 and REPEAT_RX.match(text) \
+                and not __import__("conversation").is_new_conversation(lq[0]):   # «ещё раз» не стирает разговор второй раз
             log.info("🔁 «%s» — повторяю «%s»", text, lq[0])
             text = lq[0]
         if not raw and not quiet and not images and self.alarm and not via and self._alarm_voice(text):
@@ -229,6 +230,10 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         if handoff:
             self.emit("handoff", **{"from": prev, "to": handoff, "name": self.personas.get(handoff)["name"],
                                     "role": self.personas.get(handoff).get("role", "")})
+        # стенд 29.11 («Из отчётов», обе модели 0 из 3): «Найди курс евро» (модель) → «попробуй ещё раз» — и «Хорошо, начинаем с
+        # чистого листа»: повторялась последняя БЫСТРАЯ команда (сброс разговора в начале), хотя после неё отвечала модель.
+        # «Ещё раз» — про последний ход; ход модели — забываем быструю команду
+        self._last_quick = None
         with self._turn_lock:
             self._cancel_locked()
             self.turn_n += 1

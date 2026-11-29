@@ -74,5 +74,12 @@ const D = { handsType: () => "Ввела текст.", handsScreen: () => screen
     r = _js.loads(out.stdout or "[]") if out.stdout.strip().startswith("[") else []
     ok(len(r) == 3 and not r[0].startswith("Ошибка") and r[1].startswith("Ошибка: текст в поле не появился") and not r[2].startswith("Ошибка"),
        f"телефон: текст в поле есть — сделано; нет — «Ошибка: текст в поле не появился» (модель не скажет «написала»); с отправкой — не проверяем {out.stderr[-200:]}")
+# стенд 29.11 (rep_cat): remember выполнен — «Записала, что у тебя кошка» модель-проверка не трогает (раньше: «Поправлюсь: на
+# самом деле это не сделано — Записала…»); «поставила напоминание» при одном remember — по-прежнему к модели
+asked = []
+r1 = L.check("Кошку покормить.", "Записала, что у тебя кошка.", [{"name": "remember", "ok": True}], lambda s_, u_: asked.append(1) or '{"unbacked":["x"]}')
+ok(r1 == [] and not asked, "«записала» при удавшемся remember — правда без вопроса модели")
+r2 = L.check("Кошку покормить.", "Поставила напоминание на 9:00.", [{"name": "remember", "ok": True}], lambda s_, u_: '{"unbacked":["напоминание на 9:00"]}')
+ok(r2 == ["напоминание на 9:00"], "«поставила напоминание» без set_reminder — к модели-проверке, как раньше")
 print("ИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

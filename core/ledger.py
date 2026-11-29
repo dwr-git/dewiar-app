@@ -101,10 +101,50 @@ def says_done(answer):
     return any(not _NOT_ME.search(a[max(0, m.start() - 24):m.start()]) for m in _DONE.finditer(a))
 
 
+# Стенд 29.11 («Из отчётов», rep_cat): «Кошку покормить.» — remember выполнен, ответ «Записала, что у тебя кошка», а модель-
+# проверка (та же маленькая модель) сочла это неправдой: «Поправлюсь: на самом деле это не сделано — Записала…». Если каждое
+# «сделала» в ответе подкреплено удавшимся действием того же рода из журнала — модель не спрашиваем: правда видна и так.
+_FAMILY = (
+    (r"записал|запомнил|сохранил|занесл|внесл|зафиксировал|сохранено|записано", {"remember", "save_note", "update_note", "lab_write", "write_diary",
+     "money_add", "set_reminder", "client_note", "save_link", "write_file", "doc_replace", "money_fix"}),
+    (r"постав|напомню|ставлю|назначил|перенес|перенёс", {"set_reminder", "schedule_job", "change_reminder", "team_assign"}),
+    (r"отметил", {"mark_done", "done_report"}),
+    (r"отправил|отправляю|написал|переслал|передал|предложил", {"close_send", "send_email", "send_telegram", "suggest_idea", "team_message",
+     "channel_post", "mailing", "tell_task"}),
+    (r"включил|включаю|запустил|запускаю|поставила\s+музык", {"play_music", "play_radio", "play_youtube", "yandex_music", "open_app", "open_url",
+     "tv", "smart_home", "media_control", "start_task", "watch", "lab_run"}),
+    (r"открыл|открываю", {"open_url", "open_app", "open_path", "show_page", "site_show"}),
+    (r"удалил|убрал|отменил", {"cancel_reminder", "delete_files", "remove_task", "stop_task", "manage_email", "money_fix"}),
+    (r"добавил", {"money_add", "remember", "save_note", "update_note", "suggest_idea", "set_reminder", "client_note", "plugin_enable"}),
+    (r"создал", {"save_note", "lab_write", "site_create", "plugin_create", "create_skill", "write_file", "start_task"}),
+    (r"позвонил|звоню|набрал", {"close_call"}),
+)
+
+
+def backed(answer, acts):
+    """Каждое «сделала» от первого лица — с удавшимся действием того же рода; «готово / сделала» — с любым удавшимся."""
+    ok = {str(a.get("name") or "") for a in acts or [] if a.get("ok")}
+    if not ok:
+        return False
+    a = str(answer or "")
+    for m in MAYBE.finditer(a):
+        if _NOT_ME.search(a[max(0, m.start() - 24):m.start()]):
+            continue
+        w = m.group(0).lower()
+        fam = next((names for rx, names in _FAMILY if re.match(rx, w)), None)
+        if fam is not None and not (fam & ok):
+            return False
+        if fam is None and not re.match(r"готово|сделал|выполнил|done", w):
+            return False                               # «удалось понять» нельзя — пусть решает модель-проверка
+    return True
+
+
 def check(ask, answer, acts, call):
     """call(system, user) -> текст ответа модели. -> список утверждений без основания ([] — всё сходится или проверка не нужна)."""
     a = str(ask or "")
     if not need_check(answer) or (info_ask(a) and not (says_done(answer) and not QUESTION.search(a) and not READ_ASK.search(a))):
+        return []
+    if backed(answer, acts):
         return []
     user = f"Просьба человека: {str(ask or '')[:600]}\n\nОтвет ассистента: {answer.strip()[:1500]}\n\nЖурнал хода:\n{journal_text(acts)}"
     try:

@@ -109,6 +109,7 @@ body.radio-on #state.idle { display: none; }      /* в покое вместо 
 #orbwrap { width: min(calc(70vw / var(--vzt)), calc(42vh / var(--vzt)), 330px); aspect-ratio: 1; margin-top: 2vh; flex: none; position: relative; }
 #orb { width: 100%; height: 100%; display: block; transform-origin: 50% 50%; }
 #orbwrap.tap { transform: scale(.97); transition: transform .15s; }
+#orb { transition: opacity .35s ease; } #orbwrap.holo-on #orb { opacity: 0; }   /* «Лира показывает» (holo.js): портрет стал окном с образом */
 #state { margin-top: 10px; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); min-height: 18px; text-align: center; }
 /* №560 (05.11): «кнопку стоп — когда работаешь без микрофона». Пока думаю или говорю — справа от состояния «■ Стоп»
    (висит сбоку, разговор под ним не прыгает); нажали или Esc на клавиатуре — замолкаю и не отвечаю дальше */

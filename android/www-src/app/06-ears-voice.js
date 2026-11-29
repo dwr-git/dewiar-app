@@ -29,6 +29,9 @@ let sttSysUntil = 0;
 let sttNetUntil = 0, sttNetFails = [], sttNetRetryAt = 0;
 const STT_NET = [1, 2];                             // SpeechRecognizer.ERROR_NETWORK_TIMEOUT, ERROR_NETWORK
 const STT_DENIED = /ответил (40[1-3]|429)\b/;
+// 1.0.95 (владелец 29.11: «пропадает электричество — всё перестаёт работать»): сервер распознавания молчит (5xx, нет
+// связи, тайм-аут) — 10 минут слушает сам телефон, без ошибок на экране; потом снова пробуем сервер
+const STT_DOWN = /ответил 5\d\d\b|timed? ?out|timeout|failed to connect|unable to resolve|connection|connect|refused|reset|unreachable|EOF|нет связи/i;
 function sttServerUrl(u) { return u.replace(/\/+$/, "") + (/(transcriptions)$/.test(u) ? "" : "/audio/transcriptions"); }
 async function listen() {
   stopVoice();
@@ -210,6 +213,13 @@ N.on("stt_error", e => {
     if (/ответил 402\b/.test(String(e.msg || "")) && S.llm.cloud) { showCard(payCardHtml(null, true)); payCardWire(); }
     return;
   }
+  if (sttVia === "server" && e.code === -2 && STT_DOWN.test(String(e.msg || "")) && !STT_DENIED.test(String(e.msg || "")) && D.recognizer() && !heardPartial && !dict) {
+    vCount("stt_down"); plog("warn", "распознавание: сервер молчит — 10 минут слушает телефон: " + clip(e.msg, 160));
+    sttSysUntil = Date.now() + 10 * 60e3; setState("idle"); showYou("");
+    toast("Сервер распознавания не отвечает — пока слушает сам телефон. Скажите ещё раз.", 5000);
+    setTimeout(() => { if (state === "idle" && !busy) listen(); }, 700);
+    return;
+  }
   if (sttVia === "system" && STT_NET.includes(e.code) && !heardPartial && !dict) {
     const now = Date.now(); sttNetFails = sttNetFails.filter(t => now - t < 600e3).concat(now); vCount("stt_net");
     const c = Date.now() < sttSysUntil ? null : cloudEars();
@@ -342,7 +352,7 @@ function say(text, retry = 0) {
   const tsp = tn ? DewiarTone.speedOf(tn) : 1;
   if (tn) window.DEWIAR_TONE = { tone: tn, at: Date.now() };
   const cv = (S.tts.engine === "cloud" || (S.tts.engine === "system" && !ttsOk())) ? cloudVoice() : null;
-  const srvDown = Date.now() - srvVoiceDownAt < 120e3 && ttsOk();   // голос сервера только что не ответил — пока свой
+  const srvDown = Date.now() - srvVoiceDownAt < 600e3 && ttsOk();   // голос сервера не ответил — 10 минут свой (1.0.95: было 2 — при отключении света каждая фраза ждала отказа)
   const fem = persona().gender === "female";
   if (S.tts.engine === "eleven" && S.tts.el_key) {           // ElevenLabs своим ключом: голос героя или героини
     const vid = (fem ? S.tts.el_voice_f : S.tts.el_voice_m) || EL_VOICES[fem ? "f" : "m"];

@@ -1497,6 +1497,7 @@ function setState(s) {
   if (state === "listening" && s === "idle" && S.sounds !== false) earcon("sleep");
   state = s;
   if (orb) orb.set({ state: s, level: s === "speaking" ? 0.3 : 0 });
+  if (holoP) { if (s === "speaking") holoP.speaking(true); else if (s === "listening" || s === "thinking") holoStop(true); else holoP.speaking(false); }
   $("#state").textContent = holdTalk && s === "listening" ? (holdCancel ? "Отпустите — отменить" : "Говорите · отпустите — отправлю") : STATE_RU[s] || "";
   $("#state").classList.toggle("idle", s === "idle");
   const sx = $("#stopx"); if (sx) sx.hidden = !(s === "thinking" || s === "speaking") || holdTalk;   // №560: «Стоп» без микрофона
@@ -1510,6 +1511,27 @@ function setState(s) {
   if (s === "idle") radio.resumeAfterTalk();
 }
 let radioDucked = false;
+/* «Лира показывает» (1.0.95, ui/assets/holo.js — тот же файл, что в виджете компьютера): объясняю или рассказываю —
+   портрет раскрывается в круглое окно с образом из частиц (Сатурн, кит, лиса в лесу, дождь), потом снова лицо.
+   Без лишнего запроса к модели; в лёгком режиме, без WebGL и на слабом телефоне — не показываем. «Ещё → Оформление →
+   Лёгкий режим» — переключатель «Образы из частиц». */
+let holoP = null;
+function holoStop(fast) { if (holoP) { const p = holoP; holoP = null; p.stop(fast); } }
+function holoAfter(q, text) {
+  if (S.holo === false || liteState || !window.Holo || !orb || !Holo.ok() || !q || !text) return;
+  Holo.ready().then(() => {
+    if (holoP || q !== holoQ) return;
+    const pl = Holo.plan(q, text); if (!pl) return;
+    const wrap = $("#orbwrap"), host = document.createElement("div");
+    Object.assign(host.style, { left: "0", top: "0", width: "100%", height: "100%" });
+    wrap.appendChild(host);
+    holoP = Holo.play(host, $("#orb"), pl, { look: "portal", from: { x: 0, y: 0, s: 0.8 }, tint: persona().color, voice: true,
+      onOpen: () => wrap.classList.add("holo-on"), onClose: () => wrap.classList.remove("holo-on"), onEnd: () => host.remove() });
+    if (!holoP) { host.remove(); return; }
+    if (state === "speaking") holoP.speaking(true);
+  }).catch(() => {});
+}
+let holoQ = "";
 function toast(t, ms = 2200) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), ms); }
 /* Версия движка страниц (Android System WebView / Chrome): у части планшетов (Huawei без сервисов Google) он старый,
    и новое оформление может выглядеть иначе — в жалобе и пульсе видно, какой. -> " · WebView 99" или "" */
@@ -1700,6 +1722,9 @@ let sttSysUntil = 0;
 let sttNetUntil = 0, sttNetFails = [], sttNetRetryAt = 0;
 const STT_NET = [1, 2];                             // SpeechRecognizer.ERROR_NETWORK_TIMEOUT, ERROR_NETWORK
 const STT_DENIED = /ответил (40[1-3]|429)\b/;
+// 1.0.95 (владелец 29.11: «пропадает электричество — всё перестаёт работать»): сервер распознавания молчит (5xx, нет
+// связи, тайм-аут) — 10 минут слушает сам телефон, без ошибок на экране; потом снова пробуем сервер
+const STT_DOWN = /ответил 5\d\d\b|timed? ?out|timeout|failed to connect|unable to resolve|connection|connect|refused|reset|unreachable|EOF|нет связи/i;
 function sttServerUrl(u) { return u.replace(/\/+$/, "") + (/(transcriptions)$/.test(u) ? "" : "/audio/transcriptions"); }
 async function listen() {
   stopVoice();
@@ -1881,6 +1906,13 @@ N.on("stt_error", e => {
     if (/ответил 402\b/.test(String(e.msg || "")) && S.llm.cloud) { showCard(payCardHtml(null, true)); payCardWire(); }
     return;
   }
+  if (sttVia === "server" && e.code === -2 && STT_DOWN.test(String(e.msg || "")) && !STT_DENIED.test(String(e.msg || "")) && D.recognizer() && !heardPartial && !dict) {
+    vCount("stt_down"); plog("warn", "распознавание: сервер молчит — 10 минут слушает телефон: " + clip(e.msg, 160));
+    sttSysUntil = Date.now() + 10 * 60e3; setState("idle"); showYou("");
+    toast("Сервер распознавания не отвечает — пока слушает сам телефон. Скажите ещё раз.", 5000);
+    setTimeout(() => { if (state === "idle" && !busy) listen(); }, 700);
+    return;
+  }
   if (sttVia === "system" && STT_NET.includes(e.code) && !heardPartial && !dict) {
     const now = Date.now(); sttNetFails = sttNetFails.filter(t => now - t < 600e3).concat(now); vCount("stt_net");
     const c = Date.now() < sttSysUntil ? null : cloudEars();
@@ -2013,7 +2045,7 @@ function say(text, retry = 0) {
   const tsp = tn ? DewiarTone.speedOf(tn) : 1;
   if (tn) window.DEWIAR_TONE = { tone: tn, at: Date.now() };
   const cv = (S.tts.engine === "cloud" || (S.tts.engine === "system" && !ttsOk())) ? cloudVoice() : null;
-  const srvDown = Date.now() - srvVoiceDownAt < 120e3 && ttsOk();   // голос сервера только что не ответил — пока свой
+  const srvDown = Date.now() - srvVoiceDownAt < 600e3 && ttsOk();   // голос сервера не ответил — 10 минут свой (1.0.95: было 2 — при отключении света каждая фраза ждала отказа)
   const fem = persona().gender === "female";
   if (S.tts.engine === "eleven" && S.tts.el_key) {           // ElevenLabs своим ключом: голос героя или героини
     const vid = (fem ? S.tts.el_voice_f : S.tts.el_voice_m) || EL_VOICES[fem ? "f" : "m"];
@@ -3464,6 +3496,7 @@ async function ask(text, opts = {}) {
       turnMedia && turnMedia.length ? { img: turnMedia.map(x => ({ src: x.src, full: x.full, page: x.page, title: x.title, author: x.author, license: x.license })) } : {})); saveH(); convAfter();
     if (!opts.hidden) { dayTurn(text, (sink.text() || final).trim() || quiet); try { dayLogAdd(text, (sink.text() || final).trim() || quiet); } catch (x) { } }
     if (turnAbort === ctl) frameAnswer(sink.text() || final);
+    if (turnAbort === ctl && !opts.hidden) { holoQ = text; holoAfter(text, (sink.text() || final).trim()); }   // «Лира показывает»
     netRecovered(); fsMark("answer"); hCount("turns"); hCount("net_ok"); pauseOk(); setTimeout(() => { try { noticeOffer(); } catch (e) { } }, 4000);
     if (isRefused(sink.text() || final)) hCount("refused");
     if (S.llm.cloud) setTimeout(() => cloudBalance(false).catch(() => {}), 1500);
@@ -8478,6 +8511,8 @@ function renderSettings() {
     liteApply();
     if (setTab === "lite") h.push(`<div class="card"><label class="f" style="margin-top:0"><span>Для слабых телефонов и экономии батареи</span><select id="ap-lite">${opt([["auto", "Сам, когда нужно"], ["on", "Всегда"], ["off", "Никогда"]], S.lite || "auto")}</select></label>
       <p class="hint" id="lite-now" style="margin:6px 2px 0">${liteOn() ? `Сейчас включён: ${esc(liteWhyNow)}.` : "Сейчас выключен."} Портрет в покое неподвижен, проверки реже, «Близкие» без постоянной связи — раз в 15 минут.</p></div>`);
+    if (setTab === "lite") h.push(`<div class="card"><div class="sw" style="margin:0"><div>Образы из частиц<small>Когда я объясняю или рассказываю сказку, портрет раскрывается в окно с тем, о чём речь: Сатурн, кит, лиса в лесу, дождь. В лёгком режиме не показываю.</small></div>
+      <label class="tg"><input type="checkbox" id="ap-holo" ${S.holo !== false ? "checked" : ""}><i></i></label></div></div>`);
     // звук напоминаний: свои мягкие мелодии (Sounds.java, res/raw), системный или свой файл; ▶ — послушать
     const snd = (() => { try { return JSON.parse(D.alarmSound ? D.alarmSound() : "{}"); } catch (e) { return {}; } })();
     if (setTab === "sound" && D.notice) h.push(`<div class="card"><div class="sw" style="margin:0"><div>Лира заметила<small>Дождь или снег сегодня, жара, мороз, день рождения близкого — одно уведомление, когда есть повод; не чаще раза в день и не ночью.${S.notice && S.notice.on && !wqHome() ? " Скажите Лире свой город — и она будет предупреждать о погоде." : ""}</small></div>
@@ -8597,6 +8632,7 @@ function wireSettings(info) {
   $$("[data-feat]").forEach(x => x.onchange = () => { S.features = Object.assign({}, S.features || {}, { [x.dataset.feat]: x.checked }); saveS(); featApply();
     if (x.dataset.feat === "close" && g("ft-sub")) g("ft-sub").classList.toggle("off", !x.checked);
     toast(x.checked ? "Включено" : "Выключено — включить можно здесь же", 2200); });
+  if (g("ap-holo")) g("ap-holo").onchange = () => { S.holo = g("ap-holo").checked; saveS(); if (!S.holo) holoStop(true); };   // «Лира показывает» (1.0.95)
   if (g("ap-lite")) g("ap-lite").onchange = () => { S.lite = g("ap-lite").value; saveS(); liteApply();
     g("lite-now").textContent = (liteOn() ? `Сейчас включён: ${liteWhyNow}.` : "Сейчас выключен.") + " Портрет в покое неподвижен, проверки реже, «Близкие» без постоянной связи — раз в 15 минут."; };
   // звук напоминаний: нажатие — выбрать и послушать (ещё раз — стоп); «Свой звук» без файла — сразу выбор файла

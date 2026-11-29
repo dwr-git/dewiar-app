@@ -67,10 +67,10 @@ with sync_playwright() as p:
     pg.evaluate("() => listen()"); pg.wait_for_timeout(400)
     bot = pg.evaluate("document.querySelector('#bot').textContent")
     ok("Заряд Dewiar Облака закончился" in bot and "напишите текстом" in bot, f"нет своего распознавания — сказано, что ответил сервер: {bot!r}")
-    # другие ошибки сервера — как раньше (не уходим на телефон)
-    pg.evaluate("""() => { D.recognizer = () => true; D.listenServer = (g) => setTimeout(() => N.ev(JSON.stringify({ type: 'stt_error', g, code: -2, msg: 'сервер распознавания ответил 500' })), 20); }""")
+    # 1.0.95: сервер молчит (500, нет связи) — слушает телефон (tests/fallback1129_test.py); отказ 400 — как раньше
+    pg.evaluate("""() => { D.recognizer = () => true; D.listenServer = (g) => setTimeout(() => N.ev(JSON.stringify({ type: 'stt_error', g, code: -2, msg: 'сервер распознавания ответил 400: bad audio' })), 20); }""")
     pg.evaluate("() => listen()"); pg.wait_for_timeout(300)
-    ok(pg.evaluate("sttSysUntil") == 0 and "Не получилось услышать" in pg.evaluate("document.querySelector('#bot').textContent"), "ошибка 500 — не про талеры: как раньше")
+    ok(pg.evaluate("sttSysUntil") == 0 and "Не получилось услышать" in pg.evaluate("document.querySelector('#bot').textContent"), "ошибка 400 — не про талеры и не «сервер молчит»: как раньше")
     # настройки: значок
     pg.evaluate("() => openSettings('widget')"); pg.wait_for_timeout(300)
     W = pg.evaluate("() => [!!document.querySelector('#wg-on'), document.querySelector('#wg-on').checked, !!document.querySelector('#wg-pin')]")

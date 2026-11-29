@@ -223,6 +223,8 @@ DEFAULTS = {
            "pad_w": None, "pad_h": None, "prompter_w": None, "prompter_h": None,    # свои размеры блокнота и суфлёра (№364); блокнота у виджета (растянули за уголок), px при 100 % (ui/app.py pad_resize)
            "pad_text": None,                # размер текста в блокноте, 0.8–1.7 (ui/pad.js textSize); пусто — как задумано
            "pad_colors": None,              # цвета текста в блокноте: forest/sea/dusk/theme/plain (ui/pad.js colorScheme); пусто — «Чернила»
+           "holo": True,                    # «Лира показывает» (1.0.95): лицо на время рассказа — образ из частиц (ui/assets/holo.js); «Оформление»
+           "holo_look": "auto",             # вид образа: auto (тёмная тема — свечение, светлая — чернила) | glow | ink | graphite | screen
            "pult_on": True,                 # «Пульт Лиры» — первая вкладка блокнота и значок у виджета (ui/padpult.js); «Оформление»
            "pult": {},                      # что на пульте: thoughts, background, stars, auto, names ("hover"|"always"), motion ("full"|"calm")
            "pult_seen": False,              # карточка «Это Пульт» показана

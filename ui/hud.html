@@ -105,6 +105,13 @@
   #orb { position: relative; width: calc(228px * var(--ok, 1)); height: calc(228px * var(--ok, 1)); flex: none; cursor: pointer; transition: width .35s ease, height .35s ease; }
   #card.busy #orb { width: calc(150px * var(--ok, 1)); height: calc(150px * var(--ok, 1)); }        /* есть текст — сфера уступает место */
   #orb canvas { width: 100%; height: 100%; display: block; }
+  #orb canvas, #orb #tarc { transition: opacity .35s ease; }
+  #card.holo-on #orb canvas, #card.holo-on #orb #tarc { opacity: 0; }
+  #orb::before { transition: opacity .35s ease; }
+  #card.holo-on #orb::before { opacity: 0; }
+  /* строка «Лира · Стоп» на время показа съезжает к ответу — над ней открывается экран образа */
+  #card.holo-on #bubble { z-index: 4; transform: translateY(var(--holo-dy, 0px)); }
+  #card #bubble.holo-mv { transition: transform .7s cubic-bezier(.3,.7,.2,1), background .3s, box-shadow .3s; }   /* «Лира показывает»: портрет стал образом из частиц (holo.js) */
 
   /* Строка состояния под портретом — не кнопка: стекло, слева точка. Слушает, думает, говорит — точка светится и
      дышит. «Ваша очередь» (ответ закончен, можно говорить без имени) — под надписью тонкая светлая черта тает к центру:
@@ -760,6 +767,7 @@
 <button id="grow" aria-label="Развернуть"><svg viewBox="0 0 24 24"><path d="M4 10V4h6M20 14v6h-6M4 4l6 6M20 20l-6-6"/></svg></button>
 
 <script src="assets/entities.js"></script>
+<script src="assets/holo.js"></script>
 <script src="assets/skins.js"></script>
 <script src="assets/dewiar.js"></script>
 <script src="assets/rich.js"></script>
@@ -1248,6 +1256,58 @@ let textOnly = false;
 function setTextOnly(on) { textOnly = !!on; $("b-voice").classList.toggle("on", textOnly); $("b-voice").title = textOnly ? window.t("hud.voice_on") : window.t("hud.voice_off"); }
 $("b-voice").onclick = guard($("b-voice"), () => core.call("settings_save", { patch: { tts: { text_only: !textOnly } } })
   .then(s => { setTextOnly(s.tts.text_only); showCap("", textOnly ? window.t("hud.voice_off_t") : window.t("hud.voice_on_t")); hideCapLater(2500); }).catch(showErr));
+/* ---------- «Лира показывает» (1.0.95, ui/assets/holo.js): пока рассказывает — лицо становится образом из частиц ----------
+   Сатурн к «почему у Сатурна кольца», облако и дождь к погоде, лиса в лесу к сказке; к делам и болтовне — ничего.
+   Область показа — от верха карточки до ответа; портрет прячется и «перетекает» в образ, потом обратно.
+   Выключить — студия → «Оформление» → «Образы из частиц». Вид: свечение на тёмной теме, чернила на светлой. */
+let holoOn = true, holoLook = "auto", holoQ = "", holoP = null;
+function holoStop(fast) { if (holoP) { const p = holoP; holoP = null; p.stop(fast); } }
+function holoSet(ui) { ui = ui || {}; holoOn = ui.holo !== false; holoLook = ui.holo_look || "auto"; if (!holoOn) holoStop(true); }
+function holoStart(text) {
+  if (!holoOn || !window.Holo || !Holo.ok() || !holoQ || state === "offline") return;
+  const q = holoQ;
+  Holo.ready().then(() => {
+    if (q !== holoQ || holoP) return;
+    const pl = Holo.plan(q, text); if (!pl) return;
+    const card = $("card"), cap = $("cap"), orb = $("orb"), bubble = $("bubble");
+    const look = holoLook !== "auto" ? holoLook : "portal";
+    const cr = card.getBoundingClientRect(), capR = cap.classList.contains("show") ? cap.getBoundingClientRect() : null;
+    const orR = orb.getBoundingClientRect(), bub = bubble.getBoundingClientRect();
+    const ox = orR.left + orR.width / 2 - cr.left, oy = orR.top + orR.height / 2 - cr.top;
+    const host = document.createElement("div");
+    let box, dy = 0;
+    if (look === "portal") {
+      // круглое окно: как можно больше между верхом карточки и ответом, под ним — строка «Лира · Стоп»
+      const floor = (capR ? capR.top : cr.bottom - 64) - cr.top - bub.height - 14;
+      const D = Math.max(orR.width, Math.min(cr.width - 22, floor - 36, 340));
+      const cy = Math.max(oy, D / 2 + 34);             // ниже верхних значков (отчёт, обновить, блокнот)
+      box = { l: ox - D / 2, t: cy - D / 2, w: D, h: D };
+      dy = Math.max(0, Math.round(cy + D / 2 + 8 - (bub.top - cr.top)));
+    } else {
+      const bottom = Math.max(orR.bottom + 8, Math.min(capR ? capR.top - 6 : orR.bottom + 70, cr.bottom - 70)) - cr.top;
+      box = { l: 0, t: 0, w: cr.width, h: Math.max(120, bottom) };
+      dy = Math.max(0, Math.round(bottom - 8 - (bub.bottom - cr.top)));
+    }
+    Object.assign(host.style, { left: box.l + "px", top: box.t + "px", width: box.w + "px", height: box.h + "px" });
+    const from = { x: ox - (box.l + box.w / 2), y: oy - (box.t + box.h / 2), s: Math.min(1, orR.width * 0.72 / box.w) };
+    card.style.setProperty("--holo-dy", dy + "px");
+    bubble.classList.add("holo-mv");
+    card.appendChild(host);
+    holoP = Holo.play(host, $("cv"), pl, { look, from: look === "portal" ? from : null, tint: current && current.color, voice: !textOnly && !TEXT_MODE,
+      onOpen: () => card.classList.add("holo-on"), onClose: () => card.classList.remove("holo-on"),
+      onEnd: () => host.remove() });
+    if (!holoP) { host.remove(); card.classList.remove("holo-on"); return; }
+    if (state === "speaking") holoP.speaking(true);
+  }).catch(() => {});
+}
+core.on("heard", e => { holoQ = (e && e.text) || ""; holoStop(true); })
+  .on("answer", e => { if (e && e.done && e.text) holoStart(e.text); })
+  .on("state", e => { if (!holoP) return; if (e.state === "speaking") holoP.speaking(true); else if (e.state === "thinking") holoStop(true); else holoP.speaking(false); })
+  .on("level", e => { if (holoP && e.src === "voice") holoP.level(e.v); })
+  .on("interrupted", () => holoStop(true))
+  .on("hello", d => holoSet(d.settings && d.settings.ui))
+  .on("settings", e => holoSet((e.settings || {}).ui));
+
 /* ---------- таймеры: обратный отсчёт ---------- */
 let TMR = [], tmrTick = 0;
 const tmrAt = (x) => new Date(x.at).getTime(), tmrFrom = (x) => new Date(x.created || x.at).getTime();
