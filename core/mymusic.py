@@ -538,6 +538,8 @@ class Library:
 
 
 def label(t):
+    from speechnorm import en_names
+    en_names(t.get("artist"), t.get("title"), t.get("album"))      # №1170: английские имена — английским голосом
     a = t.get("artist") or ""
     return f"{a} — «{t['title']}»" if a else f"«{t['title']}»"
 
@@ -571,6 +573,8 @@ def intro(t, first=False, what="музыку из вашей папки", prev=N
         return f"Включаю {what}." if first else ""
     tr = label(t) if named else art
     if first:
+        from speechnorm import en_names
+        en_names(*re.findall(r"«([^»]+)»", what))                    # «Ставлю «Scorpions» из вашей папки»
         s = rnd.choice(INTROS_FIRST).format(what=what, What=what[:1].upper() + what[1:], track=tr)
     elif prev and art and prev.get("artist") == art:
         s = f"Ещё {art}: «{t['title']}»." if named else f"И снова {art}."

@@ -91,6 +91,20 @@ _WORDS = {"deep": "дип", "space": "спейс", "one": "уан", "two": "ту
           "wave": "вэйв", "waves": "вэйвс", "coffee": "кофи", "morning": "морнинг", "evening": "ивнинг", "lounge fm": "лаунж эф-эм"}
 _MAGIC_E = {"a": "ей", "i": "ай", "o": "оу", "u": "ью"}
 
+# №1170 (29.11): «названия группы тоже нужно произносить на английском, если написано на английском — „Скорионс“ вместо
+# „Скорпионс“». Исполнитель, песня, альбом и подборка из музыки (mymusic) — английским голосом, даже одно слово с большой
+# буквы (tts._en_spans: обычно такое — имя программы и читается по-русски). Музыка сообщает их сама; помним последние 200.
+EN_NAMES = []
+_EN_NAME_RX = re.compile(r"[A-Za-z][A-Za-z0-9 '’&.,!?()/+-]*")
+
+
+def en_names(*names):
+    for n in names:
+        n = str(n or "").strip(" «»\"'")
+        if len(n) >= 3 and sum(c.isalpha() for c in n) >= 2 and _EN_NAME_RX.fullmatch(n) and n.lower() not in _KNOWN and n not in EN_NAMES:
+            EN_NAMES.append(n)
+            del EN_NAMES[:-200]
+
 
 def latin_word(w):
     low = w.lower()
