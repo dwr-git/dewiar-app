@@ -15,6 +15,9 @@ def ok(c, m):
 
 mm = (ROOT / "ui/studio/mymusic.js").read_text(encoding="utf-8")
 ok("эквалайзер из светящихся точек" in mm and "MMV.pk" in mm, "студия: эквалайзер из точек с пиками в плеере")
+hud = (ROOT / "ui/hud.html").read_text(encoding="utf-8")
+ok("frost && cx > fx0 && cx < fx1 && y > fy0" in hud and "body.noblur #card.radio-eq:not(.holo-on) #bubble" in hud,
+   "Linux без ускорения: точки за капсулой — мягкими пятнами, как сквозь матовое стекло (владелец 29.11, Ubuntu)")
 from playwright.sync_api import sync_playwright
 CORE = r"""(() => { const ready = () => { if (!window.core) return setTimeout(ready, 5);
   core.retry = () => {}; core.connect = () => {}; if (core.ws) { core.ws.onclose = null; try { core.ws.close(); } catch (e) {} } core.connected = true;

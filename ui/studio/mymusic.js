@@ -124,7 +124,7 @@ function mmDraw(now) {
   /* эквалайзер из светящихся точек (владелец 29.11: «частицы — внутрь, вот там важнее»; прототип «эквалайзер»): столбики
      по настоящему спектру (mm_vis.bands, восемь полос → плавно на все столбики), над каждым — «пик», он медленно опадает;
      на паузе — ровная спящая строка точек */
-  const pitch = 7, dot = 2.4, cols = Math.max(24, Math.floor(W / 13)), cw = W / cols, maxH = H * .4, base = H - 8;
+  const pitch = 7, dot = 2.4, cols = Math.max(24, Math.floor(W / 13)), cw = W / cols, maxH = Math.min(H * .4, 120), base = H - 8;   // высокий плеер (широкое окно) — не выше 120 px, кнопки не тонут в точках (29.11)
   if (!MMV.pk || MMV.pk.length !== cols) MMV.pk = new Array(cols).fill(0);
   g.globalCompositeOperation = "lighter";
   for (let i = 0; i < cols; i++) {

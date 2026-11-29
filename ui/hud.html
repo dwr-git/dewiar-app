@@ -106,6 +106,8 @@
      настоящий спектр (mm_vis.bands), холст — во всю ширину карточки за обликом; rqDraw */
   #rq { position: absolute; left: 0; width: 100%; pointer-events: none; z-index: 0; opacity: 0; transition: opacity .6s ease; }
   #card.radio-eq #rq { opacity: 1; }
+  body.noblur #card.radio-eq:not(.holo-on) #bubble { background: linear-gradient(180deg, rgb(255 255 255 / 9%), rgb(255 255 255 / 14%)); }
+  body.noblur.light #card.radio-eq:not(.holo-on) #bubble { background: linear-gradient(180deg, rgb(255 255 255 / 45%), rgb(255 255 255 / 70%)); }
   #orb { position: relative; width: calc(228px * var(--ok, 1)); height: calc(228px * var(--ok, 1)); flex: none; cursor: pointer; transition: width .35s ease, height .35s ease; }
   #card.busy #orb { width: calc(150px * var(--ok, 1)); height: calc(150px * var(--ok, 1)); }        /* есть текст — сфера уступает место */
   #orb canvas { width: 100%; height: 100%; display: block; }
@@ -1030,6 +1032,9 @@ function rqDraw(now) {
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches, t = still ? 0 : (now - RQ.t0) / 1000, light = document.body.classList.contains("light");
   const pitch = 6, dot = 2.2, cols = Math.max(16, Math.floor(W / 11)), cw = W / cols, base = H - 4, maxH = H - 10;
+  // за капсулой — как сквозь матовое стекло (владелец 29.11, Ubuntu: «капсула должна быть размыта внутри… как будто нет»):
+  // там, где backdrop-filter не размывает (Linux без ускорения, body.noblur), точки под капсулой — мягкие пятна, а не чёткие
+  const fx0 = bub.offsetLeft - 6, fx1 = bub.offsetLeft + bub.offsetWidth + 6, fy0 = bub.offsetTop - top - 6, frost = document.body.classList.contains("noblur");
   if (RQ.pk.length !== cols) RQ.pk = new Array(cols).fill(0);
   g.globalCompositeOperation = light ? "source-over" : "lighter";
   for (let i = 0; i < cols; i++) {
@@ -1039,10 +1044,15 @@ function rqDraw(now) {
     RQ.pk[i] = Math.max(RQ.pk[i] - .5, hgt);
     for (let r = 0; r <= rows; r++) {
       const f = r * pitch / maxH, y = base - r * pitch, a = .25 + .5 * f + .2 * v;
-      g.fillStyle = light ? `rgba(${92 + 60 * f | 0},${104 - 40 * f | 0},230,${a * .8})` : `rgba(${225 + 30 * f | 0},${215 - 70 * f | 0},255,${a})`;
-      g.fillRect(cx - dot / 2, y - dot / 2, dot, dot);
+      const c = light ? `${92 + 60 * f | 0},${104 - 40 * f | 0},230` : `${225 + 30 * f | 0},${215 - 70 * f | 0},255`, A = light ? a * .8 : a;
+      if (frost && cx > fx0 && cx < fx1 && y > fy0) {                         // под стеклом: размытое пятно
+        const gr = g.createRadialGradient(cx, y, 0, cx, y, 7); gr.addColorStop(0, `rgba(${c},${A * .32})`); gr.addColorStop(1, `rgba(${c},0)`);
+        g.fillStyle = gr; g.fillRect(cx - 7, y - 7, 14, 14); continue;
+      }
+      g.fillStyle = `rgba(${c},${A})`; g.fillRect(cx - dot / 2, y - dot / 2, dot, dot);
     }
-    if (RQ.pk[i] > pitch * 1.5) { g.fillStyle = light ? "rgba(70,80,200,.85)" : "rgba(255,255,255,.9)"; g.fillRect(cx - dot / 2, base - RQ.pk[i] - pitch - dot / 2, dot, dot); }
+    const py = base - RQ.pk[i] - pitch;
+    if (RQ.pk[i] > pitch * 1.5 && !(frost && cx > fx0 && cx < fx1 && py > fy0)) { g.fillStyle = light ? "rgba(70,80,200,.85)" : "rgba(255,255,255,.9)"; g.fillRect(cx - dot / 2, py - dot / 2, dot, dot); }
   }
   RQ.raf = still ? 0 : requestAnimationFrame(rqDraw);
 }
