@@ -119,6 +119,10 @@
   #card.holo-on.holo-banner #bubble { background: rgb(255 255 255 / 7%) !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     box-shadow: 0 10px 26px -12px rgba(6,8,28,.6), 0 2px 6px -2px rgba(6,8,28,.35), inset 0 1px 0 rgba(255,255,255,.55) !important; }
   body.light #card.holo-on.holo-banner #say { color: var(--ink, #2a3140); }
+  /* без настоящего размытия (Linux, holoFrost): граница неба под капсулой — плавным переходом, как сквозь матовое стекло */
+  body.noblur #card.holo-on.holo-banner #bubble { background: linear-gradient(180deg, rgba(var(--fr-sky, 44,48,96), .42) 0%,
+      rgba(var(--fr-sky, 44,48,96), .7) 24%, rgba(var(--fr-mid, 140,144,172), .94) 50%, rgba(var(--fr-card, 236,240,247), .82) 78%,
+      rgba(var(--fr-card, 236,240,247), .72) 100%) !important; }
   /* «Цветное стекло» (assets/skins.css, vivid): стекло и у панели кнопок, «Стоп» — светлая, как во время показа */
   body.vivid #bar { -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
   body.vivid #stopb { background: rgba(255,255,255,.92); color: #2a3140; box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(4,6,24,.3); }
@@ -812,6 +816,8 @@ function applyLook(ui) {                      // тема карточки и о
   document.body.classList.toggle("light", !!sk.light);
   document.body.classList.toggle("neu", !!sk.neu);
   document.body.classList.toggle("vivid", !!sk.vivid);
+  // Linux без ускорения (app.py): backdrop-filter не размывает — матовое стекло рисуем сами (holoFrost)
+  document.body.classList.toggle("noblur", /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) && ui.gpu !== true);
   if ($("skin-auto")) $("skin-auto").checked = skinAuto;
   entity.tone = sk.tone || "mono";
   entity.fx = VOICE_FX.includes(ui.voice_fx) ? ui.voice_fx : "bars";
@@ -1320,6 +1326,21 @@ new ResizeObserver(() => requestAnimationFrame(holoRelayout)).observe($("cap"));
 window.addEventListener("resize", () => requestAnimationFrame(holoRelayout));
 function holoStop(fast) { if (holoP) { const p = holoP; holoP = null; p.stop(fast); } }
 function holoSet(ui) { ui = ui || {}; holoOn = ui.holo !== false; holoLook = ui.holo_look || "auto"; if (!holoOn) holoStop(true); }
+/* Матовое стекло капсулы без backdrop-filter (владелец 29.11, Ubuntu: «капсула прозрачная без матовости стекла, на
+   изначальном примере была размытость, которая линию разграничения экранов сглаживала»). На Linux WebKitGTK рисует без
+   композитинга (app.py: WEBKIT_DISABLE_COMPOSITING_MODE, пока ui.gpu выкл.) — backdrop-filter там не размывает ничего.
+   Размытие рисуем сами: под капсулой плавный переход «небо → карточка» (как размытая граница), body.noblur. */
+function holoFrost(host) {
+  const hex = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec((h || "").trim()); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16, n >> 8 & 255, n & 255]; };
+  const b2 = hex(host.style.getPropertyValue("--b2")), b3 = hex(host.style.getPropertyValue("--b3"));
+  const sky = b2 && b3 ? b2.map((v, i) => Math.round(v * 0.45 + b3[i] * 0.55)) : [44, 48, 96];
+  const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(getComputedStyle($("card")).backgroundColor || "");
+  const cardc = m && (m[4] === undefined || +m[4] > 0.5) ? [+m[1], +m[2], +m[3]] : document.body.classList.contains("light") ? [236, 240, 247] : [30, 34, 46];
+  const bs = $("bubble").style;
+  bs.setProperty("--fr-sky", sky.join(","));
+  bs.setProperty("--fr-mid", sky.map((v, i) => Math.round((v + cardc[i]) / 2)).join(","));
+  bs.setProperty("--fr-card", cardc.join(","));
+}
 function holoStart(text) {
   if (!holoOn || !window.Holo || !Holo.ok() || !holoQ || state === "offline") return;
   const q = holoQ;
@@ -1341,6 +1362,7 @@ function holoStart(text) {
       onOpen: () => card.classList.add("holo-on"), onClose: () => card.classList.remove("holo-on"),
       onEnd: () => { host.remove(); if (holoHost === host) holoHost = null; } });
     if (!holoP) { host.remove(); holoHost = null; card.classList.remove("holo-on"); return; }
+    if (look === "banner") holoFrost(host);
     if (state === "speaking") holoP.speaking(true);
     setTimeout(holoRelayout, 450); setTimeout(holoRelayout, 1300); setTimeout(holoRelayout, 2600);    // портрет ужимается, ответ дописывается — место уточняется
   }).catch(() => {});

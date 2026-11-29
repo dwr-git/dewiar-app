@@ -64,6 +64,8 @@ ok("S.skin_auto = false" in app, "телефон: выбрали тему сам
 ok("body.vivid #stopx" in (ROOT / "android/assets/www/app.css").read_text(encoding="utf-8"), "телефон: светлая «Стоп» на цветном стекле")
 
 sys.path.insert(0, str(ROOT / "core"))
+ok("function holoFrost(host)" in hud and "body.noblur #card.holo-on.holo-banner #bubble" in hud and 'toggle("noblur", /Linux/' in hud,
+   "Linux без ускорения: капсула показа — матовое стекло без backdrop-filter (владелец 29.11, Ubuntu)")
 from core import personas
 looks = [{"id": "winter"}, {"id": "office"}, {"id": "home", "when": ["evening"]}]
 seen = {personas.look_auto(looks, datetime.datetime(2026, 11, 29, h)) for h in range(7, 22)}
