@@ -25,8 +25,8 @@
 </div>
 
 > **In English.** Dewiar is a voice assistant with a team of AI characters for Windows, Ubuntu and Android. Call it
-> by name and talk — and when it explains something or tells a story, its portrait opens into a sphere showing it in
-> glowing particles. It sets reminders (with screenshots attached), calls and messages your people, builds walking
+> by name and talk — and when it explains something, tells a story, the weather or the news, the top of the widget
+> turns into a screen showing it in glowing particles. It sets reminders (with screenshots attached), calls and messages your people, builds walking
 > routes, reads receipts from a photo, remembers what you told it — and how that changed, runs big tasks (even code
 > fixes against tests) in the background. Risky actions need your "yes". Any model works: your own (vLLM, Ollama,
 > llama.cpp, LM Studio) or a cloud one. Every release passes a 50+ scenario exam judged by a separate model.
@@ -43,13 +43,13 @@
 <img src="docs/img/team.webp" width="880" alt="Команда: Лира, Патрик и готовые персонажи">
 </div>
 
-**Лира показывает.** Объясняет, рассказывает сказку или погоду — и портрет раскрывается в шар с образом из частиц:
-Сатурн к «почему у Сатурна кольца?», кит в океане, облака и дождь, лиса в лесу. Пока звучит голос, образы сменяются по
-фразам, потом снова собираются в лицо. Без лишнего запроса к модели — из коллекции почти в 500 образов; на команды и
-дела не показывает. Компьютер и телефон; выключается в «Оформлении».
+**Лира показывает.** Объясняет, рассказывает сказку, погоду или новости — и верх виджета становится экраном с образом
+из частиц: Сатурн к «почему у Сатурна кольца?», кит в океане, гроза с температурой «+3°», лиса в лесу, значок к каждой
+новости. Пока звучит голос, образы сменяются по фразам, потом снова собираются в лицо. Без лишнего запроса к модели —
+из коллекции в 522 образа; на команды и дела не показывает. Компьютер и телефон; выключается в «Оформлении».
 
 <div align="center">
-<img src="docs/img/holo.webp" width="880" alt="Лира показывает: Сатурн, кит, погода и сказка — образы из частиц в шаре">
+<img src="docs/img/holo.webp" width="880" alt="Лира показывает: Сатурн, кит, погода и сказка — образы из частиц на экране виджета">
 </div>
 
 **Руки и глаза.** Открывает сайты и программы, ищет в интернете, ставит напоминания и будильники, управляет

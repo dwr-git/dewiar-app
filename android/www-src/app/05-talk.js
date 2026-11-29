@@ -434,19 +434,39 @@ let radioDucked = false;
    портрет раскрывается в круглое окно с образом из частиц (Сатурн, кит, лиса в лесу, дождь), потом снова лицо.
    Без лишнего запроса к модели; в лёгком режиме, без WebGL и на слабом телефоне — не показываем. «Ещё → Оформление →
    Лёгкий режим» — переключатель «Образы из частиц». */
-let holoP = null;
+let holoP = null, holoHost = null;
+function holoPlacePhone(host) {
+  // экран кончается на середине строки «Говорю · Стоп» — она лежит на его крае капсулой, как «Лира · Стоп» в виджете
+  const sb = $("#statebar").getBoundingClientRect(), h = Math.max(160, Math.round(sb.top + sb.height / 2));
+  const o = $("#orbwrap").getBoundingClientRect(), cx = o.left + o.width / 2, full = cx * 2 >= innerWidth - 4;
+  // планшет лёжа: портрет в левой колонке, ответ справа — экран только над левой колонкой
+  const w = full ? innerWidth : Math.round(cx * 2);
+  Object.assign(host.style, { left: "0px", top: "0px", width: w + "px", height: h + "px", borderRadius: "0", zIndex: "0" });   // под #stage (z 1): капсула и ответ — поверх экрана   // низ прямой (владелец 29.11: «скругления только по верху»)
+}
+const holoRelayoutPhone = () => { if (holoP && holoP.alive && holoHost) holoPlacePhone(holoHost); };
+window.addEventListener("resize", () => requestAnimationFrame(holoRelayoutPhone));
 function holoStop(fast) { if (holoP) { const p = holoP; holoP = null; p.stop(fast); } }
 function holoAfter(q, text) {
   if (S.holo === false || liteState || !window.Holo || !orb || !Holo.ok() || !q || !text) return;
   Holo.ready().then(() => {
     if (holoP || q !== holoQ) return;
-    const pl = Holo.plan(q, text); if (!pl) return;
+    const pl = Holo.plan(q, text), el = Holo.eligible();
+    if (el) hUse(pl ? "holo_" + el : "holo_miss");             // пакет: показала / нечего показать — только вид
+    if (!pl) return;
+    // экран во всю ширину верха (как в виджете, владелец 29.11: «чтобы везде работало, и на телефоне»): от верха до строки
+    // «Говорю · Стоп», низ прямой; лицо перетекает в него из портрета
     const wrap = $("#orbwrap"), host = document.createElement("div");
-    Object.assign(host.style, { left: "0", top: "0", width: "100%", height: "100%" });
-    wrap.appendChild(host);
-    holoP = Holo.play(host, $("#orb"), pl, { look: "portal", from: { x: 0, y: 0, s: 0.8 }, tint: persona().color, voice: true,
-      onOpen: () => wrap.classList.add("holo-on"), onClose: () => wrap.classList.remove("holo-on"), onEnd: () => host.remove() });
-    if (!holoP) { host.remove(); return; }
+    host.style.position = "fixed";
+    document.body.classList.add("holo-pill");               // строка состояния — капсулой (до замера: она меняет размер)
+    holoPlacePhone(host);
+    document.body.appendChild(host); holoHost = host;
+    const o = wrap.getBoundingClientRect(), hb = host.getBoundingClientRect();
+    holoP = Holo.play(host, $("#orb"), pl, { look: "banner", from: { x: o.left + o.width / 2 - (hb.left + hb.width / 2), y: o.top + o.height / 2 - (hb.top + hb.height / 2), s: Math.min(1, o.width * 0.8 / hb.width) },
+      tint: persona().color, voice: true,
+      onOpen: () => document.body.classList.add("holo-on"), onClose: () => document.body.classList.remove("holo-on", "holo-pill"),
+      onEnd: () => { host.remove(); if (holoHost === host) holoHost = null; } });
+    if (!holoP) { host.remove(); holoHost = null; document.body.classList.remove("holo-pill"); return; }
+    setTimeout(holoRelayoutPhone, 450); setTimeout(holoRelayoutPhone, 1300);
     if (state === "speaking") holoP.speaking(true);
   }).catch(() => {});
 }

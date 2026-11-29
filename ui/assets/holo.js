@@ -60,6 +60,7 @@
       w = w.replace(/(иями|ями|ами|иях|ого|его|ому|ему|ыми|ими|ией|ов|ев|ей|ой|ий|ый|ая|яя|ое|ее|ые|ие|ам|ям|ах|ях|ом|ем|ую|юю|es|s)$/, "");
       if (w.length > 4) w = w.replace(/[аяыиеоуюь]$/, "");
     } else if (w.length === 4 && /[а-я]/.test(w)) w = w.replace(/[аяыиеоуюь]$/, "");
+    if (w.length > 5) w = w.replace(/([нт])и$/, "$1");      // «рождения» и «рождение» — одна основа «рожден»
     return w;
   }
   // Прилагательное («голубое небо») не должно находить голубя: такое слово совпадает только со словом названия,
@@ -90,7 +91,9 @@
     "деньги", "телефон", "компьютер", "календарь", "часы", "лампа", "сервер", "мяч", "шарик", "сумка", "кошелёк"]);
 
   // синонимы-ловушки: «небо» у звёздного неба (а спросили про голубое), «утро» у будильника, «месяц» у луны
-  const TAGSTOP = new Set(["неб", "утр", "вечер", "ноч", "ден", "работ", "месяц", "врем", "жизн", "мир", "люд", "человек", "год", "час"].map(x => x));
+  const TAGSTOP = new Set(["неб", "утр", "вечер", "ноч", "ден", "работ", "месяц", "врем", "жизн", "мир", "люд", "человек", "год", "час",
+    // служебные слова из синонимов-фраз («льёт как из ведра» у ливня — не повод показывать ливень на «как выглядит кит»)
+    "как", "из", "для", "при", "под", "над", "без", "что", "это", "все", "так", "там", "вот", "еще", "уже", "или", "его", "она", "они", "the", "and", "for", "with"]);
   /* Понятия без своей фигуры — к близкому образу (владелец 29.11: «образов должно хватать на все случаи жизни»):
      «что такое любовь» — сердце, «как устроена экономика» — монеты, «что такое интернет» — глобус в сети.
      Только для предмета вопроса и для фраз объяснения — не для любого слова в разговоре. */
@@ -116,6 +119,8 @@
     "работа": "", "ноутбук": "laptop", "лаптоп": "laptop",
     "глаз": "eye", "зрение": "eye", "листья": "autumntree", "осень": "autumntree", "листопад": "autumntree", "байкал": "lake", "зевать": "zzz", "зеваем": "zzz", "усталость": "zzz",
     "фотосинтез": "leaf", "растение": "seed", "семя": "seed",
+    "слышим": "ear", "слух": "ear", "звук": "ear", "соловей": "bird", "телефон": "phone", "смартфон": "phone", "часы": "clock",
+    "елка": "xmastree", "новогодний": "xmastree", "рождество": "xmastree", "микроволновка": "", "холодно": "snowflake", "тепло": "sun",
   };
   let IDX = null, BYID = {}, CON = null;
   function index() {
@@ -155,7 +160,7 @@
       if (hit >= 0 && !out.some(o => o.a.id === e.a.id)) out.push({ a: e.a, at: T[hit].at });
     }
     if (opt.concepts) T.forEach((t, i) => {                 // понятие → близкий образ, если самого предмета не нашли
-      const id = !used.has(i) && !t.adj && CON[t.s];
+      const id = !used.has(i) && CON[t.s];                // понятия — и в форме «зимой», «водой» (это не прилагательные)
       if (id && BYID[id] && !out.some(o => o.a.id === id)) { out.push({ a: BYID[id], at: t.at }); used.add(i); }
     });
     return out.sort((x, y) => x.at - y.at);
@@ -170,20 +175,96 @@
     weather: new RegExp(B + "(?:погод|прогноз)|^(?:\\S+,\\s*)?(?:будет ли|пойд[её]т ли|идёт ли|идет ли)|weather|forecast", "i"),
     command: new RegExp(B + "(?:напомни|поставь|запиши|добавь|включи|выключи|отправь|позвони|напиши|открой|найди|сохрани|переведи|удали|создай|сделай|remind|set|play|send|call|open)", "i"),
     story: new RegExp(B + "(?:сказк|истори|рассказ(?!ывай))|\\bstor(?:y|ies)\\b|fairy|\\btale\\b", "i"),
+    news: new RegExp(B + "(?:новост|что нового|что происходит|что случилось в мире|сводк|радар|событи)|\\bnews\\b|headlines", "i"),
     // «расскажи утро» — сводка дня, а не рассказ о предмете: «расскажи» — только «о / про / как / почему»
     explain: /^(почему|отчего|зачем|как |объясни|объясните|(?:расскажи|расскажите)\s+(?:о|об|обо|про|как|почему|что|зачем)\s|что такое|что за|кто такой|кто такая|why|how|explain|tell me)/i,
     mine: new RegExp(B + "(?:я|мне|меня|мной|мой|моя|моё|мое|мои|моих|моим|ты|тебя|тебе|твой|твоя|твои|мы|нам|нас|наш|наша|наши|вы|вас|вам|ваш)(?![а-яё])", "i"),
     ask: /^(что|кто|где|когда|сколько|какой|какая|какое|какие|чем|откуда|куда|опиши|what|who|where|when|which)(?![а-яё])/i,
   };
-  // Погода — небольшие сцены, а не одиночный предмет: одно облако без неба читается как пятно.
-  const W = (id, x, y, size) => ({ id, x, y, size });
+  // Погода (1.0.96, владелец 29.11: «полная вариативность — и снег, и дождь, и тучи, и солнце, и луна»): значки Fable
+  // (a8_lira) — день и ночь, сила дождя, ветер, град, метель, иней, гололёд, жара, радуга. Порядок — от редкого и сильного
+  // к обычному: «гроза» раньше «дождя», «переменная облачность» раньше «облачно». [правило, днём, ночью]
   const WEATHER = [
-    [/гроз|thunder|storm/i, [W("stormcloud", 0, .55, 1.25), W("lightning", .1, -.25, .9), W("rain", 0, 0, .8)]],
-    [/снег|метел|snow/i, [W("cloud", -.2, .55, 1.1), W("snowfall", 0, 0, .9), W("snowflake", .7, -.3, 1)]],
-    [/дожд|ливн|ливен|морос|rain|shower/i, [W("stormcloud", 0, .55, 1.15), W("rain", 0, 0, .85)]],
-    [/туман|fog|mist/i, [W("fog", 0, 0, 1), W("sun", .55, .45, .55)]],
-    [/облачн|пасмурн|туч|cloud|overcast/i, [W("sun", .55, .5, .75), W("cloud", -.35, .1, 1.25), W("cloud", .55, -.2, .85)]],
-    [/ясн|солнечн|солнц|clear|sunny/i, [W("sun", 0, 0, 1.3)]]];
+    [/гроз|thunder/i, "thunderstorm", "thunderstorm"], [/град(?![усн])|hail/i, "hail", "hail"], [/метел|вьюг|пург|blizzard/i, "blizzard", "blizzard"],
+    [/гололед|гололёд|black ice/i, "black_ice", "black_ice"], [/ливн|ливен|сильн\S* дожд|heavy rain|downpour/i, "downpour", "downpour"],
+    [/морос|небольш\S* дожд|слаб\S* дожд|кратковрем\S* дожд|drizzle|light rain/i, "drizzle", "drizzle"], [/дожд|rain|shower/i, "downpour", "downpour"],
+    [/снег|снеж|snow/i, "snow", "snow"], [/иней|заморозк|мороз|frost/i, "frost", "frost"], [/туман|мгла|fog|mist/i, "fog", "fog"],
+    [/радуг|rainbow/i, "rainbow_sun", "rainbow_sun"], [/жар[аке]|зной|heat/i, "heat", "heat"],
+    [/переменн\S* облачн|с прояснени|небольш\S* облачн|partly/i, "partly_cloudy", "cloudy_night"],
+    [/облачн|пасмурн|туч|cloud|overcast/i, "overcast", "cloudy_night"], [/ветр|ветер|порыв|wind/i, "wind", "wind"],
+    [/ясн|солнечн|солнц|без осадков|clear|sunny/i, "sun", "clear_night"]];
+  const NUMW = { "ноль": 0, "нуля": 0, "одного": 1, "один": 1, "двух": 2, "два": 2, "трёх": 3, "трех": 3, "три": 3, "четырёх": 4, "четырех": 4, "четыре": 4,
+    "пяти": 5, "пять": 5, "шести": 6, "шесть": 6, "семи": 7, "семь": 7, "восьми": 8, "восемь": 8, "девяти": 9, "девять": 9, "десяти": 10, "десять": 10,
+    "одиннадцати": 11, "двенадцати": 12, "пятнадцати": 15, "двадцати": 20, "двадцать": 20, "тридцати": 30, "тридцать": 30 };
+  // «днём до плюс трёх», «−5°», «около 12 градусов» -> «+3°» / «−5°» / «12°» или ""
+  function temp(t) {
+    const N = "(\\d{1,2}|ноль|нуля|одного|один|двух|два|тр[её]х|три|четыр[её]х|четыре|пяти|пять|шести|шесть|семи|семь|восьми|восемь|девяти|девять|десяти|десять|одиннадцати|двенадцати|пятнадцати|двадцати|двадцать|тридцати|тридцать)";
+    // со знаком («до плюс трёх», «−5») единица не обязательна; без знака — только «12 градусов» / «12°»
+    const m = new RegExp("(плюс|минус|[+−-])\\s*" + N + "(?!\\d|[.,:]\\d)|()" + N + "\\s*(?:°|градус)", "i").exec(t);
+    if (!m) return "";
+    const w = m[2] || m[4], sgn = m[1] || "";
+    const n = /^\d/.test(w) ? +w : NUMW[w.toLowerCase()];
+    if (n == null || n > 60) return "";
+    const sg = /минус|[−-]/i.test(sgn) ? "−" : n && /плюс|\+/i.test(sgn) ? "+" : "";
+    return sg + n + "°";
+  }
+  const nightNow = () => { const h = new Date().getHours(); return h >= 21 || h < 6; };
+  function weatherScenes(a) {
+    const txt = a.slice(0, 420), hits = [], taken = [];
+    for (const [rx, day, night] of WEATHER) {
+      const g = new RegExp(rx.source, "gi"); let m;
+      while ((m = g.exec(txt))) {
+        if (taken.some(([x, y]) => m.index < y && m.index + m[0].length > x)) continue;
+        taken.push([m.index, m.index + m[0].length]);
+        // ночь — если так сказано рядом («ночью ясно»), или говорим о том, что сейчас за окном, а сейчас ночь
+        const near = txt.slice(Math.max(0, m.index - 45), m.index);
+        const isNight = /ноч|вечер/i.test(near) || (nightNow() && /сейчас|на улице|за окном|now/i.test(txt.slice(0, 60)));
+        hits.push({ at: m.index, id: isNight ? night : day });
+        break;
+      }
+    }
+    hits.sort((x, y) => x.at - y.at);
+    const out = [];
+    for (const h of hits) {
+      if (!BYID[h.id] || out.some(o => o.icon === h.id)) continue;
+      const next = hits.find(x => x.at > h.at), seg = txt.slice(h.at, next ? next.at : h.at + 140);
+      const t = temp(seg) || (out.length ? "" : temp(txt));
+      // значок и температура — рядом, но целиком в круге (владелец 29.11: «солнце обрезанное»)
+      const els = t ? [{ id: h.id, x: -0.5, y: 0, size: 0.9 }, { text: t, x: 0.85, y: 0, size: 0.5 }] : [{ id: h.id, x: 0, y: 0, size: 1 }];
+      out.push({ at: out.length ? h.at : 0, one: "", icon: h.id, els, text: "", title: "", sky: true, flat: true });
+      if (out.length >= 3) break;
+    }
+    return out;
+  }
+  // Новости и Радар (1.0.96): к каждой фразе сводки — значок темы. Тяжёлое (погибли, авария, война) — нейтральная газета,
+  // без «весёлых» образов рядом с бедой. [правило, образ] — первое совпадение; курсы и рынки — по направлению.
+  const TRAGIC = /погиб|жертв|умер|смерт|теракт|войн|обстрел|катастроф|авари|убит|ранен|взрыв|крушени|пострадав|напад|казн|killed|dead|war|attack|crash/i;
+  const NEWS = [
+    [/нефт|баррел|brent|opec|опек/i, "oil_barrel"], [/ключев\S* ставк|центробанк|\bцб\b|ставк\S* рефинан|\bбанк/i, "bank"],
+    [/сделк|соглашени|договор|переговор|подписал|deal|agreement/i, "handshake"], [/фильм|кино|премьер|сериал|оскар|movie|film/i, "movie_camera"],
+    [/театр|спектакл|выставк|музей|культур|theater|museum/i, "theater_masks"], [/завод|производств|промышлен|factory|industry/i, "industry"],
+    [/экспорт|импорт|пошлин|торгов|порт|контейнер|trade|tariff/i, "container_ship"], [/электромоб|электрокар|зарядн\S* станц|tesla|\bev\b/i, "ev_charging"],
+    [/матч|чемпионат|турнир|сборн|футбол|хоккей|олимпи|стадион|match|championship|olympic/i, "stadium"],
+    [/сердц|кардио|heart/i, "cardiogram"], [/здоров|медицин|больниц|врач|вакцин|лекарств|health|hospital|vaccine/i, "medical_cross"],
+    [/космо|ракет|спутник|орбит|nasa|роскосмос|space|rocket|satellite/i, "rocket"], [/учён|ученые|исследован|открыти|наук|science|research/i, "atom"],
+    [/искусственн\S* интеллект|нейросет|\bии\b|\bai\b|чип|процессор|смартфон|технолог|apple|google|chip|tech/i, "chip"],
+    [/землетрясен|earthquake/i, "earthquake"], [/цунами|tsunami/i, "tsunami"], [/пожар|wildfire|fire/i, "fire"], [/наводнен|паводок|flood/i, "downpour"]];
+  const MARKET = /курс|доллар|евро|рубл|юан|бирж|акци|индекс|котировк|bitcoin|биткоин|крипт|stock|market|shares|dollar|euro/i;
+  const UP = /вырос|растёт|растет|рост|подорож|укрепил|поднял|прибав|максимум|rose|rise|gain|up\b/i, DOWN = /упал|снизил|сниж|подешев|ослаб|потерял|минимум|обвал|fell|drop|down\b|loss/i;
+  function newsScenes(a) {
+    const out = [];
+    for (const s of sentences(a).slice(0, 30)) {
+      let id = "";
+      if (TRAGIC.test(s.s)) id = "newspaper";
+      else if (MARKET.test(s.s)) id = DOWN.test(s.s) ? "chart_down" : UP.test(s.s) ? "chart_up" : "candlesticks";
+      else { const n = NEWS.find(([rx]) => rx.test(s.s)); if (n) id = n[1]; }
+      if (!id) { const f = find(s.s); if (f.length) id = f[0].a.id; }
+      if (!id || !BYID[id] || (out.length && out[out.length - 1].icon === id)) continue;
+      out.push({ at: out.length ? s.at : 0, one: "", icon: id, els: [{ id, x: 0, y: 0, size: 1 }], text: s.s, title: "", sky: true, flat: true });
+      if (out.length >= 10) break;
+    }
+    return out;
+  }
   const ENV = [[/\bлес|лесу|лесн|чащ|forest|wood/i, "forest", false], [/\bмор[еяю]|океан|\bsea\b|ocean/i, "sea", true], [/рек[аиуе]\b|river/i, "river", true],
     [/пустын|desert/i, "desert", true], [/ночь|ночью|ночн|звёзд|звезд|космос|night|space|stars/i, "stars", true],
     [/зим[аыуе]|сугроб|снежн|winter/i, "snowfield", true]];
@@ -200,7 +281,7 @@
     items = items.filter(o => !o.a.env).slice(0, 3);
     const env = envId && BYID[envId] ? BYID[envId] : null;
     if (!items.length && !env) return null;
-    const els = [], X = [[0], [-0.95, 0.95], [-1.35, 0, 1.35]][Math.max(0, items.length - 1)] || [0];
+    const els = [], X = [[0], [-0.8, 0.8], [-1.15, 0, 1.15]][Math.max(0, items.length - 1)] || [0];   // целиком в круге
     if (env) els.push({ id: env.id, env: !!env.env, x: env.env ? 0 : -1.6, size: env.env ? 1 : 0.9 });
     const ground = !env && items.some(o => (o.a.anchor || "bottom") === "bottom") && items.length > 1;
     if (ground) els.push({ id: "ground", env: true, x: 0, size: 1 });
@@ -209,22 +290,27 @@
     return { at, one: one ? items[0].a.id : "", els, text: text || "", title: one ? items[0].a.name : "" };
   }
 
+  // для пакета: был ли вопрос «про что-то» (показ уместен) и нашёлся ли образ — только вид, без слов (holo_seen)
+  let lastEligible = "";
   function plan(q, a) {
+    lastEligible = "";
     if (!IDX) return null;
     q = String(q || "").trim(); a = String(a || "").trim();
     if (!q || !a || a.length < 12) return null;
     const scenes = []; let kind = "ask";
     const qs = q.replace(/^(лира|лир|уго|патрик|ева|эва|джарвис)[,\s]+/i, "");
     if (RX.show.test(qs)) {
+      lastEligible = "show";
       const f = find(q, { tags: true, vague: true });
       if (f.length) scenes.push(scene(f, "", 0));
     } else if (RX.weather.test(qs) && !RX.command.test(qs) && !RX.story.test(qs)) {
-      kind = "weather";
-      const hits = [];                                     // «облачно, к вечеру дождь» — сначала облако, потом дождь
-      for (const [rx, els] of WEATHER) { const m = rx.exec(a.slice(0, 320)); if (m && els.every(e => BYID[e.id])) hits.push({ at: m.index, els }); }
-      hits.sort((x, y) => x.at - y.at).slice(0, 2).forEach((h, k) => scenes.push({ at: k ? h.at : 0, one: "", els: h.els.map(e => Object.assign({ env: !!BYID[e.id].env }, e)), text: "", title: "", sky: true }));
+      kind = lastEligible = "weather";                     // «облачно, к вечеру дождь» — сначала облако, потом дождь; температура частицами
+      scenes.push(...weatherScenes(a));
+    } else if (RX.news.test(qs) && !RX.command.test(qs) && !RX.story.test(qs)) {
+      kind = lastEligible = "news";
+      scenes.push(...newsScenes(a));
     } else if (RX.story.test(qs)) {
-      kind = "story"; let env = "";
+      kind = lastEligible = "story"; let env = "";
       for (const s of sentences(a).slice(0, 40)) {
         const e = ENV.find(([rx]) => rx.test(s.s)); if (e) env = e[1];
         const f = find(s.s).filter(o => o.a.id !== env);
@@ -241,8 +327,10 @@
       const subj = qs.replace(/^(почему|отчего|зачем|как|объясни\S*|расскажи\S*\s+(?:о|об|обо|про)|что такое|что за|кто так\S+|где|когда|сколько|какой|какая|какое|какие|что|кто|чем)[,\s]+/i, "")
         .replace(/^(?:бывает|бывают|устроен\S*|работает|работают|живут|живёт|растёт|растут|появляется|образуются)\s+/i, "").split(/\s+/).slice(0, 3).join(" ");
       const f = find(qs), seen0 = new Set(f.map(o => o.a.id));
-      for (const o of find(subj, { tags: true, concepts: true })) if (!seen0.has(o.a.id)) f.push(o);
+      // синонимы и понятия — только если сам предмет по названию не нашёлся: иначе к «Луне» приезжает и «полная луна»
+      if (!f.length) for (const o of find(subj, { tags: true, concepts: true })) if (!seen0.has(o.a.id)) f.push(o);
       const why = RX.explain.test(qs);
+      lastEligible = "ask";
       if (!f.length && !why) return null;
       if (f.length) scenes.push(scene(f.slice(0, 2), "", 0));
       if (why) {                       // объяснение: к фразам ответа — то, о чём они (фотосинтез: дерево, солнце…)
@@ -268,6 +356,10 @@
     if (sc.one) return BYID[sc.one] ? BYID[sc.one].shape : null;
     const groups = [];
     for (const el of sc.els) {
+      if (el.text) {                                       // температура «+3°» — надпись из частиц рядом со значком
+        groups.push({ shape: { color: el.color || "#ffffff", parts: [{ type: "text", text: el.text, size: 1, depth: .05 }] }, pos: [el.x || 0, el.y || 0, 0], size: el.size || .6, anchor: "center" });
+        continue;
+      }
       const a = BYID[el.id]; if (!a || !a.shape) continue;
       if (a.env) { groups.push({ shape: a.shape, pos: el.y != null ? [el.x || 0, el.y, 0] : a.pos || [0, 0, 0], size: (a.size || 2) * (el.size || 1), anchor: "center", env: true }); continue; }
       const move = a.move ? Object.assign({}, a.move) : null;
@@ -286,7 +378,7 @@
        с тем же ночным градиентом и стеклянным бликом; одинаково красиво на светлой и тёмной теме;
      glow — без окна, прямо по тёмному виджету; ink / graphite — «негатив» с умножением: частицы-чернила (цветные
        или графит) прямо по светлому фону. */
-  const LOOKS = { portal: 1, pearl: 0.55, glow: 0.95, ink: 0.5, graphite: 0.42 };
+  const LOOKS = { portal: 1, banner: 1, pearl: 0.55, glow: 0.95, ink: 0.5, graphite: 0.42 };
   /* Небо в шаре (владелец 29.11: «набор из 20 цветовых комбинаций… жёлтые, зелёные, разные оттенки, чтобы не
      надоедало… темноватый — очень красиво»): 20 тёмных сочетаний по всему цветовому кругу и «Небо 1» (чёрные с кромкой пробовали — «грязно», убраны). Каждое: три свечения (слева
      внизу, справа вверху, в центре) и основа из трёх тонов — не почти чёрная, а глубокая, как «Небо 1» (владелец 29.11: «чтобы не слишком тёмные»). Тема ответа выбирает из подходящих ей, остальное —
@@ -336,6 +428,7 @@
   function moodOf(pl) {
     const ids = pl.scenes.flatMap(s => s.one ? [s.one] : s.els.map(e => e.id)), a = BYID[ids.find(id => BYID[id] && !BYID[id].env) || ids[0]] || {};
     if (pl.kind === "weather") return "sky";
+    if (pl.kind === "news") return "night";
     if (ids.some(id => SEA.test(id))) return "ocean";
     if (pl.kind === "story") return "dusk";
     if (a.cat === "космос" || a.cat === "наука" || ids.includes("stars")) return "cosmos";
@@ -357,6 +450,14 @@
       ".holo-stage.l-ink{filter:invert(1) hue-rotate(180deg) saturate(1.25)}" +
       ".holo-stage.l-graphite{filter:invert(1) grayscale(1) contrast(1.15)}" +
       // портал: ночное небо Morph, оттенок персонажа (--holo-tint), блик стекла и мягкая тень, как у предмета на столе
+      // экран во всю ширину верха виджета (владелец 29.11, эскиз: «вся часть, а кнопка с именем посередине, сверху
+      // красиво накладывается»): то же небо, без круга; углы скругляет сама карточка
+      ".holo-host.l-banner{isolation:isolate;" +
+        "background:radial-gradient(circle at 20% 85%,var(--g1),transparent 55%),radial-gradient(circle at 85% 15%,var(--g2),transparent 55%)," +
+        "radial-gradient(circle at 45% 45%,var(--g3),transparent 55%),linear-gradient(140deg,var(--b1) 0%,var(--b2) 52%,var(--b3) 100%)}" +
+      ".holo-host.l-banner .holo-stage{mix-blend-mode:screen;border-radius:inherit}" +
+      ".holo-host.l-banner::after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;" +
+        "background:linear-gradient(180deg,rgba(255,255,255,.07),transparent 28%,transparent 82%,rgba(0,0,0,.18))}" +
       ".holo-host.l-portal{border-radius:50%;isolation:isolate;" +
         "background:radial-gradient(circle at 24% 78%,var(--g1),transparent 52%)," +
         "radial-gradient(circle at 80% 22%,var(--g2),transparent 55%)," +
@@ -400,10 +501,15 @@
       stage = new M.Stage(cv, { count: small ? 26000 : phone ? 48000 : 80000, fps: phone ? 30 : 45, glow: LOOKS[look], autoRotate: 0.55,
         interactive: false, touch: false, zoom: false, bg: [0, 0, 0] });
     } catch (e) { cv.remove(); if (opt.onEnd) opt.onEnd(); return null; }
-    let faceSpec = null, i = -1, last = 0, t0 = performance.now(), spoke = 0, endAt = 0, dead = false, backAt = 0, timer = 0;
+    let cur = null, faceSpec = null, i = -1, last = 0, t0 = performance.now(), spoke = 0, endAt = 0, dead = false, backAt = 0, timer = 0;
     const voice = !!opt.voice;         // ответ будет озвучен: фразы ведём по голосу, а не по часам (голос начинается чуть позже текста)
     const now = () => performance.now() / 1000;
-    const show = (s, tr) => { const sp = spec(s); if (!sp) return; stage.camera(s.one ? null : s.sky ? { yaw: 0, pitch: 0.06, zoom: 1.2, spin: 0.02 } : { yaw: 0.22, pitch: 0.16, zoom: 1.22, spin: 0.03 }); if (s.one) stage.setZoom(1.14); stage.show(sp, { transition: tr }); last = now(); };
+    // плоские значки погоды и новостей (flat) не вращаем — с ребра они превращаются в линию (Fable)
+    const FLAT = new Set(["world_map", "chart_up", "chart_down", "candlesticks", "theater_masks", "medical_cross", "cardiogram", "handshake", "wifi"]);
+    const show = (s, tr) => { const sp = spec(s); if (!sp) return; const one = s.one && BYID[s.one];
+      if (one && (FLAT.has(s.one) || one.cat === "новости" || one.cat === "погода")) s = Object.assign({}, s, { flat: true });
+      cur = one && !s.flat ? s.one : null;
+      stage.camera(s.flat ? { yaw: 0.12, pitch: 0.06, zoom: 0.92, spin: 0 } : s.one ? null : s.sky ? { yaw: 0, pitch: 0.06, zoom: 1.05, spin: 0.02 } : { yaw: 0.2, pitch: 0.14, zoom: 1.1, spin: 0.02 }); if (s.one) stage.setZoom(1.12); stage.show(sp, { transition: tr }); last = now(); };
     const fin = (fast) => {
       if (dead) return; dead = true; clearInterval(timer);
       host.classList.remove("on");                   // портал сворачивается обратно в портрет
@@ -416,7 +522,8 @@
     // лицо → частицы: снимок портрета, частицы встают на его место, потом разлетаются в образ
     const start = (fs) => {
       faceSpec = fs;
-      if (fs) stage.show(fs, { sec: 0.05 });
+      // лицо — строго анфас (владелец 29.11: «Лира в начале и в конце как-то боком»): у голограммы Morph покачивание ±45°
+      if (fs) { stage.camera({ yaw: 0, pitch: 0.02, zoom: 1, spin: 0 }); stage.show(fs, { sec: 0.05 }); }
       // портрет прячем только теперь, когда его частицы готовы: без «пустого» мига между лицом и окном
       requestAnimationFrame(() => requestAnimationFrame(() => { host.classList.add("on"); if (opt.onOpen) try { opt.onOpen(); } catch (e) {} }));
       // лицо из частиц держим, пока окно раскрывается (≈1 с), — потом оно взрывается образом
@@ -425,6 +532,9 @@
     };
     function tick() {
       if (dead || i < 0) return;
+      // одиночный образ не вращаем полным оборотом, а мягко покачиваем: объём видно, а торцом (луна — «палкой»,
+      // владелец 29.11) он не встанет никогда. Движок сбрасывает покачивание на каждом показе — держим здесь
+      if (cur) { stage.sway = true; stage.swayAmp = 0.42; stage._pitchGoal = 0.1; }
       const t = now(), speaking = spoke > 0 && !endAt;
       if (backAt) { if (t >= backAt) fin(); return; }
       const waitVoice = voice && !spoke && performance.now() - t0 < 6000;
@@ -433,7 +543,7 @@
       if (nx && t - last >= MIN_SCENE && (nx.at <= pos || (endAt && t >= endAt - 0.1))) { i++; show(nx, ["soft", "swirl", "sweep"][i % 3]); return; }
       const over = endAt ? t >= endAt && !nx : !spoke && !waitVoice && pos > pl.chars + RATE * 4 && !nx;
       if (over && t - last >= MIN_SCENE) {
-        if (faceSpec) { stage.camera(null); stage.setZoom(1); stage.show(faceSpec, { transition: "soft" }); backAt = t + BACK; } else fin();
+        if (faceSpec) { cur = null; stage.camera({ yaw: 0, pitch: 0.02, zoom: 1, spin: 0 }); stage.show(faceSpec, { transition: "soft" }); backAt = t + BACK; } else fin();
       }
     }
     const shot = face && face.width > 8 ? (() => { try { return face.toDataURL("image/png"); } catch (e) { return ""; } })() : "";
@@ -450,5 +560,5 @@
     };
   }
 
-  root.Holo = { ok, ready, plan, play, SKIES, MOODS, _index: index, _find: (t, o) => (IDX ? find(t, o) : []), _stem: stem };
+  root.Holo = { ok, ready, plan, play, SKIES, MOODS, eligible: () => lastEligible, _index: index, _find: (t, o) => (IDX ? find(t, o) : []), _stem: stem };
 })(window);

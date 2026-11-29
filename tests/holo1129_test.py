@@ -20,7 +20,7 @@ JS = r"""
 global.window = global; global.document = { currentScript: null, createElement() { return {}; } }; global.navigator = {};
 require(process.argv[1] + '/ui/assets/holo/lib.js'); require(process.argv[1] + '/ui/assets/holo.js'); Holo._index();
 const cases = JSON.parse(require('fs').readFileSync(0, 'utf8')), out = {};
-for (const [k, q, a] of cases) { const p = Holo.plan(q, a); out[k] = p ? { ids: p.scenes.map(s => s.one || s.els.map(e => e.id).join('+')), mood: p.mood, kind: p.kind } : null; }
+for (const [k, q, a] of cases) { const p = Holo.plan(q, a); out[k] = p ? { ids: p.scenes.map(s => s.one || s.els.map(e => e.id || '').join('+')), temps: p.scenes.map(s => (s.els.find(e => e.text) || {}).text || ''), mood: p.mood, kind: p.kind } : null; }
 console.log(JSON.stringify(out));
 """
 
@@ -54,17 +54,28 @@ P = plans([
     ["brief", "Расскажи утро", "Доброе утро! Сегодня три дела и встреча в полдень."],
     ["hi", "Как дела?", "Отлично! Чем помочь?"],
     ["blue", "Почему небо голубое?", "Потому что синий рассеивается сильнее."],
+    # 1.0.96: погода — значки Fable и температура частицами; новости — значок к каждой фразе, беда — нейтральная газета
+    ["w_temp", "Какая погода завтра?", "Завтра облачно, днём до плюс трёх, к вечеру дождь."],
+    ["w_storm", "Будет ли гроза?", "После обеда гроза и сильный дождь, местами град."],
+    ["w_night", "Какая погода?", "Днём пасмурно, ночью ясно, около 12 градусов."],
+    ["news", "Расскажи новости", "Курс доллара вырос до 92 рублей. Нефть подешевела. Сборная выиграла матч. В аварии погибли двое."],
+    ["radio", "Включи новости", "Включаю радио с новостями."],
 ])
 g = lambda k: (P.get(k) or {}).get("ids") or []
 ok(g("saturn") == ["saturn"] and P["saturn"]["mood"] == "cosmos", f"«Почему у Сатурна кольца?» — Сатурн в космосе ({P.get('saturn')})")
 ok(g("whale") == ["whale"] and P["whale"]["mood"] == "ocean", f"«покажи, как выглядит кит» — кит в океане ({P.get('whale')})")
-ok(len(g("weather")) == 2 and "cloud" in g("weather")[0] and "rain" in g("weather")[1] and P["weather"]["mood"] == "sky",
+ok(len(g("weather")) == 2 and "overcast" in g("weather")[0] and "downpour" in g("weather")[1] and P["weather"]["mood"] == "sky",
    f"погода: сначала облака, потом дождь, небо ({P.get('weather')})")
 ok(len(g("tale")) >= 3 and "fox" in g("tale")[0] and P["tale"]["mood"] == "dusk", f"сказка: сцена к каждой фразе, сумерки ({g('tale')})")
 ok(any("tree" in x for x in g("photo")), f"объяснение: образы из фраз ответа — дерево, солнце ({g('photo')})")
 ok(g("love") in (["heart"], ["rose"]), f"понятие без фигуры — к близкому образу: любовь → сердце или роза ({g('love')})")
 ok(g("net") == ["internet"] and g("lungs") == ["lungs"], f"свои новые образы: интернет, лёгкие ({g('net')}, {g('lungs')})")
-for k in ("remind", "music", "rainrem", "draw", "mine", "myfile", "wait", "sum", "brief", "hi", "blue"):
+ok([x.split("+")[0] for x in g("w_temp")] == ["overcast", "downpour"] and (P.get("w_temp") or {}).get("temps", [""])[0] == "+3°",
+   f"погода: пасмурно «+3°», потом дождь — температура частицами ({g('w_temp')}, {(P.get('w_temp') or {}).get('temps')})")
+ok([x.split("+")[0] for x in g("w_storm")][:3] == ["thunderstorm", "downpour", "hail"], f"гроза, ливень, град — по порядку ({g('w_storm')})")
+ok(any(x.startswith("cloudy_night") or x.startswith("clear_night") for x in g("w_night")), f"«ночью ясно» — ночной значок ({g('w_night')})")
+ok([x.split("+")[0] for x in g("news")] == ["chart_up", "oil_barrel", "stadium", "newspaper"] and P["news"]["kind"] == "news", f"новости: курс вверх, нефть, матч, беда — газета ({g('news')})")
+for k in ("radio", "remind", "music", "rainrem", "draw", "mine", "myfile", "wait", "sum", "brief", "hi", "blue"):
     ok(P.get(k) is None, f"не показываем: {k} ({P.get(k)})")
 
 # охват: типичные вопросы любопытства (60 штук) — образ находится почти всегда
@@ -94,7 +105,7 @@ ok(len(says) > 150 and len(shown) <= 3, f"фразы экзамена: обра�
 
 # библиотека и подключение
 lib = (ROOT / "ui/assets/holo/lib.js").read_text(encoding="utf-8")
-for i in ("saturn", "whale", "lungs", "internet", "wifi", "solar_system", "jupiter", "molecule"):
+for i in ("saturn", "whale", "lungs", "internet", "wifi", "solar_system", "jupiter", "molecule", "thunderstorm", "clear_night", "chart_up", "kremlin", "earthquake"):
     ok(f'"id":"{i}"' in lib, f"в библиотеке есть «{i}»")
 ok((ROOT / "ui/assets/holo/morph-core.js").exists(), "движок Morph рядом (грузится только когда есть что показать)")
 holo = (ROOT / "ui/assets/holo.js").read_text(encoding="utf-8")
@@ -130,8 +141,17 @@ try:
         ok(not pg.evaluate("!!document.querySelector('.holo-host')"), "на команду — без показа")
         pg.evaluate("() => { core.emit('heard', { text: 'Почему у Сатурна кольца?' }); core.emit('answer', { text: 'Кольца Сатурна — это миллиарды кусочков льда и камня.', done: true }); }")
         pg.wait_for_timeout(3000)
-        ok(pg.evaluate("!!document.querySelector('.holo-host.l-portal canvas')"), "на вопрос о Сатурне — окно-портал с частицами")
+        ok(pg.evaluate("!!document.querySelector('.holo-host.l-banner canvas')"), "на вопрос о Сатурне — экран во всю ширину с частицами")
+        rr = pg.evaluate("() => getComputedStyle(document.querySelector('.holo-host')).borderRadius")
+        ok(rr.split()[-1] in ("0px",) or rr.endswith(" 0px 0px"), f"скругление только сверху, низ прямой ({rr})")
         ok(pg.evaluate("document.getElementById('card').classList.contains('holo-on')"), "портрет спрятан, пока идёт показ")
+        pg.wait_for_timeout(2000)
+        lay = pg.evaluate("""() => { const q = id => document.getElementById(id).getBoundingClientRect(), h = document.querySelector('.holo-host').getBoundingClientRect();
+          return { holoBottom: h.bottom, bubTop: q('bubble').top, bubBottom: q('bubble').bottom, capTop: document.getElementById('cap').classList.contains('show') ? q('cap').top : 1e9 }; }""")
+        ok(lay["holoBottom"] <= (lay["bubTop"] + lay["bubBottom"]) / 2 + 2 and lay["bubBottom"] <= lay["capTop"] + 1,
+           f"экран кончается на середине строки «Лира · Стоп», строка не налезает на ответ (владелец 29.11): {lay}")
+        bl = pg.evaluate("() => { const L = holoLayout('banner'), b = document.getElementById('bubble'); return { h: L.box.h, w: L.box.w, cw: document.getElementById('card').clientWidth, pill: b.offsetTop + L.dy + b.offsetHeight / 2 }; }")
+        ok(abs(bl["h"] - bl["pill"]) <= 3 and abs(bl["w"] - bl["cw"]) <= 2, f"вид «экран во всю ширину»: от края до края, «Лира · Стоп» — на его нижнем крае ({bl})")
         pg.wait_for_timeout(16000)
         ok(not pg.evaluate("!!document.querySelector('.holo-host')") and not pg.evaluate("document.getElementById('card').classList.contains('holo-on')"),
            "показ сам закончился (ответ без голоса прочитан), портрет вернулся")

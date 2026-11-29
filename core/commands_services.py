@@ -168,6 +168,11 @@ class ServicesCommands:
                 return self.mail.public()
             except MailError as e:
                 raise ValueError(str(e)) from e
+        if cmd == "holo_seen":                  # «Лира показывает» (1.0.96): вопрос «про что-то» — показала образ или нечего показать
+            k = str(a.get("kind") or "")
+            if k in ("ask", "weather", "news", "story", "show") and hasattr(self, "health_use"):
+                self.health_use("holo_" + k if a.get("shown") else "holo_miss")
+            return {"ok": True}
         if cmd.startswith("course_"):           # курс «Неделя с Лирой» (core/course.py, studio/course.js)
             c = self.course
             if cmd == "course_seen":

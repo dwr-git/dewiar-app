@@ -13,7 +13,8 @@ function hLoad() { try { return JSON.parse(prefGet("health") || "{}") || {}; } c
 function hSave(h) { try { prefSet("health", JSON.stringify(h)); } catch (e) { } }
 function hCount(k, n = 1) { const h = hLoad(); h[k] = (h[k] || 0) + n; hSave(h); }
 // «Чем пользуются» (13.11, владелец: «понять, чем пользуются и чем нет»): листы sh:имя и умения pt:имя — только имена и числа
-function hUse(k) { if (!/^(sh|pt):[a-z][a-z0-9_]{0,40}$/.test(k)) return; const h = hLoad(); h.uses = h.uses || {}; if (!(k in h.uses) && Object.keys(h.uses).length >= 150) return; h.uses[k] = (h.uses[k] || 0) + 1; hSave(h); }
+function hUse(k) { if (!/^(sh|pt):[a-z][a-z0-9_]{0,40}$|^holo_(ask|weather|news|story|show|miss)$/.test(k)) return;   // holo_ — «Лира показывает» (1.0.96)
+  const h = hLoad(); h.uses = h.uses || {}; if (!(k in h.uses) && Object.keys(h.uses).length >= 150) return; h.uses[k] = (h.uses[k] || 0) + 1; hSave(h); }
 /* «Голос без пауз» (04.11): подсказка в токенах и сколько из неё сервер взял из кэша начала запроса — как llm.last_usage */
 function usageOf(o) {
   const t = o.timings;                                         // llama.cpp: prompt_n — прочитано заново, cache_n — из кэша
