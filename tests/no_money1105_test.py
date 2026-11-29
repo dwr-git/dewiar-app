@@ -46,5 +46,8 @@ src = srctext.text(ROOT, "core/engine_answer.py")
 ok('and "без текста" not in str(e) and not _no_money(e):' in src, "повтора «без действий» на пустой счёт нет — один запрос на вопрос")
 mus = (ROOT / "core" / "engine_music.py").read_text(encoding="utf-8")
 ok("NO_MONEY_TEXT[:40] in text" in mus, "дела по расписанию: пустой счёт — без повторов через 5 и 15 минут")
+# пакет 29.11: «Дело по расписанию: сервер отклонил ключ доступа» — 115 раз у 5 устройств: и ключ отклонён — без повторов
+ok("BAD_KEY_TEXT[:30] in text" in mus and llm.BAD_KEY_TEXT == "сервер отклонил ключ доступа (проверьте API-ключ)",
+   "дела по расписанию: ключ отклонён — без повторов через 5 и 15 минут")
 print("ALL OK" if not fails else f"FAILED: {len(fails)}")
 sys.exit(1 if fails else 0)

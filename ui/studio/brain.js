@@ -168,7 +168,9 @@ function addProfile(preset, extra = {}) {
   return save(patch).then(renderProfiles);
 }
 $("#discover").onclick = async () => {
-  const r = $("#discres"); r.className = "res"; r.textContent = "ищу… (если стоит LM Studio — включаю его сервер, до минуты)";
+  const r = $("#discres");
+  if (!S || !S.llm) { r.className = "res bad"; r.textContent = "Студия не связана с Лирой — закройте студию и откройте снова."; return; }
+  r.className = "res"; r.textContent = "ищу… (если стоит LM Studio — включаю его сервер, до минуты)";
   try {
     const found = await core.call("discover");
     if (!found.length) { r.className = "res bad"; r.textContent = "Не нашёл: Ollama и LM Studio не запущены. Как поставить — ниже."; $("#lc-how").open = true; return; }

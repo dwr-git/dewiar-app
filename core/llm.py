@@ -88,6 +88,7 @@ CTX_RX = re.compile(r"context (?:size|length|window)[^.]{0,40}(?:exceed|too)|exc
                     r"превыш\w* (?:размер|длин)\w* контекст|не хватило окна контекста", re.I)
 # деньги на ключе сервиса кончились — повтор через 5 минут не поможет (пакет 30.10: дело по расписанию — 16 неудач за день)
 NO_MONEY_TEXT = "на ключе нет оплаченного пакета или закончились деньги — пополните баланс у сервиса"
+BAD_KEY_TEXT = "сервер отклонил ключ доступа (проверьте API-ключ)"
 # Сбой 04.11 (27 раз, 8 компьютеров): «пополните баланс у сервиса» — у какого и где? Название и страница пополнения по адресу
 # сервиса, и выход без своего ключа — облако Dewiar
 TOPUP_PAGES = (("openrouter.ai", "OpenRouter", "https://openrouter.ai/settings/credits"),
@@ -319,7 +320,7 @@ def _humanize(e, base_url, model=""):
             # («Ключ Dewiar приостановлен…», «Пробный разговор выключен…») — её и показываем, а не общий совет про API-ключ
             if re.search(r"[а-яё]{4}", msg, re.I):
                 return msg.strip().rstrip(".")
-            return "сервер отклонил ключ доступа (проверьте API-ключ)"
+            return BAD_KEY_TEXT
         if code == 404:
             return "не найдено: проверьте адрес (обычно оканчивается на /v1) и имя модели"
         if CTX_RX.search(body) or CTX_RX.search(msg):
@@ -553,6 +554,27 @@ def list_models(p, timeout=6):
         raise
     except Exception as e:  # noqa: BLE001
         raise LLMError(_humanize(e, base)) from e
+
+
+_OLLAMA_CTX = {}      # адрес -> окно, которое уже просили (растёт, не прыгает: смена окна у Ollama — перезагрузка модели)
+_OLLAMA_NOCTX = set() # адреса, где большое окно не влезло в память — окно выбирает сама Ollama, как раньше
+
+
+def _ollama_ctx(base, p, system, messages, tools, max_tokens):
+    """Окно контекста для родного API Ollama (пакет 29.11, №1183: qwen3.5:4b в Ollama, подсказка 21–25 тыс. токенов).
+    Ollama по умолчанию даёт модели 4096 (новые — 8192) токенов и молча отрезает начало — а в начале правила и описания
+    действий: модель отвечала невпопад, без ошибки. Просим окно под настоящий размер запроса — ступенями 16/24/32 тыс., только
+    вверх (иначе Ollama перезагружает модель на каждом ходу). Своё число — "num_ctx" в профиле."""
+    if p.get("num_ctx"):
+        return int(p["num_ctx"])
+    if base in _OLLAMA_NOCTX:
+        return None
+    size = len(system or "") + len(json.dumps(messages, ensure_ascii=False)) + len(json.dumps(tools or [], ensure_ascii=False))
+    need = int(size / 3.2 * 1.1) + int(max_tokens or 2048)          # ~3,2 знака на токен у русского текста
+    ctx = next((c for c in (16384, 24576, 32768) if c >= need), 32768)
+    ctx = max(ctx, _OLLAMA_CTX.get(base, 0))
+    _OLLAMA_CTX[base] = ctx
+    return ctx
 
 
 def _ctx_retry(p, system, messages, cancel, tools, _retry, e):
@@ -916,6 +938,9 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
             url = _root(base) + "/api/chat"
             body = {"model": model, "stream": True, "messages": with_tail(p, _to_ollama([{"role": "system", "content": system}] + messages), p.get("_tail")),
                     "options": {"num_predict": max_tokens, "temperature": prof_temp(p)}}
+            nctx = _ollama_ctx(base, p, system, messages, tools, max_tokens)
+            if nctx:
+                body["options"]["num_ctx"] = nctx
             if no_think:
                 body["think"] = False
             if tools:
@@ -986,6 +1011,11 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
             if r.status_code >= 400:
                 r.read()
                 err = r.text.lower()
+                if native and not p.get("num_ctx") and base not in _OLLAMA_NOCTX and re.search(r"memory|памят|out of mem|cuda", err):
+                    _OLLAMA_NOCTX.add(base)                      # большое окно не влезло — как раньше, окно по умолчанию Ollama
+                    log.info("Ollama: окну %s не хватило памяти — повторяю с окном по умолчанию", _OLLAMA_CTX.get(base))
+                    yield from stream_events(p, system, messages, cancel, tools, _retry)
+                    return
                 if pre_mode in ("use", "part") and r.status_code == 409 and "pre_unknown" in err:
                     if isinstance(pre_h, list):                  # сайт какого-то куска не помнит — все куски заново
                         _PRE_PIECES.difference_update((_host_of(url), h) for h in pre_h)

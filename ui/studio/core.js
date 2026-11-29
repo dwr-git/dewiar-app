@@ -109,7 +109,22 @@ function studioBroken() {
   document.body.appendChild(b);
   if (window.core && core.connected) core.call("js_errors", { errors: ["студия не загрузилась целиком", ...errs] }).catch(() => {});
 }
+/* №1183 (29.11, снимок): «Мозг»: список моделей пуст, «Найти Ollama» — «Cannot read properties of null», внизу «нет связи
+   с ядром», хотя ядро работало и отвечало голосом. Студия так и не получила hello — и молча показывала пустые разделы.
+   Теперь через 12 с без связи — честная плашка, что делать; связь появилась — плашка уходит сама. */
+setTimeout(function studioNoCore() {
+  if ((window.core && core.connected) || window.__studioHello || document.getElementById("studio-nocore")) return;
+  const b = document.createElement("div"); b.id = "studio-nocore"; b.setAttribute("role", "alert");
+  b.style.cssText = "position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9999;max-width:min(720px,calc(100vw - 32px));"
+    + "padding:12px 16px;border-radius:14px;background:#2b2440;color:#efe8ff;box-shadow:0 12px 34px -10px rgba(0,0,0,.6);font:13.5px/1.45 Manrope,'Segoe UI',sans-serif";
+  b.innerHTML = "<b style=\"display:block;margin-bottom:4px\">Студия не связалась с Лирой</b>"
+    + "Поэтому разделы пустые и кнопки не работают. Закройте студию и откройте снова из меню виджета; не поможет — "
+    + "перезапустите Dewiar (значок у часов → «Выйти из Dewiar», затем запустите снова). Настройки и заметки не пропадут.";
+  document.body.appendChild(b);
+}, 12000);
 if (window.core) core.on("hello", () => {
+  window.__studioHello = true;
+  const nc = document.getElementById("studio-nocore"); if (nc) nc.remove();
   const c = document.getElementById("conn"); if (c) { c.classList.add("ok"); c.querySelector("span").textContent = "ядро на связи"; }
   const check = () => setTimeout(studioBroken, 1500);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", check); else check();

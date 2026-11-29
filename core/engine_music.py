@@ -410,8 +410,9 @@ class MusicMixin:
         # модели не хватает окна контекста — настройка, а не случайность: повтор через 5 и 15 минут упадёт так же
         # (отчёт №407, 29.10: 173 неудачи дела за сутки — каждое по три раза)
         # и деньги на ключе сервиса кончились (пакет 30.10: 16 неудач за день у одного дела) — до пополнения тоже
-        from llm import CTX_TEXT, NO_MONEY_TEXT
-        permanent = CTX_TEXT[:40] in text or NO_MONEY_TEXT[:40] in text
+        # и ключ отклонён (пакет 29.11: 115 неудач за день у 5 устройств) — повтор через 5 и 15 минут тот же отказ
+        from llm import BAD_KEY_TEXT, CTX_TEXT, NO_MONEY_TEXT
+        permanent = CTX_TEXT[:40] in text or NO_MONEY_TEXT[:40] in text or BAD_KEY_TEXT[:30] in text
         if attempt < len(self.JOB_RETRY_MIN) and not permanent:
             log.info("🗓 «%s» не удалось (%s) — повторю через %d мин", title, text[:120], self.JOB_RETRY_MIN[attempt])
             if not self.stopping.wait(self.JOB_RETRY_MIN[attempt] * 60 * float(os.environ.get("DEWIAR_JOB_RETRY_SCALE", "1"))):
