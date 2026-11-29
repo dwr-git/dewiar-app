@@ -102,6 +102,10 @@
   body.neu #yn button:not(.yes) { background: var(--glass); box-shadow: 3px 3px 7px var(--neu-dark), -3px -3px 7px var(--neu-light); }
   body.neu #team { background: var(--glass); box-shadow: 8px 8px 20px var(--neu-dark), -8px -8px 20px var(--neu-light); }
 
+  /* эквалайзер из точек под пластинкой, пока играет музыка (владелец 29.11, эскиз: «как может выглядеть на виджете»):
+     настоящий спектр (mm_vis.bands), холст — во всю ширину карточки за обликом; rqDraw */
+  #rq { position: absolute; left: 0; width: 100%; pointer-events: none; z-index: 0; opacity: 0; transition: opacity .6s ease; }
+  #card.radio-eq #rq { opacity: 1; }
   #orb { position: relative; width: calc(228px * var(--ok, 1)); height: calc(228px * var(--ok, 1)); flex: none; cursor: pointer; transition: width .35s ease, height .35s ease; }
   #card.busy #orb { width: calc(150px * var(--ok, 1)); height: calc(150px * var(--ok, 1)); }        /* есть текст — сфера уступает место */
   #orb canvas { width: 100%; height: 100%; display: block; }
@@ -708,7 +712,7 @@
 </head>
 <body>
 <div id="reader"><div class="rh"><b id="rd-title">Ответ целиком</b><button class="btn" id="rd-x" title="Закрыть (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div id="rd-body"></div></div>
-<div id="card">
+<div id="card"><canvas id="rq" aria-hidden="true"></canvas>
   <div id="orb" title="Нажмите — говорить. Удерживайте (или пробел) — диктовка любой длины, отпустите — отправлю"><canvas id="cv"></canvas>
     <svg id="tarc" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="tarcg" gradientUnits="userSpaceOnUse" x1="10" y1="0" x2="90" y2="100"><stop class="s1" offset="0"/><stop class="s2" offset="1"/></linearGradient></defs><circle class="tk" cx="50" cy="50" r="48.5"/><circle class="fg" cx="50" cy="50" r="48.5" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0" stroke="url(#tarcg)" transform="rotate(-90 50 50)"/><circle class="bead" cx="50" cy="1.5" r="1.45"/></svg><span id="tmini"></span></div>
   <div id="bubble"><span id="lvl" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="say">Подключаюсь…</span><button id="stopb" type="button" aria-label="Остановить ответ" title="Остановить: замолчать и не отвечать дальше (Esc)"><svg viewBox="0 0 12 12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2.2"/></svg>Стоп</button></div>
@@ -1004,6 +1008,47 @@ function setRadio(r) {
   setState(state);
 }
 core.on("radio", setRadio);
+/* Эквалайзер под пластинкой (29.11): пока играет радио или своя музыка, виджет виден и нет показа «Лира показывает» —
+   спектр из ядра (mm_vis, ~7 раз в секунду) и столбики светящихся точек от низа пластинки до середины капсулы с именем */
+const RQ = { bands: new Array(8).fill(0), sm: new Array(8).fill(0), pk: [], raf: 0, poll: 0, t0: performance.now() };
+const rqOn = () => !!radioNow && !document.hidden && !document.body.classList.contains("mini") && !$("card").classList.contains("holo-on");
+async function rqPoll() {
+  clearTimeout(RQ.poll); RQ.poll = 0;
+  if (!rqOn()) return;
+  try { const v = await core.call("mm_vis"); RQ.bands = v && v.playing && Array.isArray(v.bands) ? v.bands : RQ.bands.map(() => 0); } catch (e) { /* ядро занято */ }
+  RQ.poll = setTimeout(rqPoll, 140);
+}
+function rqDraw(now) {
+  const on = rqOn(), cv = $("rq"), card = $("card"), orb = $("orb"), bub = $("bubble");
+  card.classList.toggle("radio-eq", on);
+  for (let i = 0; i < 8; i++) { const b = on ? RQ.bands[i] || 0 : 0; RQ.sm[i] += (b - RQ.sm[i]) * (b > RQ.sm[i] ? .45 : .12); }
+  if (!on && RQ.sm.every(v => v < .01)) { RQ.raf = 0; return; }
+  const top = orb.offsetTop + orb.offsetHeight * .3, bottom = bub.offsetTop + bub.offsetHeight / 2, W = card.clientWidth, H = Math.max(40, bottom - top);
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  cv.style.top = top + "px"; cv.style.height = H + "px";
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches, t = still ? 0 : (now - RQ.t0) / 1000, light = document.body.classList.contains("light");
+  const pitch = 6, dot = 2.2, cols = Math.max(16, Math.floor(W / 11)), cw = W / cols, base = H - 4, maxH = H - 10;
+  if (RQ.pk.length !== cols) RQ.pk = new Array(cols).fill(0);
+  g.globalCompositeOperation = light ? "source-over" : "lighter";
+  for (let i = 0; i < cols; i++) {
+    const x = i / (cols - 1) * 7, k = Math.floor(x), fr = x - k, v0 = RQ.sm[k] * (1 - fr) + RQ.sm[Math.min(7, k + 1)] * fr;
+    const edge = Math.sin(Math.PI * (i + .5) / cols) ** .6;                       // к краям столбики ниже — пластинка в центре
+    const v = Math.min(1, v0 * edge * (.82 + .18 * Math.sin(i * 1.7 + t * 2.3))), hgt = v * maxH, rows = Math.floor(hgt / pitch), cx = i * cw + cw / 2;
+    RQ.pk[i] = Math.max(RQ.pk[i] - .5, hgt);
+    for (let r = 0; r <= rows; r++) {
+      const f = r * pitch / maxH, y = base - r * pitch, a = .25 + .5 * f + .2 * v;
+      g.fillStyle = light ? `rgba(${92 + 60 * f | 0},${104 - 40 * f | 0},230,${a * .8})` : `rgba(${225 + 30 * f | 0},${215 - 70 * f | 0},255,${a})`;
+      g.fillRect(cx - dot / 2, y - dot / 2, dot, dot);
+    }
+    if (RQ.pk[i] > pitch * 1.5) { g.fillStyle = light ? "rgba(70,80,200,.85)" : "rgba(255,255,255,.9)"; g.fillRect(cx - dot / 2, base - RQ.pk[i] - pitch - dot / 2, dot, dot); }
+  }
+  RQ.raf = still ? 0 : requestAnimationFrame(rqDraw);
+}
+function rqStart() { if (rqOn()) { if (!RQ.raf) RQ.raf = requestAnimationFrame(rqDraw); if (!RQ.poll) rqPoll(); } else $("card").classList.remove("radio-eq"); }
+core.on("radio", rqStart);
+document.addEventListener("visibilitychange", rqStart);
 /* Детский режим: снимок при подключении и событие «kids» — класс body.kids, сколько минут осталось, кнопки */
 let KIDS = null;
 function setKids(k) {
@@ -1359,7 +1404,7 @@ function holoStart(text) {
     const from = L.from;
     card.classList.toggle("holo-banner", look === "banner");
     holoP = Holo.play(host, $("cv"), pl, { look, from: look === "portal" || look === "banner" ? from : null, tint: current && current.color, voice: !textOnly && !TEXT_MODE,
-      onOpen: () => card.classList.add("holo-on"), onClose: () => card.classList.remove("holo-on"),
+      onOpen: () => card.classList.add("holo-on"), onClose: () => { card.classList.remove("holo-on"); rqStart(); },
       onEnd: () => { host.remove(); if (holoHost === host) holoHost = null; } });
     if (!holoP) { host.remove(); holoHost = null; card.classList.remove("holo-on"); return; }
     if (look === "banner") holoFrost(host);

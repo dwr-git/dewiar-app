@@ -3585,6 +3585,7 @@ class Api:
         skin, light = ui_skin()
         import json
         q = "&cfg=" + urllib.parse.quote(json.dumps({"side": g["side"], "gap": g["gap"], "clips": g["clips"]})) + "&skin=" + urllib.parse.quote(skin) \
+            + ("&skin_auto=1" if ui_settings().get("skin_auto") is True else "") \
             + ("&mode=" + mode if mode in ("play", "pult") else "") + ("&game=" + getattr(self, "_pad_game", "") if mode == "play" and getattr(self, "_pad_game", "") else "")
         self._pad_game = ""
         url, bridge = self._bridged(self._url("pad.html", q))

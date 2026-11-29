@@ -82,7 +82,7 @@ function mmHost() {
 }
 /* Плеер (27.10, владелец: «не хватает громкости, статуса проигранного, а это окошко фиолетовое — красивую анимацию под
    музыку; кнопочки симпатичнее»). mm_vis (~8 раз в секунду, пока играет и раздел открыт): ход трека, громкость и восемь
-   полос спектра — ими дышит фон: три мягких пятна света (басы, середина, верх) и тонкие столбики снизу. */
+   полос спектра — ими дышит фон: три мягких пятна света (басы, середина, верх) и эквалайзер из точек снизу (29.11). */
 const MMV = { pos: 0, dur: 0, at: 0, playing: false, bands: new Array(8).fill(0), sm: new Array(8).fill(0), vol: 0.8, local: false, drag: false, timer: 0, raf: 0, t0: performance.now() };
 const mmFmt = (t) => { t = Math.max(0, Math.floor(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
 function mmVisTake(v) {
@@ -121,14 +121,24 @@ function mmDraw(now) {
   blob(W * (.62 + .08 * Math.cos(t * .22)), H * (.40 + .15 * Math.sin(t * .31)), H * (.95 + .45 * mid), "124,108,255", .18 + .30 * mid);
   blob(W * (.86 + .05 * Math.sin(t * .41)), H * (.70 + .10 * Math.sin(t * .19)), H * (.65 + .40 * high), "255,127,168", .10 + .30 * high);
   g.globalCompositeOperation = "source-over";
-  const n = 56, bw = W / n;                                            // тонкие столбики спектра по низу
-  for (let i = 0; i < n; i++) {
-    const x = i / (n - 1) * 7, k = Math.floor(x), fr = x - k, v = (MMV.sm[k] || 0) * (1 - fr) + (MMV.sm[Math.min(7, k + 1)] || 0) * fr;
-    const h = 3 + v * H * .3 * (.75 + .25 * Math.sin(i * 1.7 + t * 2));
-    g.fillStyle = `rgba(255,255,255,${.05 + v * .12})`;
-    const r = Math.min(3, bw * .3), x0 = i * bw + bw * .22, w = bw * .56, y0 = H - h;
-    g.beginPath(); g.moveTo(x0, H); g.lineTo(x0, y0 + r); g.quadraticCurveTo(x0, y0, x0 + r, y0); g.lineTo(x0 + w - r, y0); g.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r); g.lineTo(x0 + w, H); g.fill();
+  /* эквалайзер из светящихся точек (владелец 29.11: «частицы — внутрь, вот там важнее»; прототип «эквалайзер»): столбики
+     по настоящему спектру (mm_vis.bands, восемь полос → плавно на все столбики), над каждым — «пик», он медленно опадает;
+     на паузе — ровная спящая строка точек */
+  const pitch = 7, dot = 2.4, cols = Math.max(24, Math.floor(W / 13)), cw = W / cols, maxH = H * .4, base = H - 8;
+  if (!MMV.pk || MMV.pk.length !== cols) MMV.pk = new Array(cols).fill(0);
+  g.globalCompositeOperation = "lighter";
+  for (let i = 0; i < cols; i++) {
+    const x = i / (cols - 1) * 7, k = Math.floor(x), fr = x - k, v0 = (MMV.sm[k] || 0) * (1 - fr) + (MMV.sm[Math.min(7, k + 1)] || 0) * fr;
+    const v = Math.min(1, v0 * (.82 + .18 * Math.sin(i * 1.7 + t * 2.3))), hgt = v * maxH, rows = Math.floor(hgt / pitch), cx = i * cw + cw / 2;
+    MMV.pk[i] = Math.max(MMV.pk[i] - .55, hgt);
+    for (let r = 0; r <= rows; r++) {
+      const f = r * pitch / maxH, y = base - r * pitch, a = .22 + .5 * f + .2 * v;
+      g.fillStyle = `rgba(${200 + 55 * f | 0},${190 - 60 * f | 0},255,${a * .28})`; g.fillRect(cx - dot * 1.3, y - dot * 1.3, dot * 2.6, dot * 2.6);   // ореол
+      g.fillStyle = `rgba(${225 + 30 * f | 0},${215 - 70 * f | 0},255,${a})`; g.fillRect(cx - dot / 2, y - dot / 2, dot, dot);
+    }
+    if (MMV.pk[i] > pitch * 1.5) { g.fillStyle = "rgba(255,255,255,.9)"; g.fillRect(cx - dot / 2, base - MMV.pk[i] - pitch - dot / 2, dot, dot); }
   }
+  g.globalCompositeOperation = "source-over";
   if (MMV.playing) mmTime();
   MMV.raf = still ? 0 : requestAnimationFrame(mmDraw);
 }

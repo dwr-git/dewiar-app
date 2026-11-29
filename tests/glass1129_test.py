@@ -66,6 +66,10 @@ ok("body.vivid #stopx" in (ROOT / "android/assets/www/app.css").read_text(encodi
 sys.path.insert(0, str(ROOT / "core"))
 ok("function holoFrost(host)" in hud and "body.noblur #card.holo-on.holo-banner #bubble" in hud and 'toggle("noblur", /Linux/' in hud,
    "Linux без ускорения: капсула показа — матовое стекло без backdrop-filter (владелец 29.11, Ubuntu)")
+pad = (ROOT / "ui/pad.js").read_text(encoding="utf-8")
+ok("dewiarSkinPick(padSkinId, padSkinAuto)" in pad and "u.skin_auto === true" in pad and "&skin_auto=1" in (ROOT / "ui/app.py").read_text(encoding="utf-8"),
+   "блокнот рядом с виджетом — в той же теме дня (владелец 29.11: «не меняется текстовый редактор рядом»)")
+ok("dewiarSkinPick((ui || {}).skin, (ui || {}).skin_auto === true)" in (ROOT / "ui/prompter.html").read_text(encoding="utf-8"), "суфлёр — тоже")
 from core import personas
 looks = [{"id": "winter"}, {"id": "office"}, {"id": "home", "when": ["evening"]}]
 seen = {personas.look_auto(looks, datetime.datetime(2026, 11, 29, h)) for h in range(7, 22)}

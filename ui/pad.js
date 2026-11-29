@@ -6,15 +6,21 @@ const ED = $("#ed");
 const P = { tabs: [], active: "", base: null, dirty: false, saving: false, loaded: false, t: 0, imgCache: {}, edits: 0, openSeq: 0, saveP: null, failed: "", locked: false };
 
 /* ---------- тема и «выезд» ---------- */
-function skin(id) {
-  const sk = window.dewiarSkin ? dewiarSkin(id) : { id: "brand" };
-  document.body.className = document.body.className.replace(/\b(skin-\S+|light|neu)\b/g, "").trim();
+// «Тема — каждый день новая» (ui.skin_auto, владелец 29.11: «не меняется текстовый редактор рядом… без этого эффект не
+// такой удобный») — блокнот берёт ту же тему дня, что виджет (skins.js dewiarSkinPick), и меняет её утром и вечером сам
+let padSkinId = "", padSkinAuto = false;
+function skin(id, auto) {
+  padSkinId = id || ""; padSkinAuto = auto === true;
+  const sk = window.dewiarSkinPick ? dewiarSkinPick(padSkinId, padSkinAuto) : window.dewiarSkin ? dewiarSkin(id) : { id: "brand" };
+  document.body.className = document.body.className.replace(/\b(skin-\S+|light|neu|vivid)\b/g, "").trim();
   document.body.classList.add("skin-" + sk.id);
   if (sk.light) document.body.classList.add("light");
   if (sk.neu) document.body.classList.add("neu");
+  if (sk.vivid) document.body.classList.add("vivid");
   document.documentElement.style.background = getComputedStyle(document.body).getPropertyValue("--paper").trim() || (sk.light ? "#e7edf6" : "#12131b");
 }
-skin(Q.get("skin") || "");
+skin(Q.get("skin") || "", Q.get("skin_auto") === "1");
+setInterval(() => { if (padSkinAuto && window.dewiarSkinAuto && !document.body.classList.contains("skin-" + dewiarSkinAuto())) skin(padSkinId, true); }, 60000);
 window.padSide = (side) => { document.body.classList.toggle("side-left", side !== "right"); document.body.classList.toggle("side-right", side === "right"); };
 /* окно = лист + зазор до виджета; в зазоре — защёлки (ui/app.py _pad_geom: side, gap, clips [[y, высота]]) */
 window.padCfg = (c) => {
@@ -306,9 +312,9 @@ core.on("pad_changed", async (e) => {                 // правка с дру�
     const was = P.locked; P.locked = !!r.locked; lockShow();
     status(was !== P.locked ? (P.locked ? "Заперта на другом устройстве — " + lockLine() : "Замок открыт на другом устройстве") : "Обновлено с другого устройства"); }
 });
-core.on("hello", (d) => { try { const u = (d && d.settings && d.settings.ui) || {}; if (u.skin) skin(u.skin); textSize(u.pad_text, true); colorScheme(u.pad_colors, true); gamesOn((d.settings || {}).features); } catch (e) { }
+core.on("hello", (d) => { try { const u = (d && d.settings && d.settings.ui) || {}; if (u.skin || u.skin_auto) skin(u.skin, u.skin_auto === true); textSize(u.pad_text, true); colorScheme(u.pad_colors, true); gamesOn((d.settings || {}).features); } catch (e) { }
   if (P.loaded) { P.loaded = false; refresh(); } });
-core.on("settings", (e) => { try { const st = (e && e.settings) || e || {}, u = st.ui || {}; if (u.skin) skin(u.skin); textSize(u.pad_text, true); colorScheme(u.pad_colors, true); gamesOn(st.features); } catch (x) { } });   // тему сменили в студии        // ядро перезапустилось — перечитать
+core.on("settings", (e) => { try { const st = (e && e.settings) || e || {}, u = st.ui || {}; if (u.skin || "skin_auto" in u) skin(u.skin || padSkinId, u.skin_auto === true); textSize(u.pad_text, true); colorScheme(u.pad_colors, true); gamesOn(st.features); } catch (x) { } });   // тему сменили в студии        // ядро перезапустилось — перечитать
 
 /* ---------- картинки ---------- */
 /* пустой лист — всегда с абзацем: иначе первая строка — голый текст без блока, и «- », «[] » не срабатывают (WebKitGTK) */
