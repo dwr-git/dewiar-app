@@ -20,6 +20,11 @@ let NO_GZ = "";                         // адрес облака Dewiar, не 
    Сайт забыл — 409 pre_unknown, тогда целиком. Отпечаток — не криптография: хранится под ключом этого человека. */
 let PRE_ON = "";
 const PRE_OK = new Set();
+/* 1.1.3 — «только новое» по кусочкам (как core/llm.py _pre_pack2; владелец 29.11: «давай сделаем всё, что можно»): набор
+   действий от вопроса к вопросу разный, один отпечаток на всё срабатывал у 7 запросов из 17. Сайт с X-Dewiar-Pre-On: 2
+   хранит правила и каждое действие отдельно — шлём отпечатки по порядку (dewiar_pre2) и только новые куски (dewiar_pre2_put). */
+let PRE_V2 = "";
+const PRE_PIECES = new Set();
 function preHash(str) {
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57, h3 = 0x9e3779b1, h4 = 0x85ebca6b;
   for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i);
@@ -224,7 +229,15 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
   if (gz) hdr["Content-Encoding"] = "gzip";
   let wire = body, preH = "", preMode = "";
   const m0 = body.messages && body.messages[0];
-  if (gz && PRE_ON === llmBase() && m0 && m0.role === "system" && typeof m0.content === "string" && S.llm.pre !== false) {
+  let preList = null;
+  if (gz && PRE_V2 === llmBase() && m0 && m0.role === "system" && typeof m0.content === "string" && S.llm.pre !== false) {
+    const hs = preHash(m0.content), ts = body.tools || [], ht = ts.map(t => preHash(JSON.stringify(t))), put = {};
+    [[hs, m0.content]].concat(ht.map((h, i) => [h, ts[i]])).forEach(([h, piece]) => { if (opt.preFull || !PRE_PIECES.has(llmBase() + "|" + h)) put[h] = piece; });
+    wire = Object.assign({}, body, { messages: body.messages.slice(1), dewiar_pre2: { s: hs, t: ht } }); delete wire.tools;
+    const n = Object.keys(put).length;
+    if (n) wire.dewiar_pre2_put = put;
+    preList = [hs].concat(ht); preMode = !n ? "use" : n === ht.length + 1 ? "put" : "part";
+  } else if (gz && PRE_ON === llmBase() && m0 && m0.role === "system" && typeof m0.content === "string" && S.llm.pre !== false) {
     preH = preHash(JSON.stringify([m0.content, body.tools || []]));
     if (PRE_OK.has(llmBase() + "|" + preH) && !opt.preFull) {
       wire = Object.assign({}, body, { messages: body.messages.slice(1), dewiar_pre: preH }); delete wire.tools; preMode = "use";
@@ -233,10 +246,13 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
   const r = await http("POST", url, { headers: hdr, body: wire, stream: true, timeout: 180000, signal, idle: opt.idle || 75000,
     onChunk: (chunk) => { if (err) return; buf += chunk; const parts = buf.split("\n"); buf = parts.pop(); try { parts.forEach(line); } catch (e) { err = e; } } });
   if (buf) { try { line(buf); } catch (e) { err = err || e; } }
-  { const [on, ph] = String(r.pre || "").split("|");
-    if (on === "on" && brainKind() === "dewiar") PRE_ON = llmBase();
+  { const [on, ph, p2] = String(r.pre || "").split("|");
+    if (/^on/.test(on) && brainKind() === "dewiar") PRE_ON = llmBase();
+    if (on === "on2" && brainKind() === "dewiar") PRE_V2 = llmBase();       // 1.1.3: сайт хранит куски (Net.java pre)
+    if (preList && p2 === "ok") preList.forEach(h => PRE_PIECES.add(llmBase() + "|" + h));
     if (preH && ph === preH) PRE_OK.add(llmBase() + "|" + preH); }
-  if (r.status === 409 && preMode === "use" && /pre_unknown/.test(String(r.body || ""))) {
+  if (r.status === 409 && (preMode === "use" || preMode === "part") && /pre_unknown/.test(String(r.body || ""))) {
+    if (preList) preList.forEach(h => PRE_PIECES.delete(llmBase() + "|" + h));
     PRE_OK.delete(llmBase() + "|" + preH); plog("info", "Dewiar cloud: the site forgot the request start — sending it whole");
     return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { preFull: true }));
   }

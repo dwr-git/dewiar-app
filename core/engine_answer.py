@@ -1513,13 +1513,30 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             except Exception:  # noqa: BLE001
                 log.exception("итог хода")
         if turn.cancel.is_set():
+            self._turn_cut(turn, text, images)
             return
         self._turn_finish(turn, text, images)
+
+    def _turn_cut(self, turn, text, images=()):
+        """№1180 (29.11): «Лира не улавливает суть просьб… должно подразумеваться, что просьба имеет отношение к
+        предыдущему действию?» — «Сделай картинку…», ответ ещё шёл, человек написал «покажи» — новый вопрос остановил
+        ход, а остановленный ход в историю не попадал: «покажи» ушло модели без картинки и без вопроса про неё (история —
+        31 токен), и она заговорила о папках. Теперь сказанное и сделанное до остановки остаётся в разговоре с пометкой
+        «(остановлено)» — следующая просьба понимается как продолжение. Ничего не сказано и не сделано — как раньше."""
+        said_ = (turn.full or "").strip()
+        acts = list(dict.fromkeys(getattr(turn, "tools_ok", None) or []))
+        if not said_ and not acts:
+            return
+        said = text + (" [к сообщению была приложена картинка]" if images else "")
+        self.history += [{"role": "user", "content": said},
+                         {"role": "assistant", "content": (said_ + " " if said_ else "") + "(остановлено)", "who": self.s.get("persona"),
+                          **({"acts": acts} if acts else {}), "cut": True}]
+        self.last_turn_time = time.monotonic()
 
     def _turn_finish(self, turn, text, images=()):
         """Ход разговора, шаг «после ответа» (из _run_turn, чистое ядро 1.0.12): ответ — в историю (с действиями, фактами,
         передачей слова), «Ваша очередь» (окно продолжения разговора), возврат к главному персонажу после специалиста и
-        передача слова, если её попросил инструмент. Отменённый ход сюда не доходит."""
+        передача слова, если её попросил инструмент. Отменённый ход сюда не доходит — его сказанное бережёт _turn_cut."""
         if turn.full.strip():
             said = text + (" [к сообщению была приложена картинка]" if images else "")
             acts = list(dict.fromkeys(getattr(turn, "tools_ok", None) or []))

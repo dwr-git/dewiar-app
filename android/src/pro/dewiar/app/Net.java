@@ -182,9 +182,12 @@ public final class Net {
     }
 
     /** 1.0.94 («присылать только новое»): облако Dewiar сообщает, что умеет (X-Dewiar-Pre-On) и что запомнило начало
-     *  запроса (X-Dewiar-Pre) -> «on|отпечаток» или "". */
+     *  запроса (X-Dewiar-Pre) -> «on|отпечаток» или "". 1.1.3 — по кусочкам: X-Dewiar-Pre-On: 2 -> «on2», а
+     *  X-Dewiar-Pre2: ok (куски сохранены) — третьим полем: «on2|отпечаток|ok». */
     private static String pre(java.net.HttpURLConnection c) {
-        String on = c.getHeaderField("X-Dewiar-Pre-On"), h = c.getHeaderField("X-Dewiar-Pre");
-        return on == null && h == null ? "" : (on == null ? "" : "on") + "|" + (h == null ? "" : h);
+        String on = c.getHeaderField("X-Dewiar-Pre-On"), h = c.getHeaderField("X-Dewiar-Pre"), p2 = c.getHeaderField("X-Dewiar-Pre2");
+        if (on == null && h == null && p2 == null) return "";
+        String v = on == null ? "" : on.trim().matches("[2-9].*|\\d{2,}.*") ? "on2" : "on";
+        return v + "|" + (h == null ? "" : h) + "|" + (p2 == null ? "" : p2.trim());
     }
 }

@@ -795,6 +795,36 @@ def _gz_send(p, url, body):
 
 _PRE_ON = set()                      # 1.0.94: хосты облака, которые умеют «только новое» (X-Dewiar-Pre-On)
 _PRE_KNOWN = set()                   # (хост, отпечаток) — начало запроса уже лежит на сайте
+_PRE_V2 = set()                      # 1.1.3: хосты, которые хранят правила и каждое действие отдельно (X-Dewiar-Pre-On: 2)
+_PRE_PIECES = set()                  # (хост, отпечаток куска) — кусок (правила или одно действие) уже лежит на сайте
+
+
+def _pre_h(x):
+    import hashlib
+    raw = x if isinstance(x, str) else json.dumps(x, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
+
+
+def _pre_pack2(host, msgs, body, full=False):
+    """«Голос без пауз», 1.1.3 — «только новое» по кусочкам (владелец 29.11: «давай сделаем всё, что можно»). В 1.0.94
+    отпечаток был один на правила и весь набор действий, а набор от вопроса к вопросу разный (toolbox.specs по тексту,
+    «чистый разговор») — «только новым» уходило 7 запросов из 17. Теперь сайт хранит правила и КАЖДОЕ действие отдельно:
+    шлём отпечатки по порядку (dewiar_pre2) и лишь те куски, которых сайт ещё не видел (dewiar_pre2_put). Почти любой
+    набор собирается из уже присланного — запрос 3–5 КБ вместо 20+. -> (тело, отпечатки кусков, "use" | "part" | "put")."""
+    tools = body.get("tools") or []
+    hs = _pre_h(msgs[0]["content"])
+    ht = [_pre_h(t) for t in tools]
+    put = {}
+    for h, piece in [(hs, msgs[0]["content"])] + list(zip(ht, tools)):
+        if full or (host, h) not in _PRE_PIECES:
+            put[h] = piece
+    out = {k: v for k, v in body.items() if k != "tools"}
+    out["messages"] = msgs[1:]
+    out["dewiar_pre2"] = {"s": hs, "t": ht}
+    if put:
+        out["dewiar_pre2_put"] = put
+    mode = "use" if not put else ("put" if len(put) == len(ht) + 1 else "part")
+    return out, [hs] + ht, mode
 
 
 def _pre_pack(p, url, body):
@@ -808,6 +838,8 @@ def _pre_pack(p, url, body):
     if not p.get("cloud") or p.get("pre") is False or os.environ.get("DEWIAR_NO_PRE") or host not in _PRE_ON \
             or not msgs or msgs[0].get("role") != "system" or not isinstance(msgs[0].get("content"), str):
         return body, "", ""
+    if host in _PRE_V2:
+        return _pre_pack2(host, msgs, body, full=bool(p.get("_pre_full")))
     import hashlib
     h = hashlib.sha256(json.dumps({"s": msgs[0]["content"], "t": body.get("tools") or []}, ensure_ascii=False,
                                   sort_keys=True).encode("utf-8")).hexdigest()[:32]
@@ -944,13 +976,21 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
         with _stream_retry("POST", url, **send, headers=hdrs, timeout=timeout) as r:
             if p.get("cloud") and r.headers.get("x-dewiar-pre-on"):
                 _PRE_ON.add(_host_of(url))
-            if pre_h and r.headers.get("x-dewiar-pre") == pre_h:
+                if re.match(r"\s*([2-9]|\d{2,})", r.headers.get("x-dewiar-pre-on", "")):
+                    _PRE_V2.add(_host_of(url))             # 1.1.3: сайт хранит куски — со следующего запроса по кусочкам
+            if isinstance(pre_h, list):
+                if r.headers.get("x-dewiar-pre2") == "ok":
+                    _PRE_PIECES.update((_host_of(url), h) for h in pre_h)
+            elif pre_h and r.headers.get("x-dewiar-pre") == pre_h:
                 _PRE_KNOWN.add((_host_of(url), pre_h))
             if r.status_code >= 400:
                 r.read()
                 err = r.text.lower()
-                if pre_mode == "use" and r.status_code == 409 and "pre_unknown" in err:
-                    _PRE_KNOWN.discard((_host_of(url), pre_h))   # сайт начала не помнит (стёр, другой сервер) — целиком
+                if pre_mode in ("use", "part") and r.status_code == 409 and "pre_unknown" in err:
+                    if isinstance(pre_h, list):                  # сайт какого-то куска не помнит — все куски заново
+                        _PRE_PIECES.difference_update((_host_of(url), h) for h in pre_h)
+                    else:
+                        _PRE_KNOWN.discard((_host_of(url), pre_h))   # сайт начала не помнит (стёр, другой сервер) — целиком
                     log.info("Облако не помнит начало запроса — шлю целиком")
                     yield from stream_events(dict(p, _pre_full=True), system, messages, cancel, tools, _retry)
                     return

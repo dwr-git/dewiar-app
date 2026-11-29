@@ -595,7 +595,7 @@ class HealthMixin:
             out["kb_by"] = {b: [len(v), _med(v)] for b, v in kb.items()}
         cl = [x for x in xs if x.get("how") == "dewiar" and x.get("kb")]
         if cl:                                           # 1.0.94: сколько запросов ушло «только новым»
-            out["pre"] = [sum(1 for x in cl if x.get("pre") == "use"), len(cl)]
+            out["pre"] = [sum(1 for x in cl if x.get("pre") in ("use", "part")), len(cl)]   # 1.1.3: «part» — дослали 1–2 новых куска
         out["cc"] = device_country()                     # «Рентген дороги» (1.0.70): дорога — по странам
         out["_n"] = len(xs)
         return out
