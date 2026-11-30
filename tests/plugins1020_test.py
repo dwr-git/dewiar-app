@@ -30,7 +30,7 @@ import engine_commands as EC  # noqa: E402
 s = ST.Settings(tmp / "s.json")
 P = PL.Plugins(s); K = SK.Skills(s); K.plugins = P; K.reload()
 ids = sorted(P.items)
-BUILTIN = ["bedtime", "contract", "dacha", "digest", "english", "kitchen", "rates", "travel", "jira", "tenders", "recruiter", "artist", "transcribe", "cafe"]   # + «Тендеры», «Рекрутер», «Художник» (31.10), «Расшифровка» (18.11), «Кафе и ресторан» (1.1.11)
+BUILTIN = ["bedtime", "contract", "dacha", "digest", "english", "kitchen", "rates", "travel", "jira", "tenders", "recruiter", "artist", "transcribe", "cafe", "booking"]   # + «Тендеры», «Рекрутер», «Художник» (31.10), «Расшифровка» (18.11), «Кафе и ресторан» (1.1.11), «Запись к мастеру» (1.1.12)
 ok(ids == sorted(BUILTIN) and "obsidian" not in ids, f"встроенные, без Obsidian: {ids}")
 bad = [pid for pid, p in P.items.items() if not (p["skill_dirs"] and p["phrases"] and p["tagline"] and p["description"] and p["icon"] and (p["dir"] / "README.md").is_file())]
 ok(not bad, f"у каждого — навык, фразы, описание, значок и README: {bad}")
@@ -114,7 +114,7 @@ with sync_playwright() as p:
         if (c === 'plugin_install') cat.plugins.find(x => x.id === a.id).installed = true; return cat; };
       $('nav button[data-p="skills"]').click(); }""", cat)
     pg.wait_for_timeout(600)
-    ok(pg.inner_text('nav button[data-p="skills"]').strip() == "Плагины" and pg.locator("#plg-grid .plg").count() == len(BUILTIN) - 1 and pg.locator('#plg-grid .plg[data-id="cafe"]').count() == 0, "раздел «Плагины»: карточка на каждый встроенный, кроме наборов для бизнеса (они в «Компании»)")
+    ok(pg.inner_text('nav button[data-p="skills"]').strip() == "Плагины" and pg.locator("#plg-grid .plg").count() == len(BUILTIN) - 2 and pg.locator('#plg-grid .plg[data-id="cafe"]').count() == 0, "раздел «Плагины»: карточка на каждый встроенный, кроме наборов для бизнеса (они в «Компании»)")
     ok(pg.locator("#plg-cats .chip").count() >= 6, "категории — фильтром")
     pg.click('#plg-cats .chip[data-c="Семья"]'); ok(pg.locator("#plg-grid .plg").count() == 1, "фильтр «Семья» — одна «Сказка»")
     pg.click('#plg-cats .chip[data-c="Все"]')

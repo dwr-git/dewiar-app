@@ -1,0 +1,18 @@
+TITLE
+Lira at a salon: online booking — clients book themselves, around the clock | Lira's AI Academy, lesson 32
+
+DESCRIPTION
+The stylist is cutting hair and the phone keeps ringing: “can I come tomorrow?”, “how much is it?” — and at eleven at night people write in DMs? Dewiar has a business kit, “Appointments”: one link and a QR code — and Lira books clients for you around the clock, only into free time.
+
+How it works:
+• A client opens the link (Instagram, maps, website) or scans the QR at the front desk — nothing to install: a service with price and duration → a specialist or “any” → a day → free time → name and phone.
+• Two people can't take the same slot: the time is checked at the moment of booking.
+• The specialist gets the booking in the place's Telegram bot with “Confirm” and “Cancel” buttons — the client knows right away.
+• Two hours before, Lira reminds the client in Telegram. Can't make it — “Cancel booking” in one tap, and others see the time again.
+• A schedule by specialist two weeks ahead: who's booked, who confirmed, who came and who didn't.
+• By voice: “Lira, who's booked today?”, “Oleg has training tomorrow from twelve to two” — the time is blocked.
+• Setup is five steps: studio → “Company” → “Business kits” → “Appointments”. The price list — as text or a file (PDF, Word, photo): Lira sorts it into services, prices and durations. A poster and QR cards are ready to print.
+• For beauty salons and barbershops, nail studios, massage, coaches and tutors, private doctors and car services.
+• It all runs on the Dewiar server — you can turn the computer off.
+
+#Dewiar #Lira #onlinebooking #salon #barbershop #AI

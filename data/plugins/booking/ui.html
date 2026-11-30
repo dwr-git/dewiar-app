@@ -1,0 +1,477 @@
+<!doctype html>
+<!-- «Запись к мастеру» — страница владельца (1.1.12). Путь из пяти шагов вверху — он же навигация: Место → Услуги →
+     Мастера → Ссылка и QR → Telegram; после запуска первым открывается «Расписание» (по мастерам, на день, две недели вперёд).
+     Связь — только window.dewiar: run — действия ЭТОГО плагина (book_page, book_save, book_services, book_visit, book_block,
+     book_tg, book_staff, book_qrlib), openUrl — страница клиента и лист для печати. Всё, что пришло с сервера и от клиентов,
+     выводится только через esc(). Цвета — студии; свои оттенки — смесью, без обводок (тень или оттенок). -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Запись к мастеру</title>
+<style>
+  :root { --c: #7a4a8c; --cs: color-mix(in srgb, var(--c) 22%, transparent); --ok: var(--good); --warn: color-mix(in srgb, #E8A317 80%, var(--ink)); }
+  [hidden] { display: none !important; }
+  .msg { font-size: 13px; color: var(--muted); margin: 6px 0 0; } .msg:empty { display: none; } .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); }
+  /* шапка */
+  .hero { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; padding: 20px 22px; border-radius: 22px;
+    background: radial-gradient(120% 160% at 100% 0%, var(--cs), transparent 62%), var(--panel); }
+  .hero h1 { font: 650 24px/1.15 "Unbounded", "Manrope", sans-serif; margin: 0 0 6px; }
+  .hero p { margin: 0; color: var(--muted); font-size: 13.5px; max-width: 62ch; }
+  .live { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 650; padding: 4px 11px; border-radius: 999px; background: var(--soft); margin-bottom: 8px; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); } .live.on i { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent); }
+  .ring { width: 86px; height: 86px; position: relative; } .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 7; } .ring .bg { stroke: var(--soft2); } .ring .fg { stroke: var(--c); stroke-linecap: round; transition: stroke-dashoffset .6s ease; }
+  .ring b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 22px/1 "Manrope", sans-serif; } .ring b small { display: block; font-size: 10.5px; color: var(--muted); font-weight: 600; text-align: center; margin-top: 3px; }
+  /* путь */
+  .path { display: flex; gap: 6px; margin: 14px 0 16px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+  .path::-webkit-scrollbar { display: none; }
+  .path button { flex: none; display: flex; align-items: center; gap: 8px; border: 0; cursor: pointer; padding: 8px 14px 8px 8px; border-radius: 999px; background: var(--soft); color: var(--muted); font-weight: 650; font-size: 13.5px; transition: background .2s, color .2s; }
+  .path button i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; background: var(--soft2); }
+  .path button.done i { background: var(--c); color: #fff; } .path button:hover { color: var(--ink); }
+  .path button.on { background: var(--panel2); color: var(--ink); box-shadow: 0 6px 18px -10px rgba(0,0,0,.6); }
+  .path .sep { flex: none; width: 1px; background: var(--soft2); margin: 6px 4px; }
+  /* общие части */
+  .card { margin-bottom: 12px; }
+  .card h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 17px; }
+  .card .lead { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; max-width: 70ch; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  label.f { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; }
+  .btn.primary { background: var(--c); }
+  .how { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 10px; }
+  .how li { counter-increment: s; display: grid; grid-template-columns: 28px 1fr; gap: 10px; font-size: 13.5px; color: var(--muted); }
+  .how li::before { content: counter(s); width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--cs); color: var(--ink); font-weight: 700; font-size: 12.5px; }
+  .how li b { color: var(--ink); }
+  .sw { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--soft); cursor: pointer; }
+  .sw input { width: 18px; height: 18px; accent-color: var(--c); flex: none; } .sw span { display: grid; } .sw small { color: var(--muted); font-size: 12px; }
+  .empty { padding: 18px; text-align: center; color: var(--muted); font-size: 13.5px; border-radius: 14px; background: var(--soft); }
+  .ib { border: 0; width: 32px; height: 32px; border-radius: 10px; cursor: pointer; background: transparent; color: var(--muted); display: grid; place-items: center; font-size: 15px; flex: none; }
+  .ib:hover { background: var(--soft2); color: var(--ink); }
+  .stick { position: sticky; bottom: 8px; display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 16px; background: var(--sheet); box-shadow: 0 14px 30px -16px rgba(0,0,0,.6); margin-top: 12px; z-index: 3; }
+  /* неделя */
+  .week { display: grid; gap: 4px; }
+  .wd { display: grid; grid-template-columns: 150px 112px 14px 112px 1fr; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 12px; }
+  .wd:hover { background: var(--soft); } .wd.shut input[type=time] { opacity: .35; }
+  .wd label { display: flex; gap: 8px; align-items: center; font-weight: 650; font-size: 13.5px; cursor: pointer; } .wd input[type=checkbox] { accent-color: var(--c); width: 17px; height: 17px; }
+  input[type=time], select { font: inherit; color: var(--ink); background: var(--field); border: 0; border-radius: 10px; padding: 8px 10px; }
+  select option { background: var(--sheet); color: var(--ink); }
+  input[type=time]::-webkit-calendar-picker-indicator { opacity: .45; filter: invert(.5); }
+  .wd input[type=time] { padding: 6px 8px; font-size: 13px; } .wd span { color: var(--dim); text-align: center; } .wd em { font-style: normal; color: var(--dim); font-size: 12px; }
+  /* «Расписание» */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .tile { padding: 14px 16px; border-radius: 18px; background: var(--panel); display: flex; flex-direction: column; gap: 4px; min-height: 104px; }
+  .tile small { color: var(--muted); font-weight: 650; font-size: 12px; } .tile b { font: 700 28px/1.1 "Manrope", sans-serif; }
+  .tile b span { font-size: 13px; color: var(--muted); font-weight: 600; margin-left: 4px; } .tile em { font-style: normal; font-size: 12px; color: var(--dim); margin-top: auto; }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 34px; margin-top: auto; }
+  .bars i { flex: 1; border-radius: 3px 3px 1px 1px; background: var(--cs); min-height: 2px; } .bars i.now { background: var(--c); }
+  .meter { height: 8px; border-radius: 9px; background: var(--soft2); overflow: hidden; display: flex; margin-top: auto; }
+  .meter i { display: block; height: 100%; } .meter .a { background: var(--ok); } .meter .b { background: var(--bad); } .meter .x { background: var(--dim); }
+  .days { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 8px; }
+  .days::-webkit-scrollbar { display: none; }
+  .days button { flex: none; width: 54px; border: 0; cursor: pointer; padding: 7px 0 6px; border-radius: 14px; background: var(--soft); color: var(--ink); display: grid; gap: 1px; justify-items: center; }
+  .days button small { font-size: 11px; color: var(--muted); font-weight: 650; } .days button b { font: 700 17px/1.1 "Manrope", sans-serif; }
+  .days button i { font-style: normal; font-size: 10.5px; height: 14px; color: var(--muted); }
+  .days button i.n { color: var(--ink); font-weight: 700; } .days button.on { background: var(--c); color: #fff; } .days button.on small, .days button.on i { color: rgba(255,255,255,.85); }
+  .days button.shut { opacity: .45; }
+  .tl { position: relative; display: grid; grid-template-columns: 48px repeat(var(--cols), minmax(150px, 1fr)); gap: 0 8px; overflow-x: auto; padding-bottom: 6px; }
+  .tl .hd { position: sticky; top: 0; z-index: 2; background: var(--bg, var(--panel)); padding: 6px 4px 8px; font-weight: 700; font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
+  .tl .hd .av { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 11.5px; font-weight: 700; flex: none; }
+  .tl .hd small { color: var(--muted); font-weight: 600; font-size: 11.5px; margin-left: auto; }
+  .tl .hrs { position: relative; } .tl .hrs span { position: absolute; right: 4px; transform: translateY(-50%); font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .tl .col { position: relative; border-radius: 14px; background: repeating-linear-gradient(to bottom, var(--soft) 0 1px, transparent 1px var(--hour)); background-color: color-mix(in srgb, var(--soft) 45%, transparent); }
+  .tl .now { position: absolute; left: 0; right: 0; height: 2px; background: var(--bad); z-index: 1; } .tl .now::before { content: ""; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); }
+  .vs { position: absolute; left: 4px; right: 4px; border-radius: 10px; padding: 5px 8px; font-size: 12px; line-height: 1.25; overflow: hidden; cursor: pointer; border: 0; text-align: left; color: var(--ink);
+    background: color-mix(in srgb, var(--c) 30%, var(--panel)); box-shadow: 0 6px 14px -10px rgba(0,0,0,.6); transition: transform .12s; }
+  .vs:hover { transform: translateY(-1px); z-index: 2; } .vs b { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .vs small { color: var(--muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vs.new { background: color-mix(in srgb, #E8A317 30%, var(--panel)); } .vs.done { background: color-mix(in srgb, var(--ok) 26%, var(--panel)); }
+  .vs.noshow { background: color-mix(in srgb, var(--bad) 22%, var(--panel)); } .vs.noshow b { text-decoration: line-through; }
+  .vs.blk { background: repeating-linear-gradient(135deg, var(--soft2) 0 6px, var(--soft) 6px 12px); color: var(--muted); box-shadow: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .pop { position: fixed; z-index: 20; width: 290px; padding: 14px; border-radius: 16px; background: var(--sheet); box-shadow: 0 18px 44px -14px rgba(0,0,0,.7); }
+  .pop h3 { margin: 0 0 2px; font-size: 15px; } .pop p { margin: 0 0 10px; color: var(--muted); font-size: 12.5px; } .pop pre { white-space: pre-wrap; font: inherit; margin: 0 0 10px; font-size: 12.5px; padding: 8px 10px; border-radius: 10px; background: var(--soft); }
+  .pop .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  /* услуги */
+  .drop { display: grid; place-items: center; gap: 6px; text-align: center; padding: 20px; border-radius: 16px; background: var(--soft); color: var(--muted); font-size: 13px; cursor: pointer; transition: background .2s; }
+  .drop.over { background: var(--cs); color: var(--ink); } .drop b { color: var(--ink); font-size: 14px; }
+  .svc { display: grid; grid-template-columns: minmax(150px, 2fr) 120px 96px 86px 34px; gap: 6px; align-items: center; padding: 6px; border-radius: 12px; }
+  .svc:hover { background: var(--soft); } .svc input { padding: 7px 9px; font-size: 13px; } .svc .d { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
+  .svc .mn { position: relative; } .svc .mn input { padding-right: 32px; } .svc .mn span { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-size: 11.5px; color: var(--dim); pointer-events: none; }
+  .svc.est .mn input { background: color-mix(in srgb, #E8A317 18%, var(--field)); }
+  .shead { display: grid; grid-template-columns: minmax(150px, 2fr) 120px 96px 86px 34px; gap: 6px; padding: 0 6px 4px; font-size: 11.5px; color: var(--dim); font-weight: 650; }
+  /* мастера */
+  .mcards { display: grid; gap: 10px; }
+  .mcard { padding: 14px; border-radius: 18px; background: var(--soft); display: grid; gap: 10px; }
+  .mcard .top { display: grid; grid-template-columns: 44px 1fr 1fr 34px; gap: 8px; align-items: center; }
+  .av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 700 15px/1 "Manrope", sans-serif; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chips button { border: 0; cursor: pointer; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; background: var(--panel); color: var(--dim); }
+  .chips button.on { background: var(--cs); color: var(--ink); }
+  .chips .all { font-style: italic; }
+  /* QR */
+  .qrs { display: grid; grid-template-columns: 180px 1fr; gap: 18px; align-items: center; }
+  .qr { width: 180px; height: 180px; padding: 10px; border-radius: 18px; background: #fff; } .qr svg { width: 100%; height: 100%; display: block; }
+  .poster { display: grid; grid-template-columns: 1fr 120px; gap: 14px; align-items: center; padding: 18px; border-radius: 18px; color: #fff; max-width: 420px;
+    background: linear-gradient(150deg, var(--c), color-mix(in srgb, var(--c) 62%, #000)); }
+  .poster b { display: block; font: 600 12.5px/1.2 Georgia, serif; opacity: .85; } .poster strong { display: block; font: 600 25px/1.05 Georgia, serif; margin: 6px 0 8px; } .poster small { font-size: 11.5px; opacity: .85; }
+  .poster .qr { width: 120px; height: 120px; padding: 6px; border-radius: 12px; }
+  .staff { display: flex; flex-wrap: wrap; gap: 6px; } .staff span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 999px; background: var(--soft); font-size: 13px; font-weight: 600; }
+  .staff span small { color: var(--muted); font-weight: 500; }
+  .staff button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; border-radius: 50%; width: 22px; height: 22px; }
+  code.lk { font-size: 12px; padding: 3px 8px; border-radius: 8px; background: var(--soft); word-break: break-all; }
+  @media (max-width: 620px) { .qrs { grid-template-columns: 1fr; } .svc, .shead { grid-template-columns: 1fr 90px 34px; } .svc .p2, .shead .p2 { display: none; } .wd { grid-template-columns: 90px 1fr 10px 1fr; } .wd em { display: none; } }
+</style>
+</head>
+<body>
+<div class="hero">
+  <div><span class="live" id="live"><i></i><span>Черновик</span></span><h1 id="h-name">Запись к мастеру</h1>
+    <p id="h-sub">Клиент открывает ссылку или сканирует QR — выбирает услугу, мастера и свободное время. Мастерам — записи в Telegram, клиентам — напоминания. Пять шагов — и можно делиться ссылкой.</p></div>
+  <div class="ring" id="ring" title="Сколько шагов пройдено"><svg viewBox="0 0 86 86"><circle class="bg" cx="43" cy="43" r="36"/><circle class="fg" id="ring-fg" cx="43" cy="43" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"/></svg><b><span id="ring-n">0<small>из 5</small></span></b></div>
+</div>
+<nav class="path" id="path" aria-label="Шаги"></nav>
+<p class="msg" id="msg"></p>
+<main id="view"></main>
+<div class="pop" id="pop" hidden></div>
+
+<script>
+(() => {
+  const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+  const esc = (t) => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const run = async (tool, args) => { const r = await dewiar.run(tool, args || {}); if (!r.ok) throw new Error(r.error || "не получилось"); return r.data; };
+  const msg = (t, cls) => { const m = $("#msg"); m.textContent = t || ""; m.className = "msg" + (cls ? " " + cls : ""); };
+  const busy = (b, on, label) => { if (!b) return; if (on) { b.dataset.t = b.textContent; b.disabled = true; b.innerHTML = `<span class="spin"></span> ${esc(label || "Минутку…")}`; } else { b.disabled = false; b.textContent = b.dataset.t || b.textContent; } };
+  const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
+  const STEPS = [["place", "Место"], ["svcs", "Услуги"], ["masters", "Мастера"], ["link", "Ссылка и QR"], ["tg", "Telegram"]];
+  const WD = ["", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"], WS = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
+  const MON = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+  const HUES = [0, 150, 60, 210, 105, 255];
+  const avc = (i) => `color-mix(in oklch, var(--c) 35%, oklch(60% .13 ${(300 + HUES[i % HUES.length]) % 360}))`;
+  const ini = (n) => String(n || "?").split(/\s+/).map(x => x[0] || "").join("").slice(0, 2).toUpperCase();
+  let P = null, D = null, V = null, tab = "", dirty = false, day = "";
+
+  /* ---------- данные ---------- */
+  async function load(keepTab) {
+    try { P = await run("book_page"); } catch (e) { msg(e.message, "bad"); return; }
+    D = P.draft; V = P.place;
+    document.documentElement.style.setProperty("--c", D.color || "#7a4a8c");
+    if (!keepTab || !tab) tab = V && done().length >= 4 ? "sched" : (STEPS.find(([k]) => !stepOk(k)) || STEPS[0])[0];
+    if (!P.cloud) msg("Нужен вход в облако Dewiar: запись живёт на сервере, чтобы клиенты записывались, даже когда компьютер выключен. Студия → «Мозг» → «Dewiar Облако».", "bad");
+    else if (P.error) msg(P.error, "bad");
+    head(); render();
+  }
+  const stepOk = (k) => ({ place: !!D.name, svcs: !!(D.services || []).length, masters: !!(D.masters || []).length, link: !!V, tg: !!(V && V.bot) })[k];
+  const done = () => STEPS.filter(([k]) => stepOk(k));
+  function head() {
+    const n = done().length;
+    $("#h-name").textContent = D.name || "Запись к мастеру";
+    $("#live").classList.toggle("on", !!(V && V.on));
+    $("#live span").textContent = V ? (V.on ? "Работает — клиенты записываются" : "Выключено") : "Черновик — ещё не опубликовано";
+    if (V && D.about) $("#h-sub").textContent = D.about;
+    $("#ring-fg").style.strokeDashoffset = String(226.2 * (1 - n / 5));
+    $("#ring-n").innerHTML = `${n}<small>из 5</small>`;
+    $("#path").innerHTML = (V ? `<button data-t="sched" class="${tab === "sched" ? "on" : ""}"><i>◉</i>Расписание</button><span class="sep"></span>` : "")
+      + STEPS.map(([k, t], i) => `<button data-t="${k}" class="${stepOk(k) ? "done" : ""} ${tab === k ? "on" : ""}"><i>${stepOk(k) ? "✓" : i + 1}</i>${t}</button>`).join("");
+    $$("#path button").forEach(b => b.onclick = () => { tab = b.dataset.t; msg(""); pop(); head(); render(); });
+  }
+  async function saveCfg(patch, b, okText) {
+    busy(b, true, "Сохраняю…");
+    try {
+      const r = await run("book_save", { cfg: patch || {} }); D = r.draft; if (r.place) V = r.place; dirty = false;
+      msg(r.published ? (okText || "Сохранено — клиенты уже видят.") : "Сохранено в черновик. Назовите место — и можно публиковать.", r.published ? "ok" : "");
+      head(); render();
+    } catch (e) { msg(e.message, "bad"); } finally { busy(b, false); }
+  }
+  function render() {
+    ({ sched, place, svcs, masters, link, tg }[tab] || place)($("#view"));
+    if (tab === "link" || tab === "tg") qrs();
+  }
+
+  /* ---------- время места ---------- */
+  const tz = () => (V && V.tz != null ? V.tz : D.tz) || 0;
+  const loc = (ts) => new Date((ts + tz() * 60) * 1000);                    // «местные» часы — в полях UTC
+  const hm = (ts) => loc(ts).toISOString().slice(11, 16);
+  const isoDay = (ts) => loc(ts).toISOString().slice(0, 10);
+  const d0 = (iso) => Date.parse(iso + "T00:00:00Z") / 1000 - tz() * 60;
+  const mins = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ""); return m ? +m[1] * 60 + +m[2] : null; };
+
+  /* ---------- Расписание ---------- */
+  function sched(v) {
+    const now = Date.now() / 1000, today = isoDay(now);
+    if (!day) day = today;
+    const vis = (V.visits || []).filter(x => x.state !== "cancel"), real = vis.filter(x => x.svc >= 0);
+    const on = (iso) => real.filter(x => isoDay(x.start) === iso);
+    const days = Array.from({ length: 14 }, (_, i) => isoDay(now + i * 86400));
+    const wdOf = (iso) => new Date(iso + "T12:00:00Z").getUTCDay();
+    const week = days.slice(0, 7).map(d => on(d).length), mx = Math.max(1, ...week);
+    const unconf = real.filter(x => x.state === "new" && x.start > now);
+    const m = V.month || {}, came = m.done || 0, miss = m.noshow || 0, canc = m.cancel || 0, tot = came + miss + canc + (m.ok || 0) + (m.new || 0);
+    const ms = (D.masters || []).length ? D.masters : [{ id: "any", n: D.name || "Запись" }];
+    const all = new Set(ms.map(x => x.id));
+    const dv = vis.filter(x => isoDay(x.start) === day && (all.has(x.master) || !D.masters.length));
+    // часы шкалы — по неделе места и мастеров, плюс всё, что записано
+    const w = (D.week || {})[String(wdOf(day) || 7)];
+    let a = w ? mins(w[0]) : 600, b = w ? mins(w[1]) : 1200;
+    ms.forEach(x => { const ww = x.week && x.week[String(wdOf(day) || 7)]; if (ww) { a = Math.min(a, mins(ww[0])); b = Math.max(b, mins(ww[1])); } });
+    dv.forEach(x => { const s = (x.start - d0(day)) / 60; a = Math.min(a, s); b = Math.max(b, s + x.dur / 60); });
+    a = Math.floor(a / 60) * 60; b = Math.ceil(b / 60) * 60;
+    const PX = 1.1, H = (b - a) * PX, hour = 60 * PX;
+    const svcN = (i) => ((D.services || [])[i] || {}).n || "услуга";
+    const mi = (id) => Math.max(0, (D.masters || []).findIndex(x => x.id === id));
+    const cnt = (id) => dv.filter(x => x.master === id && x.svc >= 0).length;
+    const nowY = day === today ? ((now - d0(day)) / 60 - a) * PX : -1;
+    const dl = new Date(day + "T12:00:00Z");
+    v.innerHTML = `<div class="tiles">
+        <div class="tile"><small>Сегодня</small><b>${on(today).length}<span>${plural(on(today).length, "запись", "записи", "записей")}</span></b><em>${on(today).length ? "с " + hm(Math.min(...on(today).map(x => x.start))) + " до " + hm(Math.max(...on(today).map(x => x.start + x.dur))) : "свободный день"}</em></div>
+        <div class="tile"><small>Неделя вперёд</small><b>${week.reduce((s, x) => s + x, 0)}</b><span class="bars" title="по дням">${week.map((n, i) => `<i class="${i ? "" : "now"}" style="height:${Math.round(n / mx * 100)}%" title="${WS[wdOf(days[i])]}: ${n}"></i>`).join("")}</span></div>
+        <div class="tile"><small>Ждут подтверждения</small><b>${unconf.length}</b><em>${unconf.length ? "ближайшая — " + esc(unconf[0].name) + ", " + hm(unconf[0].start) : "все подтверждены"}</em></div>
+        <div class="tile"><small>Пришли за 30 дней</small><b>${tot ? Math.round(came / Math.max(1, came + miss) * 100) + "<span>%</span>" : "—"}</b>
+          ${tot ? `<span class="meter" title="пришли ${came} · не пришли ${miss} · отменили ${canc}"><i class="a" style="width:${came / tot * 100}%"></i><i class="b" style="width:${miss / tot * 100}%"></i><i class="x" style="width:${canc / tot * 100}%"></i></span>` : `<em>отмечайте «пришёл» в расписании</em>`}</div>
+      </div>
+      <section class="card"><div class="row" style="margin-bottom:6px"><h2 class="grow" style="margin:0">${esc(WD[wdOf(day) || 7])}, ${dl.getUTCDate()} ${MON[dl.getUTCMonth()]}</h2>
+          <button class="btn small ghost" id="s-blk">Закрыть время</button><button class="btn small" id="s-re">Обновить</button></div>
+        <div class="days">${days.map(d => { const dd = new Date(d + "T12:00:00Z"), n = on(d).length, shut = !(D.week || {})[String(dd.getUTCDay() || 7)];
+          return `<button data-d="${d}" class="${d === day ? "on" : ""} ${shut ? "shut" : ""}"><small>${d === today ? "сегодня" : WS[dd.getUTCDay()]}</small><b>${dd.getUTCDate()}</b><i class="${n ? "n" : ""}">${n ? n : shut ? "вых" : "·"}</i></button>`; }).join("")}</div>
+        <div id="blk" hidden></div>
+        <div class="tl" style="--cols:${ms.length};--hour:${hour}px">
+          <span></span>${ms.map(x => `<div class="hd">${D.masters.length ? `<span class="av" style="background:${avc(mi(x.id))}">${esc(ini(x.n))}</span>` : ""}${esc(x.n)}<small>${cnt(x.id) || ""}</small></div>`).join("")}
+          <div class="hrs" style="height:${H}px">${Array.from({ length: (b - a) / 60 + 1 }, (_, i) => `<span style="top:${i * hour}px">${String((a / 60 + i) % 24).padStart(2, "0")}:00</span>`).join("")}</div>
+          ${ms.map(x => `<div class="col" style="height:${H}px">${nowY >= 0 && nowY <= H ? `<div class="now" style="top:${nowY}px"></div>` : ""}${dv.filter(y => y.master === x.id || !D.masters.length).map(y => {
+            const top = ((y.start - d0(day)) / 60 - a) * PX, h = Math.max(22, y.dur / 60 * PX - 3);
+            return y.svc < 0 ? `<button class="vs blk" data-v="${y.id}" style="top:${top}px;height:${h}px"><b>${esc(y.name)}</b><small>${hm(y.start)}–${hm(y.start + y.dur)}</small></button>`
+              : `<button class="vs ${y.state}" data-v="${y.id}" style="top:${top}px;height:${h}px"><b>${hm(y.start)} ${esc(y.name)}</b><small>${esc(svcN(y.svc))}</small></button>`; }).join("")}</div>`).join("")}
+        </div>
+        <div class="legend"><span><i style="background:color-mix(in srgb, #E8A317 45%, var(--panel))"></i>ждёт подтверждения</span><span><i style="background:color-mix(in srgb, var(--c) 45%, var(--panel))"></i>подтверждена</span><span><i style="background:color-mix(in srgb, var(--ok) 45%, var(--panel))"></i>пришёл</span><span><i style="background:color-mix(in srgb, var(--bad) 40%, var(--panel))"></i>не пришёл</span><span><i style="background:var(--soft2)"></i>закрыто</span></div>
+        ${!dv.length ? `<p class="hint" style="margin-top:10px">На этот день записей нет. Ссылка для клиентов — в шаге «Ссылка и QR»; поделитесь ею в соцсетях и мессенджерах.</p>` : ""}</section>
+      <div class="row"><button class="btn ghost" id="s-open">Открыть страницу клиента</button><span class="hint">Записи дня Лира может присылать в 9:00 — «Настройки» плагина → дела по расписанию.</span></div>`;
+    $$(".days button").forEach(x => x.onclick = () => { day = x.dataset.d; pop(); render(); });
+    $$(".vs").forEach(x => x.onclick = (e) => { e.stopPropagation(); visitPop(+x.dataset.v, x); });
+    $("#s-re").onclick = () => load(true);
+    $("#s-open").onclick = () => dewiar.openUrl(V.link);
+    $("#s-blk").onclick = () => blockForm(ms);
+  }
+  const SN = { new: "ждёт подтверждения", ok: "подтверждена", done: "пришёл", noshow: "не пришёл", cancel: "отменена" };
+  function pop(html, at) {
+    const p = $("#pop"); if (!html) { p.hidden = true; return; }
+    p.innerHTML = html; p.hidden = false;
+    const r = at.getBoundingClientRect(), W = 290;
+    p.style.left = Math.max(8, Math.min(innerWidth - W - 8, r.right + 8 > innerWidth - W ? r.left - W - 8 : r.right + 8)) + "px";
+    p.style.top = Math.max(8, Math.min(innerHeight - p.offsetHeight - 8, r.top)) + "px";
+  }
+  document.addEventListener("click", (e) => { if (!e.target.closest("#pop") && !e.target.closest(".vs")) pop(); });
+  function visitPop(id, at) {
+    const x = (V.visits || []).find(y => y.id === id); if (!x) return;
+    const m = (D.masters || []).find(y => y.id === x.master), s = (D.services || [])[x.svc];
+    const acts = x.svc < 0 ? [["cancel", "Открыть время"]] : x.start > Date.now() / 1000
+      ? [...(x.state === "new" ? [["ok", "✓ Подтвердить"]] : []), ["cancel", "Отменить запись"]]
+      : [["done", "✓ Пришёл"], ["noshow", "Не пришёл"]];
+    pop(x.svc < 0 ? `<h3>${esc(x.name)}</h3><p>${hm(x.start)}–${hm(x.start + x.dur)}${m ? " · " + esc(m.n) : ""} — клиенты это время не видят</p><div class="acts">${acts.map(([k, t]) => `<button class="btn small" data-st="${k}">${t}</button>`).join("")}</div>`
+      : `<h3>${esc(x.name)}</h3><p>${hm(x.start)}–${hm(x.start + x.dur)} · ${esc(s ? s.n : "услуга")}${m ? " · " + esc(m.n) : ""}<br>${esc(SN[x.state] || x.state)}${x.tg ? " · напомним в Telegram" : ""}</p>
+        <pre>${esc(x.phone)}${x.note ? "\n«" + esc(x.note) + "»" : ""}</pre><div class="acts">${acts.map(([k, t], i) => `<button class="btn small ${i === 0 && k !== "cancel" ? "primary" : "ghost"}" data-st="${k}">${t}</button>`).join("")}</div>`, at);
+    $$("#pop [data-st]").forEach(b => b.onclick = async () => {
+      if (b.dataset.st === "cancel" && x.svc >= 0 && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Точно отменить?"; return; }
+      busy(b, true, "");
+      try { V = await run("book_visit", { id, state: b.dataset.st }); pop(); render(); msg(b.dataset.st === "cancel" && x.svc >= 0 ? "Запись отменена" + (x.tg ? " — клиенту написали в Telegram." : ". Позвоните клиенту: " + x.phone) : "", "ok"); }
+      catch (e) { msg(e.message, "bad"); busy(b, false); }
+    });
+  }
+  function blockForm(ms) {
+    const box = $("#blk"); if (!box.hidden) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = `<div class="row" style="padding:12px;border-radius:14px;background:var(--soft);margin-bottom:10px">
+      ${D.masters.length ? `<label class="f">Кому<select id="b-m"><option value="">всем мастерам</option>${D.masters.map(x => `<option value="${esc(x.n)}">${esc(x.n)}</option>`).join("")}</select></label>` : ""}
+      <label class="f">С<input type="time" id="b-a" value=""></label><label class="f">До<input type="time" id="b-b" value=""></label>
+      <label class="f grow">Что это<input type="text" id="b-l" maxlength="60" placeholder="выходной, обед, запись по телефону"></label>
+      <button class="btn primary" id="b-go" style="align-self:flex-end">Закрыть</button></div><p class="hint" style="margin:-4px 0 10px">Пустое время — весь день. Уже записанных это не отменяет.</p>`;
+    $("#b-go").onclick = async (e) => {
+      busy(e.target, true, "Закрываю…");
+      try { await run("book_block", { when: day, master: ($("#b-m") || {}).value || "", start: $("#b-a").value, end: $("#b-b").value, label: $("#b-l").value.trim() }); await load(true); msg("Закрыто — клиенты это время не увидят.", "ok"); }
+      catch (x) { msg(x.message, "bad"); busy(e.target, false); }
+    };
+  }
+
+  /* ---------- неделя: часы работы ---------- */
+  function weekEd(w, id) {
+    return `<div class="week" data-week="${id}">${[1, 2, 3, 4, 5, 6, 7].map(d => { const x = (w || {})[String(d)];
+      return `<div class="wd ${x ? "" : "shut"}" data-d="${d}"><label><input type="checkbox" ${x ? "checked" : ""}>${WD[d]}</label>
+        <input type="time" value="${esc(x ? x[0] : "10:00")}" ${x ? "" : "disabled"}><span>—</span><input type="time" value="${esc(x ? x[1] : "20:00")}" ${x ? "" : "disabled"}><em>${x ? "" : "выходной"}</em></div>`; }).join("")}</div>`;
+  }
+  function weekOf(el) {
+    const w = {};
+    $$(".wd", el).forEach(r => { const on = $("input[type=checkbox]", r).checked, t = $$("input[type=time]", r); w[r.dataset.d] = on && t[0].value && t[1].value && t[1].value > t[0].value ? [t[0].value, t[1].value] : null; });
+    return w;
+  }
+  function wireWeek(el) {
+    el.addEventListener("change", (e) => { const r = e.target.closest(".wd"); if (!r || e.target.type !== "checkbox") return;
+      r.classList.toggle("shut", !e.target.checked); $$("input[type=time]", r).forEach(t => t.disabled = !e.target.checked); $("em", r).textContent = e.target.checked ? "" : "выходной"; });
+  }
+
+  /* ---------- 1. Место ---------- */
+  function place(v) {
+    v.innerHTML = `<section class="card"><h2>Место</h2><p class="lead">Это клиент увидит вверху страницы записи, а Лира — будет знать, отвечая клиентам.</p>
+      <div class="grid2"><label class="f">Название<input type="text" id="p-name" maxlength="60" placeholder="Студия «Лаванда»" value="${esc(D.name)}"></label>
+        <label class="f">Адрес<input type="text" id="p-address" maxlength="200" placeholder="ул. Садовая, 12, 2 этаж" value="${esc(D.address)}"></label>
+        <label class="f">Телефон<input type="text" id="p-phone" maxlength="40" placeholder="+375 29 000-00-00" value="${esc(D.phone)}"></label>
+        <label class="f">Пара слов о месте<input type="text" id="p-about" maxlength="600" placeholder="Стрижки, окрашивание и уход — в двух минутах от метро." value="${esc(D.about)}"></label></div>
+      <label class="f" style="margin-top:12px">Что важно знать Лире (правила, предоплата, парковка, как найти)<textarea id="p-note" maxlength="3000" placeholder="Вход со двора, домофон 12. Опоздание больше 15 минут — запись переносится. Для окрашивания нужна консультация.">${esc(D.note)}</textarea></label></section>
+      <section class="card"><h2>Часы работы</h2><p class="lead">Свободное время клиенту — только в эти часы. У мастера свой график — задайте на шаге «Мастера».</p>${weekEd(D.week, "place")}
+        <div class="row" style="margin-top:12px"><label class="f" style="width:170px">Шаг записи<select id="p-step">${[15, 20, 30, 60].map(x => `<option value="${x}" ${+D.step === x ? "selected" : ""}>каждые ${x} мин</option>`).join("")}</select></label>
+          <label class="f" style="width:200px">Записаться не позже чем<select id="p-lead">${[[0, "в любой момент"], [30, "за 30 мин"], [60, "за час"], [120, "за 2 часа"], [1440, "за сутки"]].map(([x, t]) => `<option value="${x}" ${+D.lead === x ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+          <label class="f" style="width:170px">Вперёд на<select id="p-days">${[7, 14, 21, 30, 60].map(x => `<option value="${x}" ${+D.days === x ? "selected" : ""}>${x} ${plural(x, "день", "дня", "дней")}</option>`).join("")}</select></label>
+          <label class="f" style="width:110px">Валюта<input type="text" id="p-currency" maxlength="6" value="${esc(D.currency || "₽")}"></label>
+          <label class="f" style="width:120px">Цвет<input type="color" id="p-color" value="${esc(D.color || "#7a4a8c")}" style="height:40px;padding:4px;border-radius:12px;border:0;background:var(--field)"></label></div>
+        <div class="row" style="margin-top:14px"><button class="btn primary" id="p-save">${V ? "Сохранить" : "Сохранить и дальше — услуги"}</button><span class="hint">Время — по часовому поясу этого компьютера (UTC${tz() >= 0 ? "+" : "−"}${Math.abs(tz() / 60)}).</span></div></section>`;
+    wireWeek($("[data-week=place]"));
+    $("#p-save").onclick = async (e) => {
+      const g = (k) => $("#p-" + k).value.trim(), was = !!D.name;
+      await saveCfg({ name: g("name"), address: g("address"), phone: g("phone"), about: g("about"), note: g("note"), currency: g("currency") || "₽", color: $("#p-color").value,
+        week: weekOf($("[data-week=place]")), step: +g("step"), lead: +g("lead"), days: +g("days") }, e.target);
+      if (!was && D.name) { tab = "svcs"; head(); render(); }
+    };
+  }
+
+  /* ---------- 2. Услуги ---------- */
+  let S = null;
+  function svcs(v) {
+    if (!S || !dirty) S = JSON.parse(JSON.stringify(D.services || []));
+    const est = S.filter(x => x.est).length;
+    v.innerHTML = `<section class="card"><h2>Услуги</h2><p class="lead">Вставьте прайс текстом (с сайта, из Instagram, из Word) или перетащите файл — PDF, Word или фото. Лира разложит по услугам, цене и длительности; вы поправите и сохраните.</p>
+      <div class="grid2"><textarea id="v-text" placeholder="Стрижки&#10;Мужская стрижка — 1500, 45 мин&#10;Женская стрижка — от 2200&#10;&#10;Маникюр&#10;Маникюр с покрытием — 2500, 1,5 часа" style="min-height:120px"></textarea>
+        <label class="drop" id="v-drop"><input type="file" id="v-file" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.webp" hidden><b>Файл прайса</b>перетащите сюда или нажмите — PDF, Word, фото</label></div>
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="v-parse">Разобрать</button><span class="hint">${S.length ? `Сейчас ${S.length} ${plural(S.length, "услуга", "услуги", "услуг")} — новый разбор заменит список.` : "Разбирает модель облака Dewiar: обычно полминуты."}</span></div></section>
+      <section class="card" id="v-ed">${S.length ? `${est ? `<p class="hint" style="margin:0 0 8px">Длительность, подсвеченную жёлтым, Лира поставила сама — в прайсе её не было. Проверьте.</p>` : ""}
+        <div class="shead"><span>Услуга</span><span class="p2">Раздел</span><span>Цена</span><span>Длится</span><span></span></div>${S.map((x, i) => `<div class="svc ${x.est ? "est" : ""}" data-i="${i}">
+          <input type="text" data-f="n" value="${esc(x.n)}" placeholder="Услуга" aria-label="Услуга"><input type="text" class="p2" data-f="cat" value="${esc(x.cat)}" placeholder="раздел" aria-label="Раздел">
+          <input type="text" data-f="p" value="${esc(x.p)}" placeholder="цена" aria-label="Цена"><span class="mn"><input type="number" min="10" max="600" step="5" data-f="min" value="${esc(x.min)}" aria-label="Минут"><span>мин</span></span>
+          <button class="ib" data-a="del" title="Убрать услугу">×</button><input type="text" class="d" data-f="d" value="${esc(x.d)}" placeholder="что входит — прочтёт клиент и Лира" aria-label="Описание"></div>`).join("")}`
+        : `<div class="empty">Услуг пока нет — вставьте прайс или файл выше. Можно и вручную: «+ Услуга».</div>`}
+        <div class="row" style="margin-top:10px"><button class="btn ghost small" id="v-add">+ Услуга</button></div>
+        <div class="stick" id="v-bar" ${dirty ? "" : "hidden"}><span class="grow">Есть несохранённые правки</span><button class="btn ghost" id="v-undo">Отменить</button><button class="btn primary" id="v-save">Сохранить услуги</button></div></section>`;
+    const take = async (args) => {
+      const b = $("#v-parse"); busy(b, true, "Лира разбирает прайс…"); msg("");
+      try { const r = await run("book_services", args); S = r.services; dirty = true; render(); msg(`Разобрала: ${r.count} ${plural(r.count, "услуга", "услуги", "услуг")}${r.guessed ? `, у ${r.guessed} длительность поставила сама — проверьте` : ""}. Потом — «Сохранить услуги».`, "ok"); }
+      catch (e) { msg(e.message, "bad"); } finally { busy($("#v-parse"), false); }
+    };
+    $("#v-parse").onclick = () => { const t = $("#v-text").value.trim(); if (t.length < 6) { msg("Вставьте текст прайса или выберите файл.", "bad"); return; } take({ text: t }); };
+    const file = (f) => { if (!f) return; if (f.size > 25e6) { msg("Файл больше 25 МБ.", "bad"); return; } const r = new FileReader(); r.onload = () => take({ name: f.name, b64: String(r.result) }); r.readAsDataURL(f); };
+    $("#v-file").onchange = (e) => file(e.target.files[0]);
+    const dz = $("#v-drop");
+    dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("over"); }; dz.ondragleave = () => dz.classList.remove("over");
+    dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("over"); file(e.dataTransfer.files[0]); };
+    const ed = $("#v-ed"), mark = () => { dirty = true; $("#v-bar").hidden = false; };
+    ed.oninput = (e) => { const f = e.target.dataset.f, r = e.target.closest("[data-i]"); if (!f || !r) return; const x = S[+r.dataset.i]; x[f] = f === "min" ? +e.target.value : e.target.value; if (f === "min") { delete x.est; r.classList.remove("est"); } mark(); };
+    ed.onclick = (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.a === "del") { S.splice(+b.closest("[data-i]").dataset.i, 1); mark(); redraw(); }
+      else if (b.id === "v-add") { S.push({ n: "", d: "", p: "", min: 60, cat: "" }); mark(); redraw(); }
+      else if (b.id === "v-undo") { dirty = false; S = null; render(); }
+      else if (b.id === "v-save") saveSvcs(b);
+    };
+  }
+  function redraw() { const st = document.scrollingElement.scrollTop; render(); document.scrollingElement.scrollTop = st; }
+  async function saveSvcs(b) {
+    // у мастеров услуги — номерами: убрали услугу — номера после неё сдвигаются, пересчитываем
+    const old = D.services || [], keep = S.filter(x => String(x.n || "").trim());
+    const map = old.map(o => keep.findIndex(x => x.n === o.n));
+    const ms = (D.masters || []).map(m => ({ ...m, svcs: m.svcs.map(i => map[i]).filter(i => i >= 0) }));
+    await saveCfg({ services: keep.map(({ est, ...x }) => est ? { ...x, est } : x), masters: ms }, b, "Услуги сохранены — клиенты уже видят.");
+    S = null;
+    if (!(D.masters || []).length && tab === "svcs") { tab = "masters"; head(); render(); }
+  }
+
+  /* ---------- 3. Мастера ---------- */
+  let M = null;
+  function masters(v) {
+    if (!M || !dirty) M = JSON.parse(JSON.stringify(D.masters || []));
+    const sv = D.services || [];
+    v.innerHTML = `<section class="card"><h2>Мастера</h2><p class="lead">Клиент выберет мастера или «Любой мастер» — тогда ему покажут ближайшее свободное время у всех. Работаете один — добавьте себя или пропустите шаг: запись пойдёт к месту.</p>
+      <div class="mcards" id="m-ed">${M.map((m, i) => `<div class="mcard" data-i="${i}"><div class="top"><span class="av" style="background:${avc(i)}">${esc(ini(m.n))}</span>
+          <input type="text" data-f="n" value="${esc(m.n)}" placeholder="Имя — так увидит клиент" aria-label="Имя"><input type="text" data-f="role" value="${esc(m.role)}" placeholder="кто: топ-стилист, мастер маникюра" aria-label="Кто">
+          <button class="ib" data-a="del" title="Убрать мастера">×</button></div>
+        ${sv.length ? `<div class="chips"><button class="all ${m.svcs.length ? "" : "on"}" data-a="all" title="Делает всё">все услуги</button>${sv.map((s, k) => `<button data-s="${k}" class="${m.svcs.includes(k) ? "on" : ""}">${esc(s.n)}</button>`).join("")}</div>` : ""}
+        <label class="sw" style="background:var(--panel)"><input type="checkbox" data-a="own" ${m.week ? "checked" : ""}><span><b>Свой график</b><small>${m.week ? "часы этого мастера" : "как у места"}</small></span></label>
+        ${m.week ? weekEd(m.week, "m" + i) : ""}</div>`).join("") || `<div class="empty">Мастеров пока нет. Без мастеров клиенты записываются к месту — одно окно на время.</div>`}</div>
+      <div class="row" style="margin-top:10px"><button class="btn ghost small" id="m-add">+ Мастер</button></div>
+      <div class="stick" id="m-bar" ${dirty ? "" : "hidden"}><span class="grow">Есть несохранённые правки</span><button class="btn ghost" id="m-undo">Отменить</button><button class="btn primary" id="m-save">Сохранить мастеров</button></div></section>`;
+    const ed = $("#m-ed"), mark = () => { dirty = true; $("#m-bar").hidden = false; };
+    $$(".week", ed).forEach(w => wireWeek(w));
+    const grab = () => $$(".mcard", ed).forEach(c => { const m = M[+c.dataset.i], w = $(".week", c); if (w) m.week = weekOf(w); });
+    ed.oninput = (e) => { const f = e.target.dataset.f, c = e.target.closest("[data-i]"); if (!f || !c) return; M[+c.dataset.i][f] = e.target.value; if (f === "n") $(".av", c).textContent = ini(e.target.value); mark(); };
+    ed.onchange = (e) => { if (e.target.closest(".week")) mark(); const c = e.target.closest("[data-i]"); if (e.target.dataset.a === "own" && c) { grab(); M[+c.dataset.i].week = e.target.checked ? JSON.parse(JSON.stringify(D.week)) : null; mark(); redrawM(); } };
+    $("#m-ed").parentElement.onclick = (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      const c = b.closest("[data-i]"), m = c ? M[+c.dataset.i] : null;
+      if (b.dataset.s != null) { grab(); const k = +b.dataset.s; m.svcs = m.svcs.includes(k) ? m.svcs.filter(x => x !== k) : [...m.svcs, k].sort((a, b) => a - b); mark(); redrawM(); }
+      else if (b.dataset.a === "all") { grab(); m.svcs = []; mark(); redrawM(); }
+      else if (b.dataset.a === "del") { grab(); M.splice(+c.dataset.i, 1); mark(); redrawM(); }
+      else if (b.id === "m-add") { grab(); M.push({ id: "", n: "", role: "", svcs: [], week: null }); mark(); redrawM(); const ins = $$("#m-ed input[data-f=n]"); if (ins.length) ins[ins.length - 1].focus(); }
+      else if (b.id === "m-undo") { dirty = false; M = null; render(); }
+      else if (b.id === "m-save") { grab(); saveCfg({ masters: M.filter(x => x.n.trim()) }, b, "Мастера сохранены — клиенты уже видят.").then(() => { M = null; if (!V && tab === "masters") { tab = "link"; head(); render(); } }); }
+    };
+  }
+  function redrawM() { const st = document.scrollingElement.scrollTop; render(); document.scrollingElement.scrollTop = st; }
+
+  /* ---------- 4. Ссылка и QR ---------- */
+  function link(v) {
+    const can = D.name && (D.services || []).length;
+    v.innerHTML = `<section class="card"><h2>Ссылка и QR</h2><p class="lead">Одна ссылка — для всех: в шапку Instagram и ВКонтакте, в 2ГИС и Яндекс Карты, на сайт, в ответ на «как записаться?». QR — на стойку и зеркала: клиент записывается на следующий раз, пока сидит в кресле.</p>
+      ${V ? `<div class="qrs"><div class="poster"><div><b>${esc(D.name)}</b><strong>Записаться онлайн</strong><small>Наведите камеру телефона</small></div><span class="qr" data-qr="${esc(V.link)}"></span></div>
+        <div><ol class="how"><li><span><b>Поставьте ссылку</b> в соцсети и на карты: <code class="lk">${esc(V.link)}</code> <button class="btn small ghost" id="l-copy">Скопировать</button></span></li>
+          <li><span><b>Распечатайте лист</b> — плакат на вход и четыре карточки на зеркала и к кассе (A4).</span></li>
+          <li><span><b>Запишитесь сами</b> — посмотрите глазами клиента и проверьте, что запись пришла (шаг 5).</span></li></ol>
+          <div class="row" style="margin-top:12px"><button class="btn primary" id="l-print">Открыть лист для печати</button><button class="btn ghost" id="l-try">Как видит клиент</button></div></div></div>
+        <label class="sw" style="margin-top:14px"><input type="checkbox" id="l-ask" ${D.ask !== false ? "checked" : ""}><span><b>«Спросить Лиру» на странице записи</b><small>отвечает о ценах, услугах и адресе на языке клиента — с вашего баланса</small></span></label>
+        <label class="sw" style="margin-top:8px"><input type="checkbox" id="l-on" ${D.on !== false ? "checked" : ""}><span><b>Запись открыта</b><small>выключите — страница попросит позвонить</small></span></label>`
+      : `<div class="row"><button class="btn primary" id="l-pub" ${can ? "" : "disabled"}>Опубликовать</button><span class="hint">${can ? "Опубликуйте — и здесь появятся ссылка и QR." : !D.name ? "Сначала назовите место (шаг 1)." : "Сначала услуги (шаг 2)."}</span></div>`}</section>`;
+    if ($("#l-pub")) $("#l-pub").onclick = (e) => saveCfg({}, e.target, "Опубликовано — ссылка и QR готовы.");
+    if ($("#l-print")) $("#l-print").onclick = () => dewiar.openUrl(V.print);
+    if ($("#l-try")) $("#l-try").onclick = () => dewiar.openUrl(V.link);
+    if ($("#l-copy")) $("#l-copy").onclick = (e) => { (navigator.clipboard ? navigator.clipboard.writeText(V.link) : Promise.reject()).then(() => { e.target.textContent = "Скопировано"; }, () => msg(V.link)); };
+    $$("#l-ask, #l-on").forEach(i => i.onchange = () => saveCfg({ ask: $("#l-ask").checked, on: $("#l-on").checked }, null, $("#l-on").checked ? "Сохранено." : "Запись закрыта — страница просит позвонить."));
+  }
+
+  /* ---------- 5. Telegram ---------- */
+  function tg(v) {
+    const bot = V && V.bot, mn = (id) => (D.masters.find(x => x.id === id) || {}).n;
+    v.innerHTML = `<section class="card"><h2>Telegram: мастерам и клиентам</h2><p class="lead">Новая запись приходит мастеру в бот вашего места — с кнопками «✓ Подтвердить» и «✕ Отменить»; клиент сразу узнаёт. Клиент нажимает «Напомнить в Telegram» — бот напомнит за 2 часа и даст отменить в одно касание: освободившееся время сразу видят другие.</p>
+      ${!V ? `<div class="empty">Сначала опубликуйте (шаг 4).</div>` : !bot ? `<ol class="how">
+          <li><span>В Telegram откройте <b>@BotFather</b> → <b>/newbot</b> → имя («Лаванда — запись») и адрес бота (например, <b>lavanda_book_bot</b>).</span></li>
+          <li><span>BotFather пришлёт <b>токен</b> — строку вида <b>123456789:AA…</b>. Скопируйте её сюда:</span></li></ol>
+        <div class="row" style="margin-top:10px"><input type="text" id="t-tok" class="grow" placeholder="123456789:AA…" autocomplete="off" style="max-width:460px"><button class="btn primary" id="t-con">Подключить бота</button></div>
+        <p class="hint" style="margin-top:6px">Токен хранится только на сервере Dewiar и никому не показывается. Без бота записи приходят вам в общий бот Dewiar, если он привязан.</p>`
+      : `<div class="qrs"><span class="qr" data-qr="${esc(V.staff_link)}"></span><div><h3>Мастеру — отсканировать этот QR</h3>
+          <p class="muted" style="font-size:13.5px">Камерой телефона → откроется бот @${esc(bot)} → «Старт» → выбрать себя. Записи к нему будут приходить туда. Администратор выбирает «Все записи».</p>
+          <div class="staff">${(V.staff || []).map(s => `<span>${esc(s.name || "мастер")} <small>${s.m ? "→ " + esc(mn(s.m) || "мастер") : "· все записи"}</small><button data-rm="${esc(s.chat)}" title="Убрать">×</button></span>`).join("") || `<span style="padding-right:12px">Пока никого — отсканируйте QR</span>`}</div>
+          <div class="row" style="margin-top:12px"><button class="btn small ghost" id="t-code" title="Старый QR перестанет работать — например, ушёл мастер">Новый QR для мастеров</button><button class="btn small ghost" id="t-off">Отключить бота</button><button class="btn small" id="t-re">Обновить</button></div></div></div>`}</section>`;
+    if ($("#t-con")) $("#t-con").onclick = async (e) => { busy(e.target, true, "Подключаю…");
+      try { V = await run("book_tg", { token: $("#t-tok").value.trim() }); msg(`Бот @${V.bot} подключён. Теперь — QR мастерам.`, "ok"); head(); render(); } catch (x) { msg(x.message, "bad"); } finally { busy(e.target, false); } };
+    $$("[data-rm]").forEach(b => b.onclick = async () => { try { V = await run("book_staff", { remove: b.dataset.rm }); head(); render(); } catch (x) { msg(x.message, "bad"); } });
+    if ($("#t-code")) $("#t-code").onclick = async () => { try { V = await run("book_staff", { new_code: true }); msg("Новый QR готов — старый больше не подключает.", "ok"); render(); } catch (x) { msg(x.message, "bad"); } };
+    if ($("#t-off")) $("#t-off").onclick = async () => { try { V = await run("book_tg", { token: "" }); msg("Бот отключён — записи будут приходить вам в общий бот Dewiar, если он привязан."); head(); render(); } catch (x) { msg(x.message, "bad"); } };
+    if ($("#t-re")) $("#t-re").onclick = () => load(true);
+  }
+
+  /* ---------- QR без сети: генератор из самой программы ---------- */
+  let QRL = null;
+  async function qrs() {
+    const els = $$("[data-qr]"); if (!els.length) return;
+    if (!window.qrcode) {
+      if (!QRL) QRL = run("book_qrlib").then(r => { const s = document.createElement("script"); s.textContent = r.js || ""; document.head.appendChild(s); }).catch(() => { });
+      await QRL;
+    }
+    if (!window.qrcode) { els.forEach(e => e.innerHTML = `<span class="hint">QR не нарисовался — откройте лист для печати</span>`); return; }
+    els.forEach(el => {
+      const q = qrcode(0, "M"); q.addData(el.dataset.qr); q.make();
+      const n = q.getModuleCount(), m = 1, W = n + 2 * m, eye = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+      let d = ""; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c) && !eye(r, c)) d += `<rect x="${(c + m + .06).toFixed(2)}" y="${(r + m + .06).toFixed(2)}" width=".88" height=".88" rx=".32"/>`;
+      const e = (r, c) => `<rect x="${c + m + .5}" y="${r + m + .5}" width="6" height="6" rx="1.8" fill="none" stroke="#211d23" stroke-width="1"/><rect x="${c + m + 2}" y="${r + m + 2}" width="3" height="3" rx=".9"/>`;
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${W}" role="img" aria-label="QR-код"><g fill="#211d23">${d}${e(0, 0)}${e(0, n - 7)}${e(n - 7, 0)}</g></svg>`;
+    });
+  }
+
+  load();
+  setInterval(() => { if (tab === "sched" && !document.hidden && $("#pop").hidden) load(true); }, 60000);   // «Расписание» — живое, раз в минуту
+})();
+</script>
+</body>
+</html>

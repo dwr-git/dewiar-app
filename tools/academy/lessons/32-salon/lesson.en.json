@@ -1,0 +1,155 @@
+{
+ "title": "Lesson 32 · Lira at a salon",
+ "fps": 30,
+ "gap_in": 0.32,
+ "gap_scene": 1.0,
+ "tail": 2.2,
+ "lead": {
+  "title": 1.2,
+  "problem": 0.5,
+  "setup": 0.7,
+  "masters": 0.7,
+  "link": 0.7,
+  "client": 0.7,
+  "master": 0.7,
+  "remind": 0.7,
+  "sched": 0.7,
+  "how": 0.7,
+  "end": 0.7
+ },
+ "lines": [
+  {
+   "id": "s1a",
+   "scene": "title",
+   "who": "lira",
+   "sub": "This is Lira's Academy, lesson thirty-two — “Lira at a salon”.",
+   "tts": "This is Lira's Academy, lesson thirty-two — “Lira at a salon”."
+  },
+  {
+   "id": "s2a",
+   "scene": "problem",
+   "who": "patrik",
+   "sub": "The stylist is cutting hair and the phone keeps ringing: “can I come tomorrow?”, “how much is it?”. And at eleven at night, people write in DMs.",
+   "tts": "The stylist is cutting hair and the phone keeps ringing: “can I come tomorrow?”, “how much is it?”. And at eleven at night, people write in DMs."
+  },
+  {
+   "id": "s2b",
+   "scene": "problem",
+   "who": "lira",
+   "sub": "Give your clients a booking link — and I'll book them for you around the clock. Only into free time.",
+   "tts": "Give your clients a booking link — and I'll book them for you around the clock. Only into free time."
+  },
+  {
+   "id": "s3a",
+   "scene": "setup",
+   "who": "lira",
+   "sub": "Studio, “Company”, “Appointments”. Just paste your price list as text or drop a file.",
+   "tts": "Studio, “Company”, “Appointments”. Just paste your price list as text or drop a file."
+  },
+  {
+   "id": "s3b",
+   "scene": "setup",
+   "who": "lira",
+   "sub": "I'll sort it into services, prices and durations myself. Where the price list has no time, I'll put the usual one and highlight it: check it.",
+   "tts": "I'll sort it into services, prices and durations myself. Where the price list has no time, I'll put the usual one and highlight it: check it."
+  },
+  {
+   "id": "s4a",
+   "scene": "masters",
+   "who": "lira",
+   "sub": "Next, specialists: who does what and their own hours. Anna is off on Mondays.",
+   "tts": "Next, specialists: who does what and their own hours. Anna is off on Mondays."
+  },
+  {
+   "id": "s5a",
+   "scene": "link",
+   "who": "lira",
+   "sub": "The link goes to Instagram and maps, the QR — on the front desk and mirrors: clients book their next visit while still in the chair.",
+   "tts": "The link goes to Instagram and maps, the QR — on the front desk and mirrors: clients book their next visit while still in the chair."
+  },
+  {
+   "id": "s6a",
+   "scene": "client",
+   "who": "lira",
+   "sub": "The client picks a service, a specialist — or “any”, — a day and a free time. Name, phone — done.",
+   "tts": "The client picks a service, a specialist — or “any”, — a day and a free time. Name, phone — done."
+  },
+  {
+   "id": "s6b",
+   "scene": "client",
+   "who": "lira",
+   "sub": "Two people can't take the same slot: I check the time at the moment of booking.",
+   "tts": "Two people can't take the same slot: I check the time at the moment of booking."
+  },
+  {
+   "id": "s7a",
+   "scene": "master",
+   "who": "lira",
+   "sub": "The specialist gets the booking in Telegram. They tap “Confirm” — and the client knows right away.",
+   "tts": "The specialist gets the booking in Telegram. They tap “Confirm” — and the client knows right away."
+  },
+  {
+   "id": "s8a",
+   "scene": "remind",
+   "who": "lira",
+   "sub": "Two hours before, I'll remind the client. Can't make it — one “Cancel” button, and others see the time again.",
+   "tts": "Two hours before, I'll remind the client. Can't make it — one “Cancel” button, and others see the time again."
+  },
+  {
+   "id": "s9a",
+   "scene": "sched",
+   "who": "lira",
+   "sub": "And you get a schedule by specialist two weeks ahead: who's booked, who confirmed, who came.",
+   "tts": "And you get a schedule by specialist two weeks ahead: who's booked, who confirmed, who came."
+  },
+  {
+   "id": "s9b",
+   "scene": "sched",
+   "who": "patrik",
+   "sub": "Lira, Oleg has training tomorrow from twelve to two.",
+   "tts": "Lira, Oleg has training tomorrow from twelve to two."
+  },
+  {
+   "id": "s9c",
+   "scene": "sched",
+   "who": "lira",
+   "sub": "Done. Clients won't see that time anymore.",
+   "tts": "Done. Clients won't see that time anymore."
+  },
+  {
+   "id": "s9d",
+   "scene": "sched",
+   "who": "patrik",
+   "sub": "And who's booked today?",
+   "tts": "And who's booked today?"
+  },
+  {
+   "id": "s9e",
+   "scene": "sched",
+   "who": "lira",
+   "sub": "Ten bookings, from ten to half past seven. Two aren't confirmed yet: Marina at three and Denis at half past four.",
+   "tts": "Ten bookings, from ten to half past seven. Two aren't confirmed yet: Marina at three and Denis at half past four."
+  },
+  {
+   "id": "s10a",
+   "scene": "how",
+   "who": "lira",
+   "sub": "Studio, “Company”, “Business kits” — “Appointments”. You can turn the computer off: everything runs on the Dewiar server.",
+   "tts": "Studio, “Company”, “Business kits” — “Appointments”. You can turn the computer off: everything runs on the Dewiar server."
+  },
+  {
+   "id": "s11a",
+   "scene": "end",
+   "who": "lira",
+   "sub": "Dewiar — at dewiar.pro.",
+   "tts": "Dewiar — at dewiar.pro."
+  },
+  {
+   "id": "s11b",
+   "scene": "end",
+   "who": "lira",
+   "sub": "See you in the next lesson!",
+   "tts": "See you in the next lesson!"
+  }
+ ]
+}

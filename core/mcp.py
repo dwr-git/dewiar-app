@@ -29,7 +29,7 @@ PROTOCOL = "2025-06-18"               # предлагаем при initialize; 
 CLIENT = {"name": "dewiar", "version": "0.9"}
 
 
-CLOUD_PLUGINS = ("cafe",)          # встроенные плагины, которым нужен вход в облако Dewiar (наборы для бизнеса)
+CLOUD_PLUGINS = ("cafe", "booking")        # встроенные плагины, которым нужен вход в облако Dewiar (наборы для бизнеса)
 
 
 def plugin_expand(cfg):

@@ -1,0 +1,42 @@
+# Lesson 32 · Lira at a salon
+
+## title
+Лира: This is Lira's Academy, lesson thirty-two — “Lira at a salon”.
+
+## problem
+Патрик: The stylist is cutting hair and the phone keeps ringing: “can I come tomorrow?”, “how much is it?”. And at eleven at night, people write in DMs.
+Лира: Give your clients a booking link — and I'll book them for you around the clock. Only into free time.
+
+## setup
+Лира: Studio, “Company”, “Appointments”. Just paste your price list as text or drop a file.
+Лира: I'll sort it into services, prices and durations myself. Where the price list has no time, I'll put the usual one and highlight it: check it.
+
+## masters
+Лира: Next, specialists: who does what and their own hours. Anna is off on Mondays.
+
+## link
+Лира: The link goes to Instagram and maps, the QR — on the front desk and mirrors: clients book their next visit while still in the chair.
+
+## client
+Лира: The client picks a service, a specialist — or “any”, — a day and a free time. Name, phone — done.
+Лира: Two people can't take the same slot: I check the time at the moment of booking.
+
+## master
+Лира: The specialist gets the booking in Telegram. They tap “Confirm” — and the client knows right away.
+
+## remind
+Лира: Two hours before, I'll remind the client. Can't make it — one “Cancel” button, and others see the time again.
+
+## sched
+Лира: And you get a schedule by specialist two weeks ahead: who's booked, who confirmed, who came.
+Патрик: Lira, Oleg has training tomorrow from twelve to two.
+Лира: Done. Clients won't see that time anymore.
+Патрик: And who's booked today?
+Лира: Ten bookings, from ten to half past seven. Two aren't confirmed yet: Marina at three and Denis at half past four.
+
+## how
+Лира: Studio, “Company”, “Business kits” — “Appointments”. You can turn the computer off: everything runs on the Dewiar server.
+
+## end
+Лира: Dewiar — at dewiar.pro.
+Лира: See you in the next lesson!

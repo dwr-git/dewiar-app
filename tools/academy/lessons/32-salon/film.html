@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../../../ui/assets/fonts.css">
+<style>
+/* Урок 32 · Лира в салоне. Светлый неоморфизм серии. Второй набор для бизнеса (владелец 30.11: «в какие ещё виды бизнесов внедрять Лиру уже сегодня»; «по каждому — урок, чтобы было просто и понятно»): ссылка и QR — клиент сам выбирает услугу, мастера и свободное время; двое на одно окно не попадут; мастеру — запись в Telegram с «Подтвердить»; клиенту — напоминание за 2 часа и «Отменить»; расписание по мастерам; закрыть время голосом. Настройка — пять шагов в «Компании» → «Наборы для бизнеса». */
+:root { --bg: #dbe5f1; --nd: #b8c5d6; --nl: #f7fbff; --ink: #24324a; --mut: rgba(36,50,74,.66); --accent: #4560ea;
+  --brand: linear-gradient(135deg, #6a8dff 0%, #4f6cf0 100%); --lira: #5aa9e6; --patrik: #e59a1f; --ok: #2fb383; --tg: #2AABEE;
+  --raise: 14px 14px 32px var(--nd), -14px -14px 32px var(--nl); --raise-s: 6px 6px 14px var(--nd), -6px -6px 14px var(--nl);
+  --press: inset 4px 4px 9px var(--nd), inset -4px -4px 9px var(--nl); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); font-family: Manrope, sans-serif; color: var(--ink); }
+#film { position: relative; width: 1920px; height: 1080px; overflow: hidden; isolation: isolate; background: var(--bg); }
+#bg { position: absolute; inset: 0; z-index: -2; background: radial-gradient(120% 90% at 50% 0%, #e7eef8 0%, var(--bg) 60%); }
+.blob { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .5; z-index: -1; }
+#b1 { width: 900px; height: 900px; background: radial-gradient(circle, rgba(42,171,238,.25), transparent 65%); }
+#b2 { width: 760px; height: 760px; background: radial-gradient(circle, rgba(255,200,120,.22), transparent 65%); }
+.layer { position: absolute; inset: 0; }
+#brand { position: absolute; left: 64px; top: 50px; display: flex; align-items: center; gap: 16px; }
+#brand img { width: 52px; height: 52px; border-radius: 16px; padding: 7px; background: var(--bg); box-shadow: var(--raise-s); }
+#brand b { display: block; font: 600 22px/1.2 Unbounded, sans-serif; } #brand span { display: block; font-size: 17px; color: var(--mut); margin-top: 3px; font-weight: 600; }
+.seat { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; transform-origin: 0 0; }
+.orb { position: relative; border-radius: 50%; box-shadow: var(--raise); background: var(--bg); }
+.orb::before { content: ""; position: absolute; inset: 4%; border-radius: 50%; background: var(--c); filter: blur(34px); opacity: var(--glow, .22); z-index: -1; }
+.orb canvas { width: 100%; height: 100%; display: block; }
+.seat b { font: 600 34px/1.2 Unbounded, sans-serif; margin-top: 22px; white-space: nowrap; }
+#t-title { position: absolute; left: 0; right: 0; top: 660px; text-align: center; }
+#t-title h1 { font: 700 112px/1 Unbounded, sans-serif; letter-spacing: -.02em; } #t-title p { font-size: 32px; color: var(--mut); margin-top: 22px; font-weight: 600; }
+#plane { position: absolute; left: 1080px; top: 230px; width: 220px; height: 220px; border-radius: 50%; background: var(--bg); box-shadow: var(--raise); display: grid; place-items: center; }
+#plane svg { width: 110px; height: 110px; fill: none; stroke: var(--tg); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+
+
+#plane svg { stroke: var(--accent); }
+.say { position: absolute; left: 620px; top: 190px; max-width: 760px; padding: 22px 28px; border-radius: 28px 28px 8px 28px; background: var(--brand); color: #fff; font-size: 28px; font-weight: 700; line-height: 1.35; }
+.card { position: absolute; left: 620px; top: 200px; width: 820px; padding: 32px 38px; border-radius: 36px; background: var(--bg); box-shadow: var(--raise); }
+.card h3 { font: 700 32px Unbounded; margin-bottom: 8px; } .card > small { display: block; font-size: 18px; font-weight: 800; color: var(--mut); margin-bottom: 8px; }
+.row { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: 18px; box-shadow: var(--raise-s); margin-top: 14px; font-size: 23px; font-weight: 700; }
+.row i { font-style: normal; font-size: 30px; } .row em { margin-left: auto; white-space: nowrap; font-style: normal; font-size: 18px; font-weight: 800; padding: 9px 15px; border-radius: 12px; color: var(--accent); background: rgba(69,96,234,.1); }
+.row em.ok { color: #1e7d5b; background: rgba(47,179,131,.15); } .row em.warn { color: #b04a5c; background: rgba(176,74,92,.1); }
+.chips { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; } .chips span { padding: 14px 20px; border-radius: 18px; box-shadow: var(--raise-s); font-size: 22px; font-weight: 700; }
+.chips span.on { color: #fff; background: var(--brand); box-shadow: none; }
+.phone { position: absolute; left: 1420px; top: 130px; width: 400px; height: 720px; border-radius: 58px; background: var(--bg); box-shadow: var(--raise); padding: 20px; }
+.phone .scr { width: 100%; height: 100%; border-radius: 42px; background: #eef2f8; padding: 30px 22px; overflow: hidden; }
+.phone h5 { font: 700 25px Unbounded; margin-bottom: 16px; }
+.bub { padding: 14px 18px; border-radius: 20px; background: #fff; font-size: 19px; font-weight: 600; line-height: 1.4; margin-top: 12px; max-width: 86%; }
+.bub.me { margin-left: auto; color: #fff; background: var(--brand); }
+.big { font: 600 64px Unbounded; color: var(--accent); }
+.mess { position: absolute; left: 620px; top: 200px; width: 1180px; height: 560px; }
+.mess span { position: absolute; padding: 16px 22px; border-radius: 20px; background: var(--bg); box-shadow: var(--raise-s); font-size: 24px; font-weight: 800; white-space: nowrap; }
+.mess b { position: absolute; left: 300px; top: 470px; font: 600 40px Unbounded; color: #b04a5c; }
+
+.win { position: absolute; left: 640px; top: 140px; width: 760px; padding: 12px 14px 14px; border-radius: 30px; background: var(--bg); box-shadow: var(--raise); }
+.win .bar { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 6px 10px; }
+.win .bar i { width: 13px; height: 13px; border-radius: 50%; background: var(--nd); }
+.win .bar span { margin-left: 14px; flex: 1; padding: 7px 16px; border-radius: 99px; box-shadow: var(--press); font-size: 17px; font-weight: 800; color: var(--mut); }
+.win .bar span b { color: var(--ink); }
+.tgl { width: 76px; height: 42px; border-radius: 99px; box-shadow: var(--press); position: relative; flex: none; }
+.tgl i { position: absolute; top: 5px; left: 5px; width: 32px; height: 32px; border-radius: 50%; background: #fff; box-shadow: var(--raise-s); }
+.tgl.on { background: var(--brand); box-shadow: none; } .tgl.on i { left: 39px; }
+.toast { position: absolute; display: flex; align-items: center; gap: 18px; padding: 20px 26px; border-radius: 26px; background: var(--bg); box-shadow: var(--raise); }
+.toast > i { flex: none; width: 60px; height: 60px; border-radius: 18px; display: grid; place-items: center; font-size: 32px; font-style: normal; background: rgba(47,179,131,.16); }
+.toast small { display: block; font-size: 16px; font-weight: 800; color: var(--mut); } .toast b { display: block; font-size: 22px; font-weight: 800; margin-top: 2px; }
+.st { position: absolute; display: grid; grid-template-columns: 250px 1fr; border-radius: 30px; background: var(--bg); box-shadow: var(--raise); overflow: hidden; }
+.st nav { padding: 24px 16px; background: rgba(255,255,255,.38); display: flex; flex-direction: column; gap: 3px; }
+.st nav .g { margin: 12px 10px 4px; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
+.st nav .g:first-child { margin-top: 0; }
+.st nav span { padding: 8px 12px; border-radius: 12px; font-size: 18px; font-weight: 700; white-space: nowrap; }
+.st nav span.on { color: #fff; background: var(--brand); }
+.st .pg { padding: 28px 32px; } .st .pg h3 { font: 700 30px Unbounded; } .st .pg > small { display: block; margin-top: 6px; font-size: 18px; font-weight: 700; color: var(--mut); }
+#cur { position: absolute; left: 0; top: 0; width: 34px; height: 34px; z-index: 9; filter: drop-shadow(0 4px 6px rgba(36,50,74,.35)); }
+
+:root { --bk: #7a4a8c; }
+#plane svg { stroke: var(--bk); }
+.st { left: 640px; top: 112px; width: 1180px; height: 728px; grid-template-columns: 230px 1fr; }
+.st nav { padding: 24px 12px; gap: 2px; } .st nav span { font-size: 17px; } .st nav span i { font-style: normal; margin-right: 8px; }
+.st .pg { position: relative; padding: 24px 28px; }
+.btn { position: relative; display: inline-block; padding: 12px 22px; border-radius: 15px; font-size: 17px; font-weight: 800; box-shadow: var(--raise-s); white-space: nowrap; }
+.btn.pri { color: #fff; background: var(--bk); box-shadow: none; }
+.btn::after, .kb::after, .tap::after { content: ""; position: absolute; inset: -7px; border-radius: 21px; border: 3px solid var(--bk); opacity: var(--ta, 0); transform: scale(var(--ts, 1)); pointer-events: none; }
+.hero2 { display: flex; align-items: center; gap: 22px; padding: 18px 22px; border-radius: 24px; background: radial-gradient(120% 160% at 100% 0%, rgba(122,74,140,.18), transparent 60%); box-shadow: var(--raise-s); }
+.hero2 h3 { font: 700 30px Unbounded; } .hero2 p { margin-top: 4px; font-size: 16px; font-weight: 700; color: var(--mut); }
+.live { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 99px; font-size: 14px; font-weight: 800; color: #1e7d5b; background: rgba(47,179,131,.14); margin-bottom: 6px; }
+.live i { width: 9px; height: 9px; border-radius: 50%; background: #2fb383; }
+.ring { position: relative; flex: none; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; margin-left: auto; }
+.ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--bk) calc(var(--p, 0) * 1%), rgba(36,50,74,.1) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 11px), #000 calc(100% - 10px)); mask: radial-gradient(farthest-side, transparent calc(100% - 11px), #000 calc(100% - 10px)); }
+.ring b { font: 700 26px Unbounded; } .ring b small { font: 800 13px Manrope; color: var(--mut); margin-left: 3px; }
+.ring.lg { width: 150px; height: 150px; } .ring.lg b { font-size: 40px; }
+.path { display: flex; gap: 8px; margin: 14px 0 12px; } .path span { display: flex; align-items: center; gap: 8px; padding: 7px 14px 7px 7px; border-radius: 99px; font-size: 15px; font-weight: 800; color: var(--mut); box-shadow: var(--raise-s); }
+.path span i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 13px; box-shadow: var(--press); }
+.path span.ok i { color: #fff; background: var(--bk); box-shadow: none; } .path span.on { color: var(--ink); background: rgba(122,74,140,.1); }
+.paste { position: relative; padding: 14px 18px; border-radius: 18px; box-shadow: var(--press); font-size: 16px; font-weight: 600; line-height: 1.55; white-space: pre-wrap; height: 132px; color: var(--ink); }
+.drop2 { display: grid; place-items: center; text-align: center; padding: 14px; border-radius: 18px; background: rgba(122,74,140,.07); font-size: 15px; font-weight: 700; color: var(--mut); }
+.drop2 b { display: block; font-size: 17px; color: var(--ink); } .drop2 i { font-style: normal; font-size: 34px; }
+.g2 { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; }
+.sv { display: grid; grid-template-columns: 1fr 150px 110px 110px; gap: 10px; align-items: center; padding: 9px 14px; border-radius: 14px; font-size: 16.5px; font-weight: 700; }
+.sv:nth-child(odd) { background: rgba(36,50,74,.035); } .sv em { font-style: normal; color: var(--mut); font-size: 14px; } .sv b { text-align: right; }
+.sv .mn { justify-self: end; padding: 4px 12px; border-radius: 10px; box-shadow: var(--press); font-size: 15px; }
+.sv .mn.est { background: rgba(232,163,23,.25); box-shadow: none; }
+.svh { display: grid; grid-template-columns: 1fr 150px 110px 110px; gap: 10px; padding: 12px 14px 2px; font-size: 13px; font-weight: 800; color: var(--mut); }
+.svh span:nth-child(3), .svh span:nth-child(4) { text-align: right; }
+/* мастера */
+.mc { display: grid; gap: 12px; margin-top: 4px; }
+.mcd { padding: 14px 16px; border-radius: 22px; box-shadow: var(--raise-s); display: grid; gap: 10px; }
+.mcd .tp { display: flex; align-items: center; gap: 14px; } .mcd .tp b { font-size: 20px; } .mcd .tp small { font-size: 15px; font-weight: 700; color: var(--mut); margin-left: 6px; }
+.av { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 700 19px Unbounded; flex: none; }
+.chp { display: flex; flex-wrap: wrap; gap: 6px; } .chp span { padding: 6px 12px; border-radius: 99px; font-size: 14px; font-weight: 800; color: var(--mut); background: rgba(36,50,74,.05); }
+.chp span.on { color: var(--bk); background: rgba(122,74,140,.14); }
+.wk { display: flex; gap: 6px; } .wk span { width: 54px; padding: 6px 0; text-align: center; border-radius: 10px; font-size: 13.5px; font-weight: 800; box-shadow: var(--press); }
+.wk span.off { box-shadow: none; color: #b04a5c; background: rgba(176,74,92,.12); }
+/* плакат и ссылка */
+#post { left: 640px; top: 150px; width: 600px; padding: 34px 36px; border-radius: 34px; color: #fff; display: grid; grid-template-columns: 1fr 210px; gap: 26px; align-items: center;
+  background: linear-gradient(150deg, #8d58a3, #4e2c5c); box-shadow: 0 40px 80px -40px rgba(60,20,80,.7); }
+#post .v { font: 600 20px Georgia, serif; opacity: .85; } #post h4 { font: 600 46px/1.02 Georgia, serif; margin: 10px 0 14px; }
+#post ul { list-style: none; font-size: 17px; font-weight: 700; line-height: 1.7; } #post li::before { content: "✓  "; }
+#post .q { width: 210px; height: 210px; padding: 12px; border-radius: 20px; background: #fff; } #post .q svg { width: 100%; height: 100%; }
+#lnk { left: 1290px; top: 170px; width: 520px; }
+#ig { left: 1290px; top: 360px; width: 520px; padding: 22px; border-radius: 30px; background: var(--bg); box-shadow: var(--raise); }
+#ig .hd { display: flex; align-items: center; gap: 16px; } #ig .hd i { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; font: 600 26px Georgia, serif; color: #fff; background: linear-gradient(150deg, #8d58a3, #4e2c5c); font-style: normal; box-shadow: 0 0 0 4px #fff, 0 0 0 7px #e1306c; }
+#ig .hd b { font-size: 21px; } #ig .hd small { display: block; font-size: 15px; font-weight: 700; color: var(--mut); }
+#ig p { margin-top: 14px; font-size: 17px; font-weight: 700; line-height: 1.45; } #ig p a { color: #2b6aa8; text-decoration: none; }
+#ig .ib { margin-top: 12px; display: flex; gap: 10px; } #ig .ib span { flex: 1; padding: 11px; border-radius: 12px; text-align: center; font-size: 16px; font-weight: 800; background: rgba(36,50,74,.06); }
+#ig .ib span.on { color: #fff; background: var(--bk); }
+#mir { left: 640px; top: 640px; width: 600px; }
+/* телефон клиента */
+.cp .scr { background: #f5f3f6; padding: 28px 18px; position: relative; }
+.cp .bd { display: inline-flex; padding: 5px 11px; border-radius: 99px; font-size: 13px; font-weight: 800; color: var(--bk); background: rgba(122,74,140,.13); }
+.cp h4 { margin: 10px 0 2px; font: 600 34px/1 Georgia, serif; } .cp .ab { font-size: 14px; color: var(--mut); font-weight: 600; }
+.cs { position: absolute; left: 18px; right: 18px; top: 150px; }
+.cs h6 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 600 21px Georgia, serif; } .cs h6 i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 800 12px Manrope; font-style: normal; color: var(--bk); background: rgba(122,74,140,.14); }
+.cs .it { position: relative; padding: 12px 14px; border-radius: 16px; background: #eeebef; margin-bottom: 8px; font-size: 15.5px; font-weight: 700; }
+.cs .it b { position: absolute; right: 14px; top: 12px; } .cs .it small { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 700; color: var(--mut); }
+.cs .it.on { background: rgba(122,74,140,.16); }
+.mts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mts span { position: relative; display: grid; justify-items: center; gap: 6px; padding: 14px 6px 12px; border-radius: 18px; background: #eeebef; font-size: 15px; font-weight: 800; text-align: center; }
+.mts span small { font-size: 12px; color: var(--mut); font-weight: 700; } .mts .av { width: 46px; height: 46px; font-size: 17px; }
+.mts span.on { background: rgba(122,74,140,.16); }
+.dys { display: flex; gap: 6px; } .dys span { position: relative; flex: 1; padding: 8px 0; border-radius: 14px; background: #eeebef; display: grid; justify-items: center; font-size: 12px; font-weight: 800; color: var(--mut); }
+.dys span b { font: 600 20px Georgia, serif; color: var(--ink); } .dys span.on { background: var(--bk); color: rgba(255,255,255,.85); } .dys span.on b { color: #fff; }
+.prt { margin: 12px 2px 6px; font-size: 12.5px; font-weight: 800; color: var(--mut); }
+.tms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .tms span { position: relative; padding: 9px 0; border-radius: 12px; background: #eeebef; text-align: center; font-size: 15px; font-weight: 800; }
+.tms span.on { color: #fff; background: var(--bk); }
+.fld { padding: 12px 14px; border-radius: 14px; background: #eeebef; font-size: 15.5px; font-weight: 700; margin-bottom: 8px; min-height: 46px; }
+.go { position: relative; display: block; padding: 14px; border-radius: 14px; text-align: center; color: #fff; background: var(--bk); font-weight: 800; font-size: 16px; }
+.tkt { border-radius: 24px; overflow: hidden; background: #fff; box-shadow: 0 14px 30px -18px rgba(40,20,50,.5); }
+.tkt .tt { padding: 18px 18px 16px; color: #fff; background: linear-gradient(150deg, #8d58a3, #4e2c5c); }
+.tkt .ck { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.2); font-size: 20px; margin-bottom: 8px; }
+.tkt .tt small { font-size: 12.5px; font-weight: 800; opacity: .85; } .tkt .tt h5 { margin: 2px 0 0; font: 600 23px/1.15 Georgia, serif; } .tkt .tt p { margin-top: 5px; font-size: 14px; font-weight: 700; opacity: .9; }
+.tkt .tb { padding: 14px 14px 16px; display: grid; gap: 8px; }
+.tkt .ss { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 800; color: var(--mut); } .tkt .ss i { width: 9px; height: 9px; border-radius: 50%; background: #e0a422; }
+.tkt .ss.ok i { background: #2fb383; } .tkt .ss.ok { color: #1e7d5b; }
+.tkt .b1 { padding: 12px; border-radius: 13px; text-align: center; color: #fff; background: var(--bk); font-weight: 800; font-size: 14.5px; }
+.tkt .b2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .tkt .b2 span { padding: 11px 4px; border-radius: 13px; text-align: center; background: #eeebef; font-weight: 800; font-size: 13.5px; }
+#Cp .phone { left: 640px; top: 120px; }
+#chk2 { left: 1130px; top: 250px; width: 680px; }
+#chk2 .row em.warn { color: #b04a5c; }
+/* Telegram */
+.tgw .scr { background: #dfe9f2; padding: 30px 14px; }
+.tgw .hd { display: flex; align-items: center; gap: 10px; padding: 0 6px 12px; font-size: 16px; font-weight: 800; }
+.tgw .hd i { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-style: normal; background: var(--bk); color: #fff; }
+.tgw .hd small { display: block; font-size: 12px; color: var(--mut); }
+.tgm { margin-top: 10px; padding: 12px 14px; border-radius: 16px; background: #fff; font-size: 15px; font-weight: 600; line-height: 1.45; white-space: pre-line; }
+.kbr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.kb { position: relative; display: block; padding: 9px; border-radius: 10px; text-align: center; font-weight: 800; color: #2b6aa8; background: #eef4fb; }
+.tgm .dn { display: block; margin-top: 8px; font-weight: 800; color: #1e7d5b; }
+#Tm .phone { left: 1440px; top: 120px; }
+#Tc .phone { left: 640px; top: 120px; }
+#free { left: 1130px; top: 330px; width: 640px; } #free > i { background: rgba(122,74,140,.14); }
+#slt { left: 1130px; top: 520px; width: 640px; }
+.sl2 { display: flex; gap: 10px; margin-top: 4px; } .sl2 span { flex: 1; padding: 14px 0; border-radius: 16px; text-align: center; font-size: 22px; font-weight: 800; box-shadow: var(--raise-s); }
+.sl2 span.fr { color: #fff; background: var(--bk); box-shadow: none; }
+/* расписание */
+.tl4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; }
+.tl4 > div { padding: 12px 16px; border-radius: 20px; box-shadow: var(--raise-s); } .tl4 small { display: block; font-size: 13.5px; font-weight: 800; color: var(--mut); }
+.tl4 b { display: block; margin-top: 2px; font: 600 30px Unbounded; } .tl4 b span { font: 800 14px Manrope; color: var(--mut); margin-left: 4px; } .tl4 em { display: block; font-style: normal; font-size: 13px; font-weight: 700; color: var(--mut); }
+.mtr { height: 9px; border-radius: 9px; overflow: hidden; display: flex; margin-top: 8px; background: rgba(36,50,74,.08); } .mtr i { display: block; height: 100%; }
+.tln { position: relative; display: grid; grid-template-columns: 54px 1fr 1fr 1fr; gap: 0 10px; margin-top: 14px; }
+.tln .hd { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px; font-size: 16px; font-weight: 800; } .tln .hd .av { width: 30px; height: 30px; font-size: 12px; }
+.tln .hrs { position: relative; } .tln .hrs span { position: absolute; right: 4px; transform: translateY(-50%); font-size: 12px; font-weight: 800; color: var(--mut); }
+.tln .col { position: relative; height: 330px; border-radius: 16px; box-shadow: var(--press); background: repeating-linear-gradient(to bottom, rgba(36,50,74,.07) 0 1px, transparent 1px 33px); }
+.vb { position: absolute; left: 5px; right: 5px; padding: 4px 8px; border-radius: 10px; font-size: 13px; font-weight: 800; line-height: 1.2; overflow: hidden; background: rgba(122,74,140,.28); }
+.vb small { display: block; font-size: 11.5px; color: var(--mut); } .vb.new { background: rgba(232,163,23,.32); } .vb.done { background: rgba(47,179,131,.28); }
+.vb.blk { color: var(--mut); background: repeating-linear-gradient(135deg, rgba(36,50,74,.12) 0 6px, rgba(36,50,74,.05) 6px 12px); }
+.tln .now { position: absolute; left: 0; right: 0; height: 2px; background: #d04a63; z-index: 2; }
+#bl { left: 1450px; top: 420px; width: 390px; } #bl > i { background: rgba(36,50,74,.08); }
+#td { left: 1450px; top: 600px; width: 390px; } #td > i { background: rgba(232,163,23,.18); }
+/* как начать */
+#how { top: 150px; width: 980px; }
+.chk { display: flex; gap: 12px; margin-top: 16px; } .chk span { flex: 1; display: flex; align-items: center; gap: 10px; padding: 14px 12px; border-radius: 18px; box-shadow: var(--raise-s); font-size: 17px; font-weight: 800; }
+.chk span i { flex: none; width: 26px; height: 26px; border-radius: 8px; box-shadow: var(--press); display: grid; place-items: center; font-style: normal; font-size: 15px; color: #fff; }
+.chk span.on i { background: var(--bk); box-shadow: none; }
+.zh { display: flex; align-items: center; gap: 26px; }
+
+#end { position: absolute; left: 0; right: 0; top: 600px; text-align: center; }
+#end h1 { font: 700 96px/1 Unbounded; letter-spacing: -.02em; } #end p { font-size: 34px; color: var(--mut); margin-top: 20px; font-weight: 600; }
+#end .next { display: inline-block; margin-top: 34px; padding: 16px 32px; border-radius: 99px; background: var(--bg); box-shadow: var(--raise-s); font-size: 26px; font-weight: 700; }
+#sub { position: absolute; left: 50%; bottom: 50px; transform: translateX(-50%); max-width: 1500px; text-align: center; padding: 16px 32px; border-radius: 24px;
+  background: rgba(36,50,74,.86); font: 600 38px/1.3 Manrope; color: #fff; text-wrap: balance; box-shadow: 0 18px 40px -18px rgba(36,50,74,.6); }
+#sub b { color: #ffcf7a; font-weight: 800; }
+</style></head>
+<body><div id="film">
+  <div id="bg"></div><div class="blob" id="b1"></div><div class="blob" id="b2"></div>
+  <div id="brand"><img src="../../../../ui/assets/logo.png" alt=""><div><b>ИИ Академия Лиры</b><span>Урок 32 · Лира в салоне</span></div></div>
+  <div class="layer" id="L-title"><div id="plane"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/><path d="M9.5 15l2 2 3.5-4"/></svg></div>
+    <div id="t-title"><h1>Лира в салоне</h1><p>Запись к мастеру: клиенты записываются сами — круглые сутки</p></div></div>
+<div class="mess" id="mess"><span style="left:0px;top:0px">Можно на завтра?</span><span style="left:420px;top:50px">Звонят во время стрижки</span><span style="left:800px;top:10px">Сколько стоит окрашивание?</span><span style="left:120px;top:170px">Пишут в 23:40</span><span style="left:560px;top:200px">Кто у меня в 15:00?</span><span style="left:30px;top:320px">Клиент не пришёл</span><span style="left:480px;top:330px">Перенесите на пятницу</span><span style="left:860px;top:300px">Окно пропало</span><b>Суббота, телефон звонит</b></div>
+  <div class="layer" id="L-left">
+    <div class="st" id="stu"><nav><div class="g">Главное</div><span data-n=""><i>🏠</i>Главная</span><div class="g">Для себя</div><span data-n=""><i>💬</i>Чат</span><span data-n=""><i>📅</i>Календарь</span><div class="g">Работа</div><span data-n="team"><i>🏢</i>Компания</span><span data-n="clients"><i>👥</i>Клиенты</span><span data-n="sites"><i>🌐</i>Сайты</span><div class="g">Настройка</div><span data-n="brain"><i>🧠</i>Мозг</span></nav>
+      <div class="pg">
+        <div class="hero2"><div><span class="live" id="lv"><i></i>Работает — клиенты записываются</span><h3>Студия «Лаванда»</h3><p>Стрижки, окрашивание и маникюр — у метро</p></div>
+          <div class="ring" id="zR"><b id="zN">0<small>из 5</small></b></div></div>
+        <div class="path" id="pth"><span data-i="0"><i>1</i>Место</span><span data-i="1"><i>2</i>Услуги</span><span data-i="2"><i>3</i>Мастера</span><span data-i="3"><i>4</i>Ссылка и QR</span><span data-i="4"><i>5</i>Telegram</span></div>
+        <div class="pane" id="pSe"><div class="g2"><div class="paste" id="pst"></div><div class="drop2"><div><i>📄</i><b>Файл прайса</b>PDF, Word или фото</div></div></div>
+          <div style="margin-top:12px"><span class="btn pri" id="sGo">Разобрать</span></div>
+          <div id="sRes"><div class="svh"><span>Услуга</span><span>Раздел</span><span>Цена</span><span>Длится</span></div><div class="sv"><span>Мужская стрижка</span><em>Стрижки</em><b>1 500 ₽</b><span class="mn">45 мин</span></div><div class="sv"><span>Женская стрижка</span><em>Стрижки</em><b>от 2 200 ₽</b><span class="mn est">60 мин</span></div><div class="sv"><span>Окрашивание в один тон</span><em>Окрашивание</em><b>4 800 ₽</b><span class="mn">150 мин</span></div><div class="sv"><span>Маникюр с покрытием</span><em>Маникюр</em><b>2 500 ₽</b><span class="mn">90 мин</span></div></div></div>
+        <div class="pane" id="pMa"><div class="mc" id="mc"><div class="mcd" data-i="0"><div class="tp"><span class="av" style="background:#9b5fb5">А</span><div><b>Анна</b><small>топ-стилист</small></div></div><div class="chp"><span class="on">Мужская стрижка</span><span class="on">Женская стрижка</span><span class="on">Окрашивание в один тон</span><span class="">Маникюр с покрытием</span></div><div class="wk"><span class="off">пн</span><span class="">вт</span><span class="">ср</span><span class="">чт</span><span class="">пт</span><span class="">сб</span><span class="">вс</span></div></div><div class="mcd" data-i="1"><div class="tp"><span class="av" style="background:#c0723a">О</span><div><b>Олег</b><small>барбер</small></div></div><div class="chp"><span class="on">Мужская стрижка</span><span class="">Женская стрижка</span><span class="">Окрашивание в один тон</span><span class="">Маникюр с покрытием</span></div></div><div class="mcd" data-i="2"><div class="tp"><span class="av" style="background:#3f8f7a">М</span><div><b>Мира</b><small>мастер маникюра</small></div></div><div class="chp"><span class="">Мужская стрижка</span><span class="">Женская стрижка</span><span class="">Окрашивание в один тон</span><span class="on">Маникюр с покрытием</span></div></div></div></div>
+        <div class="pane" id="pSc"><div class="tl4">
+            <div><small>Сегодня</small><b>10<span>записей</span></b><em>с 10:00 до 19:30</em></div>
+            <div><small>Ждут подтверждения</small><b>2</b><em>Марина 15:00 · Денис 16:30</em></div>
+            <div><small>Неделя вперёд</small><b>58</b><em>суббота — всё занято</em></div>
+            <div><small>Пришли за 30 дней</small><b>96<span>%</span></b><span class="mtr"><i style="width:91%;background:#2fb383"></i><i style="width:4%;background:#d04a63"></i><i style="width:5%;background:rgba(36,50,74,.3)"></i></span></div></div>
+          <div class="tln"><span></span><div class="hd"><span class="av" style="background:#9b5fb5">А</span>Анна</div><div class="hd"><span class="av" style="background:#c0723a">О</span>Олег</div><div class="hd"><span class="av" style="background:#3f8f7a">М</span>Мира</div><div class="hrs"><span style="top:0.0px">10:00</span><span style="top:66.0px">12:00</span><span style="top:132.0px">14:00</span><span style="top:198.00000000000003px">16:00</span><span style="top:264.0px">18:00</span><span style="top:330.0px">20:00</span></div><div class="col"><div class="vb ok" style="top:0.0px;height:30.0px">10:00 Ольга</div><div class="vb ok" style="top:49.50000000000001px;height:79.5px">11:30 Ирина</div><div class="vb new" style="top:165.0px;height:30.0px">15:00 Марина</div><div class="vb ok" style="top:231.00000000000003px;height:22px">17:00 Пётр</div><div class=now id=nw></div></div><div class="col"><div class="vb done" style="top:0.0px;height:22px">10:00 Илья</div><div class="vb ok" style="top:33.0px;height:22px">11:00 Артём</div><div class="vb new" style="top:214.50000000000003px;height:22px">16:30 Денис</div><div class="vb blk" id="vbk" style="top:66.0px;height:63.0px">обучение<small>12:00–14:00</small></div></div><div class="col"><div class="vb done" style="top:16.5px;height:46.50000000000001px">10:30 Вера</div><div class="vb ok" style="top:99.00000000000001px;height:46.50000000000001px">13:00 Ольга</div><div class="vb ok" style="top:264.0px;height:46.50000000000001px">18:00 Ксения</div></div></div></div>
+      </div></div>
+    <div id="post" class="card"><div><div class="v">Лаванда</div><h4>Записаться онлайн</h4><ul><li>свободное время всех мастеров</li><li>запись за минуту — без звонка</li><li>напоминание в Telegram</li></ul></div>
+      <div class="q"><svg viewBox="0 0 200 200" width="200" height="200" fill="#24324a" shape-rendering="crispEdges"><rect x="0" y="0" width="8" height="8"/><rect x="0" y="8" width="8" height="8"/><rect x="0" y="16" width="8" height="8"/><rect x="0" y="24" width="8" height="8"/><rect x="0" y="32" width="8" height="8"/><rect x="0" y="40" width="8" height="8"/><rect x="0" y="48" width="8" height="8"/><rect x="0" y="96" width="8" height="8"/><rect x="0" y="104" width="8" height="8"/><rect x="0" y="120" width="8" height="8"/><rect x="0" y="128" width="8" height="8"/><rect x="0" y="144" width="8" height="8"/><rect x="0" y="152" width="8" height="8"/><rect x="0" y="160" width="8" height="8"/><rect x="0" y="168" width="8" height="8"/><rect x="0" y="176" width="8" height="8"/><rect x="0" y="184" width="8" height="8"/><rect x="0" y="192" width="8" height="8"/><rect x="8" y="0" width="8" height="8"/><rect x="8" y="48" width="8" height="8"/><rect x="8" y="72" width="8" height="8"/><rect x="8" y="128" width="8" height="8"/><rect x="8" y="144" width="8" height="8"/><rect x="8" y="192" width="8" height="8"/><rect x="16" y="0" width="8" height="8"/><rect x="16" y="16" width="8" height="8"/><rect x="16" y="24" width="8" height="8"/><rect x="16" y="32" width="8" height="8"/><rect x="16" y="48" width="8" height="8"/><rect x="16" y="64" width="8" height="8"/><rect x="16" y="72" width="8" height="8"/><rect x="16" y="80" width="8" height="8"/><rect x="16" y="144" width="8" height="8"/><rect x="16" y="160" width="8" height="8"/><rect x="16" y="168" width="8" height="8"/><rect x="16" y="176" width="8" height="8"/><rect x="16" y="192" width="8" height="8"/><rect x="24" y="0" width="8" height="8"/><rect x="24" y="16" width="8" height="8"/><rect x="24" y="24" width="8" height="8"/><rect x="24" y="32" width="8" height="8"/><rect x="24" y="48" width="8" height="8"/><rect x="24" y="96" width="8" height="8"/><rect x="24" y="120" width="8" height="8"/><rect x="24" y="128" width="8" height="8"/><rect x="24" y="144" width="8" height="8"/><rect x="24" y="160" width="8" height="8"/><rect x="24" y="168" width="8" height="8"/><rect x="24" y="176" width="8" height="8"/><rect x="24" y="192" width="8" height="8"/><rect x="32" y="0" width="8" height="8"/><rect x="32" y="16" width="8" height="8"/><rect x="32" y="24" width="8" height="8"/><rect x="32" y="32" width="8" height="8"/><rect x="32" y="48" width="8" height="8"/><rect x="32" y="64" width="8" height="8"/><rect x="32" y="104" width="8" height="8"/><rect x="32" y="112" width="8" height="8"/><rect x="32" y="120" width="8" height="8"/><rect x="32" y="144" width="8" height="8"/><rect x="32" y="160" width="8" height="8"/><rect x="32" y="168" width="8" height="8"/><rect x="32" y="176" width="8" height="8"/><rect x="32" y="192" width="8" height="8"/><rect x="40" y="0" width="8" height="8"/><rect x="40" y="48" width="8" height="8"/><rect x="40" y="64" width="8" height="8"/><rect x="40" y="96" width="8" height="8"/><rect x="40" y="104" width="8" height="8"/><rect x="40" y="128" width="8" height="8"/><rect x="40" y="144" width="8" height="8"/><rect x="40" y="192" width="8" height="8"/><rect x="48" y="0" width="8" height="8"/><rect x="48" y="8" width="8" height="8"/><rect x="48" y="16" width="8" height="8"/><rect x="48" y="24" width="8" height="8"/><rect x="48" y="32" width="8" height="8"/><rect x="48" y="40" width="8" height="8"/><rect x="48" y="48" width="8" height="8"/><rect x="48" y="80" width="8" height="8"/><rect x="48" y="88" width="8" height="8"/><rect x="48" y="96" width="8" height="8"/><rect x="48" y="104" width="8" height="8"/><rect x="48" y="112" width="8" height="8"/><rect x="48" y="120" width="8" height="8"/><rect x="48" y="128" width="8" height="8"/><rect x="48" y="144" width="8" height="8"/><rect x="48" y="152" width="8" height="8"/><rect x="48" y="160" width="8" height="8"/><rect x="48" y="168" width="8" height="8"/><rect x="48" y="176" width="8" height="8"/><rect x="48" y="184" width="8" height="8"/><rect x="48" y="192" width="8" height="8"/><rect x="56" y="80" width="8" height="8"/><rect x="56" y="88" width="8" height="8"/><rect x="56" y="96" width="8" height="8"/><rect x="56" y="112" width="8" height="8"/><rect x="56" y="120" width="8" height="8"/><rect x="64" y="8" width="8" height="8"/><rect x="64" y="32" width="8" height="8"/><rect x="64" y="72" width="8" height="8"/><rect x="64" y="80" width="8" height="8"/><rect x="64" y="88" width="8" height="8"/><rect x="64" y="152" width="8" height="8"/><rect x="64" y="168" width="8" height="8"/><rect x="64" y="176" width="8" height="8"/><rect x="72" y="0" width="8" height="8"/><rect x="72" y="48" width="8" height="8"/><rect x="72" y="64" width="8" height="8"/><rect x="72" y="72" width="8" height="8"/><rect x="72" y="88" width="8" height="8"/><rect x="72" y="112" width="8" height="8"/><rect x="72" y="136" width="8" height="8"/><rect x="72" y="152" width="8" height="8"/><rect x="72" y="160" width="8" height="8"/><rect x="72" y="184" width="8" height="8"/><rect x="72" y="192" width="8" height="8"/><rect x="80" y="0" width="8" height="8"/><rect x="80" y="24" width="8" height="8"/><rect x="80" y="40" width="8" height="8"/><rect x="80" y="64" width="8" height="8"/><rect x="80" y="88" width="8" height="8"/><rect x="80" y="96" width="8" height="8"/><rect x="80" y="120" width="8" height="8"/><rect x="80" y="128" width="8" height="8"/><rect x="80" y="152" width="8" height="8"/><rect x="80" y="160" width="8" height="8"/><rect x="80" y="168" width="8" height="8"/><rect x="80" y="176" width="8" height="8"/><rect x="80" y="184" width="8" height="8"/><rect x="88" y="0" width="8" height="8"/><rect x="88" y="8" width="8" height="8"/><rect x="88" y="16" width="8" height="8"/><rect x="88" y="24" width="8" height="8"/><rect x="88" y="32" width="8" height="8"/><rect x="88" y="48" width="8" height="8"/><rect x="88" y="64" width="8" height="8"/><rect x="88" y="88" width="8" height="8"/><rect x="88" y="96" width="8" height="8"/><rect x="88" y="104" width="8" height="8"/><rect x="88" y="112" width="8" height="8"/><rect x="88" y="120" width="8" height="8"/><rect x="88" y="128" width="8" height="8"/><rect x="88" y="136" width="8" height="8"/><rect x="88" y="152" width="8" height="8"/><rect x="88" y="184" width="8" height="8"/><rect x="96" y="48" width="8" height="8"/><rect x="96" y="56" width="8" height="8"/><rect x="96" y="80" width="8" height="8"/><rect x="96" y="88" width="8" height="8"/><rect x="96" y="96" width="8" height="8"/><rect x="96" y="104" width="8" height="8"/><rect x="96" y="112" width="8" height="8"/><rect x="96" y="128" width="8" height="8"/><rect x="96" y="136" width="8" height="8"/><rect x="96" y="144" width="8" height="8"/><rect x="96" y="160" width="8" height="8"/><rect x="96" y="168" width="8" height="8"/><rect x="96" y="176" width="8" height="8"/><rect x="96" y="184" width="8" height="8"/><rect x="96" y="192" width="8" height="8"/><rect x="104" y="8" width="8" height="8"/><rect x="104" y="16" width="8" height="8"/><rect x="104" y="24" width="8" height="8"/><rect x="104" y="32" width="8" height="8"/><rect x="104" y="40" width="8" height="8"/><rect x="104" y="48" width="8" height="8"/><rect x="104" y="56" width="8" height="8"/><rect x="104" y="64" width="8" height="8"/><rect x="104" y="80" width="8" height="8"/><rect x="104" y="88" width="8" height="8"/><rect x="104" y="96" width="8" height="8"/><rect x="104" y="136" width="8" height="8"/><rect x="104" y="144" width="8" height="8"/><rect x="104" y="152" width="8" height="8"/><rect x="104" y="160" width="8" height="8"/><rect x="104" y="168" width="8" height="8"/><rect x="104" y="184" width="8" height="8"/><rect x="112" y="24" width="8" height="8"/><rect x="112" y="32" width="8" height="8"/><rect x="112" y="72" width="8" height="8"/><rect x="112" y="80" width="8" height="8"/><rect x="112" y="96" width="8" height="8"/><rect x="112" y="112" width="8" height="8"/><rect x="112" y="136" width="8" height="8"/><rect x="112" y="144" width="8" height="8"/><rect x="112" y="168" width="8" height="8"/><rect x="112" y="176" width="8" height="8"/><rect x="120" y="0" width="8" height="8"/><rect x="120" y="8" width="8" height="8"/><rect x="120" y="32" width="8" height="8"/><rect x="120" y="96" width="8" height="8"/><rect x="120" y="112" width="8" height="8"/><rect x="120" y="120" width="8" height="8"/><rect x="120" y="128" width="8" height="8"/><rect x="120" y="136" width="8" height="8"/><rect x="120" y="144" width="8" height="8"/><rect x="120" y="152" width="8" height="8"/><rect x="120" y="160" width="8" height="8"/><rect x="120" y="168" width="8" height="8"/><rect x="120" y="176" width="8" height="8"/><rect x="120" y="184" width="8" height="8"/><rect x="128" y="0" width="8" height="8"/><rect x="128" y="48" width="8" height="8"/><rect x="128" y="56" width="8" height="8"/><rect x="128" y="72" width="8" height="8"/><rect x="128" y="80" width="8" height="8"/><rect x="128" y="104" width="8" height="8"/><rect x="128" y="112" width="8" height="8"/><rect x="128" y="152" width="8" height="8"/><rect x="128" y="192" width="8" height="8"/><rect x="136" y="64" width="8" height="8"/><rect x="136" y="112" width="8" height="8"/><rect x="136" y="120" width="8" height="8"/><rect x="136" y="144" width="8" height="8"/><rect x="136" y="152" width="8" height="8"/><rect x="136" y="176" width="8" height="8"/><rect x="144" y="0" width="8" height="8"/><rect x="144" y="8" width="8" height="8"/><rect x="144" y="16" width="8" height="8"/><rect x="144" y="24" width="8" height="8"/><rect x="144" y="32" width="8" height="8"/><rect x="144" y="40" width="8" height="8"/><rect x="144" y="48" width="8" height="8"/><rect x="144" y="64" width="8" height="8"/><rect x="144" y="80" width="8" height="8"/><rect x="144" y="96" width="8" height="8"/><rect x="144" y="112" width="8" height="8"/><rect x="144" y="160" width="8" height="8"/><rect x="144" y="184" width="8" height="8"/><rect x="152" y="0" width="8" height="8"/><rect x="152" y="48" width="8" height="8"/><rect x="152" y="72" width="8" height="8"/><rect x="152" y="80" width="8" height="8"/><rect x="152" y="88" width="8" height="8"/><rect x="152" y="112" width="8" height="8"/><rect x="152" y="120" width="8" height="8"/><rect x="152" y="144" width="8" height="8"/><rect x="152" y="152" width="8" height="8"/><rect x="152" y="160" width="8" height="8"/><rect x="152" y="168" width="8" height="8"/><rect x="152" y="176" width="8" height="8"/><rect x="152" y="184" width="8" height="8"/><rect x="152" y="192" width="8" height="8"/><rect x="160" y="0" width="8" height="8"/><rect x="160" y="16" width="8" height="8"/><rect x="160" y="24" width="8" height="8"/><rect x="160" y="32" width="8" height="8"/><rect x="160" y="48" width="8" height="8"/><rect x="160" y="72" width="8" height="8"/><rect x="160" y="176" width="8" height="8"/><rect x="160" y="192" width="8" height="8"/><rect x="168" y="0" width="8" height="8"/><rect x="168" y="16" width="8" height="8"/><rect x="168" y="24" width="8" height="8"/><rect x="168" y="32" width="8" height="8"/><rect x="168" y="48" width="8" height="8"/><rect x="168" y="64" width="8" height="8"/><rect x="168" y="72" width="8" height="8"/><rect x="168" y="80" width="8" height="8"/><rect x="168" y="96" width="8" height="8"/><rect x="168" y="104" width="8" height="8"/><rect x="168" y="128" width="8" height="8"/><rect x="168" y="136" width="8" height="8"/><rect x="168" y="152" width="8" height="8"/><rect x="168" y="160" width="8" height="8"/><rect x="168" y="192" width="8" height="8"/><rect x="176" y="0" width="8" height="8"/><rect x="176" y="16" width="8" height="8"/><rect x="176" y="24" width="8" height="8"/><rect x="176" y="32" width="8" height="8"/><rect x="176" y="48" width="8" height="8"/><rect x="176" y="64" width="8" height="8"/><rect x="176" y="88" width="8" height="8"/><rect x="176" y="120" width="8" height="8"/><rect x="176" y="128" width="8" height="8"/><rect x="176" y="136" width="8" height="8"/><rect x="176" y="144" width="8" height="8"/><rect x="176" y="176" width="8" height="8"/><rect x="176" y="184" width="8" height="8"/><rect x="176" y="192" width="8" height="8"/><rect x="184" y="0" width="8" height="8"/><rect x="184" y="48" width="8" height="8"/><rect x="184" y="72" width="8" height="8"/><rect x="184" y="120" width="8" height="8"/><rect x="184" y="128" width="8" height="8"/><rect x="184" y="136" width="8" height="8"/><rect x="184" y="152" width="8" height="8"/><rect x="184" y="192" width="8" height="8"/><rect x="192" y="0" width="8" height="8"/><rect x="192" y="8" width="8" height="8"/><rect x="192" y="16" width="8" height="8"/><rect x="192" y="24" width="8" height="8"/><rect x="192" y="32" width="8" height="8"/><rect x="192" y="40" width="8" height="8"/><rect x="192" y="48" width="8" height="8"/><rect x="192" y="64" width="8" height="8"/><rect x="192" y="72" width="8" height="8"/><rect x="192" y="104" width="8" height="8"/><rect x="192" y="112" width="8" height="8"/><rect x="192" y="120" width="8" height="8"/><rect x="192" y="136" width="8" height="8"/><rect x="192" y="176" width="8" height="8"/><rect x="192" y="192" width="8" height="8"/></svg></div></div>
+    <div class="toast" id="lnk"><i>🔗</i><div><small>ОДНА ССЫЛКА — ДЛЯ ВСЕХ</small><b>dewiar.pro/book?id=lavanda</b></div></div>
+    <div id="ig" class="card"><div class="hd"><i>Л</i><div><b>lavanda.studio</b><small>Салон красоты · у метро</small></div></div>
+      <p>Стрижки, окрашивание, маникюр ✂️<br>Запись онлайн 24/7 👇<br><a>dewiar.pro/book?id=lavanda</a></p><div class="ib"><span class="on">Записаться</span><span>Сообщение</span></div></div>
+    <div class="toast" id="mir"><i>🪞</i><div><small>НА СТОЙКУ И ЗЕРКАЛА · A4</small><b>Плакат и четыре карточки с QR</b></div></div>
+    <div class="card" id="chk2"><h3>Двое на одно окно не попадут</h3><small>время проверяется в момент записи</small>
+      <div class="row"><i>✅</i>Суббота 15:00 · Анна — Ольга<em class="ok">записана</em></div>
+      <div class="row" id="r2"><i>⛔</i>Суббота 15:00 · Анна — Марина<em class="warn">уже занято</em></div>
+      <div class="row" id="r3"><i>✨</i>Марине — ближайшее свободное<em>16:00</em></div></div>
+    <div class="toast" id="free"><i>🔓</i><div><small>ОТМЕНА В ОДНО КАСАНИЕ</small><b>Суббота 15:00 у Анны — снова свободно</b></div></div>
+    <div class="card" id="slt"><small>Что видят другие клиенты</small><div class="sl2"><span>14:00</span><span id="f15">15:00</span><span>16:00</span><span>17:30</span></div></div>
+    <div class="toast" id="bl"><i>🚧</i><div><small>ОЛЕГ · ЗАВТРА · ГОЛОСОМ</small><b>12:00–14:00 — закрыто</b></div></div>
+    <div class="toast" id="td"><i>⏳</i><div><small>ЕЩЁ НЕ ПОДТВЕРЖДЕНЫ</small><b>Марина 15:00 · Денис 16:30</b></div></div>
+    <div class="card" id="how"><div class="zh" style="justify-content:space-between"><div><h3>Лира в салоне</h3><small>Студия → «Компания» → «Наборы для бизнеса» → «Запись к мастеру»</small></div>
+      <div class="ring lg" id="hR"><b id="hN">0<small>из 5</small></b></div></div>
+      <div class="chk" id="chk"><span><i>✓</i>Место</span><span><i>✓</i>Услуги</span><span><i>✓</i>Мастера</span><span><i>✓</i>Ссылка и QR</span><span><i>✓</i>Telegram</span></div>
+      <div class="row"><i>📱</i>Клиент: услуга, мастер, свободное время<em>по ссылке или QR</em></div>
+      <div class="row"><i>✂️</i>Мастер: запись в Telegram, «Подтвердить»<em>клиент сразу узнаёт</em></div>
+      <div class="row"><i>☁️</i>Работает на сервере Dewiar<em class="ok">компьютер можно выключить</em></div></div>
+  </div>
+  <div class="layer" id="Cp"><div class="phone cp"><div class="scr">
+    <span class="bd">📅 Онлайн-запись</span><h4>Лаванда</h4><div class="ab">ул. Садовая, 12 · 10:00–20:00</div>
+    <div class="cs" id="c1"><h6><i>1</i>Услуга</h6><div class="it" id="">Мужская стрижка<b>1 500 ₽</b><small>⏱ 45 мин</small></div><div class="it tap" id="cS">Женская стрижка<b>от 2 200 ₽</b><small>⏱ 1 ч </small></div><div class="it" id="">Окрашивание в один тон<b>4 800 ₽</b><small>⏱ 2 ч 30 мин</small></div><div class="it" id="">Маникюр с покрытием<b>2 500 ₽</b><small>⏱ 1 ч 30 мин</small></div></div>
+    <div class="cs" id="c2"><h6><i>2</i>Мастер</h6><div class="mts"><span><i class="av" style="background:#fff;color:var(--bk);font-style:normal">✦</i>Любой мастер<small>ближайшее время</small></span>
+      <span class="tap" id="cM"><i class="av" style="background:#9b5fb5;font-style:normal">А</i>Анна<small>топ-стилист</small></span></div></div>
+    <div class="cs" id="c3"><h6><i>3</i>День и время</h6><div class="dys"><span class="" id="">чт<b>4</b></span><span class="" id="">пт<b>5</b></span><span class="tap" id="cD">сб<b>6</b></span><span class="" id="">вс<b>7</b></span><span class="" id="">пн<b>8</b></span></div>
+      <div class="prt">Утро</div><div class="tms"><span>10:00</span><span>10:30</span><span>11:00</span></div>
+      <div class="prt">День</div><div class="tms"><span>14:00</span><span class="tap" id="cT">15:00</span><span>15:30</span><span>16:00</span></div>
+      <div class="prt">Вечер</div><div class="tms"><span>17:30</span><span>18:00</span><span>18:30</span></div></div>
+    <div class="cs" id="c4"><h6><i>4</i>Ваши контакты</h6><div class="fld" id="fN"></div><div class="fld" id="fP"></div><span class="go" id="cGo">Записаться на 15:00</span></div>
+    <div class="cs" id="c5" style="top:118px"><div class="tkt"><div class="tt"><div class="ck">✓</div><small>Вы записаны</small><h5>сб, 6 декабря, 15:00</h5><p>Женская стрижка · мастер Анна</p></div>
+      <div class="tb"><div class="ss" id="cSt"><i></i><span id="cStT">Ждёт подтверждения мастера</span></div><span class="b1">✈ Напомнить в Telegram</span><div class="b2"><span>В календарь</span><span>Отменить</span></div></div></div></div>
+  </div></div></div>
+  <div class="layer" id="Tm"><div class="phone tgw"><div class="scr">
+    <div class="hd"><i>📅</i><div>Лаванда — запись<small>бот места · Анна, топ-стилист</small></div></div>
+    <div class="tgm" id="tm1">📅 Новая запись: Ольга, +375 29 111-22-33
+Женская стрижка · от 2 200 ₽
+сб, 6 декабря в 15:00 · мастер Анна<div class="kbr" id="kbr"><span class="kb" id="kOk">✓ Подтвердить</span><span class="kb">✕ Отменить</span></div><span class="dn" id="dn1">✓ Подтверждено</span></div>
+  </div></div></div>
+  <div class="layer" id="Tc"><div class="phone tgw"><div class="scr">
+    <div class="hd"><i>📅</i><div>Лаванда — запись<small>бот места</small></div></div>
+    <div class="tgm" id="tc1">✓ Ваша запись подтверждена: Женская стрижка
+сб, 6 декабря в 15:00 · мастер Анна</div>
+    <div class="tgm" id="tc2">⏰ Напоминаю: скоро вы записаны в «Лаванду»
+Женская стрижка · 15:00 · мастер Анна
+📍 ул. Садовая, 12<div class="kbr" style="grid-template-columns:1fr"><span class="kb" id="kCx">Отменить запись</span></div></div>
+    <div class="tgm" id="tc3">Запись отменена. Будем рады видеть вас в другой раз 💜</div>
+  </div></div></div>
+  <svg id="cur" viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.6L10 19z" fill="#fff" stroke="#24324a" stroke-width="1.6" stroke-linejoin="round"/></svg>
+
+  <div class="layer" id="L-end"><div id="end"><h1>dewiar.pro</h1><p>Бесплатно · Windows, Linux, Android и браузер</p><span class="next">Скоро — новые уроки</span></div></div>
+
+  <div class="seat" id="s-lira" style="--c:var(--lira)"><div class="orb"><canvas id="e-lira" width="600" height="600"></canvas></div><b>Лира</b></div>
+  <div class="seat" id="s-patrik" style="--c:var(--patrik)"><div class="orb"><canvas id="e-patrik" width="600" height="600"></canvas></div><b>Патрик</b></div>
+  <div id="sub"></div>
+</div>
+<script>document.write('<script src="' + (new URLSearchParams(location.search).get("tl") || "out/timeline.js") + '"><\/script>');</script>
+<script src="../../../../ui/assets/entities.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const out = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const lerp = (a, b, k) => a + (b - a) * k;
+const LN = Object.fromEntries(TL.lines.map(l => [l.id, l]));
+const SC = Object.fromEntries(TL.scenes.map(s => [s.id, s]));
+const at = (id) => LN[id].start, end = (id) => LN[id].start + LN[id].dur;
+const P = (who, x, y, sz, o) => ({ [who]: [x, y, sz, o] });
+const POS = {
+  title: { lira: [700, 320, 330, 1], patrik: [1500, 420, 240, 0] },
+  problem: { lira: [330, 730, 210, 1], patrik: [330, 350, 250, 1] },
+  setup: { lira: [330, 470, 280, 1], patrik: [330, 470, 300, 0] },
+  masters: { lira: [330, 470, 280, 1], patrik: [330, 470, 300, 0] },
+  link: { lira: [330, 470, 280, 1], patrik: [330, 470, 300, 0] },
+  client: { lira: [330, 470, 280, 1], patrik: [330, 470, 300, 0] },
+  master: { lira: [330, 470, 280, 1], patrik: [330, 470, 300, 0] },
+  remind: { lira: [330, 470, 280, 1], patrik: [330, 470, 300, 0] },
+  sched: { lira: [330, 730, 210, 1], patrik: [330, 350, 250, 1] },
+  how: { lira: [330, 470, 280, 1], patrik: [330, 470, 300, 0] },
+  end: { lira: [960, 330, 300, 1], patrik: [330, 470, 300, 0] },
+};
+const ORDER = TL.scenes.map(s => s.id);
+function sceneAt(T) { let i = 0; ORDER.forEach((id, k) => { if (T >= SC[id].start) i = k; }); return i; }
+function seatPos(who, T) {
+  const i = sceneAt(T), cur = POS[ORDER[i]][who], prev = i ? POS[ORDER[i - 1]][who] : cur;
+  return cur.map((v, j) => lerp(prev[j], v, ease((T - SC[ORDER[i]].start) / 1.1)));
+}
+const ENT = {};
+for (const [who, color] of [["lira", "#9BD4FF"], ["patrik", "#FFB547"]]) {
+  ENT[who] = new DewiarEntity($("#e-" + who), { style: "photo", color, image: `../../../../data/avatars/${who}.webp`, live: who, ring: false, plate: false, tone: "neu", voiceLevels: true, fx: "wave", lipsync: true });
+  ENT[who].set({ state: "idle" });
+}
+function vis(el, k, dy = 0, sc = 1) { el.style.opacity = k; el.style.transform = `translateY(${(1 - k) * dy}px) scale(${lerp(sc, 1, k)})`; el.style.visibility = k > 0.001 ? "visible" : "hidden"; }
+function layer(id, T, from, to) { const k = Math.min(out((T - from) / 0.6), 1 - out((T - to + 0.5) / 0.5)); vis($("#" + id), clamp(k)); return clamp(k); }
+// карточка слева видна только в своей сцене
+function scene(el, T, a, b, dy = 30) { vis(el, Math.min(out((T - a) / 0.5), 1 - out((T - b + 0.4) / 0.4)), dy, .97); }
+function post(el, T, t0) { const k = out((T - t0) / 0.5); el.style.display = T >= t0 ? "" : "none"; el.style.opacity = k; el.style.transform = `translateY(${(1 - k) * 30}px)`; }
+
+const type = (txt, k) => { txt = (window.DW_FILM_TX || (s => s))(txt); return txt.slice(0, Math.round(txt.length * clamp(k))); };
+window.render = function (T, f) {
+  const s = (id) => SC[id];
+  $("#b1").style.transform = `translate(${-150 + 120 * Math.sin(T / 9)}px, ${-200 + 80 * Math.cos(T / 11)}px)`;
+  $("#b2").style.transform = `translate(${1300 + 140 * Math.cos(T / 10)}px, ${560 + 90 * Math.sin(T / 8)}px)`;
+  layer("L-title", T, 0.2, s("problem").start);
+  vis($("#plane"), out((T - 0.8) / 0.6), 0, .8);
+
+  const ctr = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const walk = (KF) => { let p = KF[0][1]; for (let i = 1; i < KF.length; i++) { const [ta, pa] = KF[i - 1], [tb, pb] = KF[i];
+    if (T >= ta) { const k = ease((T - Math.max(ta, tb - 0.9)) / 0.8); p = [lerp(pa[0], pb[0], k), lerp(pa[1], pb[1], k)]; } } return p; };
+  const cursor = (p, o) => { const c = $("#cur"); c.style.opacity = o; c.style.transform = `translate(${p[0] - 4}px, ${p[1] - 2}px)`; };
+
+  scene($("#mess"), T, s("problem").start + 0.3, s(ORDER[2]).start);
+  [...$("#mess").querySelectorAll("span")].forEach((c, i) => { const k = out((T - s("problem").start - 0.5 - i * 0.3) / 0.4);
+    c.style.opacity = k; c.style.transform = `translate(${Math.sin(T * 0.9 + i) * 8}px, ${(1 - k) * 20 + Math.cos(T * 0.7 + i) * 6}px) rotate(${Math.sin(i * 1.7) * 4}deg)`; });
+  vis($("#mess b"), out((T - s("problem").start - 3.2) / 0.4), 12);
+
+  const tap = (el, t0) => { const k = (T - t0) / 0.6; const on = k > 0 && k < 1;
+    el.style.setProperty("--ta", on ? (1 - k).toFixed(3) : 0); el.style.setProperty("--ts", on ? (1 + k * 0.2).toFixed(3) : 1);
+    el.style.scale = k > 0 && k < 0.22 ? ".95" : ""; };
+  const S = (id) => s(id).start, E = (id) => s(ORDER[ORDER.indexOf(id) + 1]).start;
+  const win = (el, a, b, dy) => vis(el, Math.min(out((T - a) / 0.4), 1 - out((T - b + 0.35) / 0.35)), dy || 0);
+  layer("L-left", T, s("problem").start + 0.2, s("end").start);
+  [...$("#stu nav").querySelectorAll("span")].forEach(c => c.classList.toggle("on", c.dataset.n === "team"));
+  // студия: услуги → мастера → (ссылка — без студии) → … → расписание
+  const stuK = Math.max(Math.min(out((T - S("setup") - 0.2) / 0.5), 1 - out((T - E("masters") + 0.4) / 0.4)),
+    Math.min(out((T - S("sched") - 0.2) / 0.5), 1 - out((T - E("sched") + 0.4) / 0.4)));
+  vis($("#stu"), clamp(stuK), 24, .97);
+  const pane = T >= S("sched") - 0.5 ? "pSc" : T >= S("masters") ? "pMa" : "pSe";
+  ["pSe", "pMa", "pSc"].forEach(p => $("#" + p).style.display = p === pane ? "" : "none");
+  const nOk = pane === "pSc" ? 5 : pane === "pMa" ? (T > S("masters") + LN.s4a.dur * 0.7 ? 3 : 2) : T > at("s3b") + 0.8 ? 2 : 1;
+  const onI = pane === "pSc" ? -1 : pane === "pMa" ? 2 : 1;
+  [...$("#pth").children].forEach((c, i) => { c.classList.toggle("ok", i < nOk); c.classList.toggle("on", i === onI); });
+  $("#zR").style.setProperty("--p", (nOk * 20).toFixed(1)); $("#zN").innerHTML = nOk + "<small>из 5</small>";
+  vis($("#lv"), pane === "pSc" ? 1 : 0, 0);
+  // услуги: прайс печатается → «Разобрать» → строки
+  const m0 = S("setup"), md = LN.s3a.dur, tGo = m0 + md * 0.92;
+  $("#pst").textContent = type("Мужская стрижка — 1500, 45 мин\nЖенская стрижка — от 2200\nОкрашивание в один тон — 4800, 2,5 ч\nМаникюр с покрытием — 2500, 1,5 ч", (T - m0 - md * 0.35) / (md * 0.5));
+  tap($("#sGo"), tGo);
+  [...$("#sRes").children].forEach((c, i) => vis(c, out((T - tGo - 0.6 - i * 0.18) / 0.35), 8));
+  // мастера
+  [...$("#mc").children].forEach((c, i) => vis(c, out((T - S("masters") - 0.3 - i * 0.35) / 0.4), 12));
+  // ссылка и QR
+  const l0 = S("link"), ld = LN.s5a.dur;
+  win($("#post"), l0 + 0.2, E("link"), 24);
+  win($("#lnk"), l0 + 0.8, E("link"), 16);
+  win($("#ig"), l0 + ld * 0.2, E("link"), 20);
+  win($("#mir"), l0 + ld * 0.55, E("link"), 16);
+  // телефон клиента: услуга → мастер → день и время → контакты → «билет»; в «Мастер» — статус «подтвердил»
+  layer("Cp", T, S("client") + 0.1, E("master"));
+  const c0 = S("client"), cd = LN.s6a.dur;
+  const tS = c0 + cd * 0.18, tM = c0 + cd * 0.36, tD = c0 + cd * 0.5, tT = c0 + cd * 0.62, tB = c0 + cd * 0.92;
+  const ph = T < tS + 0.4 ? 1 : T < tM + 0.4 ? 2 : T < tT + 0.4 ? 3 : T < tB + 0.4 ? 4 : 5;
+  ["c1", "c2", "c3", "c4", "c5"].forEach((id, i) => vis($("#" + id), ph === i + 1 ? 1 : 0, 14));
+  tap($("#cS"), tS); $("#cS").classList.toggle("on", T > tS);
+  tap($("#cM"), tM); $("#cM").classList.toggle("on", T > tM);
+  tap($("#cD"), tD); $("#cD").classList.toggle("on", T > tD);
+  tap($("#cT"), tT); $("#cT").classList.toggle("on", T > tT);
+  $("#fN").textContent = type("Ольга", (T - tT - 0.5) / 0.6); $("#fP").textContent = type("+375 29 111-22-33", (T - tT - 1.1) / 1.0);
+  tap($("#cGo"), tB);
+  const tOk = at("s7a") + LN.s7a.dur * 0.55;
+  $("#cSt").classList.toggle("ok", T > tOk + 0.5); $("#cStT").textContent = T > tOk + 0.5 ? "Мастер подтвердил" : "Ждёт подтверждения мастера";
+  // двое на одно окно
+  win($("#chk2"), at("s6b") - 0.1, E("client"), 24);
+  vis($("#r2"), out((T - at("s6b") - 0.9) / 0.4), 10); vis($("#r3"), out((T - at("s6b") - 2.0) / 0.4), 10);
+  // мастер в Telegram
+  layer("Tm", T, S("master") + 0.1, E("master"));
+  vis($("#tm1"), out((T - S("master") - 0.6) / 0.4), 10);
+  tap($("#kOk"), tOk); $("#kbr").style.display = T < tOk + 0.5 ? "" : "none"; $("#dn1").style.display = T > tOk + 0.5 ? "" : "none";
+  // напоминание и отмена
+  layer("Tc", T, S("remind") + 0.1, E("remind"));
+  const r0 = S("remind"), rd = LN.s8a.dur, tCx = r0 + rd * 0.62;
+  vis($("#tc1"), 1, 0); vis($("#tc2"), out((T - r0 - 0.7) / 0.4), 10); tap($("#kCx"), tCx); vis($("#tc3"), out((T - tCx - 0.6) / 0.4), 10);
+  win($("#free"), tCx + 0.7, E("remind"), 18); win($("#slt"), tCx + 1.1, E("remind"), 18);
+  $("#f15").classList.toggle("fr", T > tCx + 1.6);
+  // расписание: плитки, шкала, «обучение» голосом, «кто записан»
+  const t0 = S("sched");
+  [...$("#pSc").querySelectorAll(".tl4 > div")].forEach((c, i) => vis(c, out((T - t0 - 0.5 - i * 0.22) / 0.4), 10));
+  [...$("#pSc").querySelectorAll(".vb:not(.blk)")].forEach((c, i) => vis(c, out((T - t0 - 1.4 - i * 0.12) / 0.35), 6));
+  vis($("#vbk"), out((T - at("s9c") - 0.3) / 0.4), 6, .9);
+  $("#nw").style.top = (lerp(150, 175, clamp((T - t0) / 20))) + "px";
+  win($("#bl"), at("s9c") + 0.2, E("sched"), 18);
+  win($("#td"), at("s9e") + LN.s9e.dur * 0.5, E("sched"), 18);
+  // как начать
+  const h0 = S("how");
+  scene($("#how"), T, h0 + 0.2, S("end"));
+  const hk = clamp((T - h0 - LN.s10a.dur * 0.35) / 1.75);
+  [...$("#chk").children].forEach((c, i) => c.classList.toggle("on", hk * 5 > i + 0.5));
+  $("#hR").style.setProperty("--p", (100 * hk).toFixed(2)); $("#hN").innerHTML = Math.round(hk * 5) + "<small>из 5</small>";
+  [...$("#how").querySelectorAll(".row")].forEach((c, i) => vis(c, out((T - h0 - 0.8 - i * 0.3) / 0.4), 12));
+  // курсор: «Разобрать»
+  cursor(walk([[m0, [1500, 760]], [tGo, ctr($("#sGo"))]]), Math.min(out((T - m0 - md * 0.6) / 0.4), 1 - out((T - tGo - 0.9) / 0.4)));
+
+  layer("L-end", T, s("end").start + 0.2, TL.total + 5);
+  for (const who of ["lira", "patrik"]) {
+    const [x, y, size, o] = seatPos(who, T), el = $("#s-" + who);
+    el.style.opacity = o; el.style.visibility = o > 0.01 ? "visible" : "hidden";
+    const orb = el.querySelector(".orb"); orb.style.width = orb.style.height = size + "px";
+    el.style.transform = `translate(${x - size / 2}px, ${y - size / 2}px)`;
+    el.querySelector("b").style.fontSize = Math.round(size / 9.5) + "px";
+    const lv = TL.env[who][f + 1] || 0, talking = TL.lines.some(l => l.who === who && T >= l.start - 0.05 && T <= l.start + l.dur + 0.1);
+    ENT[who].set({ state: talking ? "speaking" : "idle", level: lv, voice: true });
+    orb.style.setProperty("--glow", (0.18 + (talking ? 0.25 + lv * 0.35 : 0)).toFixed(3));
+  }
+  const cur = TL.lines.find(l => T >= l.start - 0.12 && T <= l.start + l.dur + 0.35);
+  const sub = $("#sub");
+  if (cur) { sub.style.opacity = 1; sub.innerHTML = (cur.who === "patrik" ? "<b>Патрик:</b> " : "") + cur.sub; } else sub.style.opacity = 0;
+};
+window.__ready = true;
+</script>
+</body></html>
