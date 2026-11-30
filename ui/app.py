@@ -1985,7 +1985,31 @@ class Api:
         установщик заменит файлы и сам запустит новую версию. Права администратора не нужны (установка в профиль)."""
         if allowed not in p.parents or p.suffix.lower() != ".exe" or not p.is_file():
             return {"ok": False, "error": "это не скачанное обновление Dewiar"}
+        # №1196 (30.11): Dewiar поставили в «D:\Program Files\Dewiar» (первый раз — с правами администратора), а тихое
+        # обновление идёт без них — «Невозможно открыть файл для записи … LICENSE.txt», и так при каждом обновлении.
+        # Папка закрыта для записи — тот же установщик с правами администратора (Windows спросит один раз за обновление);
+        # новую версию запускает сторож (без этих прав), а не установщик (/NOLAUNCH)
+        try:
+            here = Path(winshell.pythonw()).resolve().parent.parent
+        except Exception:  # noqa: BLE001
+            here = None
+        admin = bool(here and (here / "app" / "ui" / "app.py").is_file() and not winshell.can_write(here))
         CORE_EXPECTED[0] = time.time() + 600                 # ядро останавливает обновление — сторож не поднимает
+        if admin:
+            from settings import STATE_DIR
+            try:
+                (STATE_DIR / "update.run").write_text(p.name, encoding="utf-8")
+            except OSError:
+                pass
+            if not winshell.run_elevated(p, f'/S /UPDATE /NOLAUNCH /D={here}'):
+                try:
+                    (STATE_DIR / "update.run").unlink()
+                except OSError:
+                    pass
+                CORE_EXPECTED[0] = 0
+                return {"ok": False, "error": f"Dewiar стоит в папке {here}, куда без прав администратора не записать, а Windows их "
+                        "не дала. Нажмите «Обновить» ещё раз и ответьте «Да» — или переустановите Dewiar в папку по умолчанию"}
+            _ui_log(f"обновление — с правами администратора: папка {here} закрыта для записи")
         try:
             winshell.core_call(WS_PORT, self.token, "quit")
         except Exception:  # noqa: BLE001
@@ -2000,13 +2024,15 @@ class Api:
             (STATE_DIR / "update.run").write_text(p.name, encoding="utf-8")
         except OSError:
             pass
-        try:
-            inst = subprocess.Popen(_update_cmd(p), creationflags=winshell.DETACHED, close_fds=True)
-        except OSError as e:
-            return {"ok": False, "error": f"установщик не запустился: {e}"}
+        inst_pid = 0
+        if not admin:
+            try:
+                inst_pid = subprocess.Popen(_update_cmd(p), creationflags=winshell.DETACHED, close_fds=True).pid
+            except OSError as e:
+                return {"ok": False, "error": f"установщик не запустился: {e}"}
         try:                                     # страховка: установщик не запустил новую версию — запустит сторож
             exe = winshell.pythonw()
-            relaunch_after(inst.pid, Path(exe).resolve().parent.parent, exe, Path(__file__).resolve())
+            relaunch_after(inst_pid or int(time.time()), Path(exe).resolve().parent.parent, exe, Path(__file__).resolve())
         except Exception as e:  # noqa: BLE001
             _ui_log(f"сторож обновления не запущен: {e}")
         import threading
@@ -2022,6 +2048,14 @@ class Api:
         if not WIN or allowed not in p.parents or p.suffix.lower() != ".exe" or not p.is_file():
             return {"ok": False, "error": "это не скачанное обновление Dewiar"}
         CORE_EXPECTED[0] = time.time() + 600                 # установщик остановит ядро — сторож не поднимает
+        try:
+            here = Path(winshell.pythonw()).resolve().parent.parent
+            if (here / "app" / "ui" / "app.py").is_file() and not winshell.can_write(here):   # №1196: папка закрыта — с правами
+                if not winshell.run_elevated(p):
+                    return {"ok": False, "error": f"Папка {here} закрыта для записи без прав администратора, а Windows их не дала"}
+                return {"ok": True}
+        except Exception:  # noqa: BLE001
+            pass
         try:
             os.startfile(str(p))  # noqa: S606 — проверенный (sha256) установщик из своей папки обновлений
         except OSError as e:

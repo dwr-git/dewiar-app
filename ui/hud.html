@@ -619,8 +619,11 @@
   #b-upd.has::after { content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: #ff6f9c; box-shadow: 0 0 0 2px rgba(0,0,0,.15); }
   #b-upd.busy svg { animation: updSpin 1.1s linear infinite; } @keyframes updSpin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { #b-upd.busy svg { animation: none; } }                                  /* блокнот открыт — кнопка видна и подсвечена */
-  #b-pad.on, #b-play.on { color: var(--accent, #8B8CF7); background: rgba(139,140,247,.14); }
-  body.light #b-pad.on, body.light #b-play.on { color: var(--accent, #4f6cf0); background: rgba(79,108,240,.12); }
+  /* 30.11 (владелец: «синий — цвет ссылок, приелся; на „Вижн“ сливается с фоном»): открыто — цветом значков нижней
+     панели и спокойной подложкой, а не акцентом */
+  #b-pad.on, #b-play.on { color: var(--ink, #eef1f8); background: rgba(255,255,255,.14); box-shadow: inset 0 0 0 1px rgba(255,255,255,.10); }
+  body.light #b-pad.on, body.light #b-play.on { color: var(--ink, #1d2433); background: rgba(20,30,50,.08); box-shadow: inset 0 0 0 1px rgba(20,30,50,.06); }
+  #b-pad svg { transform: translate(-1px, -1px); }   /* владелец 30.11: в круге значок казался на пиксель правее и ниже */
   #b-play[hidden] { display: none; }
   body.mini #corner, body.mini #corner-l { display: none; }
 

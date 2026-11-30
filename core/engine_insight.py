@@ -362,12 +362,22 @@ class Radar:
             top = dict(top, text=I.no_echo(top["title"], top.get("text") or ""))   # №954: без пересказа заголовка
             text = f"{top['title']} — {top['text']}" if top["text"] else top["title"]
         else:
-            title = ("⚡ Radar: topic surging" if en else "⚡ Радар: тема резко растёт")
-            text = (f"«{top['title']}»: {top['day']} materials in 24h" if en else f"«{top['title']}»: {top['day']} материалов за сутки")
+            # что именно случилось: главный материал всплеска (сильнейший сигнал) — заголовок и почему важно
+            by = {x["id"]: x for x in self.analyzed()}
+            best = max((by[i] for i in top.get("ids") or [] if i in by and by[i].get("a")), key=lambda x: x["a"].get("signal") or 0, default=None)
+            if best is None:
+                lg["urgent_sent"] = (list(sent) + [top["id"]])[-300:]
+                self.st.save("log", lg)
+                return []
+            why = I.no_echo(best["title"], (best["a"].get("why") or best["a"].get("summary") or ""))
+            title = (f"⚡ Radar: «{top['title']}» — {top['day']} pieces in 24h" if en else f"⚡ Радар: «{top['title']}» — {top['day']} " + ("материал" if top['day'] % 10 == 1 and top['day'] % 100 != 11 else "материала" if top['day'] % 10 in (2, 3, 4) and top['day'] % 100 not in (12, 13, 14) else "материалов") + " за сутки")
+            text = f"{best['title']} — {why}" if why else best["title"]
+            top = dict(top, text=text, open_id=best["id"])
         quiet = self.night()
         try:
-            self.e.push(title, text[:400], quiet=quiet, open="insight:" + top["id"] if top["kind"] == "item" else "insight", head=str(top["title"])[:200],
-                        body=str(top.get("text") or (f"{top['day']} materials in 24h" if en else f"{top['day']} материалов за сутки"))[:400])
+            oid = top["id"] if top["kind"] == "item" else top.get("open_id")
+            self.e.push(title, text[:400], quiet=quiet, open="insight:" + oid if oid else "insight", head=str(top["title"])[:200],
+                        body=str(top.get("text") or "")[:400])
         except Exception:  # noqa: BLE001
             log.debug("радар: весточка", exc_info=True)
         lg["urgent_at"] = time.time()

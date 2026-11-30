@@ -82,6 +82,7 @@ InstallDirRegKey HKCU "${UNKEY}" "InstallLocation"
 !insertmacro MUI_LANGUAGE "Russian"
 
 Var IsUpdate
+Var NoLaunch      ; /NOLAUNCH (№1196): запущены с правами администратора — новую версию запустит сторож Dewiar, без этих прав
 
 ; ---------- остановить запущенный Dewiar (только его pythonw/python, другие программы на Python не трогаем) ----------
 !macro KILL_PIDFILE FILE
@@ -246,6 +247,7 @@ Section "-Завершение"
   ${EndIf}
   Delete "$LOCALAPPDATA\Dewiar\update.run"       ; метка «идёт установка» для сторожа обновления (ui/app.py relaunch_script)
   ${If} $IsUpdate == "1"
+  ${AndIf} $NoLaunch != "1"
     Call LaunchApp                              ; обновили из виджета — запускаемся новой версией
   ${EndIf}
 SectionEnd
@@ -285,6 +287,13 @@ Function .onInit
     StrCpy $IsUpdate "0"
   ${Else}
     StrCpy $IsUpdate "1"
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $R0 "/NOLAUNCH" $R1
+  ${If} ${Errors}
+    StrCpy $NoLaunch "0"
+  ${Else}
+    StrCpy $NoLaunch "1"
   ${EndIf}
   ; новая установка, а папка по умолчанию — с русскими буквами (C:\Users\Иван\…): та же папка коротким именем 8.3
   ; (C:\Users\B03C~1\…), а если коротких имён на диске нет — C:\Dewiar. Обновление ставится туда, где стоит (/D=)

@@ -28,6 +28,9 @@ html.st-vivid .btn:disabled { opacity: .8; }
 /* урок дня на светлом стекле акцента — тёмный текст (белый на #A9C8FF не читался — контраст 1,6) */
 html.st-skin:not(.st-light):not([data-skin="neon"]) .cs-days li.today { color: #1f2640; }
 html.st-skin:not(.st-light):not([data-skin="neon"]) .cs-days li.today :is(small, span) { color: rgba(31,38,64,.78); }
+/* 30.11 («Полночь»): фильтр заметок «Все» — тоже на светлом акценте, белым не читался (1,7) */
+html.st-skin:not(.st-light):not([data-skin="neon"]):not(.st-vivid) .nt-fc.on { color: #1f2640; }
+html.st-skin:not(.st-light):not([data-skin="neon"]):not(.st-vivid) .nt-fc.on small { color: rgba(31,38,64,.75); }
 /* переключатели на обоях (YouTube 27.10: «вкл и выкл чуть подсветили — слегка сливаются»): «вкл» — мягкий зелёный с белой
    ручкой справа, «выкл» — тёмная дорожка и приглушённая ручка слева: видно с одного взгляда, не только по положению */
 html.st-skin:not(.st-light) .tg i { background: rgba(0,0,0,.28); }

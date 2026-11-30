@@ -43,9 +43,18 @@ ok(kw.get("open") == "insight:" + iid and kw.get("head") == TITLE and kw.get("bo
 ok(txt.startswith(TITLE) and "Thinking Machines" in txt, "текст целиком — как раньше (Telegram, уведомление системы)")
 import insight as I  # noqa: E402
 I_urgent = I.urgent
-I.urgent = lambda *a, **k: [{"kind": "trend", "id": "t:llm", "title": "llm", "day": 5, "impulse": 4}]
+I.urgent = lambda *a, **k: [{"kind": "trend", "id": "t:inkling", "title": "Inkling 2", "day": 5, "impulse": 4, "ids": [iid]}]
 r.st.save("log", {}); pushes.clear(); r.urgent(); I.urgent = I_urgent
-ok(pushes and pushes[0][2].get("open") == "insight" and pushes[0][2].get("head") == "llm" and "5 материалов" in pushes[0][2].get("body", ""), f"всплеск темы — тоже карточкой: {pushes[:1]}")
+# 30.11 (владелец: «"frontend" растёт… безликая и размытая»): всплеск — с главным материалом, к нему и ведёт
+ok(pushes and pushes[0][2].get("open") == "insight:" + iid and pushes[0][2].get("head") == "Inkling 2" and TITLE in pushes[0][2].get("body", "")
+   and "«Inkling 2» — 5 материалов за сутки" in pushes[0][0], f"всплеск — карточкой с главным материалом: {pushes[:1]}")
+I.urgent = lambda *a, **k: [{"kind": "trend", "id": "t:x", "title": "x", "day": 5, "impulse": 4, "ids": ["нет-такого"]}]
+r.st.save("log", {}); pushes.clear(); r.urgent(); I.urgent = I_urgent
+ok(not pushes, "всплеск без разобранного материала — молчим (сказать нечего)")
+tr = [{"name": "frontend", "kind": "topic", "day": 6, "norm": 0.5, "impulse": 5, "status": "up", "ids": [iid]},
+      {"name": "Inkling 2", "kind": "entity", "day": 4, "norm": 0.1, "impulse": 4, "status": "up", "ids": [iid]}]
+u = I.urgent([], tr, set())
+ok([x["title"] for x in u] == ["Inkling 2"], f"широкая тема-тег (frontend, open source) — не весточкой, только конкретное имя: {u}")
 
 # движок: push пропускает только поля карточки
 import engine_remote as ER  # noqa: E402

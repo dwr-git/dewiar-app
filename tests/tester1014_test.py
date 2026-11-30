@@ -36,7 +36,7 @@ nsi = (ROOT / "packaging/windows/dewiar.nsi").read_text(encoding="utf-8")
 ok(nsi.count('Delete "$LOCALAPPDATA\\Dewiar\\update.run"') == 2 and "Function .onInstFailed" in nsi, "установщик убирает метку в конце и при сбое")
 ok('start "" "%DW_EXE%" -X utf8 "%DW_APP%"' in sc and 'del "%~f0"' in sc, "пути — переменными окружения (кириллица не мешает), сценарий удаляет себя")
 src = (ROOT / "ui/app.py").read_text(encoding="utf-8")
-ok("relaunch_after(inst.pid," in src and '["cmd.exe", "/d", "/c", str(f)]' in src and "EncodedCommand" not in src.split("def relaunch_after")[1][:900],
+ok("relaunch_after(inst_pid or" in src and '["cmd.exe", "/d", "/c", str(f)]' in src and "EncodedCommand" not in src.split("def relaunch_after")[1][:900],
    "«Обновить» на Windows — установщик и сторож (cmd без окна)")
 ok('DW_FLAG=str(STATE_DIR / "update.run")' in src and '(STATE_DIR / "update.run").write_text' in src, "метку кладёт программа перед установщиком")
 

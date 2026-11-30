@@ -819,3 +819,27 @@ class Tray:
     def stop(self):
         if self.hwnd:
             self.u.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
+
+
+def can_write(folder):
+    """Можно ли этому процессу (без прав администратора) писать в папку: создаём и удаляем пробный файл."""
+    import os
+    import uuid
+    f = os.path.join(str(folder), f".dw-write-{uuid.uuid4().hex[:8]}")
+    try:
+        with open(f, "w", encoding="ascii") as fh:
+            fh.write("1")
+        os.remove(f)
+        return True
+    except OSError:
+        return False
+
+
+def run_elevated(exe, params=""):
+    """Запустить программу с правами администратора (ShellExecute «runas» — Windows спросит разрешения).
+    -> True — запущена; False — человек отказал или не вышло."""
+    se = ctypes.WinDLL("shell32").ShellExecuteW
+    se.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_int]
+    se.restype = ctypes.c_ssize_t
+    return se(None, "runas", str(exe), str(params or ""), None, 1) > 32
+

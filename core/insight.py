@@ -730,9 +730,13 @@ def urgent(items, tr, sent, now=None, min_signal=URGENT_MIN):
         a = x.get("a")
         if a and a["signal"] >= min_signal and (x.get("seen") or 0) >= now - 6 * 3600 and x["id"] not in sent:
             out.append({"kind": "item", "id": x["id"], "title": x["title"], "text": a["summary"], "url": x.get("url", ""), "signal": a["signal"]})
+    # 30.11 (владелец: «"open source" растёт, "frontend" растёт… безликая и размытая, какой прок»): широкая тема-тег
+    # (frontend, тестирование) растёт от случайных совпадений и сказать о ней нечего — весточкой только всплеск вокруг
+    # конкретного имени (сущность: продукт, компания, событие), и с главным материалом (urgent_text в engine_insight)
     for t in tr:
-        if t["impulse"] >= 3 and t["day"] >= 3 and ("t:" + t["name"].lower()) not in sent:
-            out.append({"kind": "trend", "id": "t:" + t["name"].lower(), "title": t["name"], "day": t["day"], "impulse": t["impulse"]})
+        if t["kind"] == "entity" and t["impulse"] >= 3 and t["day"] >= 3 and ("t:" + t["name"].lower()) not in sent:
+            out.append({"kind": "trend", "id": "t:" + t["name"].lower(), "title": t["name"], "day": t["day"], "impulse": t["impulse"],
+                        "ids": list(t.get("ids") or [])})
     return out
 
 
