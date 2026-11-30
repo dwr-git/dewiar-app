@@ -29,6 +29,9 @@ PROTOCOL = "2025-06-18"               # предлагаем при initialize; 
 CLIENT = {"name": "dewiar", "version": "0.9"}
 
 
+CLOUD_PLUGINS = ("cafe",)          # встроенные плагины, которым нужен вход в облако Dewiar (наборы для бизнеса)
+
+
 def plugin_expand(cfg):
     """Плагин со своим кодом (0.75; владелец 30.10: «готовые модули — тендеры, резюме — включаемыми плагинами»): в command,
     args и env сервера плагина {plugin_dir} — его папка (свои — CONFIG_DIR/plugins/<id>, встроенные — DATA_DIR/plugins/<id>),
@@ -343,9 +346,21 @@ class MCPManager:
             if isinstance(pr, dict) and pr.get("cloud") and pr.get("api_key") and pr.get("base_url"):
                 cloud = {"base": pr["base_url"], "key": pr["api_key"]}   # «Художник»: картинки генератором облака Dewiar
                 break
+        # «Кафе и ресторан» (1.1.11): заведение живёт на сервере dewiar.pro — плагину нужен вход в облако (ключ или аккаунт),
+        # даже если отвечает своя модель; нет входа — облако профиля, как у «Художника»
+        own = {}
+        if any(c.get("plugin") in CLOUD_PLUGINS for c in want.values()):
+            try:
+                from cloud import DEFAULT_URL, api_base
+                k = str(self.s.get("cloud", "key") or "").strip()
+                own = {"base": api_base(self.s.get("cloud", "url") or DEFAULT_URL), "key": k} if k else {}
+            except Exception:  # noqa: BLE001
+                own = {}
         for n, c in list(want.items()):                 # сервер плагина получает его настройки (поменяли — перезапуск)
             if c.get("plugin") and cloud and c.get("plugin") == "artist":
                 c = want[n] = dict(c, _cloud=cloud)
+            if c.get("plugin") in CLOUD_PLUGINS and (own or cloud):
+                c = want[n] = dict(c, _cloud=own or cloud)
             if c.get("plugin"):
                 want[n] = dict(c, _values=dict((on.get(c["plugin"]) or {}).get("values") or {}), **({"_ws": ws} if ws else {}))
         with self.lock:

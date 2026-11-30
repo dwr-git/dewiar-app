@@ -1,0 +1,46 @@
+# Lesson 31 · Lira at a restaurant
+
+## title
+Лира: This is Lira's Academy, lesson thirty-one — “Lira at a restaurant”.
+
+## problem
+Патрик: Evenings, the place is packed. Guests wave at the waiter, wait for the menu, ask what's vegetarian. And they write the review at home.
+Лира: Let's put a QR code on every table — and every guest gets their own Lira: menu, order, waiter and the bill.
+
+## setup
+Лира: Studio, “Company”, “Café and restaurant”. Five steps: name and hours, and the menu — just paste the text or drop a PDF.
+Лира: I'll sort it into sections, prices and labels myself: popular, spicy, vegetarian. You just check.
+
+## qr
+Лира: How many tables? Twelve — and a sheet of QR codes is ready to print: one card per table.
+
+## guest
+Лира: A guest points the camera — and the menu is on their phone. They build an order, add “no onion” — and tap “Send to the waiter”.
+Патрик: Lira, what goes with wine? Nothing spicy.
+Лира: The salmon steak — eight hundred ninety, with cauliflower purée. I only recommend what's on your menu.
+
+## waiter
+Лира: The waiter gets the call in Telegram and taps “I'll take it”. The guest sees: “Anna is on her way”. Nobody took it in two minutes — I'll remind them again.
+
+## stop
+Патрик: Lira, we're out of borscht.
+Лира: Done. Guests see “Not today”, and I won't recommend it anymore.
+
+## rate
+Лира: After dinner — “Rate your visit”. You get a bad rating right away, while the guest is still there — in time to come over.
+Лира: And “Stay in touch” subscribes guests to your bot: new menu and live-music nights.
+
+## today
+Лира: The “Today” screen shows the hall: which tables called, how fast the waiters come, orders and ratings.
+Патрик: Lira, how's the café doing?
+Лира: Thirty calls, nineteen orders. Waiters come within a minute. One three-star — table five: “the main course took long”.
+
+## foreign
+Лира: Guests from abroad? The English menu is one button away, and I answer in the guest's language.
+
+## how
+Лира: Studio, “Company”, “Business kits” — “Café and restaurant”. You can turn the computer off: it all runs on the Dewiar server.
+
+## end
+Лира: Dewiar — at dewiar.pro. | Dewiar — at dewiar dot pro.
+Лира: See you in the next lesson!

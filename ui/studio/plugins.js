@@ -11,7 +11,8 @@ const plgUse = { web_search: "поиск в интернете", read_webpage: "
 
 function loadPlugins() { core.call("plugins").then(plgSet).catch(e => { $("#plg-grid").innerHTML = `<p class="hint">${plgEsc(e.message)}</p>`; }); }
 function plgSet(r) {
-  PLG = r.plugins || []; if (r.guide) plgGuide = r.guide;
+  // наборы для бизнеса («Кафе и ресторан») — в «Компании», а не среди обычных плагинов (владелец 30.11)
+  PLG = (r.plugins || []).filter(p => !p.business); if (r.guide) plgGuide = r.guide;
   if (r.skills && typeof renderSkills === "function") renderSkills(r.skills);
   if (typeof renderMcp === "function" && S && S.mcp) core.call("mcp_status").then(renderMcp).catch(() => {});
   plgRender(); if (plgOpen) plgDrawer(plgOpen);

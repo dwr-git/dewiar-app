@@ -156,6 +156,8 @@ def parse_plugin(d: Path, builtin: bool):
     return {"id": pid, "name": str(m["name"]).strip()[:60], "icon": str(m.get("icon") or "🧩")[:4],
             "color": m.get("color") if re.fullmatch(r"#[0-9A-Fa-f]{6}", str(m.get("color") or "")) else "#8B8CF7",
             "category": str(m.get("category") or "Разное")[:30], "tagline": str(m.get("tagline") or "")[:160],
+            # набор для бизнеса (1.1.11, «Кафе и ресторан»): живёт в «Компании», а не среди обычных плагинов
+            "business": bool(m.get("business")),
             "description": str(m.get("description") or "")[:1200], "version": str(m.get("version") or "1.0")[:20],
             "author": str(m.get("author") or "")[:60], "phrases": [str(x)[:120] for x in (m.get("phrases") or [])][:10],
             # слова, по которым просьба — к этому плагину («нарисуй кота» — «Художник», 03.11: «на локальной модели Лира
@@ -418,7 +420,7 @@ class Plugins:
             st = on.get(pid) or {}
             out.append({k: p[k] for k in ("id", "name", "icon", "color", "category", "tagline", "description", "version", "author",
                                           "phrases", "uses", "settings", "builtin", "try", "video", "links", "ui", "page",
-                                          "data", "theme", "made", "made_code", "made_from")}
+                                          "data", "theme", "made", "made_code", "made_from", "business")}
                        | {"installed": pid in on, "values": self.values(pid), "skills": [d.name for d in p["skill_dirs"]],
                           "mcp": [f"{pid}-{n}" for n in p["mcp"]],
                           "jobs": [dict(j, on=bool((st.get("jobs") or {}).get(j["id"]))) for j in p["jobs"]],

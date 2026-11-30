@@ -46,7 +46,7 @@ function plpNav(list) {
   if (Array.isArray(list)) PLP.cat = list;
   const box = $("#nav-plugins"), head = $("#nav-plg-h"); if (!box) return;
   const rank = typeof hmOrder === "function" ? hmOrder() : null;          // №558: в порядке значков на «Главной»
-  const on = PLP.cat.filter(p => p.installed).map((p, i) => [p, i])
+  const on = PLP.cat.filter(p => p.installed && !p.business).map((p, i) => [p, i])      // набор для бизнеса — в «Компании»
     .sort((a, b) => ((rank && rank["plg:" + a[0].id]) ?? 1e6) - ((rank && rank["plg:" + b[0].id]) ?? 1e6) || a[1] - b[1]).map(x => x[0]);
   const key = on.map(p => p.id + p.icon + p.name).join("|");
   box.hidden = !on.length; head.hidden = false;           // «Создать плагин» — всегда в группе
@@ -56,11 +56,17 @@ function plpNav(list) {
     $$("#nav-plugins .nav-plg").forEach(b => b.onclick = () => plpOpen(b.dataset.plg));
   }
   plpNavCur();                                            // и ngApply: свёрнутая группа «Плагины» остаётся свёрнутой
-  if (PLP.cur && $("#p-plg.cur") && !on.some(p => p.id === PLP.cur)) {      // удалили плагин, пока смотрели его страницу
+  if (PLP.cur && $("#p-plg.cur") && !PLP.cat.some(p => p.installed && p.id === PLP.cur)) {      // удалили плагин, пока смотрели его страницу
     PLP.cur = ""; const b = $('nav button[data-p="skills"]'); if (b) b.click();
   }
 }
-function plpNavCur() { const here = !!$("#p-plg.cur"); $$("#nav-plugins .nav-plg").forEach(x => x.classList.toggle("cur", here && x.dataset.plg === PLP.cur)); if (typeof ngApply === "function") ngApply(); }
+function plpNavCur() {
+  const here = !!$("#p-plg.cur"); $$("#nav-plugins .nav-plg").forEach(x => x.classList.toggle("cur", here && x.dataset.plg === PLP.cur));
+  // набор для бизнеса открыт из «Компании» — в меню подсвечена «Компания»
+  const biz = here && PLP.cat.some(p => p.business && p.id === PLP.cur), tb = $('nav button[data-p="team"]');
+  if (tb) tb.classList.toggle("cur", biz || !!$("#p-team.cur"));
+  if (typeof ngApply === "function") ngApply();
+}
 function plpCatalog() { return core.call("plugins").then(r => { plpNav(r.plugins || []); return r; }).catch(() => {}); }
 // каталог в «Плагинах» обновился (установили, удалили) — и меню тоже
 if (typeof plgSet === "function") { const _plgSet = plgSet; plgSet = function (r) { _plgSet(r); plpNav((r && r.plugins) || PLP.cat); if (PLP.cur && $("#p-plg.cur") && r && r.plugins) plpRefresh(); }; }

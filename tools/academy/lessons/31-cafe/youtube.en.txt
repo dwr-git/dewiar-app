@@ -1,0 +1,19 @@
+TITLE
+Lira at a restaurant: a QR code on every table — menu, order, waiter and the bill | Lira's AI Academy, lesson 31
+
+DESCRIPTION
+A packed hall: guests wave at the waiter, wait for the menu, ask what's vegetarian — and write the review at home? Dewiar has a business kit, “Café and restaurant”: a QR code on every table, and every guest gets their own Lira.
+
+How it works:
+• A guest points the camera at the QR — the menu opens on their phone, nothing to install: sections, prices, portions, labels “popular”, “spicy”, “vegetarian”.
+• Order from the menu with a wish (“no onion”) — “Send to the waiter”. Plus “Call the waiter” and “Bill”.
+• “Ask Lira”: what goes with wine, what's not spicy, what's for kids — Lira recommends only what's on your menu, in the guest's language.
+• Waiters join with one scan: calls and orders come to the venue's Telegram bot with an “I'll take it” button. The guest sees: “Anna is on her way”. Nobody took it in two minutes — the bot reminds.
+• Stop-list by voice: “Lira, we're out of borscht” — guests see “Not today”, and Lira won't recommend it.
+• “Rate your visit”: a bad rating reaches the waiters and the owner at once, while the guest is still there. “Stay in touch” subscribes guests to the venue's bot.
+• The “Today” screen: the hall by table, waiter response time, orders and ratings. By voice: “Lira, how's the café doing?”
+• Guests from abroad: an English menu in one click.
+• Setup is five steps: studio → “Company” → “Business kits” → “Café and restaurant”. The menu — as text or a file (PDF, Word, photo): Lira sorts it herself. The QR sheet is ready to print.
+• It all runs on the Dewiar server — you can turn the computer off.
+
+#Dewiar #Lira #restaurant #cafe #QRmenu #AI

@@ -424,13 +424,13 @@ class Cloud:
         return fetch(self.url, self.key, "/autopay", body=body)
 
     def company(self, args):
-        """«Компания» (пилот 18.11, сервер — cloud/company.php): op info|join|create {name, move}|invite|seat|remove|limit|leave|uninvite|fund {amount}.
+        """«Компания» (пилот 18.11, сервер — cloud/company.php): op info|join|create {name, move}|invite|seat|remove|limit|leave|uninvite|fund {amount}|withdraw {amount}.
         Ответ — {company: {...}} (и code у приглашения); после изменения заряд обновляется сразу (кто платит — поменялось)."""
         if not self.key:
             raise CloudError("сначала подключите ключ Dewiar")
         body = {k: args[k] for k in ("op", "code", "name", "key", "lim", "move", "amount") if k in args and args[k] is not None}
         r = fetch(self.url, self.key, "/company", body=body)
-        if body.get("op") in ("join", "leave", "remove", "seat", "limit", "create", "fund"):
+        if body.get("op") in ("join", "leave", "remove", "seat", "limit", "create", "fund", "withdraw"):
             threading.Thread(target=self.refresh, daemon=True).start()
         return r
 

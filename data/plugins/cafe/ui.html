@@ -1,0 +1,365 @@
+<!doctype html>
+<!-- «Кафе и ресторан» — страница владельца (1.1.11). Путь из пяти шагов вверху — он же навигация: Заведение → Меню →
+     Столы и QR → Официанты → Гости; после запуска первым открывается «Сегодня». Связь — только window.dewiar: run —
+     действия ЭТОГО плагина (cafe_page, cafe_save, cafe_menu, cafe_translate, cafe_tg, cafe_staff, cafe_news, cafe_qrlib),
+     openUrl — страница гостя и лист QR для печати. Всё, что пришло с сервера и от гостей, выводится только через esc().
+     Цвета — студии; свои оттенки — смесью с --ink, без обводок (тень или оттенок). -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Кафе и ресторан</title>
+<style>
+  :root { --c: #2f6b5a; --cs: color-mix(in srgb, var(--c) 22%, transparent); --ok: var(--good); --warn: color-mix(in srgb, #E8A317 80%, var(--ink)); }
+  [hidden] { display: none !important; }
+  .msg { font-size: 13px; color: var(--muted); margin: 6px 0 0; } .msg:empty { display: none; } .msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); }
+  /* шапка */
+  .hero { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; padding: 20px 22px; border-radius: 22px;
+    background: radial-gradient(120% 160% at 0% 0%, var(--cs), transparent 62%), var(--panel); }
+  .hero h1 { font: 650 24px/1.15 "Unbounded", "Manrope", sans-serif; margin: 0 0 6px; }
+  .hero p { margin: 0; color: var(--muted); font-size: 13.5px; max-width: 62ch; }
+  .live { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 650; padding: 4px 11px; border-radius: 999px; background: var(--soft); margin-bottom: 8px; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); } .live.on i { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent); }
+  .ring { width: 86px; height: 86px; position: relative; } .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 7; } .ring .bg { stroke: var(--soft2); } .ring .fg { stroke: var(--c); stroke-linecap: round; transition: stroke-dashoffset .6s ease; }
+  .ring b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 22px/1 "Manrope", sans-serif; } .ring b small { display: block; font-size: 10.5px; color: var(--muted); font-weight: 600; text-align: center; margin-top: 3px; }
+  /* путь: шаги-вкладки */
+  .path { display: flex; gap: 6px; margin: 14px 0 16px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+  .path::-webkit-scrollbar { display: none; }
+  .path button { flex: none; display: flex; align-items: center; gap: 8px; border: 0; cursor: pointer; padding: 8px 14px 8px 8px; border-radius: 999px; background: var(--soft); color: var(--muted); font-weight: 650; font-size: 13.5px; transition: background .2s, color .2s; }
+  .path button i { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; background: var(--soft2); }
+  .path button.done i { background: var(--c); color: #fff; } .path button:hover { color: var(--ink); }
+  .path button.on { background: var(--panel2); color: var(--ink); box-shadow: 0 6px 18px -10px rgba(0,0,0,.6); }
+  .path .sep { flex: none; width: 1px; background: var(--soft2); margin: 6px 4px; }
+  /* общие части */
+  .card { margin-bottom: 12px; }
+  .card h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 17px; }
+  .card .lead { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; max-width: 70ch; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  label.f { display: grid; gap: 6px; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; }
+  .btn.primary { background: var(--c); }
+  .how { margin: 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 10px; }
+  .how li { counter-increment: s; display: grid; grid-template-columns: 28px 1fr; gap: 10px; font-size: 13.5px; color: var(--muted); }
+  .how li::before { content: counter(s); width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--cs); color: var(--ink); font-weight: 700; font-size: 12.5px; }
+  .how li b { color: var(--ink); }
+  .sw { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: var(--soft); cursor: pointer; }
+  .sw input { width: 18px; height: 18px; accent-color: var(--c); flex: none; } .sw span { display: grid; } .sw small { color: var(--muted); font-size: 12px; }
+  /* «Сегодня» */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .tile { padding: 14px 16px; border-radius: 18px; background: var(--panel); display: flex; flex-direction: column; gap: 4px; min-height: 108px; }
+  .tile small { color: var(--muted); font-weight: 650; font-size: 12px; } .tile b { font: 700 28px/1.1 "Manrope", sans-serif; }
+  .tile b span { font-size: 13px; color: var(--muted); font-weight: 600; margin-left: 4px; } .tile em { font-style: normal; font-size: 12px; color: var(--dim); margin-top: auto; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 34px; margin-top: auto; }
+  .bars i { flex: 1; border-radius: 3px 3px 1px 1px; background: var(--cs); min-height: 2px; } .bars i.now { background: var(--c); }
+  .stars { color: #E8A317; letter-spacing: 1px; font-size: 15px; }
+  .floor { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; }
+  .floor span { aspect-ratio: 1; border-radius: 12px; display: grid; place-items: center; font-weight: 700; font-size: 13px; position: relative;
+    background: color-mix(in srgb, var(--c) calc(var(--h, 0) * 70%), var(--soft)); }
+  .floor span.wait { background: color-mix(in srgb, #E8A317 55%, var(--soft)); animation: pulse 1.4s ease-in-out infinite; }
+  .floor span small { position: absolute; right: 4px; top: 2px; font-size: 9.5px; color: var(--muted); }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, #E8A317 30%, transparent); } }
+  .feed { display: grid; gap: 6px; }
+  .feed .it { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: start; padding: 9px 10px; border-radius: 12px; background: var(--soft); font-size: 13px; }
+  .feed .it i { font-style: normal; font-size: 17px; text-align: center; } .feed .it small { color: var(--muted); } .feed .it pre { white-space: pre-wrap; font: inherit; margin: 4px 0 0; color: var(--muted); }
+  .feed .it .st { font-size: 12px; font-weight: 650; white-space: nowrap; } .feed .it .st.wait { color: var(--warn); } .feed .it .st.ok { color: var(--ok); }
+  .empty { padding: 18px; text-align: center; color: var(--muted); font-size: 13.5px; border-radius: 14px; background: var(--soft); }
+  /* меню */
+  .drop { display: grid; place-items: center; gap: 6px; text-align: center; padding: 20px; border-radius: 16px; background: var(--soft); color: var(--muted); font-size: 13px; cursor: pointer; transition: background .2s; }
+  .drop.over { background: var(--cs); color: var(--ink); } .drop b { color: var(--ink); font-size: 14px; }
+  .sec { margin-top: 14px; } .sec-h { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .sec-h input { font-weight: 700; font-size: 15px; background: transparent; box-shadow: none; padding: 6px 4px; }
+  .sec-h input:focus { background: var(--field); }
+  .dish { display: grid; grid-template-columns: minmax(140px, 2fr) 84px 80px auto 34px 34px; gap: 6px; align-items: center; padding: 6px; border-radius: 12px; }
+  .dish:hover { background: var(--soft); } .dish.off { opacity: .55; }
+  .dish input { padding: 7px 9px; font-size: 13px; } .dish .d { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
+  .tags { display: flex; gap: 3px; flex-wrap: wrap; }
+  .tags button { border: 0; cursor: pointer; padding: 3px 7px; border-radius: 999px; font-size: 11px; font-weight: 650; background: transparent; color: var(--dim); }
+  .tags button.on { background: var(--cs); color: var(--ink); }
+  .ib { border: 0; width: 32px; height: 32px; border-radius: 10px; cursor: pointer; background: transparent; color: var(--muted); display: grid; place-items: center; font-size: 15px; }
+  .ib:hover { background: var(--soft2); color: var(--ink); }
+  .stick { position: sticky; bottom: 8px; display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 16px; background: var(--sheet); box-shadow: 0 14px 30px -16px rgba(0,0,0,.6); margin-top: 12px; }
+  /* QR */
+  .qrs { display: grid; grid-template-columns: 180px 1fr; gap: 18px; align-items: center; } .qrs.t { grid-template-columns: 320px 1fr; }
+  .qr { width: 180px; height: 180px; padding: 10px; border-radius: 18px; background: #fff; } .qr svg { width: 100%; height: 100%; display: block; }
+  .tcard { width: 300px; max-width: 100%; display: grid; grid-template-columns: 110px 1fr; gap: 14px; align-items: center; padding: 16px; border-radius: 18px; background: #f6f7f4; color: #1d2320; }
+  .tcard .qr { width: 110px; height: 110px; padding: 5px; border-radius: 10px; }
+  .tcard b { display: block; font: 600 13px/1.2 Georgia, serif; } .tcard strong { display: block; font: 700 26px/1 Georgia, serif; color: var(--c); margin: 4px 0 6px; } .tcard small { font-size: 11px; color: #4d5650; }
+  .staff { display: flex; flex-wrap: wrap; gap: 6px; } .staff span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 999px; background: var(--soft); font-size: 13px; font-weight: 600; }
+  .staff button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; border-radius: 50%; width: 22px; height: 22px; }
+  code.lk { font-size: 12px; padding: 3px 8px; border-radius: 8px; background: var(--soft); word-break: break-all; }
+  @media (max-width: 620px) { .qrs, .qrs.t { grid-template-columns: 1fr; } .dish { grid-template-columns: 1fr 76px 34px 34px; } .dish .w, .dish .tags { grid-column: 1 / -1; } }
+</style>
+</head>
+<body>
+<div class="hero">
+  <div><span class="live" id="live"><i></i><span>Черновик</span></span><h1 id="h-name">Кафе и ресторан</h1>
+    <p id="h-sub">Гость сканирует QR на столе — меню, заказ, «Позвать официанта», «Счёт» и советы Лиры. Официанты получают вызовы в Telegram. Пять шагов — и можно печатать QR.</p></div>
+  <div class="ring" id="ring" title="Сколько шагов пройдено"><svg viewBox="0 0 86 86"><circle class="bg" cx="43" cy="43" r="36"/><circle class="fg" id="ring-fg" cx="43" cy="43" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"/></svg><b><span id="ring-n">0<small>из 5</small></span></b></div>
+</div>
+<nav class="path" id="path" aria-label="Шаги"></nav>
+<p class="msg" id="msg"></p>
+<main id="view"></main>
+
+<script>
+(() => {
+  const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+  const esc = (t) => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const run = async (tool, args) => { const r = await dewiar.run(tool, args || {}); if (!r.ok) throw new Error(r.error || "не получилось"); return r.data; };
+  const msg = (t, cls) => { const m = $("#msg"); m.textContent = t || ""; m.className = "msg" + (cls ? " " + cls : ""); };
+  const busy = (b, on, label) => { if (!b) return; if (on) { b.dataset.t = b.textContent; b.disabled = true; b.innerHTML = `<span class="spin"></span> ${esc(label || "Минутку…")}`; } else { b.disabled = false; b.textContent = b.dataset.t || b.textContent; } };
+  const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
+  const TAGS = [["hit", "хит"], ["new", "новинка"], ["veg", "без мяса"], ["vegan", "веган"], ["spicy", "острое"], ["gf", "без глютена"], ["kids", "детское"], ["lent", "постное"]];
+  const STEPS = [["place", "Заведение"], ["menu", "Меню"], ["qr", "Столы и QR"], ["staff", "Официанты"], ["guests", "Гости"]];
+  let P = null, D = null, V = null, tab = "", dirty = false;
+
+  /* ---------- данные ---------- */
+  async function load(keepTab) {
+    try { P = await run("cafe_page"); } catch (e) { msg(e.message, "bad"); return; }
+    D = P.draft; V = P.venue;
+    document.documentElement.style.setProperty("--c", D.color || "#2f6b5a");
+    if (!keepTab || !tab) tab = V && done().length >= 3 ? "today" : (STEPS.find(([k]) => !stepOk(k)) || STEPS[0])[0];
+    if (!P.cloud) msg("Нужен вход в облако Dewiar: заведение живёт на сервере, чтобы гости могли сканировать QR, даже когда компьютер выключен. Студия → «Мозг» → «Dewiar Облако».", "bad");
+    else if (P.error) msg(P.error, "bad");
+    head(); render();
+  }
+  const stepOk = (k) => ({ place: !!D.name, menu: !!(D.menu || []).length, qr: !!V, staff: !!(V && (V.staff || []).length), guests: !!(V && V.bot) })[k];
+  const done = () => STEPS.filter(([k]) => stepOk(k));
+  function head() {
+    const n = done().length;
+    $("#h-name").textContent = D.name || "Кафе и ресторан";
+    $("#live").classList.toggle("on", !!(V && V.on));
+    $("#live span").textContent = V ? (V.on ? "Работает — гости сканируют QR" : "Выключено") : "Черновик — ещё не опубликовано";
+    $("#h-sub").textContent = V ? (D.about || "Гость сканирует QR на столе — меню, заказ, официант, счёт и советы Лиры.") : $("#h-sub").textContent;
+    $("#ring-fg").style.strokeDashoffset = String(226.2 * (1 - n / 5));
+    $("#ring-n").innerHTML = `${n}<small>из 5</small>`;
+    $("#path").innerHTML = (V ? `<button data-t="today" class="${tab === "today" ? "on" : ""}"><i>◉</i>Сегодня</button><span class="sep"></span>` : "")
+      + STEPS.map(([k, t], i) => `<button data-t="${k}" class="${stepOk(k) ? "done" : ""} ${tab === k ? "on" : ""}"><i>${stepOk(k) ? "✓" : i + 1}</i>${t}</button>`).join("");
+    $$("#path button").forEach(b => b.onclick = () => { tab = b.dataset.t; msg(""); head(); render(); });   // правки меню не теряются: вернётесь — они на месте
+  }
+  async function saveCfg(patch, b, okText) {
+    busy(b, true, "Сохраняю…");
+    try {
+      const r = await run("cafe_save", { cfg: patch || {} }); D = r.draft; if (r.venue) V = r.venue; dirty = false;
+      msg(r.published ? (okText || "Сохранено — гости уже видят.") : "Сохранено в черновик. Назовите заведение — и можно публиковать.", r.published ? "ok" : "");
+      head(); render();
+    } catch (e) { msg(e.message, "bad"); } finally { busy(b, false); }
+  }
+  function render() {
+    const v = $("#view");
+    ({ today, place, menu, qr, staff, guests }[tab] || place)(v);
+    if (tab === "qr" || tab === "staff") qrs();
+  }
+
+  /* ---------- Сегодня ---------- */
+  function today(v) {
+    const t = (V && V.today) || {}, h = t.hours || [], mx = Math.max(1, ...h), now = new Date().getHours();
+    const sec = (s) => s == null ? "—" : s < 90 ? `${s}<span>с</span>` : `${Math.round(s / 60)}<span>мин</span>`;
+    const wait = (V.calls || []).filter(c => !c.took && Date.now() / 1000 - c.ts < 900);
+    const by = {}; (t.by_table || []).forEach(x => by[x.t] = x.n); const top = Math.max(1, ...Object.values(by));
+    const waitT = new Set(wait.map(c => c.t));
+    v.innerHTML = `<div class="tiles">
+        <div class="tile"><small>Вызовы сегодня</small><b>${t.calls || 0}</b><span class="bars" title="по часам">${h.map((n, i) => `<i class="${i === now ? "now" : ""}" style="height:${Math.round(n / mx * 100)}%"></i>`).join("")}</span></div>
+        <div class="tile"><small>Официант подходит</small><b>${sec(t.resp_med)}</b><em>${t.resp_avg != null ? "в среднем за " + (t.resp_avg < 90 ? t.resp_avg + " с" : Math.round(t.resp_avg / 60) + " мин") : "ещё не звали"}</em></div>
+        <div class="tile"><small>Заказы через QR</small><b>${t.orders || 0}</b><em>${t.sum ? "≈ " + Math.round(t.sum).toLocaleString("ru-RU") + " " + esc(D.currency) : "сумма — по ценам меню"}</em></div>
+        <div class="tile"><small>Оценка за 30 дней</small><b>${V.rating != null ? String(V.rating).replace(".", ",") : "—"}</b><em>${V.ratings ? `<span class="stars">${"★".repeat(Math.round(V.rating))}${"☆".repeat(5 - Math.round(V.rating))}</span> · ${V.ratings} оценок` : "гости ещё не оценивали"}</em></div>
+        <div class="tile"><small>Лира ответила гостям</small><b>${t.asks || 0}</b><em>${V.guests ? V.guests + " " + plural(V.guests, "гость", "гостя", "гостей") + " на связи в Telegram" : "сегодня"}</em></div>
+      </div>
+      <div class="grid2">
+        <section class="card"><h2>Зал</h2><p class="lead">Чем ярче стол — тем чаще оттуда звали сегодня; мигает — ждут прямо сейчас.</p>
+          <div class="floor">${Array.from({ length: V.tables || 0 }, (_, i) => i + 1).map(n => `<span class="${waitT.has(n) ? "wait" : ""}" style="--h:${(by[n] || 0) / top}" title="Стол ${n}: ${by[n] || 0}">${n}${by[n] ? `<small>${by[n]}</small>` : ""}</span>`).join("")}</div></section>
+        <section class="card"><h2>Сейчас</h2>${feed((V.calls || []).slice(0, 12))}</section>
+      </div>
+      <section class="card"><h2>Что говорят гости</h2>${notes()}</section>
+      <div class="row"><button class="btn" id="t-re">Обновить</button><button class="btn ghost" id="t-open">Открыть страницу гостя</button><span class="hint">Итоги дня Лира может присылать в 23:00 — «Настройки» плагина → дела по расписанию.</span></div>`;
+    $("#t-re").onclick = () => load(true);
+    $("#t-open").onclick = () => dewiar.openUrl(V.link + "&t=1");
+  }
+  const KIND = { waiter: ["🔔", "позвали официанта"], bill: ["🧾", "попросили счёт"], order: ["🍽", "заказ"] };
+  const ago = (ts) => { const m = Math.round((Date.now() / 1000 - ts) / 60); return m < 1 ? "только что" : m < 60 ? m + " мин назад" : new Date(ts * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }); };
+  function feed(list) {
+    if (!list.length) return `<div class="empty">Тихо. Здесь появятся вызовы, заказы и счёт — как только гость нажмёт на телефоне.</div>`;
+    return `<div class="feed">${list.map(c => { const k = KIND[c.kind] || ["🔔", c.kind], w = !c.took && Date.now() / 1000 - c.ts < 900;
+      return `<div class="it"><i>${k[0]}</i><div><b>Стол ${c.t}</b> — ${k[1]} <small>· ${ago(c.ts)}</small>${c.text ? `<pre>${esc(c.text)}</pre>` : ""}</div>
+        <span class="st ${w ? "wait" : c.took ? "ok" : ""}">${c.took ? `✓ ${esc(c.who || "взяли")} · ${c.took - c.ts < 90 ? (c.took - c.ts) + " с" : Math.round((c.took - c.ts) / 60) + " мин"}` : w ? "ждут" : "без ответа"}</span></div>`; }).join("")}</div>`;
+  }
+  function notes() {
+    const n = (V && V.notes) || [];
+    if (!n.length) return `<div class="empty">Оценок пока нет. Гость ставит звёзды кнопкой «Оценить» — плохую оценку официанты и вы получаете сразу, пока гость ещё в зале.</div>`;
+    return `<div class="feed">${n.slice(0, 15).map(x => `<div class="it"><i>${x.stars && x.stars <= 3 ? "⚠️" : "💬"}</i><div>${x.stars ? `<span class="stars">${"★".repeat(x.stars)}${"☆".repeat(5 - x.stars)}</span> ` : ""}${x.t ? `<b>стол ${x.t}</b>` : ""} <small>· ${ago(x.ts)}</small>${x.text ? `<pre>${esc(x.text)}</pre>` : ""}</div><span class="st">${x.contact ? esc(x.contact) : ""}</span></div>`).join("")}</div>`;
+  }
+
+  /* ---------- 1. Заведение ---------- */
+  function place(v) {
+    v.innerHTML = `<section class="card"><h2>Заведение</h2><p class="lead">Это гость увидит вверху меню, а Лира — будет знать, отвечая гостям. Часы, адрес и Wi-Fi — чтобы официанта не спрашивали.</p>
+      <div class="grid2"><label class="f">Название<input type="text" id="p-name" maxlength="60" placeholder="Кафе «Сад»" value="${esc(D.name)}"></label>
+        <label class="f">Часы работы<input type="text" id="p-hours" maxlength="160" placeholder="ежедневно 8:00–23:00" value="${esc(D.hours)}"></label>
+        <label class="f">Адрес<input type="text" id="p-address" maxlength="200" placeholder="ул. Садовая, 12" value="${esc(D.address)}"></label>
+        <label class="f">Телефон<input type="text" id="p-phone" maxlength="40" placeholder="+375 29 000-00-00" value="${esc(D.phone)}"></label>
+        <label class="f">Wi-Fi: сеть<input type="text" id="p-wifi" maxlength="60" placeholder="Sad_Guest" value="${esc(D.wifi)}"></label>
+        <label class="f">Wi-Fi: пароль<input type="text" id="p-wifi_pass" maxlength="60" placeholder="пусто — без пароля" value="${esc(D.wifi_pass)}"></label></div>
+      <label class="f" style="margin-top:12px">Пара слов о заведении<textarea id="p-about" maxlength="800" placeholder="Домашняя кухня и кофе в тихом дворике. Завтраки — весь день.">${esc(D.about)}</textarea></label>
+      <label class="f" style="margin-top:12px">Что важно знать Лире (акции, бизнес-ланч, правила)<textarea id="p-note" maxlength="3000" placeholder="Бизнес-ланч с 12 до 16 — суп, горячее и морс за 590 ₽. По пятницам живая музыка с 20:00. Пицца готовится 25 минут.">${esc(D.note)}</textarea></label>
+      <div class="row" style="margin-top:12px"><label class="f" style="width:130px">Валюта<input type="text" id="p-currency" maxlength="6" value="${esc(D.currency || "₽")}"></label>
+        <label class="f" style="width:130px">Цвет страницы<input type="color" id="p-color" value="${esc(D.color || "#2f6b5a")}" style="height:40px;padding:4px;border-radius:12px;border:0;background:var(--field)"></label></div>
+      <div class="row" style="margin-top:14px"><button class="btn primary" id="p-save">${V ? "Сохранить" : "Сохранить и дальше — меню"}</button><span class="hint">Сохраняется на сервере Dewiar — гости видят сразу.</span></div></section>`;
+    $("#p-save").onclick = async (e) => {
+      const g = (k) => $("#p-" + k).value.trim();
+      const was = !!V;
+      await saveCfg({ name: g("name"), hours: g("hours"), address: g("address"), phone: g("phone"), wifi: g("wifi"), wifi_pass: g("wifi_pass"),
+        about: g("about"), note: g("note"), currency: g("currency") || "₽", color: $("#p-color").value }, e.target);
+      if (!was && D.name) { tab = "menu"; head(); render(); }
+    };
+  }
+
+  /* ---------- 2. Меню ---------- */
+  let M = null;                                             // меню в правке (копия)
+  function menu(v) {
+    if (!M || !dirty) M = JSON.parse(JSON.stringify(D.menu || []));
+    const n = M.reduce((a, s) => a + s.items.length, 0);
+    v.innerHTML = `<section class="card"><h2>Меню</h2><p class="lead">Вставьте меню текстом (с сайта, из Word, из доставки) или перетащите файл — PDF, Word или фото. Лира разложит по разделам, ценам и меткам; вы поправите и сохраните. Блюдо закончилось — 🚫, и гости увидят «Сегодня нет».</p>
+      <div class="grid2"><textarea id="m-text" placeholder="Супы&#10;Борщ с говядиной, 350 г — 420&#10;Том ям с креветками, острый — 590&#10;&#10;Десерты&#10;Медовик — 310" style="min-height:120px"></textarea>
+        <label class="drop" id="m-drop"><input type="file" id="m-file" accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.webp" hidden><b>Файл меню</b>перетащите сюда или нажмите — PDF, Word, фото</label></div>
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="m-parse">Разобрать</button><span class="hint">${n ? `Сейчас в меню ${n} ${n % 10 === 1 && n % 100 !== 11 ? "блюдо" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "блюда" : "блюд"} — новый разбор заменит его.` : "Разбирает модель облака Dewiar: обычно полминуты."}</span></div></section>
+      <section class="card" id="m-ed">${M.length ? editor() : `<div class="empty">Меню пока нет — вставьте текст или файл выше. Можно и вручную: «+ Раздел».</div>`}
+        <div class="row" style="margin-top:10px"><button class="btn ghost small" id="m-addsec">+ Раздел</button></div>
+        <div class="stick" id="m-bar" ${dirty ? "" : "hidden"}><span class="grow">Есть несохранённые правки</span><button class="btn ghost" id="m-undo">Отменить</button><button class="btn primary" id="m-save">Сохранить меню</button></div></section>`;
+    const take = async (args, b) => {
+      busy(b, true, "Лира разбирает меню…"); msg("");
+      try { const r = await run("cafe_menu", args); M = r.menu; dirty = true; render(); msg(`Разобрала: ${r.sections} разделов, ${r.dishes} блюд. Проверьте цены и метки — и «Сохранить меню».`, "ok"); }
+      catch (e) { msg(e.message, "bad"); } finally { busy($("#m-parse"), false); }
+    };
+    $("#m-parse").onclick = (e) => { const t = $("#m-text").value.trim(); if (t.length < 10) { msg("Вставьте текст меню или выберите файл.", "bad"); return; } take({ text: t }, e.target); };
+    const file = (f) => { if (!f) return; if (f.size > 25e6) { msg("Файл больше 25 МБ.", "bad"); return; }
+      const r = new FileReader(); r.onload = () => take({ name: f.name, b64: String(r.result) }, $("#m-parse")); r.readAsDataURL(f); };
+    $("#m-file").onchange = (e) => file(e.target.files[0]);
+    const dz = $("#m-drop");
+    dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("over"); }; dz.ondragleave = () => dz.classList.remove("over");
+    dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("over"); file(e.dataTransfer.files[0]); };
+    wireEditor();
+  }
+  function editor() {
+    return M.map((s, si) => `<div class="sec" data-s="${si}"><div class="sec-h"><input type="text" class="grow" data-f="sn" value="${esc(s.n)}" aria-label="Раздел"><button class="ib" data-a="addit" title="Добавить блюдо">＋</button><button class="ib" data-a="delsec" title="Убрать раздел">🗑</button></div>
+      ${s.items.map((it, ii) => `<div class="dish${it.off ? " off" : ""}" data-i="${ii}">
+        <input type="text" data-f="n" value="${esc(it.n)}" placeholder="Блюдо" aria-label="Блюдо">
+        <input type="text" data-f="p" value="${esc(it.p)}" placeholder="цена" aria-label="Цена">
+        <input type="text" class="w" data-f="w" value="${esc(it.w)}" placeholder="250 г" aria-label="Выход">
+        <span class="tags">${TAGS.map(([k, t]) => `<button type="button" data-tag="${k}" class="${(it.t || []).includes(k) ? "on" : ""}">${t}</button>`).join("")}</span>
+        <button class="ib" data-a="off" title="${it.off ? "Снова есть" : "Закончилось — «Сегодня нет»"}">${it.off ? "↺" : "🚫"}</button><button class="ib" data-a="delit" title="Убрать блюдо">×</button>
+        <input type="text" class="d" data-f="d" value="${esc(it.d)}" placeholder="описание или состав — его прочтёт гость и Лира" aria-label="Описание"></div>`).join("")}</div>`).join("");
+  }
+  function wireEditor() {
+    const ed = $("#m-ed"); if (!ed) return;
+    const mark = () => { dirty = true; $("#m-bar").hidden = false; };
+    ed.oninput = (e) => {
+      const f = e.target.dataset.f, sec = e.target.closest("[data-s]"); if (!f || !sec) return;
+      const s = M[+sec.dataset.s];
+      if (f === "sn") s.n = e.target.value; else { const it = s.items[+e.target.closest("[data-i]").dataset.i]; it[f] = e.target.value; }
+      mark();
+    };
+    ed.onclick = (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      const sec = b.closest("[data-s]"), si = sec ? +sec.dataset.s : -1, row = b.closest("[data-i]"), ii = row ? +row.dataset.i : -1;
+      if (b.dataset.tag) { const t = M[si].items[ii].t = M[si].items[ii].t || []; const k = b.dataset.tag; t.includes(k) ? t.splice(t.indexOf(k), 1) : t.push(k); b.classList.toggle("on"); mark(); return; }
+      const a = b.dataset.a;
+      if (a === "off") { M[si].items[ii].off = !M[si].items[ii].off; mark(); redraw(); }
+      else if (a === "delit") { M[si].items.splice(ii, 1); mark(); redraw(); }
+      else if (a === "addit") { M[si].items.push({ n: "", d: "", p: "", w: "", a: "", t: [], off: false }); mark(); redraw(); }
+      else if (a === "delsec") { M.splice(si, 1); mark(); redraw(); }
+      else if (b.id === "m-addsec") { M.push({ n: "Новый раздел", items: [{ n: "", d: "", p: "", w: "", a: "", t: [], off: false }] }); mark(); redraw(); }
+      else if (b.id === "m-undo") { dirty = false; M = null; render(); }
+      else if (b.id === "m-save") saveMenu(b);
+    };
+  }
+  function redraw() { const st = document.scrollingElement.scrollTop; render(); document.scrollingElement.scrollTop = st; }
+  async function saveMenu(b) {
+    const clean = M.map(s => ({ n: s.n.trim() || "Меню", items: s.items.filter(i => i.n.trim()) })).filter(s => s.items.length);
+    await saveCfg({ menu: clean }, b, "Меню сохранено — гости уже видят его по QR.");
+    M = null;
+  }
+
+  /* ---------- 3. Столы и QR ---------- */
+  function qr(v) {
+    v.innerHTML = `<section class="card"><h2>Столы и QR-коды</h2><p class="lead">На каждый стол — свой QR: гость сканирует камерой телефона, и Лира знает, за каким он столом. Скачивать ничего не нужно.</p>
+      <div class="row"><label class="f" style="width:160px">Сколько столов<input type="number" id="q-n" min="1" max="300" value="${esc(D.tables || 10)}"></label>
+        <button class="btn primary" id="q-pub" style="align-self:flex-end">${V ? "Сохранить" : "Опубликовать заведение"}</button></div>
+      ${V ? `<div class="qrs t" style="margin-top:16px"><div class="tcard"><span class="qr" data-qr="${esc(V.link + "&t=1")}"></span><div><b>${esc(D.name)}</b><strong>Стол 1</strong><small>Наведите камеру телефона — меню, заказ, официант</small></div></div>
+        <div><ol class="how"><li><span><b>Распечатайте лист QR</b> — по карточке на стол, А4, шесть на листе. Есть и карточка «Меню» без стола — на вход или стойку.</span></li>
+          <li><span><b>Поставьте на столы</b> — в подставку или под стекло. Номер на карточке — номер стола в вызовах.</span></li>
+          <li><span><b>Проверьте сами</b>: отсканируйте, нажмите «Официант» — вызов придёт в бот официантам (шаг 4).</span></li></ol>
+          <div class="row" style="margin-top:12px"><button class="btn primary" id="q-print">Открыть лист для печати</button><button class="btn ghost" id="q-try">Как видит гость</button></div>
+          <p class="hint" style="margin-top:8px">Адрес меню: <code class="lk">${esc(V.link)}</code></p></div></div>` : `<p class="hint" style="margin-top:12px">${D.name ? "Опубликуйте — и здесь появятся QR-коды." : "Сначала назовите заведение (шаг 1)."}</p>`}</section>`;
+    $("#q-pub").onclick = (e) => saveCfg({ tables: Math.max(1, Math.min(300, +$("#q-n").value || 10)) }, e.target, "Опубликовано — распечатайте QR.");
+    if ($("#q-print")) $("#q-print").onclick = () => dewiar.openUrl(V.print);
+    if ($("#q-try")) $("#q-try").onclick = () => dewiar.openUrl(V.link + "&t=1");
+  }
+
+  /* ---------- 4. Официанты ---------- */
+  function staff(v) {
+    const bot = V && V.bot;
+    v.innerHTML = `<section class="card"><h2>Официанты</h2><p class="lead">Вызовы, заказы и плохие оценки приходят официантам в Telegram — в бот вашего заведения, с кнопкой «✋ Беру». Взял один — у остальных видно кто, а гость видит «Анна идёт к вам». Никто не взял за 2 минуты — бот напомнит ещё раз${V ? "" : ""}.</p>
+      ${!V ? `<div class="empty">Сначала опубликуйте заведение (шаг 3).</div>` : !bot ? `<ol class="how">
+          <li><span>В Telegram откройте <b>@BotFather</b> → <b>/newbot</b> → придумайте имя («Кафе Сад») и адрес бота (например, <b>sad_cafe_bot</b>).</span></li>
+          <li><span>BotFather пришлёт <b>токен</b> — строку вида <b>123456789:AA…</b>. Скопируйте её сюда:</span></li></ol>
+        <div class="row" style="margin-top:10px"><input type="text" id="s-tok" class="grow" placeholder="123456789:AA…" autocomplete="off" style="max-width:460px"><button class="btn primary" id="s-con">Подключить бота</button></div>
+        <p class="hint" style="margin-top:6px">Токен хранится только на сервере Dewiar и никому не показывается. Тот же бот — для гостей: «Оставаться на связи».</p>`
+      : `<div class="qrs"><span class="qr" data-qr="${esc(V.staff_link)}"></span><div><h3>Официанту — отсканировать этот QR</h3>
+          <p class="muted" style="font-size:13.5px">Камерой телефона → откроется бот @${esc(bot)} → «Старт». Всё: вызовы будут приходить ему. Уходит со смены — пишет боту /off.</p>
+          <div class="staff">${(V.staff || []).map(s => `<span>${esc(s.name || "официант")}<button data-rm="${esc(s.chat)}" title="Убрать">×</button></span>`).join("") || `<span style="padding-right:12px">Пока никого — отсканируйте QR</span>`}</div>
+          <div class="row" style="margin-top:12px"><button class="btn small ghost" id="s-code" title="Старый QR перестанет работать — например, ушёл сотрудник">Новый QR для персонала</button><button class="btn small ghost" id="s-off">Отключить бота</button><button class="btn small" id="s-re">Обновить</button></div></div></div>`}</section>`;
+    if ($("#s-con")) $("#s-con").onclick = async (e) => { busy(e.target, true, "Подключаю…");
+      try { V = await run("cafe_tg", { token: $("#s-tok").value.trim() }); msg(`Бот @${V.bot} подключён. Теперь — QR официантам.`, "ok"); head(); render(); } catch (x) { msg(x.message, "bad"); } finally { busy(e.target, false); } };
+    $$("[data-rm]").forEach(b => b.onclick = async () => { try { V = await run("cafe_staff", { remove: b.dataset.rm }); head(); render(); } catch (x) { msg(x.message, "bad"); } });
+    if ($("#s-code")) $("#s-code").onclick = async () => { try { V = await run("cafe_staff", { new_code: true }); msg("Новый QR готов — старый больше не подключает.", "ok"); render(); } catch (x) { msg(x.message, "bad"); } };
+    if ($("#s-off")) $("#s-off").onclick = async () => { try { V = await run("cafe_tg", { token: "" }); msg("Бот отключён — вызовы будут приходить вам в общий бот Dewiar, если он привязан.", ""); head(); render(); } catch (x) { msg(x.message, "bad"); } };
+    if ($("#s-re")) $("#s-re").onclick = () => load(true);
+  }
+
+  /* ---------- 5. Гости ---------- */
+  function guests(v) {
+    const sw = (k, t, h) => `<label class="sw"><input type="checkbox" data-k="${k}" ${D[k] !== false ? "checked" : ""}><span><b>${t}</b><small>${h}</small></span></label>`;
+    const en = (D.menu_en || []).length;
+    v.innerHTML = `<section class="card"><h2>Что может гость</h2><p class="lead">Лишнее можно выключить — кнопка просто исчезнет со страницы гостя.</p>
+      <div class="grid2">${sw("order", "Заказ из меню", "корзина → «Отправить официанту» с пожеланиями")}${sw("waiter", "Позвать официанта", "одна кнопка; повторно — не дублирует")}
+        ${sw("bill", "Счёт", "официант приносит счёт")}${sw("ask", "Спросить Лиру", "советует только по вашему меню, на языке гостя")}
+        ${sw("rate", "Оценить вечер", "звёзды и пара слов; 1–3 ★ — сразу официантам и вам")}${sw("stay", "Оставаться на связи", "подписка на новости в боте заведения")}</div>
+      <div class="row" style="margin-top:12px"><button class="btn primary" id="g-save">Сохранить</button></div></section>
+      <section class="card"><h2>Гости-иностранцы</h2><p class="lead">Страница гостя сама переключается на английский, если телефон гостя не на русском. Меню Лира переведёт одной кнопкой — названия, описания, граммовку; цены и стоп-лист — общие.</p>
+        <div class="row"><button class="btn ${en ? "" : "primary"}" id="g-tr">${en ? "Перевести заново" : "Перевести меню на английский"}</button><span class="hint">${en ? "Английское меню есть ✓ — после правок меню переведите заново." : (D.menu || []).length ? "" : "Сначала меню (шаг 2)."}</span></div></section>
+      <section class="card"><h2>Новость гостям</h2><p class="lead">Тем, кто нажал «Оставаться на связи» в боте${V && V.bot ? ` @${esc(V.bot)}` : ""}: новое меню, вечер с музыкой, акция. Не чаще раза в день — гости это ценят.</p>
+        ${V && V.bot ? `<textarea id="g-news" maxlength="1500" placeholder="В пятницу с 20:00 — живой джаз и новое осеннее меню. Ждём вас!"></textarea>
+        <div class="row" style="margin-top:10px"><button class="btn ghost" id="g-test">Сначала себе и официантам</button><button class="btn primary" id="g-send">Отправить ${V.guests || 0} ${(V.guests || 0) % 10 === 1 && (V.guests || 0) % 100 !== 11 ? "гостю" : "гостям"}</button></div>`
+        : `<div class="empty">Нужен бот заведения — шаг 4 «Официанты».</div>`}</section>`;
+    $("#g-save").onclick = (e) => { const p = {}; $$("[data-k]").forEach(i => p[i.dataset.k] = i.checked); saveCfg(p, e.target); };
+    $("#g-tr").onclick = async (e) => { if (!(D.menu || []).length) { msg("Сначала меню.", "bad"); return; }
+      busy(e.target, true, "Перевожу…"); try { const r = await run("cafe_translate"); D.menu_en = r.menu_en; await saveCfg({}, null, "Английское меню готово — иностранные гости видят его сами."); } catch (x) { msg(x.message, "bad"); } finally { busy(e.target, false); } };
+    const news = async (test, b) => { const t = ($("#g-news").value || "").trim(); if (t.length < 5) { msg("Напишите новость.", "bad"); return; }
+      busy(b, true, "Отправляю…"); try { const r = await run("cafe_news", { text: t, test }); msg(test ? "Отправлено вам и официантам — посмотрите, как выглядит." : `Отправляю ${r.sending} гостям.`, "ok"); } catch (x) { msg(x.message, "bad"); } finally { busy(b, false); } };
+    if ($("#g-test")) $("#g-test").onclick = (e) => news(true, e.target);
+    if ($("#g-send")) $("#g-send").onclick = (e) => news(false, e.target);
+  }
+
+  /* ---------- QR без сети: генератор из самой программы ---------- */
+  let QRL = null;
+  async function qrs() {
+    const els = $$("[data-qr]"); if (!els.length) return;
+    if (!window.qrcode) {
+      if (!QRL) QRL = run("cafe_qrlib").then(r => { const s = document.createElement("script"); s.textContent = r.js || ""; document.head.appendChild(s); }).catch(() => { });
+      await QRL;
+    }
+    if (!window.qrcode) { els.forEach(e => e.innerHTML = `<span class="hint">QR не нарисовался — откройте лист для печати</span>`); return; }
+    els.forEach(el => {
+      const q = qrcode(0, "M"); q.addData(el.dataset.qr); q.make();
+      const n = q.getModuleCount(), m = 1, W = n + 2 * m, eye = (r, c) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+      let d = ""; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c) && !eye(r, c)) d += `<rect x="${(c + m + .06).toFixed(2)}" y="${(r + m + .06).toFixed(2)}" width=".88" height=".88" rx=".32"/>`;
+      const e = (r, c) => `<rect x="${c + m + .5}" y="${r + m + .5}" width="6" height="6" rx="1.8" fill="none" stroke="#1d2320" stroke-width="1"/><rect x="${c + m + 2}" y="${r + m + 2}" width="3" height="3" rx=".9"/>`;
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${W}" role="img" aria-label="QR-код"><g fill="#1d2320">${d}${e(0, 0)}${e(0, n - 7)}${e(n - 7, 0)}</g></svg>`;
+    });
+  }
+
+  load();
+  setInterval(() => { if (tab === "today" && !document.hidden) load(true); }, 30000);   // «Сегодня» — живое, раз в 30 с
+})();
+</script>
+</body>
+</html>

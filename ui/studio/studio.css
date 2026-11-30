@@ -5268,7 +5268,11 @@ html.st-light .ch-chip, html.st-light .ch-chip i { background: color-mix(in srgb
 .co-x:hover { color: var(--ink); background: var(--glass2); }
 .co-acts { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .co-dl { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); } .co-dl input { width: 110px; } .co-dl select { max-width: 220px; }
-.co-new { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; } .co-new[hidden] { display: none; } .co-new .f { flex: 1 1 260px; margin: 0; }
+.co-new { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; } .co-new[hidden] { display: none; } .co-new .f { flex: 0 1 380px; margin: 0; }
+/* 1.1.11 (владелец: «зачем такое длинное поле — там же ФИО и всё»): имя и «чем занят» — два коротких поля рядом */
+.co-new .f.co-role { flex-basis: 220px; }
+.co-left .co-lbtn { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.co-own { font-size: 12.5px; color: var(--muted); max-width: 300px; margin-left: auto; line-height: 1.45; } .co-own b { color: var(--ink); }
 .cc-new { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(127,127,140,.16); }
 .cc-new .hint { margin: 0; } .cc-new-mv { font-size: 12.5px; }
 /* «Запуск компании» — пять шагов в карточке компании (company.js coSteps) */
@@ -5474,3 +5478,20 @@ html.st-light .xr-det code, html.st-neu .xr-det code { background: rgba(20,30,60
 .plist .plx { flex: none; width: 34px; padding: 0; font-size: 16px; line-height: 1; opacity: .7; }
 .plist .plx:hover { opacity: 1; }
 .plist .pla { justify-self: start; }
+/* «Наборы для бизнеса» в «Компании» (1.1.11, company.js coBiz): карточка набора — значок в цвете набора, что внутри
+   короткими пилюлями, одна кнопка */
+.co-biz { margin: 0 0 18px; display: flex; flex-direction: column; gap: 10px; }
+.cb-h { display: flex; flex-direction: column; gap: 2px; padding: 0 4px; }
+.cb-h b { font: 600 15px/1.3 "Unbounded", "Manrope", sans-serif; } .cb-h span { font-size: 13px; color: var(--muted); }
+.cb-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+.cb-card { position: relative; overflow: hidden; display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; padding: 18px 20px;
+  border-radius: 22px; background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--pc) 24%, transparent), transparent 60%), var(--glass);
+  box-shadow: var(--glass-shadow, none); }
+.cb-ic { position: relative; width: 58px; height: 58px; border-radius: 18px; display: grid; place-items: center; font-size: 30px; font-style: normal;
+  background: color-mix(in srgb, var(--pc) 30%, transparent); box-shadow: 0 10px 26px -14px var(--pc); }
+.cb-t { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cb-t b { font: 650 16px/1.25 "Manrope", sans-serif; } .cb-t > span { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.cb-t ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.cb-t li { font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--pc) 16%, transparent); color: var(--ink); }
+.cb-card.on .cb-ic::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--good, #3ecf8e); box-shadow: 0 0 0 3px var(--panel, #1b1c27); }
+@media (max-width: 640px) { .cb-card { grid-template-columns: auto 1fr; } .cb-card .btn { grid-column: 1 / -1; } }
