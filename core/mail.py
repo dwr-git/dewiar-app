@@ -216,6 +216,10 @@ class Box:
         # Логин обычно совпадает с адресом; отдельное поле — для своих серверов, где это не так.
         return self.data.get("login") or self.data.get("address")
 
+    def _cyr_hint(self):
+        return ("почта не приняла логин или пароль: в них есть русские буквы — проверьте раскладку (пароль приложения "
+                "обычно латиницей)" + self._auth_hint())
+
     def _smtp(self):
         d = self.data
         host, port, sec = d.get("smtp_host"), int(d.get("smtp_port") or 465), d.get("smtp_security") or "ssl"
@@ -232,6 +236,8 @@ class Box:
             return s
         except smtplib.SMTPAuthenticationError as e:
             raise MailError("почта не приняла логин или пароль — нужен «пароль приложения», не обычный пароль" + self._auth_hint()) from e
+        except UnicodeEncodeError as e:              # smtplib тоже шлёт логин и пароль только ASCII
+            raise MailError(self._cyr_hint()) from e
         except (OSError, smtplib.SMTPException) as e:
             # 30.10 (владелец, Gmail): «smtp.gmail.com:465 — Connection unexpectedly closed» — порт 465 рвёт антивирус
             # или провайдер. Тот же сервер умеет 587 со STARTTLS: пробуем его и, если вошли, запоминаем.
@@ -266,7 +272,17 @@ class Box:
                         m.starttls(ssl.create_default_context())
                     except (imaplib.IMAP4.error, OSError) as e:
                         raise MailError(f"{host}:{port} не умеет STARTTLS — пароль открытым текстом не отправляю; укажите порт 993") from e
-            m.login(self._login(), d.get("password", ""))
+            user, pw = self._login() or "", d.get("password", "") or ""
+            if (user + pw).isascii():
+                m.login(user, pw)
+            else:
+                # частый сбой пакета 30.11: «'ascii' codec can't encode characters» — в логине или пароле русские буквы,
+                # а imaplib.login шлёт только ASCII. AUTHENTICATE PLAIN передаёт их в UTF-8 (так умеют Яндекс, Mail.ru,
+                # Dovecot); не приняли — говорим про раскладку, а не падаем непонятной ошибкой
+                try:
+                    m.authenticate("PLAIN", lambda _: b"\0" + user.encode("utf-8") + b"\0" + pw.encode("utf-8"))
+                except imaplib.IMAP4.error as e:
+                    raise MailError(self._cyr_hint()) from e
             return m
         except imaplib.IMAP4.error as e:
             raise MailError("почта не приняла логин или пароль (IMAP) — нужен «пароль приложения»" + self._auth_hint()) from e

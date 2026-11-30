@@ -11,7 +11,7 @@ from answer_rules import (
     crash_blocks, _CRASH_RX, DATE_ASK_RX, device_os, DISK_ASK_RX, facts_shown, honest_rest, IDEA_RULE, INFO_TOOLS, told,
     JOB_ASK_RX, LAW_CODE_RX, LAW_REF_RX, law_unsourced, model_label, _MONTH_NOM, _MONTH_RX, month_year_wrong,
     month_years, MORNING_RX, _no_money, _norm_answer, _plural, POEM_READ_RX, poem_unsourced, PRIVACY_ASK_RX,
-    PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, _rep_norm, repeat_head, ack_again, REPEAT_RX, shown_q, SONGS_ASK_RX,
+    PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, shown_q, SONGS_ASK_RX,
     SPEED_RX, TALER_RX, TASK_ASK_RX, TASK_GIVE_RX, team_window, think_ask, _thumb, turn_hints, VISION_HINT, hist_calls)  # noqa: F401 — прежние имена на месте
 from answer_prompt import PromptMixin, prompt_parts, spec_names
 from xray import current as xray_current, turned as xray_turned
@@ -92,6 +92,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 return
         if not raw and not quiet and not images and "\n\nВложения:" not in text and self._bug_cmd(text, via):
             return                                       # «сообщи об ошибке: …» — жалоба разработчику (core/health.py)
+        if not raw and not quiet and not images and not K and getattr(self, "course", None) is not None:
+            try:                                         # курс «Неделя с Лирой»: сказали фразу урока — шаг засчитан. №1188 (30.11):
+                self.course.heard(text)                  # до быстрых путей — «Давай поиграем» открывала игры (_window_cmd),
+            except Exception:  # noqa: BLE001           # и возвращалась раньше, шаг урока так и не засчитывался
+                log.debug("курс", exc_info=True)
         if not raw and not quiet and not via and not images and not K and re.match(
                 r"^(?:\w+,\s*)?(?:включи|запусти|открой|начни|позови)\s+(?:режим\s+)?суфл[её]р\w*|^(?:\w+,\s*)?режим\s+суфл[её]ра", text.strip(), re.I):
             self.emit("prompter", kind="open")             # суфлёр — окно ui/prompter.html (core/prompter.py)
@@ -106,10 +111,6 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         if not raw and not quiet and not via and not images and not K and self._window_cmd(text):
             return
         if not raw and not quiet and not images and not K and getattr(self, "course", None) is not None:
-            try:                                         # курс «Неделя с Лирой»: сказали фразу урока — шаг засчитан
-                self.course.heard(text)
-            except Exception:  # noqa: BLE001
-                log.debug("курс", exc_info=True)
             if not via and COURSE_RX.match(text.lower().strip(" .!?")) and self._course_say(text):
                 return
         if not raw and not quiet and not via and not images and not K and self._pc_cmd(text):
@@ -923,6 +924,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                 self.lat.info("kb", wi["kb"])
                             if wi.get("pre"):                  # 1.0.94: «только новое» — use / put
                                 self.lat.info("pre", wi["pre"])
+                            if wi.get("php") is not None:      # 30.11: сколько сайт был внутри PHP до заголовков
+                                self.lat.info("php", wi["php"])
                     if turn.cancel.is_set():
                         break
                     if kind == "tools":
@@ -945,7 +948,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                 probe = probe[cut:]
                                 if not probe:
                                     continue
-                        rep = repeat_head(turn.full, probe)
+                        n_, rep = repeat_cut(turn.full, probe)
+                        if n_:                          # целые предложения-повторы — не говорим, остальное судим дальше
+                            log.info("🔁 Повтор сказанного после действия — не повторяю: %s", probe[:n_].strip()[:80])
+                            step_text += probe[:n_]
+                            probe = probe[n_:]
                         if rep is None:
                             continue
                         probing = False
@@ -981,7 +988,10 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         xr_m["srv"] = re.sub(r"[^a-z0-9]", "", str((last_served() or {}).get("srv") or ""))[:8]   # для замера по мозгам
                 if probing and probe and not ack_seen and ack_again(turn.full, probe, fin=True):
                     probe = probe[ack_again(turn.full, probe, fin=True):]       # «Записала.» и всё — уже сказано
-                if probing and probe and not repeat_head(turn.full, probe, fin=True):   # короткий новый хвост — не терять
+                if probing and probe:                   # короткий новый хвост — не терять (повторы в его начале — срезать)
+                    n_, rep = repeat_cut(turn.full, probe, fin=True)
+                    probe = "" if rep else probe[n_:]
+                if probing and probe:
                     turn.full += probe
                     step_text += probe
                     for s_ in split.feed(codef.feed(probe)):
@@ -1228,6 +1238,12 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                             results.append(fix)
                             continue
                     key = json.dumps([c.get("name"), c.get("args")], ensure_ascii=False, sort_keys=True)
+                    if c.get("name") == "write_diary" and seen_calls.get("write_diary"):
+                        # №1184 (30.11, GigaChat-2): за один ход три записи в дневник с разными словами — одна мысль за ход
+                        log.info("↺ write_diary уже был в этом ходе — вторую запись не делаю")
+                        results.append("В дневник в этом ходе уже записано — одной записи за разговор достаточно. "
+                                       "Больше не пиши туда, отвечай человеку.")
+                        continue
                     if key in seen_calls:
                         log.info("↺ %s с теми же параметрами уже был в этом ходе — не повторяю", c.get("name"))
                         results.append("Этот вызов с теми же параметрами уже был — его результат выше. Не повторяй: "
@@ -1236,6 +1252,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     self._act_cue_arm(turn, c.get("name"), sentences)
                     r_ = self._use_tool(turn, c, sentences)
                     seen_calls[key] = True
+                    if c.get("name") == "write_diary":
+                        seen_calls["write_diary"] = True
                     results.append(r_)
                     done_calls.append({"name": c.get("name"), "args": c.get("args") or {}, "result": __import__("outside_guard").plain(r_)[:300]})
                 if turn.cancel.is_set():
@@ -1455,6 +1473,13 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         В конце: ответ в мессенджер (turn.via["done"]), история, «продолжение разговора», возврат к главному
         персонажу после специалиста и передача слова, если её попросил инструмент. Отменённый ход в историю не идёт."""
         prof = self.persona_llm()
+        nc = getattr(self, "_next_cloud", None)        # «Ответить через Dewiar» (commands_brain ask_cloud) — этот вопрос облаку
+        if nc and time.monotonic() - nc["t"] < 30 and nc["text"] == text:
+            self._next_cloud = None
+            from cloud import PROFILE_ID
+            fb = (self.s.get("llm", "profiles") or {}).get(PROFILE_ID)
+            if fb:
+                prof, turn.cloud_cmp = dict(fb), nc
         self._turn_text = text                       # read_webpage: длинная страница — куски по словам вопроса
         turn.q, turn.images = text, list(images or ())   # №543: перебило эхо — задать тот же вопрос заново
         sentences = queue.Queue()
@@ -1499,6 +1524,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         sentences.put(None)
         speaker.join()
         turn.ended = True                              # _wait_watch: ход кончился — строку ожидания убрать
+        cc = getattr(turn, "cloud_cmp", None)
+        if cc and turn.full.strip() and not turn.cancel.is_set():
+            cmp_ = cloud_cmp_note(cc, getattr(turn, "t_first", None))
+            log.info("☁ %s", cmp_)
+            self.emit("cloud_cmp", text=cmp_)          # виджет: видимой строкой на 40 с (строка note прячется под ответом)
         self.cloud.after_turn(prof)                    # облако по ключу — узнать новый заряд
         if turn.via and turn.via.get("done"):
             try:

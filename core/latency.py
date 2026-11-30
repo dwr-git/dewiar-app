@@ -86,6 +86,8 @@ class Latency:
                 rec["kb"] = c["i_kb"]
             if "i_pre" in c:
                 rec["pre"] = c["i_pre"]
+            if "i_php" in c:
+                rec["php"] = c["i_php"]
             if how:
                 rec["how"] = how
             if 0 <= rec["total"] < 120:

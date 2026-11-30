@@ -44,10 +44,10 @@ with sync_playwright() as p:
 sys.path.insert(0, str(ROOT / "core"))
 import engine_answer as EA  # noqa: E402
 ok(EA.repeat_head(A, "Записала: рас") is None and EA.repeat_head(A, "Записала: расход 3 795 руб, Alcor") is True
-   and EA.repeat_head(A, "Ещё поставила напоминание на завтра") is False and EA.repeat_head(A, "Готово.", fin=True) is False,
+   and EA.repeat_head(A, "Ещё поставила напоминание на завтра.") is False and EA.repeat_head(A, "Готово.", fin=True) is False,
    "компьютер: начало шага — повтор сказанного / новое / рано судить")
 src = srctext.text(ROOT, "core/engine_answer.py")
-ok("probing = False" in src and "repeat_head(turn.full, probe)" in src and "repeat_head(turn.full, probe, fin=True)" in src,
+ok("probing = False" in src and "repeat_cut(turn.full, probe)" in src and "repeat_cut(turn.full, probe, fin=True)" in src,
    "компьютер: начало следующего шага придерживается, повтор не говорится")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

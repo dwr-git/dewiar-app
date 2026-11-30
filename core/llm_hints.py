@@ -168,10 +168,13 @@ def wait_info(cancel):
     return dict(st, quiet=time.monotonic() - st["last"])
 
 
-def wait_hint(sec, info, think_auto=False):
+def wait_hint(sec, info, think_auto=False, diag=""):
     """Строка для виджета, пока модель молчит sec секунд: что происходит и что можно сделать. info — wait_info().
-    think_auto — размышления включила сама «Думать над сложными просьбами» (их можно выключить)."""
+    think_auto — размышления включила сама «Думать над сложными просьбами» (их можно выключить). diag — причина от
+    самой Ollama (llm.ollama_diag: модель на процессоре, не влезла в видеокарту, ещё грузится) — главнее догадок."""
     sec = int(sec)
+    if diag and info and not info.get("text"):
+        return f"{diag} Жду — {sec} с. «Стоп» — прервать."
     if not info:
         return f"Выполняю действие — уже {sec} с. «Стоп» — прервать."
     if info.get("phase") == "connect" and info.get("local"):
@@ -192,5 +195,5 @@ def wait_hint(sec, info, think_auto=False):
     if info.get("local"):
         return (f"Модель на этом компьютере отвечает медленно — {sec} с. Жду. Быстрее — модель полегче или облако Dewiar "
                 f"(«Мозг»). «Стоп» — прервать.")
-    return (f"Модель отвечает медленно — жду {sec} с: сервер на связи, но слов пока нет. «Стоп» — прервать; если так "
-            f"часто — выберите в «Мозге» модель побыстрее.")
+    return (f"Модель отвечает медленно — жду {sec} с: сервер на связи, но слов пока нет. Если так часто — выберите в "
+            f"«Мозге» модель побыстрее. «Стоп» — прервать.")

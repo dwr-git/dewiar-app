@@ -1673,13 +1673,31 @@ setInterval(() => {
   core.call("ping").then(r => {
     pingAt = 0;
     const think = (state === "thinking") ? Math.round((Date.now() - stateSince) / 1000) : 0;
-    if (think > 40) health(`Модель отвечает долго — ${think} с.`, false, false, false, true);
+    // 30.11 (владелец: знакомый с Ollama видел только «Модель отвечает долго — 90 с» и решил, что Лира сырая): строка ядра
+    // «чего ждём и что сделать» (wait_hint, с причиной от Ollama) пряталась под карточкой вопроса (#cap.show ~ #note) —
+    // её и показываем здесь, «Стоп» — кнопкой рядом
+    if (think > 40) { health(waitNote || `Модель отвечает долго — ${think} с.`, false, false, false, true); if (ownSlow) cloudBtn(); }
     else if (r && r.oldest > 25) health(`Занят: ${CMD_RU[r.cmd] || r.cmd} — ${Math.round(r.oldest)} с`);
+    else if (Date.now() < cmpUntil) health(cmpText);
     else if (Date.now() > padFailUntil) health("");
   }).catch(() => { pingAt = 0; });
 }, 5000);
+let cmpUntil = 0, cmpText = "";                          // «облако ответило за N с, своя модель молчала M с» — 40 с на виду
+core.on("cloud_cmp", e => { cmpText = (e && e.text) || ""; cmpUntil = cmpText ? Date.now() + 40000 : 0; if (cmpText) health(cmpText); });
+let ownSlow = false;                                     // своя модель молчит дольше 40 с (ядро: own_slow)
+core.on("own_slow", e => { ownSlow = !!(e && e.on); });
+/* 30.11: «Ответить через Dewiar» — тот же вопрос один раз облаку; после ответа ядро скажет, кто был медленным */
+function cloudBtn() {
+  const el = $("health"); if (el.querySelector("button.cloud")) return;
+  const b = document.createElement("button"); b.className = "stop cloud"; b.type = "button"; b.textContent = "Ответить через Dewiar";
+  b.title = "Этот вопрос — облаку Dewiar, один раз. Своя модель останется выбранной";
+  b.onclick = (ev) => { ev.stopPropagation(); ownSlow = false; core.call("ask_cloud").catch(() => {}); health(""); };
+  el.appendChild(b);
+}
+let waitNote = "";                                       // строка ядра «чего ждём» (llm_hints.wait_hint) — без «Стоп» в конце
 function note(st) {
   if (!st) return;
+  waitNote = /«Стоп» — прервать\.\s*$/.test(st.note || "") ? String(st.note).replace(/\s*«Стоп» — прервать\.\s*$/, "") : "";
   // первая загрузка (status.loading: {этап: {t, f}}): «Готовлюсь: голоса персонажей · 40%» и полоска; ещё этапы — «и ещё N»
   const lds = Object.values(st.loading || {}), ld = lds.find(x => x.f != null && x.f < 1) || lds[0];
   const ldText = ld ? "Готовлюсь: " + ld.t.charAt(0).toLowerCase() + ld.t.slice(1) + (ld.f != null && ld.f < 1 ? ` · ${Math.round(ld.f * 100)}%` : "…")

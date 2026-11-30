@@ -18,7 +18,16 @@
       this.later = [];                   // сообщения, написанные без связи (sendLater) — уйдут, когда ядро вернётся
       this.connect();
     }
-    on(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn); return this; }
+    on(type, fn) { (this.handlers[type] = this.handlers[type] || []).push(fn);
+      /* 30.11 (№1184): сокет открывается в конструкторе, и «hello» может прийти между двумя <script> — подписчик из
+         следующего файла (лента студии) снимок пропускал, студия оставалась пустой до обновления. Поздний подписчик
+         получает текущий снимок сразу (один раз, если к тому времени не отписался). */
+      if (type === "hello" && this.connected && this.snapshot) {
+        const snap = this.snapshot;
+        setTimeout(() => { if ((this.handlers.hello || []).includes(fn)) { try { fn(snap); } catch (err) { console.error(err);
+          if (window.__jsErr) window.__jsErr.push(`hello: ${err && err.message}`); } } }, 0);
+      }
+      return this; }
     off(type, fn) { this.handlers[type] = (this.handlers[type] || []).filter(f => f !== fn); return this; }
     emit(type, e) { (this.handlers[type] || []).forEach(fn => { try { fn(e); } catch (err) { console.error(err);
       if (window.__jsErr) window.__jsErr.push(`${type}: ${err && err.message}`); } }); }   // №530: и в журнал ядра (studio/news.js)

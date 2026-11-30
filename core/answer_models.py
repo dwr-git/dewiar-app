@@ -195,14 +195,23 @@ class ModelsMixin:
                 self._probing.discard(key)
         threading.Thread(target=run, name="probe-tools", daemon=True).start()
 
+    CLOUD_OFFER_SEC = 40        # своя модель молчит дольше — «Ответить через Dewiar» в виджете (commands_brain ask_cloud)
+
     def _wait_watch(self, turn):
         """№446 (ПК 0.76, 31.10: «неимоверно долго отвечает, устал ждать, непонятно, что не так»): «Думаю…» висело 5 минут,
         а виджет говорил только «Модель отвечает долго — 307 с». Пока у хода нет ни слова, через WAIT_NOTE_SEC в строке
         состояния — чего ждём (сервер не ответил / модель размышляет / готовит действие / медленная модель) и что можно
         сделать (llm.wait_hint); обновляется раз в 5 с, с первым словом или концом хода убирается. Приветствие, на которое
         модель не ответила за GREET_LATE_SEC, отменяется: человек уже за компьютером, «с возвращением» через 5 минут ни к чему."""
-        from llm import wait_hint, wait_info
+        from llm import ollama_diag, wait_hint, wait_info
         t0, shown, last = time.monotonic(), "", 0.0
+        diag, asked, offered = [""], [False], [False]
+
+        def ask_diag(base, model):                     # 30.11: спросить Ollama, почему долго (в фоне — строка не ждёт)
+            d = ollama_diag(base, model)
+            if d:
+                diag[0] = d
+                log.info("🐢 Своя модель медленная: %s", d)
         try:
             while not turn.cancel.wait(1.0):
                 sec = time.monotonic() - t0
@@ -218,7 +227,15 @@ class ModelsMixin:
                 if sec < self.WAIT_NOTE_SEC or turn.via or getattr(turn, "via_job", False) or time.monotonic() - last < 5:
                     continue
                 info = wait_info(turn.cancel)
-                self.note(wait_hint(sec, info, getattr(turn, "think_auto", False)))
+                if info and info.get("base") and not asked[0] and not str(info.get("base")).startswith("https://"):
+                    asked[0] = True                      # своя модель (не облако, не сервис по https) — спросить один раз
+                    threading.Thread(target=ask_diag, args=(info["base"], info.get("model")), name="ollama-diag", daemon=True).start()
+                self.note(wait_hint(sec, info, getattr(turn, "think_auto", False), diag[0]))
+                if asked[0] and not offered[0] and sec >= self.CLOUD_OFFER_SEC and not getattr(turn, "cloud_cmp", None):
+                    from cloud import PROFILE_ID          # своя модель молчит долго — виджет предложит «Ответить через Dewiar»
+                    if (self.s.get("llm", "profiles") or {}).get(PROFILE_ID):
+                        offered[0] = True
+                        self.emit("own_slow", on=True)
                 shown, last = self.status.get("note") or "", time.monotonic()
                 if sec < self.WAIT_NOTE_SEC + 2:
                     log.info("⏳ Модель молчит %.0f с: %s", sec, (info or {}).get("phase", "действие") +
@@ -228,6 +245,8 @@ class ModelsMixin:
         finally:
             if shown and self.status.get("note") == shown:
                 self.note("")
+            if offered[0]:
+                self.emit("own_slow", on=False)
 
     def _net_closed(self):
         """«Сеть Лиры» не для этого разговора: детский режим или «Для старших» — только главный мозг Dewiar."""

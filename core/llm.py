@@ -518,6 +518,45 @@ def context_window(p, model=None, timeout=3):
     return n
 
 
+_diag_cache = {}
+
+
+def ollama_diag(base, model, timeout=2.5):
+    """Почему своя модель в Ollama отвечает так долго -> короткая причина для человека или "" (не Ollama, не узнать,
+    модель целиком в видеокарте). 30.11 (владелец: знакомый с Ollama несколько дней видел «Думаю… Модель отвечает
+    долго — 90 с» и решил, что Лира сырая, — а модель у него считал процессор): /api/ps говорит, загружена ли модель
+    и сколько её в видеокарте (size_vram из size). Помним 60 с на (адрес, модель)."""
+    key = (str(base or ""), str(model or ""))
+    hit = _diag_cache.get(key)
+    if hit and time.monotonic() - hit[1] < 60:
+        return hit[0]
+    out = ""
+    try:
+        r = httpx.get(_root(base) + "/api/ps", timeout=timeout)
+        ms = r.json().get("models") if r.status_code == 200 else None
+        if isinstance(ms, list):
+            name = str(model or "")
+            m = next((x for x in ms if name and name in (x.get("name"), x.get("model"))), None)
+            if m is None and name and ":" not in name:
+                m = next((x for x in ms if str(x.get("name") or "").startswith(name + ":")), None)
+            if m is None:
+                out = (f"Ollama ещё загружает модель «{name}» в память. Первый раз это минута-две; если так при каждом "
+                       "вопросе — памяти не хватает и Ollama выгружает модель: возьмите модель поменьше.")
+            else:
+                size, vram = float(m.get("size") or 0), float(m.get("size_vram") or 0)
+                gb = lambda v: f"{v / 1073741824:.1f}".replace(".", ",").replace(",0", "")   # noqa: E731
+                if size > 0 and vram <= 0:
+                    out = (f"Модель «{name}» ({gb(size)} ГБ) считает процессор — видеокарта не используется, поэтому ответ "
+                           "идёт минутами. Быстрее — модель поменьше (до 4 ГБ) или облако Dewiar в «Мозге».")
+                elif size > 0 and vram < size * 0.9:
+                    out = (f"Модель «{name}» не помещается в видеокарту: там {gb(vram)} из {gb(size)} ГБ, остальное считает "
+                           "процессор — в разы медленнее. Возьмите модель поменьше или облако Dewiar в «Мозге».")
+    except Exception:  # noqa: BLE001 — не Ollama или не ответила — молчим, останется общая подсказка
+        out = ""
+    _diag_cache[key] = (out, time.monotonic())
+    return out
+
+
 def est_tokens(text):
     """Грубо, с запасом: сколько токенов займёт текст (русский — около 3 знаков на токен у Qwen/Llama)."""
     return len(text or "") // 3 + 1
@@ -1127,6 +1166,11 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
             if st is not None:
                 st["phase"] = "stream"                           # сервер ответил — дальше ждём слов модели
                 st.setdefault("t_hdr", time.monotonic())         # 21.11: заголовки ответа пришли (сеть, сайт)
+                try:                                             # 30.11: сколько из этого сайт был внутри PHP (power.php chat_once)
+                    if r.headers.get("x-dewiar-php") is not None:
+                        st.setdefault("php", round(int(r.headers.get("x-dewiar-php")) / 1000, 2))
+                except (TypeError, ValueError):
+                    pass
             for line in _stream_lines(r, col):
                 if cancel is not None and cancel.is_set():
                     return

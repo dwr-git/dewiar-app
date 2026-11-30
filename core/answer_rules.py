@@ -407,15 +407,73 @@ def _ack_once(said, new, fin=False):
     return 0
 
 
+_REP_FILL = {"понял", "хорош", "конеч", "отлич", "ладно", "итак", "значи", "кстат", "тебя", "тебе", "твой", "твои", "меня",
+             "всё", "все", "это", "этот", "эта", "эти", "так", "как", "что", "уже", "еще", "для", "или", "она", "они"}
+
+
+def cloud_cmp_note(cc, t_first):
+    """После «Ответить через Dewiar»: сравнение для человека — облако ответило за N с, своя модель молчала M с, и что с
+    этим делать (причина от Ollama, если она её назвала)."""
+    fast = f"за {max(1, round(t_first))} с" if isinstance(t_first, (int, float)) else "сразу"
+    why = (cc.get("diag") or "").strip()
+    return (f"Облако Dewiar ответило {fast}, а «{cc.get('own') or 'своя модель'}» молчала {cc.get('waited', 0)} с — медленно "
+            f"именно модель на этом компьютере, а не Лира. " + (why + " " if why else "")
+            + "Сменить — студия → «Мозг»; своя модель пока остаётся выбранной.")
+
+
+def _rep_words(t):
+    """Слова предложения для нечёткого сравнения: от 3 букв, по первым пяти (основа без окончания: «блины» == «блинов»),
+    без связок и «поняла / хорошо»."""
+    return {w[:5] for w in re.findall(r"[a-zа-я0-9]{3,}", str(t or "").lower().replace("ё", "е"))} - _REP_FILL
+
+
+def _rep_seen(said, sent):
+    """Предложение sent пересказывает одно из сказанных (said)? Своих слов от 4, и 3/4 из них — в одном прошлом предложении."""
+    w = _rep_words(sent)
+    if len(w) < 4:
+        return False
+    for old in re.split(r"(?<=[.!?…])\s+|\n+", str(said or "")):
+        o = _rep_words(old)
+        if len(o) >= 3 and len(w & o) >= 0.75 * len(w):
+            return True
+    return False
+
+
 def repeat_head(said, new, fin=False):
-    """Начало нового шага ответа — повтор уже сказанного? (№435) -> True — повтор, False — новое, None — пока рано судить
-    (меньше 18 букв и цифр). fin — шаг закончился: судим по тому, что есть (от 10 знаков)."""
+    """Начало нового шага ответа — повтор уже сказанного? (№435) -> True — повтор, False — новое, None — пока рано судить.
+    Сначала дословно: первые 18 букв и цифр уже были. №1184 (30.11, GigaChat-2): модель пересказывает ту же мысль другими
+    словами — дословно не ловилось; тогда ждём конца первого предложения (или 140 знаков) и сравниваем по словам с каждым
+    сказанным предложением (_rep_seen). fin — шаг закончился: судим по тому, что есть (от 10 знаков)."""
     h = _rep_norm(new)
     if len(h) < 18 and not fin:
         return None
     head = h[:18]
-    return len(head) >= (10 if fin else 18) and head in _rep_norm(said)
+    if len(head) >= (10 if fin else 18) and head in _rep_norm(said):
+        return True
+    m = re.search(r"[.!?…](?:\s|$)", new or "")
+    if not m and len(new or "") < 140 and not fin:
+        return None
+    return _rep_seen(said, (new or "")[:m.end()] if m else new)
 
+
+
+def repeat_cut(said, new, fin=False):
+    """Сколько знаков в начале нового шага — повтор сказанного, и что с остальным. -> (n, verdict): первые n знаков —
+    целые предложения-повторы (не говорим); verdict для остатка — как у repeat_head (None — ждём, True — повтор, False —
+    новое). №1184: раньше повтор в начале глушил весь шаг — и новое после него («…Хочешь рецепт?») тоже терялось."""
+    new = new or ""
+    cut = 0
+    while True:
+        rest = new[cut:]
+        if not rest.strip():
+            return cut, (False if fin else None)
+        rep = repeat_head(said, rest, fin)
+        if not rep:
+            return cut, rep
+        m = re.search(r"[.!?…](?:\s|$)", rest)
+        if not m:                                   # повтор, предложение не кончилось: ждём конца (длинно — глушим)
+            return cut, (True if fin or len(rest) >= 300 else None)
+        cut += m.end()
 
 
 # Падение внутри библиотеки (faulthandler, core.crash): «Fatal Python error», «access violation», «stack overflow», а с №521/

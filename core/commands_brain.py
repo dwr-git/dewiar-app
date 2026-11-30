@@ -52,6 +52,24 @@ class BrainCommands:
                 # проверка заодно узнала, как этот сервер принимает инструменты, — запомним, чтобы не проверять снова
                 self.s.update({"llm": {"tools_modes": {key: r["tools_mode"]}}})
             return r
+        if cmd == "ask_cloud":
+            # 30.11 (владелец: «было бы удобно, если бы пользователь не сам догадывался и такие тесты делал, а система
+            # сама подсказывала»): своя модель долго молчит — в виджете «Ответить через Dewiar». Одно нажатие — согласие
+            # отдать облаку только этот вопрос: тот же вопрос — мозгу Dewiar, а после ответа — сравнение «облако за N с,
+            # своя модель молчала M с» и причина от Ollama, если она её назвала. Своя модель остаётся выбранной
+            from cloud import PROFILE_ID
+            t = getattr(self, "turn", None)
+            q = str(getattr(t, "q", "") or "") if t is not None else ""
+            if not q or not (self.s.get("llm", "profiles") or {}).get(PROFILE_ID):
+                return {"ok": False}
+            own = self.persona_llm() or {}
+            from llm import ollama_diag
+            diag = ollama_diag(own.get("base_url") or "", own.get("model") or "") if str(own.get("base_url") or "").startswith("http://") else ""
+            self._next_cloud = {"t": time.monotonic(), "text": q, "waited": int(time.monotonic() - t.t0),
+                                "own": str(own.get("model") or own.get("name") or "своя модель"), "diag": diag}
+            log.info("☁ «Ответить через Dewiar»: своя модель молчала %d с — тот же вопрос облаку", self._next_cloud["waited"])
+            threading.Thread(target=self.ask, args=(q,), name="ask-cloud", daemon=True).start()
+            return {"ok": True}
         if cmd == "own_fallback":                         # «Если своя модель не отвечает — отвечать через Dewiar» (29.10)
             on = bool(a.get("on"))
             self.s.update({"llm": {"own_fallback": on}})
