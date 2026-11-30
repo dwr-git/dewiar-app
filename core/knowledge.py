@@ -21,7 +21,7 @@ from pathlib import Path
 
 log = logging.getLogger("dewiar.knowledge")
 FOLDER = "Знания"
-EXTS = {".md", ".txt", ".html", ".htm", ".pdf", ".docx", ".odt", ".csv", ".xlsx", ".xlsm", ".ods", ".pptx"}   # таблицы и слайды — №892
+EXTS = {".md", ".txt", ".html", ".htm", ".pdf", ".docx", ".doc", ".odt", ".csv", ".xlsx", ".xlsm", ".ods", ".pptx"}   # таблицы и слайды — №892
 CHUNK, OVERLAP = 900, 150
 SCAN_WAIT = "скан без текстового слоя — распознается, когда поставлено распознавание текста"
 MAX_FILE = 60 * 1024 * 1024
@@ -30,7 +30,7 @@ README = """# Знания
 Положите сюда свои документы — инструкции, договоры, регламенты, книги, конспекты.
 Ассистент найдёт в них ответ, когда вы спросите: «что в моих документах про отпуск?».
 
-Подходят: PDF, Word (.docx), OpenOffice (.odt), текст (.txt, .md), веб-страницы (.html), таблицы .csv.
+Подходят: PDF, Word (.docx и старый .doc), OpenOffice (.odt), текст (.txt, .md), веб-страницы (.html), таблицы .csv.
 Всё остаётся на этом компьютере. Папки внутри — можно.
 """
 
@@ -116,6 +116,12 @@ def extract(p: Path, ocr=None, info=None) -> str:
             with z.open("word/document.xml" if ext == ".docx" else "content.xml") as f:
                 xml = f.read(TEXT_MAX)
         return _xml_text(xml.decode("utf-8", "replace"), "w:p" if ext == ".docx" else "text:p")
+    if ext == ".doc":                                     # №1190: старый Word 97–2003 — свой разбор (msdoc.py)
+        import msdoc
+        try:
+            return msdoc.text(p)
+        except msdoc.DocError as e:
+            raise ValueError(f"«{p.name}»: {e}") from None
     if ext in (".xlsx", ".xlsm", ".ods", ".pptx", ".xls"):   # №892 (.xls — понятная просьба пересохранить): таблицы Excel и слайды — текстом (sheets.py)
         import sheets
         return sheets.text(p)

@@ -27,14 +27,14 @@ log = logging.getLogger("dewiar.drive")
 
 FILE_MAX = 25 * 1024 * 1024
 PART = 2 * 1024 * 1024
-EXTS = {".pdf", ".docx", ".odt", ".xlsx", ".pptx", ".txt", ".md", ".csv", ".html", ".htm", ".jpg", ".jpeg", ".png", ".webp"}
+EXTS = {".pdf", ".docx", ".doc", ".odt", ".xlsx", ".pptx", ".txt", ".md", ".csv", ".html", ".htm", ".jpg", ".jpeg", ".png", ".webp"}
 EVERY = 300                      # обычный обмен — раз в 5 минут
 
 
 def kind_of(name):
     """Вид файла для плитки: pdf, doc, sheet, slides, text, image."""
     e = Path(name).suffix.lower()
-    return {".pdf": "pdf", ".docx": "doc", ".odt": "doc", ".xlsx": "sheet", ".csv": "sheet", ".pptx": "slides",
+    return {".pdf": "pdf", ".docx": "doc", ".doc": "doc", ".odt": "doc", ".xlsx": "sheet", ".csv": "sheet", ".pptx": "slides",
             ".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image"}.get(e, "text")
 
 

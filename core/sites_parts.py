@@ -256,7 +256,15 @@ def menu_with_blog(site, c):
     """Меню + «Статьи», когда на сайте есть опубликованные статьи (0.93; в предпросмотре студии — нет: /blog/ там не открыть)."""
     m = menu_items(site, c)
     if c.mode != "preview" and ((site.get("blog") or {}).get("live") or 0) > 0:
-        m = m[:7] + [("Статьи", "/blog/", c.page_i == -2)]
+        href = "/blog/"
+        if c.mode != "publish":
+            # №1191 (30.11, Mac): «Открыть с диска» и архив для своего хостинга — «Статьи» вели на /blog/ от корня диска
+            # (file:///blog/ — «не удалось получить доступ к файлу»). Статьи собирает только сервер — ведём на
+            # опубликованный сайт; не опубликован — пункта нет
+            pub = str((site.get("published") or {}).get("url") or "").strip()
+            href = pub.rstrip("/") + "/blog/" if pub.startswith("https://") else ""
+        if href:
+            m = m[:7] + [("Статьи", href, c.page_i == -2)]
     return m
 
 

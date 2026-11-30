@@ -9,7 +9,7 @@ import sandbox as SBX
 import snapshots as SNAP
 from tasks_base import LIST_MAX
 
-DOC_EXT = {".pdf", ".docx", ".odt", ".xlsx", ".pptx"}   # file_read и file_grep читают их текст (Б10, 17.11)
+DOC_EXT = {".pdf", ".docx", ".doc", ".odt", ".xlsx", ".pptx"}   # file_read и file_grep читают их текст (Б10, 17.11)
 DOC_MAX = 60 << 20                                       # больше — не разбираем целиком
 DOC_PAGES = 600                                          # страниц PDF — не больше
 
@@ -152,8 +152,8 @@ class FilesMixin:
             text = "\n".join(f"=== стр. {i} ===\n{x.strip()}" for i, x in enumerate(pages, 1))
         else:
             from quality_files import file_text
-            text = file_text(p)
-            if p.suffix.lower() in (".docx", ".odt"):
+            text = file_text(p) if p.suffix.lower() != ".doc" else ""
+            if p.suffix.lower() in (".docx", ".odt", ".doc"):
                 import knowledge
                 try:
                     text = knowledge.extract(p) or text      # абзацы — строками (file_text сливает их в одну строку)

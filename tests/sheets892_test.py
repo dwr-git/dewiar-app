@@ -163,7 +163,7 @@ ok("loads_args(c[\"args\"])" in src, "поток модели читает ар�
 cj = (ROOT / "ui/studio/core.js").read_text(encoding="utf-8")
 ok('typeof loadChat === "function"' in cj, "нажатие «Чата» раньше chat.js не роняет страницу")
 html = (ROOT / "ui/settings.html").read_text(encoding="utf-8")
-ok('id="kn-file" multiple accept=".pdf,.docx,.odt,.xlsx' in html, "«Мои файлы» → «Добавить файлы…» принимает Excel")
+ok('id="kn-file" multiple accept=".pdf,.docx,.doc,.odt,.xlsx' in html, "«Мои файлы» → «Добавить файлы…» принимает Excel")
 
 # №1153 (28.11): копейки в больших суммах не теряются; хвосты float — убираются, как в Excel
 import sheets as _SH  # noqa: E402
