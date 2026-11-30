@@ -23,7 +23,7 @@ css = (ROOT / "ui/assets/skins.css").read_text(encoding="utf-8")
 ok('{ id: "vision", name: "Полночь"' in js and "Вижн" not in js, "«Вижн» → «Полночь» (тот же id)")
 ok(len(re.findall(r'\{ id: "', js)) == 27, f"тем в списке столько же: {len(re.findall(r'{ id: \"', js))}")
 blk = css[css.find("html body.skin-vision > #card"):css.find("\n.skin-vision {")]
-ok("#a49d94" not in css and "#0c0e15" in blk and "rgba(74,86,150" in blk, "фон — сине-чёрный с холодным отсветом, без тёплого серого")
+ok("#a49d94" not in css and "#101117" in blk and "rgba(72,76,112" in blk and "grain" not in blk, "фон — как «Пульт»: графит с сиреневым отсветом, без зерна и тёплого серого")
 hud = (ROOT / "ui/hud.html").read_text(encoding="utf-8")
 m = re.search(r"#b-pad\.on, #b-play\.on \{([^}]*)\}", hud)
 ok(m and "var(--accent" not in m.group(1) and "var(--ink" in m.group(1), "открытый блокнот — цветом значков, не акцентом")

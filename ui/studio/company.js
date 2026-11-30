@@ -19,6 +19,8 @@ function coBonus(co) {
 function coFill(c) {
   const co = c && c.connected ? c.company : null;
   COMP.c = co || null;
+  COMP.cl = c || null;                                     // «Компания» без компании — экран запуска (coLaunch)
+  const nb = $('nav button[data-p="team"]'); if (nb && co && co.role === "owner") nb.hidden = false;   // руководителю — всегда в меню
   const box = $("#cc-co"), join = $("#cc-join");
   if (!box || !join) return;
   join.hidden = !!co || !c || !c.connected || !!c.site || !!c.account;          // по аккаунту сайта в компанию не входят
@@ -64,29 +66,32 @@ $("#cc-join-go") && ($("#cc-join-go").onclick = async () => {
   } catch (e) { r.className = "res bad"; r.textContent = e.message; }
   finally { $("#cc-join-go").disabled = false; }
 });
-/* «Создать компанию» (18.11, владелец: «минимум ручных настроек»): руководитель заводит её сам; по желанию его баланс — в котёл */
-$("#cc-new-go") && ($("#cc-new-go").onclick = async () => {
-  const r = $("#cc-new-res"), name = $("#cc-new-name").value.trim();
-  if (name.length < 2) { r.className = "res bad"; r.textContent = "Напишите название компании"; $("#cc-new-name").focus(); return; }
+/* «Создать компанию» (18.11, владелец: «минимум ручных настроек»): руководитель заводит её сам; по желанию его баланс — в котёл.
+   30.11 (владелец: «в видео — Мозг → создать компанию, а такого нет… причём тут Мозг?»): создаётся на экране «Компания»
+   (coLaunch), в «Мозге» — только вход по коду для сотрудника */
+async function coCreate(name, move, r, btn) {
+  if (name.length < 2) { r.className = "res bad"; r.textContent = "Напишите название компании"; return false; }
   if (!await ask(`Создать компанию «${name}»? Вы станете её руководителем: ответы Лиры у вас и у сотрудников будут списываться с баланса компании`
-    + ($("#cc-new-mv").checked ? ", а ваш нынешний баланс перейдёт на него." : ". Ваш баланс останется вашим, баланс компании пополняется оплатой."), { ok: "Создать" })) return;
-  $("#cc-new-go").disabled = true;
+    + (move ? ", а ваш нынешний баланс перейдёт на него." : ". Ваш баланс останется вашим, баланс компании пополняется оплатой."), { ok: "Создать" })) return false;
+  btn.disabled = true;
   try {
-    const x = await core.call("cloud_company", { op: "create", name, move: $("#cc-new-mv").checked });
+    const x = await core.call("cloud_company", { op: "create", name, move: !!move });
     r.className = "res ok"; r.textContent = x.message || "Компания создана";
-    $("#cc-new-name").value = "";
     setTimeout(() => core.call("cloud_status", { refresh: true }).then(cloudFill).catch(() => {}), 400);
-  } catch (e) { r.className = "res bad"; r.textContent = e.message; }
-  finally { $("#cc-new-go").disabled = false; }
-});
-$("#cc-new-name") && ($("#cc-new-name").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("#cc-new-go").click(); } });
+    return true;
+  } catch (e) { r.className = "res bad"; r.textContent = e.message; return false; }
+  finally { btn.disabled = false; }
+}
+$("#cc-new-open") && ($("#cc-new-open").onclick = () => { const b = $('nav button[data-p="team"]'); if (b) { b.hidden = false; b.click(); } });
 $("#cc-join-code") && ($("#cc-join-code").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("#cc-join-go").click(); } });
 
 /* ---------- «Поручения» → «Компания» (руководитель) ---------- */
 function coTeam(force) {
   const box = $("#tm-co"); if (!box) return;
   const co = COMP.c;
-  if (!co || co.role !== "owner") { box.hidden = true; box.innerHTML = ""; COMP.sig = ""; return; }
+  if (!co && COMP.cl) { coLaunch(box, force); return; }
+  if (!co || co.role !== "owner") { box.hidden = true; box.innerHTML = ""; COMP.sig = ""; document.body.classList.remove("co-none"); return; }
+  document.body.classList.remove("co-none");
   box.hidden = false;
   // перерисовка — только когда данные изменились и человек ничего не вводит (баланс обновляется часто: иначе стирались бы
   // набранное имя в «Пригласить» и лимит в поле)
@@ -101,7 +106,7 @@ function coTeam(force) {
   const seats = co.seats || [], inv = co.invites || [];
   const max = Math.max(0.0001, ...seats.map(s => +s.spent_month || 0), ...seats.map(s => +s.lim || +co.lim_default || 0));
   const left = +co.left || 0, full = Math.max(left, left + seats.reduce((a, s) => a + (+s.spent_month || 0), 0));
-  box.innerHTML = coSteps(co, team) + `<div class="co-head">
+  box.innerHTML = coSteps(co, team) + coPulse(co, team) + `<div class="co-head">
       <div class="co-t"><b>Компания «${coEsc(co.name)}»</b><span>Один баланс на всю компанию: каждый просто пользуется Лирой, ответы списываются отсюда сами. Ниже — сколько потратил каждый; разговоров сотрудников здесь не видно.</span></div>
       <div class="co-left"><b>${coNum(left)}</b><span>тал. на балансе</span><i class="co-bar"><i style="width:${Math.max(left > 0 ? 2 : 0, Math.min(100, left / full * 100))}%"></i></i>
         ${coBonus(co) ? `<small>${coEsc(coBonus(co).trim())}</small>` : ""}</div>
@@ -131,6 +136,89 @@ function coTeam(force) {
   $$("#tm-co [data-un]").forEach(b => b.onclick = () => coOp({ op: "uninvite", code: b.dataset.un }, "Код отменён"));
 }
 
+/* «Пульс компании» (30.11, владелец: «небольшую инфографику… чтобы каждый шаг вызывал эстетическое удовольствие»):
+   поручения полоской по состояниям, люди на связи, каналы для клиентов — три плитки, каждая ведёт туда, где это делается */
+function coPulse(co, team) {
+  const t = team.tasks || [], cnt = (f) => t.filter(f).length;
+  const nw = cnt(x => x.state === "new"), wk = cnt(x => x.state === "work"), dn = cnt(x => x.state === "done" || x.state === "ok"), mv = cnt(x => x.state === "moved");
+  const all = Math.max(1, nw + wk + dn + mv), seg = (n, c) => n ? `<i class="${c}" style="flex:${n}"></i>` : "";
+  const seats = co.seats || [], live = seats.filter(s => s.seen && Date.now() / 1000 - s.seen < 86400).length;
+  const r = (COMP.sc && COMP.sc.remote) || null;
+  const ch = (on, t1) => `<li class="${on ? "on" : ""}"><i aria-hidden="true"></i>${t1}</li>`;
+  return `<div class="cz-pulse">
+    <button type="button" class="cz-tile" data-go="board"><small>Поручения</small><b>${nw + wk + dn + mv}</b>
+      <span class="cz-stack" aria-hidden="true">${seg(nw, "n")}${seg(wk, "w")}${seg(dn, "d")}${seg(mv, "m")}${nw + wk + dn + mv ? "" : '<i class="z" style="flex:1"></i>'}</span>
+      <em>${t.length ? `новых ${nw} · в работе ${wk} · сделано ${dn}${mv ? ` · перенесено ${mv}` : ""}` : "поручите голосом: «поручи Анне…»"}</em></button>
+    <button type="button" class="cz-tile" data-go="people"><small>Люди</small><b>${seats.length}</b>
+      <span class="cz-dots" aria-hidden="true">${seats.slice(0, 12).map(s => `<i class="${s.seen && Date.now() / 1000 - s.seen < 86400 ? "on" : ""}"></i>`).join("")}</span>
+      <em>${live} на связи за сутки${(co.invites || []).length ? ` · ждут входа ${(co.invites || []).length}` : ""}</em></button>
+    <button type="button" class="cz-tile" data-go="chat"><small>Клиенты пишут</small><b>${(r ? 1 : 0) + (r && r.tg ? 1 : 0)}<span>из 2</span></b>
+      <ul class="cz-ch">${ch(!!r, "чат на сайте")}${ch(!!(r && r.tg), "бот в Telegram")}</ul></button>
+  </div>`;
+}
+
+/* Кольцо хода запуска — n из m (инфографика: каждый шаг заметно двигает кольцо) */
+function coRing(n, m) {
+  const p = Math.round(n / Math.max(1, m) * 100);
+  return `<div class="cz-ring" style="--p:${p}" role="img" aria-label="Готово ${n} из ${m}"><b>${n}<small>из ${m}</small></b></div>`;
+}
+
+/* Экран «Компания», пока её нет (30.11, по макету, утверждён владельцем): что это даст и четыре шага; первый — прямо здесь.
+   Сотруднику — вход по коду руководителя тут же. Выбранное — оттенком и тенью, без обводок (владелец 30.11) */
+function coLaunch(box, force) {
+  const c = COMP.cl || {}, team = (typeof TM !== "undefined" && TM) || {};
+  const can = !!(c.connected && !c.site && !c.account);
+  const sig = JSON.stringify(["launch", can, +c.balance > 0]);
+  document.body.classList.toggle("co-none", !((team.members || []).length));
+  if (!force && sig === COMP.sig && box.innerHTML) return;
+  if (!force && box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
+  COMP.sig = sig; box.hidden = false;
+  const step = (n, t, d, body, cls) => `<li class="${cls || ""}"><i aria-hidden="true">${n}</i><span><b>${t}</b><small>${d}</small>${body || ""}</span></li>`;
+  box.innerHTML = `<div class="cz-launch">
+      <div class="cz-hero"><div class="cz-hero-t"><h2>Лира для компании</h2>
+        <p>Одно место для руководителя: сотрудники получают поручения на телефон, клиентам отвечают чат на вашем сайте и бот
+          в Telegram, заявки и расход — здесь. Каждый просто пользуется Лирой, а платит компания.</p>
+        <button class="cz-vid" type="button" data-lesson="30"><i aria-hidden="true"></i>Урок 30 · как это устроено</button></div>
+        ${coRing(0, 4)}</div>
+      <ol class="cz-path">
+        ${step(1, "Назовите компанию", can ? "Вы станете руководителем. Баланс — один на всех, вы видите расход каждого." : "Сначала подключите модели Dewiar в «Мозге» — компания работает на них.",
+          can ? `<div class="cz-row"><input type="text" id="cz-name" maxlength="80" placeholder="Например, «Электро Плюс»" aria-label="Название компании"><button class="btn primary" id="cz-go">Создать</button></div>`
+            + (+c.balance > 0 ? `<label class="chk cz-mv"><input type="checkbox" id="cz-mv" checked><span>Перенести мой баланс на счёт компании</span></label>` : "")
+            + `<p class="res" id="cz-res"></p>`
+          : `<div class="cz-row"><button class="btn primary" id="cz-brain">Открыть «Мозг»</button></div>`, "now")}
+        ${step(2, "Пригласите сотрудников", "Имя и чем занят — получите ссылку. Сотрудник открывает её на телефоне, ставить ничего не нужно.")}
+        ${step(3, "Откуда придут клиенты", "Чат на ваш сайт и бот в Telegram: Лира отвечает клиентам, заявки приходят сюда и сразу становятся поручениями.")}
+        ${step(4, "Расскажите Лире о компании", "Цены, услуги, адрес и часы работы — по ним она отвечает клиентам и сотрудникам.")}
+      </ol>
+      <details class="cz-emp"><summary>Вы сотрудник? Войдите по коду от руководителя</summary>
+        <div class="cz-row"><input type="text" id="cz-code" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" spellcheck="false" aria-label="Код компании"><button class="btn" id="cz-join">Войти</button></div>
+        <p class="res" id="cz-jres"></p></details>
+    </div>`;
+  const go = $("#cz-go");
+  if (go) {
+    const run = () => coCreate($("#cz-name").value.trim(), $("#cz-mv") ? $("#cz-mv").checked : false, $("#cz-res"), go);
+    go.onclick = run;
+    $("#cz-name").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); run(); } };
+  }
+  const br = $("#cz-brain"); if (br) br.onclick = () => { const b = $('nav button[data-p="brain"]'); if (b) b.click(); };
+  $("#cz-join").onclick = async () => {
+    const r = $("#cz-jres"), code = $("#cz-code").value.trim();
+    if (!/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(code)) { r.className = "res bad"; r.textContent = "Код — 8 знаков, как его дал руководитель: XXXX-XXXX"; return; }
+    try { const x = await core.call("cloud_company", { op: "join", code }); r.className = "res ok"; r.textContent = x.message || "Вы в компании";
+      setTimeout(() => core.call("cloud_status", { refresh: true }).then(cloudFill).catch(() => {}), 400); }
+    catch (e) { r.className = "res bad"; r.textContent = e.message; }
+  };
+  const v = $(".cz-vid", box); if (v) v.onclick = () => coLesson();
+}
+async function coLesson() {                              // урок «Лира для компании» — прямо отсюда, в окне уроков
+  try {
+    const all = typeof lsList === "function" ? await lsList() : [];
+    const l = all.find(x => +x.n === 30) || (typeof lsFor === "function" ? (await lsFor("team"))[0] : null);
+    if (l && typeof lsPlay === "function") { lsPlay(l); return; }
+  } catch (e) { /* ниже — подсказка */ }
+  toast("Урок 30 «Лира для компании» — «Обучение» → «Видеоуроки»", 4000);
+}
+
 /* «Запуск компании» (18.11, мастер «Лира для компании» из документа пилота): пять шагов — галочки по настоящим данным,
    кнопки ведут в те места, где это уже есть («Чат для сайта», приглашение, «Заявки — поручать»). Нового раздела нет;
    всё готово — одна строка. Состояние чата для сайта — sitechat_get один раз (и после его публикации). */
@@ -140,18 +228,20 @@ function coSteps(co, team) {
   const r = (sc && sc.remote) || null;
   const steps = [
     ["Компания", `«${co.name}» заведена, на балансе — ${coNum(co.left)} тал.`, true, ""],
-    ["Знания", r && (sc.kb_chars || r.kb_chars) ? "консультант знает цены и услуги — спросите его как клиент" : "впишите цены, услуги, адрес и часы работы — по ним Лира отвечает клиентам", !!(r && (sc.kb_chars || r.kb_chars)), "chat"],
-    ["Каналы", r ? (r.tg ? `сайт и Telegram-бот ${r.tg}` : "ссылка и окно для сайта готовы; подключите и Telegram-бота") : "ссылка для сайта и свой бот в Telegram — клиенты пишут, Лира отвечает", !!(r && r.tg), "chat"],
     ["Люди", co.seats_n > 1 ? `в компании ${co.seats_n} — поручения и ответы Лиры за счёт компании` : "пригласите сотрудников — одна ссылка на каждого", co.seats_n > 1, "inv"],
+    ["Каналы", r ? (r.tg ? `сайт и Telegram-бот ${r.tg}` : "ссылка и окно для сайта готовы; подключите и Telegram-бота") : "ссылка для сайта и свой бот в Telegram — клиенты пишут, Лира отвечает", !!(r && r.tg), "chat"],
+    ["Знания", r && (sc.kb_chars || r.kb_chars) ? "консультант знает цены и услуги — спросите его как клиент" : "впишите цены, услуги, адрес и часы работы — по ним Лира отвечает клиентам", !!(r && (sc.kb_chars || r.kb_chars)), "chat"],
     ["Заявки", team.leads_to ? `поручаются: ${((team.members || []).find(m => m.id === team.leads_to) || {}).name || ""}` : "выберите, кому поручать заявки клиентов", !!team.leads_to, "leads"],
   ];
   const n = steps.filter(x => x[2]).length;
   if (n === steps.length) return `<p class="cz-ready"><i aria-hidden="true"></i>Компания запущена: знания, каналы, люди и заявки на месте.</p>`;
-  return `<div class="cz-steps"><div class="cz-steps-h"><b>Запуск компании</b><span>${n} из ${steps.length}</span></div><ol>`
-    + steps.map(([t, d, done, go]) => `<li class="${done ? "on" : ""}"><i aria-hidden="true"></i><span><b>${t}</b><small>${coEsc(d)}</small></span>`
-      + (!done && go ? `<button class="btn small" data-go="${go}">${go === "inv" ? "Пригласить" : go === "leads" ? "Выбрать" : "Открыть"}</button>` : "") + `</li>`).join("") + `</ol></div>`;
+  const first = steps.findIndex(x => !x[2]);                 // следующий шаг — приподнят и подсвечен оттенком, без обводки
+  return `<div class="cz-steps"><div class="cz-steps-h"><span><b>Запуск компании</b><small>Осталось ${steps.length - n} — каждый шаг здесь же, в один клик</small></span>${coRing(n, steps.length)}</div><ol>`
+    + steps.map(([t, d, done, go], i) => `<li class="${done ? "on" : i === first ? "now" : ""}"><i aria-hidden="true">${done ? "" : i + 1}</i><span><b>${t}</b><small>${coEsc(d)}</small></span>`
+      + (!done && go ? `<button class="btn small${i === first ? " primary" : ""}" data-go="${go}">${go === "inv" ? "Пригласить" : go === "leads" ? "Выбрать" : "Открыть"}</button>` : "") + `</li>`).join("") + `</ol></div>`;
 }
 function coGo(go) {
+  if (go === "board" || go === "people") { const b = $(`#tm-tabs button[data-t="${go}"]`); if (b && !$("#tm-tabs").hidden) { b.click(); b.scrollIntoView({ block: "start", behavior: "smooth" }); } return; }
   if (go === "chat") { COMP.sc = undefined; const n = $('nav button[data-p="sitechat"]'); if (n) { n.hidden = false; n.click(); } return; }
   if (go === "inv") { coInvite(); $("#co-new").scrollIntoView({ block: "center", behavior: "smooth" }); return; }
   if (go === "leads") { const s = $("#co-leads"); if (s) { s.scrollIntoView({ block: "center", behavior: "smooth" }); s.focus(); } }

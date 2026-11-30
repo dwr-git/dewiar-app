@@ -31,13 +31,13 @@ function tmRender() {
   $("#tm-tabs").hidden = !on; $("#tm-new").hidden = !on || !d.members.length;
   ["board", "people", "how"].forEach(t => { const w = $(t === "board" ? "#tm-boardwrap" : t === "people" ? "#tm-peoplewrap" : "#tm-howwrap"); w.hidden = !on || TM_TAB !== t; });
   $$("#tm-tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === TM_TAB));
-  $("#tm-h").textContent = on && d.company ? d.company : "Поручения";
+  $("#tm-h").textContent = on && d.company ? `Компания «${d.company}»` : "Компания";   // 30.11: «Поручения» → «Компания» (company.js coLaunch)
   const now = new Date(), joined = d.members.filter(m => m.joined).length;
   $("#tm-sub").textContent = on
     ? (d.members.length ? `${tmWord(joined, "сотрудник", "сотрудника", "сотрудников")} на связи${d.members.length > joined ? ` · ещё ${d.members.length - joined} ждём` : ""} · сегодня ${TM_WD[now.getDay()]}, ${now.getDate()} ${TM_MON[now.getMonth()]}`
       : "Добавьте сотрудников — и поручайте голосом или кнопкой «Поручить».")
       + (d.problem ? ` · ⚠ ${d.problem}` : "")
-    : "Поручения сотрудникам — в приложении Dewiar, Telegram или MAX: берут, делают с фото, переносят с причиной.";
+    : "Сотрудники и поручения, клиенты, чат на сайт и бот, общий баланс — всё для руководителя в одном месте.";
   const dot = $("#team-dot"); if (dot) dot.classList.toggle("on", d.tasks.some(t => t.state === "done" || t.state === "moved"));
   if (!on) return;
   tmBoard(); tmDetail(); tmPeople(); tmHow();

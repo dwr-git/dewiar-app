@@ -5287,6 +5287,63 @@ html.st-light .ch-chip, html.st-light .ch-chip i { background: color-mix(in srgb
 .co-link span { flex-basis: 100%; } .co-link code { flex: 1; min-width: 0; font-size: 13px; letter-spacing: 0; line-height: 1.4; word-break: break-all; }
 .co-new .hint { flex-basis: 100%; margin: 0; }
 @media (max-width: 720px) { .co-seats li { grid-template-columns: 1fr; gap: 6px; } .co-act { justify-content: flex-start; } .co-left { text-align: left; } }
+/* «Компания» (30.11, по макету, утверждён владельцем): экран запуска и кольцо хода. Выбранное и следующий шаг — оттенком
+   и тенью (приподнят), без обводок — так хочет владелец */
+body.co-none #p-team :is(#tm-tabs, #tm-setup, #tm-new, #tm-boardwrap, #tm-peoplewrap, #tm-howwrap) { display: none !important; }
+.cz-launch { display: flex; flex-direction: column; gap: 18px; }
+.cz-hero { display: flex; gap: 24px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.cz-hero-t { flex: 1 1 360px; min-width: 0; }
+.cz-hero h2 { margin: 0 0 6px; font: 600 22px/1.25 "Unbounded", "Manrope", sans-serif; text-wrap: balance; }
+.cz-hero p { margin: 0; max-width: 62ch; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.cz-vid { margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0; font: 600 13px/1 inherit;
+  color: var(--ink); cursor: pointer; opacity: .9; } .cz-vid:hover { opacity: 1; }
+.cz-vid i { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; box-shadow: var(--raise-s, none); }
+.cz-vid i::after { content: ""; margin-left: 2px; border-left: 7px solid #fff; border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent; }
+.cz-ring { --p: 0; flex: none; position: relative; width: 86px; height: 86px; border-radius: 50%; display: grid; place-items: center; }
+.cz-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(var(--good, #3bbf8a) calc(var(--p) * 1%), color-mix(in srgb, var(--muted) 18%, transparent) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px)); }
+.cz-ring b { position: relative; display: grid; place-content: center; text-align: center; font: 600 22px/1 "Unbounded", "Manrope", sans-serif;
+  font-variant-numeric: tabular-nums; }
+.cz-ring small { display: block; margin-top: 3px; font: 500 11px/1 "Manrope", sans-serif; color: var(--muted); }
+.cz-steps-h .cz-ring { width: 62px; height: 62px; } .cz-steps-h .cz-ring::before { -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); } .cz-steps-h .cz-ring b { font-size: 16px; }
+.cz-steps-h > span { display: flex; flex-direction: column; gap: 3px; } .cz-steps-h > span small { font-size: 12.5px; color: var(--muted); }
+.cz-steps-h { align-items: center; }
+.cz-path { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.cz-path li, .cz-steps li { border-radius: 16px; transition: background .25s, box-shadow .25s; }
+.cz-path li { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; background: color-mix(in srgb, var(--muted) 6%, transparent); }
+.cz-path li > i, .cz-steps li > i { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font: 700 12.5px/1 "Manrope", sans-serif;
+  font-style: normal; color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); box-shadow: none; }
+.cz-path li > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cz-path li b { font-size: 15px; } .cz-path li small { font-size: 13px; line-height: 1.5; color: var(--muted); }
+.cz-path li.now, .cz-steps li.now { background: color-mix(in srgb, var(--accent) 12%, var(--glass, transparent)); box-shadow: var(--raise-s, 0 10px 24px -16px rgba(0,0,0,.45)); }
+.cz-path li.now > i, .cz-steps li.now > i { background: var(--accent); color: #fff; }
+.cz-steps li { padding: 6px 10px; } .cz-steps li.now { padding: 10px; }
+.cz-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; } .cz-row input { flex: 1 1 240px; max-width: 380px; min-width: 0; }
+.cz-mv { margin-top: 8px; font-size: 12.5px; } .cz-launch .res { margin: 6px 0 0; }
+.cz-emp { font-size: 13px; color: var(--muted); } .cz-emp > summary { cursor: pointer; list-style: none; width: max-content; }
+.cz-emp > summary::-webkit-details-marker { display: none; } .cz-emp[open] > summary { color: var(--ink); }
+.cz-emp input { max-width: 170px; font: 600 14px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; }
+@property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
+.cz-ring { animation: czFill .9s cubic-bezier(.2,.7,.2,1); } @keyframes czFill { from { --p: 0; } }
+.cz-pulse { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 2px 0 6px; }
+@media (max-width: 860px) { .cz-pulse { grid-template-columns: 1fr; } }
+.cz-tile { border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 14px 16px; border-radius: 18px; min-width: 0;
+  background: color-mix(in srgb, var(--muted) 6%, transparent); display: flex; flex-direction: column; gap: 6px; transition: background .2s, box-shadow .2s, transform .2s; }
+.cz-tile:hover { background: color-mix(in srgb, var(--accent) 8%, var(--glass, transparent)); box-shadow: var(--raise-s, 0 10px 24px -16px rgba(0,0,0,.4)); transform: translateY(-1px); }
+.cz-tile small { font-size: 12px; color: var(--muted); } .cz-tile em { font-style: normal; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.cz-tile > b { font: 600 26px/1 "Unbounded", "Manrope", sans-serif; font-variant-numeric: tabular-nums; } .cz-tile > b span { font: 500 13px/1 "Manrope", sans-serif; color: var(--muted); margin-left: 6px; }
+.cz-stack { display: flex; gap: 3px; height: 8px; } .cz-stack i { border-radius: 99px; min-width: 6px; }
+.cz-stack .n { background: #8b9cff; } .cz-stack .w { background: #f0b14a; } .cz-stack .d { background: var(--good, #3bbf8a); } .cz-stack .m { background: #ef8a7a; }
+.cz-stack .z { background: color-mix(in srgb, var(--muted) 16%, transparent); }
+.cz-dots { display: flex; gap: 5px; flex-wrap: wrap; } .cz-dots i { width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 22%, transparent); }
+.cz-dots i.on { background: var(--good, #3bbf8a); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good, #3bbf8a) 18%, transparent); }
+.cz-ch { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.cz-ch li { display: flex; align-items: center; gap: 8px; } .cz-ch i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--muted) 30%, transparent); }
+.cz-ch li.on { color: var(--ink); } .cz-ch li.on i { background: var(--good, #3bbf8a); }
+@media (prefers-reduced-motion: reduce) { .cz-ring, .cz-path li, .cz-steps li, .cz-tile { transition: none; animation: none; } }
 
 /* «Рентген» ответа (studio/xray.js, план «Качество» 21.11): плёнка рентгена — тёмная пластина, ход ответа светящейся цепочкой
    узлов; цвет узла — итог шага (бирюза — хорошо, янтарь — поправила, коралл — не вышло, тусклый — не понадобилось).
