@@ -288,8 +288,11 @@ ACCESS_RX = re.compile(r"Permission denied|PermissionError|Отказано в �
 def _clean(name):
     """Название задачи -> допустимое имя папки (Windows запрещает \\/:*?"<>|), не длиннее 60 символов, без пробелов и точек
     по краям: Windows их срезает, и путь к «план.md» не совпадал с папкой (пакет 22.10: FileNotFoundError в синхронизации)."""
-    name = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", name or "").strip()
-    return re.sub(r"\s+", " ", name)[:60].strip(" .") or "задача"
+    name = re.sub(r"\s+", " ", re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", name or "")).strip()
+    if len(name) > 60:      # №1211 (30.11): «…внести в базу з» — обрезаем по слову, а не посреди
+        cut = name[:61]
+        name = re.sub(r"(?:\s+\S{1,2})+$", "", cut[:cut.rfind(" ")]) if cut.rfind(" ") >= 30 else name[:60]   # и без «в», «и» в хвосте
+    return name.strip(" .,;—-") or "задача"
 
 
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)

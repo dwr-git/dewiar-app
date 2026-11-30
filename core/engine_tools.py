@@ -125,6 +125,9 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
             # дальше за ход — коротко; команда «только посмотреть» — можно ответить «всегда»: такие на этом сервере
             # дальше без вопроса (тот же выбор, что в студии → «Серверы» → «спрашивать только изменения»).
             ro = name == "server_run" and not force and self.toolbox.server_readonly(args)
+            # №1213 (30.11, «Домашний кинотеатр»: «каждый раз просит разрешение на плагин… как включить один раз»): действие
+            # плагина — тоже «всегда»: это действие этого плагина дальше без вопроса (studio → «Безопасность» — вернуть вопрос)
+            plug = not force and not ro and bool(getattr(self, "mcp", None)) and self.mcp.has(name) and not why and not warn_q
             n_conf = getattr(turn, "confirms", 0)
             turn.confirms = n_conf + 1
             if not force and not n_conf and not br_strict and self._just_agreed(turn):
@@ -134,9 +137,12 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
                 ok = True
             else:
                 turn.asking = title or name                 # №625–628: что ждёт разрешения (если перебьют на вопросе)
-                ok = self._confirm(turn, question, sentences, always=ro, again=n_conf)
+                ok = self._confirm(turn, question, sentences, always="plugin" if plug else ro, again=n_conf)
                 turn.asking = ""
-            if ok == "always":
+            if ok == "always" and plug:
+                self.s.update({"tools": {"confirm": {name: False}}})
+                log.info("🧩 «%s» — дальше без вопроса (ответили «всегда»)", title or name)
+            elif ok == "always":
                 try:
                     srv = self.toolbox.hooks["servers"]
                     s_ = srv.find(str(args.get("server") or ""))

@@ -407,6 +407,7 @@
   "rest_state",
   "rest_toggle",
   "say",
+  "scene_weather",
   "screenshot_attach",
   "security_set",
   "security_state",

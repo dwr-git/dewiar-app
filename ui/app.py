@@ -416,6 +416,7 @@ CAPTURE_RADIUS = 24
 CAPTURE_BAR, CAPTURE_BTNS = 58, 60       # заголовок окна идеи (capture.html, header): высота и место под крестик справа
 ALARM_RADIUS = 26
 SNIP_TITLE = "Dewiar — вырезать с экрана"
+SCENE_TITLE = "Dewiar — образы"
 PAD_TITLE = "Dewiar — блокнот"
 PAD_W, PAD_MIN_H, PAD_GAP, PAD_RADIUS = 440, 520, 14, 22   # блокнот у виджета (pad.html): ширина, высота не меньше, зазор
 PAD_W_MIN, PAD_W_MAX, PAD_H_MIN = 320, 1100, 300   # пределы своего размера листа (растягивают за нижний уголок), px при 100 %
@@ -3065,6 +3066,74 @@ class Api:
             print(f"Окно «Вырезать с экрана»: {e}", file=sys.stderr)
             return False
 
+    def scene_open(self, mode="music"):
+        """«Образы» во весь экран (30.11; люди: «как скринсейвер, когда музыка играет — для релакса»): кнопка ⤢ во вкладке
+        «Образы» блокнота. Окно одно (уже открыто — показать), невидимое, пока страница не подняла сцену (scene_show)."""
+        import threading
+        from urllib.parse import quote
+        if getattr(self, "_scene", None) is not None:
+            self._focus_title(SCENE_TITLE)
+            return True
+        self._scene = "opening"
+        mode = mode if mode in ("music", "calm", "breath", "guess") else "music"
+
+        def make():
+            import webview
+            try:
+                url, bridge = self._bridged(self._url("scene.html", "&mode=" + quote(mode)))
+                win = webview.create_window(SCENE_TITLE, url, width=1280, height=800, frameless=True, easy_drag=False, on_top=True,
+                                            focus=True, hidden=True, resizable=True, background_color="#0b0c16", js_api=bridge, **_no_shadow())
+            except Exception as e:  # noqa: BLE001
+                print(f"Окно «Образы»: {e}", file=sys.stderr)
+                self._scene = None
+                return
+            self._scene = win
+            win.events.closed += lambda *a: setattr(self, "_scene", None) if getattr(self, "_scene", None) is win else None
+        threading.Thread(target=make, daemon=True).start()
+        return True
+
+    def scene_show(self):
+        """Сцена готова — окно на весь монитор, поверх всех и в фокусе (как «Вырезать с экрана»)."""
+        win = getattr(self, "_scene", None)
+        if win is None or win == "opening":
+            return False
+        try:
+            if WIN:
+                win.show()
+                hw = winshell.hwnd(SCENE_TITLE)
+                mon = winshell.monitor_area(hw) if hw else None
+                if mon:
+                    l, t, r, b = mon
+                    win.resize(int(round(r - l)), int(round(b - t)))
+                    winshell.move(hw, l, t)
+                return True
+
+            def run():
+                from gi.repository import Gtk
+                gw = next((g for g in Gtk.Window.list_toplevels() if g.get_title() == SCENE_TITLE), None)
+                if gw is None:
+                    return False
+                gw.show_all()
+                gw.fullscreen()
+                _present(gw)
+                return True
+            if not self._gtk(run, timeout=5):
+                win.show()
+            return True
+        except Exception as e:  # noqa: BLE001
+            print(f"Окно «Образы»: {e}", file=sys.stderr)
+            return False
+
+    def scene_close(self):
+        """Esc, двойной щелчок или ✕ — окно убрать (вкладка блокнота оживёт сама, когда он снова в фокусе)."""
+        win, self._scene = getattr(self, "_scene", None), None
+        if win is not None and win != "opening":
+            try:
+                win.destroy()
+            except Exception:  # noqa: BLE001
+                pass
+        return True
+
     def snip_close(self, done=False):
         """Выделили (done) или отменили (Esc): окно убрать; блокнот — открыть (с вырезанным) или вернуть, как был."""
         import threading
@@ -3876,7 +3945,7 @@ JS_API = (
     "open_skills_folder", "open_url", "pad_flip", "pad_full", "pad_hide", "pad_mode_mark", "pad_resize", "pad_size",
     "pad_toggle", "pick_file", "pick_folder", "play_open", "quit_all", "resize_card", "rest_note", "rest_toggle", "restart",
     "restart_core", "run_installer", "save_copy", "save_file", "save_file_b64", "save_pos", "set_mode", "set_on_top", "set_zoom", "shot_hide",
-    "show", "show_alarm", "show_capture", "snip_close", "snip_open", "snip_show", "studio_close", "studio_max", "studio_min",
+    "scene_close", "scene_open", "scene_show", "show", "show_alarm", "show_capture", "snip_close", "snip_open", "snip_show", "studio_close", "studio_max", "studio_min",
     "to_tray", "toggle_settings", "tray_back", "update_progress",
 )
 _BRIDGE_OWN = frozenset({"pywebviewMoveWindow", "pywebviewAsyncCallback"})   # служебные вызовы pywebview (без ключа)

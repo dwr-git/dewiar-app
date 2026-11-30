@@ -139,6 +139,7 @@
   function enter() {
     if (CL.active) return;
     if (window.pultLeave) pultLeave();
+    if (window.sceneLeave) sceneLeave();
     if (document.body.classList.contains("play") && window.padMode) padMode("notes");
     CL.active = true; document.body.classList.add("cloud");
     tab.classList.add("on"); tab.setAttribute("aria-selected", "true");

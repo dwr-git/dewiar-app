@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<base href="scene.html"><script src="assets/boot.js"></script><script src="assets/i18n.data.js"></script><script src="assets/i18n.js"></script>
+<meta charset="utf-8">
+<title>Dewiar — образы</title>
+<style>
+  /* «Образы» во весь экран (30.11; люди: «на весь экран, как скринсейвер, когда музыка играет — для релакса»): то же, что
+     вкладка блокнота (ui/padscene.js, ui/assets/scene.js), но на весь монитор. Окно — ui/app.py scene_open / scene_show;
+     Esc, двойной щелчок или ✕ — назад. Курсор и кнопки прячутся, если мышь не двигать. */
+  html, body { margin: 0; height: 100%; background: #0b0c16; overflow: hidden; font-family: "Manrope", system-ui, sans-serif; }
+  #view { position: fixed; inset: 0; } body.radar #view { cursor: pointer; } body.radar.still #view { cursor: none; }
+  /* сверху слева — та же «таблетка» со списком сценариев, что во вкладке блокнота (Scene.menu); справа — ✕ */
+  #view .sc-pick { top: 20px; left: 22px; } #view .sc-pick > button { font-size: 15px; padding: 11px 15px 11px 12px; }
+  #view .sc-pick, #x { transition: opacity .6s ease; }
+  #x { position: fixed; top: 20px; right: 22px; z-index: 5; width: 42px; height: 42px; border: 0; border-radius: 999px; color: #fff; cursor: pointer; display: grid; place-items: center;
+    background: rgba(255,255,255,.13); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  #x:hover { background: rgba(255,255,255,.22); } #x svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; display: block; }
+  #act { position: fixed; right: 26px; bottom: 26px; z-index: 5; display: flex; gap: 8px; transition: opacity .6s ease; }
+  #act button { border: 0; border-radius: 13px; padding: 12px 18px; font: 600 15px/1 inherit; font-family: inherit; cursor: pointer; background: rgba(255,255,255,.16); color: #fff;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  body.still { cursor: none; } body.still #view .sc-pick, body.still #x, body.still #act { opacity: 0; pointer-events: none; }
+  #none[hidden] { display: none; }
+  #none { position: fixed; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.7); font-size: 16px; text-align: center; padding: 30px; }
+  button:focus-visible { outline: none; box-shadow: 0 0 16px rgba(139,140,247,.6); }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<button type="button" id="x" title="Назад (Esc)" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+<div id="act" hidden><button type="button" id="ans">Ответ</button><button type="button" id="read" hidden>Читать</button><button type="button" id="next">Дальше</button></div>
+<div id="none" hidden>Образы здесь не получатся: в системе включено «меньше движения» или нет ускорения графики.</div>
+<script src="assets/dewiar.js"></script>
+<script src="assets/holo.js"></script>
+<script src="assets/scene.js"></script>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const A = () => (window.pywebview && window.pywebview.api) || null;
+  let mode = (dwQuery().get("mode") || "music"), run = null, idle = 0, shown = false;
+  const close = () => { if (run) run.stop(); run = null; const a = A(); if (a && a.scene_close) a.scene_close(); else window.close(); };
+  let pick = null;
+  const marks = () => { if (!pick && window.Scene && Scene.menu) pick = Scene.menu($("#view"), { mode, full: true, onPick: (m) => { mode = m; marks(); if (run) run.mode(mode); } }); if (pick) pick.set(mode); $("#act").hidden = !["guess", "dream", "radar"].includes(mode); $("#ans").hidden = mode !== "guess"; $("#read").hidden = mode !== "radar"; document.body.classList.toggle("radar", mode === "radar"); };
+  // статья из «Радара» — в браузере, а окно образов закрываем: иначе браузер оказался бы под ним
+  const openUrl = (u) => { const a = A(); if (a && a.open_url && /^https?:\/\//i.test(u)) { a.open_url(u); close(); } };
+  let ct = 0;
+  const wake = () => { document.body.classList.remove("still"); clearTimeout(idle); idle = setTimeout(() => { if (pick && pick.open) wake(); else document.body.classList.add("still"); }, 2600); };
+  function showWin() { if (shown) return; shown = true; const a = A(); if (a && a.scene_show) a.scene_show(); }
+  async function go() {
+    if (!window.Scene || !Scene.ok()) { $("#none").hidden = false; showWin(); return; }
+    try { await Scene.ready(); } catch (e) { $("#none").hidden = false; showWin(); return; }
+    run = Scene.start($("#view"), { mode, full: true, onOpen: openUrl, onState: (x) => { $("#read").hidden = mode !== "radar" || !x.item; } });
+    if (!run) $("#none").hidden = false;
+    showWin();
+  }
+  $("#x").onclick = close; $("#ans").onclick = () => run && run.reveal(); $("#next").onclick = () => run && run.next(); $("#read").onclick = () => run && run.read();
+  $("#view").addEventListener("click", (e) => { if (mode === "radar" && run && !e.target.closest(".sc-pick")) { clearTimeout(ct); ct = setTimeout(() => run && run.read(), 300); } });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { if (pick && pick.open) pick.close(); else close(); }
+    else if (e.key === " " || e.key === "ArrowRight") { e.preventDefault(); if (run) (mode === "guess" && !run.revealed ? run.reveal() : run.next()); }
+    wake();
+  });
+  document.addEventListener("dblclick", (e) => { if (e.target.closest(".sc-pick")) return; clearTimeout(ct); close(); });
+  document.addEventListener("mousemove", wake); document.addEventListener("pointerdown", wake);
+  marks(); wake();
+  if (window.pywebview && window.pywebview.api) go(); else window.addEventListener("pywebviewready", go, { once: true });
+  setTimeout(() => { if (!run && !shown) go(); }, 2500);      // без моста (проверка в браузере) — всё равно запуститься
+})();
+</script>
+</body>
+</html>

@@ -234,6 +234,9 @@ class ServicesCommands:
         if cmd in ("reminders", "reminder_add", "reminder_update", "reminder_split", "reminder_cancel", "alarm_ack", "alarm_snooze",
                    "alarm_get", "alarm_test", "reminder_parse", "job_add", "job_run", "reminder_files", "capture_parse", "capture_save"):
             return self._reminder_cmd(cmd, a)
+        if cmd == "scene_weather":                                  # «Образы» → «Радар»: погода вперемежку с новостями (scene.js)
+            import morning                                          # город — тот же, что у «Утра»; кэш 20 мин, сцена спрашивает раз в 3 ч
+            return {"weather": morning.weather(morning.city(self), self)}
         if cmd in ("morning_get", "morning_set"):                   # «Утро с Лирой» (morning.py): карточка на главной студии
             import morning
             if cmd == "morning_set":

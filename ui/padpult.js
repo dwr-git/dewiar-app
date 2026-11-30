@@ -58,8 +58,10 @@
   function enter(auto) {
     if (!PU.on || PU.active) { if (PU.active && !auto) { PU.auto = false; } return; }
     if (document.body.classList.contains("play")) { if (auto) return; window.padMode && padMode("notes"); }
+    if (auto && document.body.classList.contains("scene")) return;   // смотрят «Образы» — Пульт сам не перебивает
     keep = ED.contains((getSelection() || {}).anchorNode || null) ? sel() : null;
     if (window.cloudLeave) cloudLeave();
+    if (window.sceneLeave) sceneLeave();             // «Образы» (ui/padscene.js)
     PU.active = true; PU.auto = !!auto; PU.touched = false;
     document.body.classList.add("pult");
     tab.classList.add("on"); tab.setAttribute("aria-selected", "true");

@@ -54,7 +54,7 @@
   body:not(.snap) .clip { transition-delay: 0s; }
 
   /* вкладки */
-  #top { display: flex; align-items: center; gap: 4px; padding: 10px 10px 6px 10px; }
+  #top { display: flex; align-items: center; gap: 3px; padding: 10px 10px 6px 10px; }
   #top > .ib { width: 28px; }   /* 1.0.23: рядом с «Пультом» встала вкладка облака — ряд чуть плотнее, чтобы листам хватило места */
   #tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; }
   #tabs::-webkit-scrollbar { display: none; }
@@ -64,6 +64,10 @@
   .tab:hover { background: var(--chip); color: var(--ink); }
   .tab.on { background: var(--chip2); color: var(--ink); box-shadow: var(--shadow); }
   .tab .x { width: 16px; height: 16px; border-radius: 6px; display: grid; place-items: center; opacity: 0; color: var(--muted); }
+  /* 1.1.10: у неактивного листа «×» не занимает места — появляется поверх края при наведении (рядом встала вкладка «Образы»,
+     а два-три листа должны влезать в ряд, как раньше) */
+  .tab { position: relative; } .tab:not(.on):not(.pt):not(.cl):not(.sc) { padding-right: 12px; }
+  .tab:not(.on) .x { position: absolute; right: 4px; top: 50%; margin-top: -8px; background: var(--chip2); }
   .tab:hover .x, .tab.on .x { opacity: .7; } .tab .x:hover { opacity: 1; background: var(--chip2); }
   .tab.drop { box-shadow: inset 2px 0 0 var(--acc); }
   /* 05.11, владелец: замок — запертую вкладку не изменить и не удалить, пока не откроют 🔒 */
@@ -462,7 +466,7 @@
   button.pu-ri:hover { text-decoration: underline; } button.pu-ri:focus-visible { outline: 2px solid var(--pu-radar); outline-offset: 2px; border-radius: 4px; }
   /* «Облако Лиры» — вкладка-флешка рядом с «Пультом» (ui/padcloud.js) */
   /* вплотную к «Пульту» — одна пара «режимов» блокнота; при обычной ширине (440) два листа по-прежнему влезают без «⌄» */
-  .tab.cl { width: 30px; padding: 6px 0; justify-content: center; margin-left: -2px; } .tab.pt[hidden] + .tab.cl { margin-left: 0; } .tab.cl .cl-usb { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+  .tab.cl { width: 27px; padding: 6px 0; justify-content: center; margin-left: -2px; } .tab.pt[hidden] + .tab.cl { margin-left: 0; } .tab.cl .cl-usb { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
   .tab.cl:hover .cl-usb { transform: translateY(-1.5px); } .tab.cl.on { color: var(--pu-think); }
   body.play .tab.cl { display: none; }
   .tab.cl.hint { color: var(--pu-think); box-shadow: 0 0 0 2px var(--pu-glow); animation: pu-breathe 1.2s ease-in-out infinite; }
@@ -649,6 +653,9 @@
 <script src="pad.js"></script>
 <script src="padpult.js"></script>
 <script src="padcloud.js"></script>
+<script src="assets/holo.js"></script>
+<script src="assets/scene.js"></script>
+<script src="padscene.js"></script>
 <script src="padai.js"></script>
 </body>
 </html>

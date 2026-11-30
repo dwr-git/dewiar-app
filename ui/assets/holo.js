@@ -560,5 +560,5 @@
     };
   }
 
-  root.Holo = { ok, ready, plan, play, SKIES, MOODS, eligible: () => lastEligible, _index: index, _find: (t, o) => (IDX ? find(t, o) : []), _stem: stem };
+  root.Holo = { ok, ready, plan, play, SKIES, MOODS, eligible: () => lastEligible, _index: index, _find: (t, o) => (IDX ? find(t, o) : []), _news: (t) => (IDX ? newsScenes(String(t || "")) : []), _weather: (t) => (IDX ? weatherScenes(String(t || "")) : []), _stem: stem };
 })(window);

@@ -200,7 +200,7 @@ if A is not None:
     missing = sorted(used - set(A.JS_API))
     ok(not missing, f"все методы окна, которые зовут страницы, — в JS_API ({missing})")
     ok(all(n in api_methods for n in A.JS_API), f"в JS_API нет несуществующих методов ({sorted(set(A.JS_API) - api_methods)})")
-    for page in ("settings.html", "hud.html", "pad.html", "alarm.html", "capture.html", "snip.html", "prompter.html", "call.html"):
+    for page in ("settings.html", "hud.html", "pad.html", "alarm.html", "capture.html", "snip.html", "prompter.html", "call.html", "scene.html"):
         t = (ROOT / "ui" / page).read_text(encoding="utf-8")
         head = t[t.index("<head>") + 6:].lstrip()
         ok(head.startswith(f'<base href="{page}"><script src="assets/boot.js"></script>') and "assets/dewiar.js" in t,

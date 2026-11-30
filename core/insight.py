@@ -489,11 +489,28 @@ def brief_prompt(mission, items, tr, lang="ru"):
                "Ты — аналитик этой ниши. Составь утренний бриф — ТОЛЬКО JSON: ")
               + '{"headline": "one strong sentence — the main shift of the day", "points": ["up to 5 points, one line each, with numbers"], '
               '"main": [{"id": "material id", "why": "2–3 sentences: what it means and what to do"}] (3 items)}. '
-              + (f"Language: {lang_name(lang)}. Only facts from the materials; no generic phrases."
-                 if en else f"Язык: {lang_name(lang)}. Только факты из материалов; без общих слов."))
+              + (f"Language: {lang_name(lang)}. Only facts from the materials; no generic phrases. One fact — one point: the same news "
+                 "from several sources is a single point." if en else f"Язык: {lang_name(lang)}. Только факты из материалов; без общих слов. "
+                 "Один факт — один пункт: одна и та же новость из разных источников — один пункт."))
     user = (f"{today_line(lang)}\n{'Niche' if en else 'Ниша'}: {mission or '—'}\n{'Trends' if en else 'Тренды'}: {tl or '—'}\n\n"
             f"{'Materials (id, date, signal, title — summary)' if en else 'Материалы (id, дата, сигнал, заголовок — суть)'}:\n{lines}")
     return system, user
+
+
+def _stems(t):
+    return {w[:5] for w in re.findall(r"[0-9a-zа-яё]+", str(t).lower().replace("ё", "е")) if len(w) >= 4 or w.isdigit()}
+
+
+def _dedup(points, thr=0.6):
+    """№1207 (30.11): одна новость из двух каналов — два пункта брифа («ПВО уничтожила 1017 беспилотников…» дважды под
+    разными метками). Пункт, чьи слова почти целиком (≥ 60 % меньшего) есть в уже взятом, — повтор, не берём."""
+    out, seen = [], []
+    for p in points:
+        s = _stems(p)
+        if s and any(len(s & q) / max(1, min(len(s), len(q))) >= thr for q in seen):
+            continue
+        out.append(p); seen.append(s)
+    return out
 
 
 def parse_brief(raw, items):
@@ -502,7 +519,7 @@ def parse_brief(raw, items):
     head = no_fake_src(str(d.get("headline") or "").strip(), items)
     if not head:
         return None
-    pts = [no_fake_src(str(p).strip(), items) for p in (d.get("points") or []) if str(p).strip()][:5]
+    pts = _dedup([no_fake_src(str(p).strip(), items) for p in (d.get("points") or []) if str(p).strip()])[:5]
     main = [{"id": str(m.get("id")), "why": no_fake_src(str(m.get("why") or "").strip(), items)[:600]}
             for m in (d.get("main") or []) if isinstance(m, dict) and str(m.get("id")) in ids][:3]
     return {"headline": head[:200], "points": pts, "main": main, "at": int(time.time()), "n": len(items)}

@@ -109,6 +109,10 @@ try:
         pg.evaluate("S.features = Object.assign({}, S.features, { prompter: false }); S.ui.home_apps = ['chat', 'prompter']; hmNav(); hmRender()"); time.sleep(0.2)
         ok(not pg.is_visible("nav button[data-p='prompter']") and pg.locator("#hm-apps .hm-app[data-app='prompter']").count() == 0,
            "суфлёр выключен в «Возможностях» — его нет ни на главной, ни в меню")
+        # «Компания» — первой в «Работе», как бы ни стояли значки на главной (владелец 30.11, 22:51)
+        pg.evaluate("S.features = Object.assign({}, S.features, { team: true, clients: true, sites: true }); S.ui.home_apps = ['chat', 'pbot', 'sites', 'clients', 'team']; hmNav()"); time.sleep(0.3)
+        first = pg.evaluate("(() => { let e = [...document.querySelectorAll('nav .ng')].find(g => g.dataset.foldK === 'Работа'); e = e && e.nextElementSibling; while (e && e.tagName === 'BUTTON' && e.hidden) e = e.nextElementSibling; return e ? e.dataset.p : ''; })()")
+        ok(first == "team", f"«Компания» — первой в «Работе», хоть на главной она последней: {first!r}")
         # группы меню сворачиваются и запоминают это
         pg.evaluate("S.ui.home_apps = null; S.features = Object.assign({}, S.features, { prompter: true }); hmNav()")
         pg.click("nav .ng:text-is('Настройка')"); time.sleep(0.8)

@@ -70,7 +70,9 @@ window.hmOrder = hmOrder;
 function hmNavSort() {
   const rank = hmOrder(), nav = $("nav"); if (!rank || !nav) return;
   const app = {}; for (const [id, ps] of Object.entries(HM_NAV)) for (const p of ps) app[p] = id;
-  const rk = (el) => el.tagName === "BUTTON" && !el.classList.contains("sub") && el.dataset.p && app[el.dataset.p] in rank ? rank[app[el.dataset.p]] : null;
+  // «Компания» — главное в «Работе» (владелец 30.11, 22:51: «должен быть первый… он же основной»): всегда первой в группе
+  const rk = (el) => el.tagName === "BUTTON" && !el.classList.contains("sub") && el.dataset.p === "team" ? -1
+    : el.tagName === "BUTTON" && !el.classList.contains("sub") && el.dataset.p && app[el.dataset.p] in rank ? rank[app[el.dataset.p]] : null;
   let grp = [];
   const flush = (ref) => {
     // раздел едет вместе со своей строкой «+ Поручения» (.nopt) сразу за ним
