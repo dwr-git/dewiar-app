@@ -312,6 +312,9 @@ class Sync(E2EMixin, SnapMixin, ApplyMixin, FilesMixin, SafeMixin, PluginsMixin,
                             it = dict(it, data=_open(k, it["data"]))
                         except Exception as e:  # noqa: BLE001 — другой ключ (сменили) или испорчено
                             log.warning("Синхронизация: %s не расшифровалась (%s) — пропускаю", key, e)
+                            mis = getattr(self.host, "sync_key_mismatch", None)   # №1202: ключи разошлись — сверить со своими
+                            if callable(mis):
+                                mis()
                             continue
                     elif ek is not None and not it.get("deleted") and self._sealable(it["kind"], it["id"], it.get("data") or {}):
                         plain_in = True                   # пришло открытым (Telegram на сервере, старое устройство) — перешифруем

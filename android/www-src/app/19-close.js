@@ -46,10 +46,10 @@ function clPeople(d) {
    отключили) здесь — уходит конвертом на свои устройства (cloud.php ?p=/close/self), зашифрованным их ключами, как
    сообщения «Близких»; там берётся, если поменяли позже (at). Компьютер делает то же (core/close.py own_send). */
 function homeSet(tok) { S.home.token = tok; S.home.at = Date.now(); homeInfo = null; saveS(); ownShare().catch(e => plog("info", "умный дом на свои устройства: " + e.message)); }
-async function ownShare(want) {
+async function ownShare(want, force) {   // force (№1202): попросить ключ, даже если свой есть, — ключи разошлись
   const at = D.web ? 0 : +S.home.at || (S.home.token ? 1 : 0);      // подключили до 0.6.10 — «давно»: свежее с компьютера важнее
   const sk = syncKeyGet();                                          // ключ шифрования синхронизации — тоже только своим
-  const wants = (Array.isArray(want) ? want : want ? ["home"] : []).filter(w => !(w === "home" && at) && !(w === "sync_key" && sk));
+  const wants = (Array.isArray(want) ? want : want ? ["home"] : []).filter(w => !(w === "home" && at) && !(w === "sync_key" && sk && !force));
   if (!syncCred() || !DC() || (!at && !sk && !wants.length && !+(S.ha || {}).at)) return false;
   const k = clKeys(); if (!clLoad().me.pid || Date.now() - (CLS.hello || 0) > 600000) await clHello();
   const t = {}; ((CLS.me || {}).devs || []).forEach(d => { if (d.pub && d.dev && d.dev !== k.dev) t[d.dev] = DC().b64d(d.pub); });

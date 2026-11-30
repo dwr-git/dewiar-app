@@ -2,7 +2,7 @@
 <html lang="ru"><head><meta charset="utf-8">
 <link rel="stylesheet" href="../../../../ui/assets/fonts.css">
 <style>
-/* Урок 30 · Лира для компании. Светлый неоморфизм серии. Главная вещь урока — полный цикл компании в одном месте (владелец 19.11: «руководитель, посмотрев одно видео, сразу понимал бы, зачем она ему»): компания и общий баланс, сотрудник по ссылке, поручение голосом → «Беру» → «Сделано» с фото, доска; сайт и консультант на сайте и в Telegram; заявка → карточка клиента и поручение; сделки и кто должен; итог недели; каждому — помощник на каждый день; «Запуск компании» — пять шагов. */
+/* Урок 30 · Лира для компании. Светлый неоморфизм серии. Главная вещь урока — полный цикл компании в одном месте (владелец 19.11: «руководитель, посмотрев одно видео, сразу понимал бы, зачем она ему»): компания и общий баланс, сотрудник по ссылке, поручение голосом → «Беру» → «Сделано» с фото, доска; сайт и консультант на сайте и в Telegram; заявка → карточка клиента и поручение; сделки и кто должен; итог недели; каждому — помощник на каждый день. 30.11 — переснят по экрану «Компания»: всё руководителю в одном месте, кольцо «Запуск компании» (пять шагов, каждый в один клик), плитки «Поручения», «Люди», «Клиенты пишут». */
 :root { --bg: #dbe5f1; --nd: #b8c5d6; --nl: #f7fbff; --ink: #24324a; --mut: rgba(36,50,74,.66); --accent: #4560ea;
   --brand: linear-gradient(135deg, #6a8dff 0%, #4f6cf0 100%); --lira: #5aa9e6; --patrik: #e59a1f; --ok: #2fb383; --tg: #2AABEE;
   --raise: 14px 14px 32px var(--nd), -14px -14px 32px var(--nl); --raise-s: 6px 6px 14px var(--nd), -6px -6px 14px var(--nl);
@@ -90,6 +90,26 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 #coBal span { font-size: 17px; font-weight: 700; color: var(--mut); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; }
 #stu.narrow { width: 760px; } #stu.narrow .board { gap: 10px; } #stu.narrow .tk b { font-size: 15px; } #stu.narrow .tk small { font-size: 12.5px; }
+/* экран «Компания»: запуск — шаги, кольцо, плитки */
+.zh { display: flex; align-items: center; gap: 26px; } .zh h3 { font-size: 34px; } .zh p { margin-top: 6px; font-size: 17px; font-weight: 600; color: var(--mut); max-width: 900px; line-height: 1.45; }
+.zst { display: flex; gap: 16px; padding: 16px 6px; border-bottom: 1px solid rgba(36,50,74,.08); }
+.zst:last-child { border-bottom: 0; } .zst > i { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; color: var(--mut); box-shadow: var(--press); }
+.zst.now > i { color: #fff; background: var(--brand); box-shadow: none; }
+.zst b { display: block; font-size: 19px; } .zst small { display: block; margin-top: 3px; font-size: 15px; font-weight: 600; color: var(--mut); line-height: 1.4; }
+.zst .row2 { display: flex; gap: 12px; margin-top: 12px; } .zst .row2 .fld { margin-top: 0; width: 330px; }
+.ring { position: relative; flex: none; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; }
+.ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(#2fb383 calc(var(--p, 0) * 1%), rgba(36,50,74,.1) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 12px), #000 calc(100% - 11px)); mask: radial-gradient(farthest-side, transparent calc(100% - 12px), #000 calc(100% - 11px)); }
+.ring b { font: 700 26px Unbounded; } .ring b small { font: 800 14px Manrope; color: var(--mut); margin-left: 3px; }
+.ring.lg { width: 150px; height: 150px; } .ring.lg b { font-size: 40px; }
+.zl { margin-top: 8px; } .zl .pp { padding: 7px 8px; } .zl .pp > div { flex: 1; } .zl .pp .btn { padding: 8px 14px; font-size: 14px; }
+.zl .pp .ava { width: 32px; height: 32px; font-size: 15px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 14px; }
+.tile { padding: 12px 18px; border-radius: 22px; box-shadow: var(--raise-s); }
+.tile small { display: block; font-size: 14px; font-weight: 800; color: var(--mut); } .tile b { display: block; margin-top: 2px; font: 600 28px Unbounded; }
+.tile b span { font: 800 15px Manrope; color: var(--mut); margin-left: 6px; } .tile em { display: block; margin-top: 4px; font-style: normal; font-size: 14px; font-weight: 700; color: var(--mut); }
+.tile.hot { box-shadow: var(--raise-s), 0 0 0 0 transparent; background: rgba(69,96,234,.07); }
 /* доска поручений */
 .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
 .board > div > h6 { font-size: 14px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); margin: 0 4px 8px; }
@@ -124,7 +144,7 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 .chatw > small { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; } .chatw > small img { width: 28px; height: 28px; border-radius: 50%; }
 .cb { margin-top: 10px; padding: 10px 13px; border-radius: 16px; font-size: 15px; font-weight: 600; line-height: 1.4; background: #eef2f8; max-width: 88%; }
 .cb.me { margin-left: auto; color: #fff; background: #3550E0; }
-#kn { left: 900px; top: 770px; width: 620px; } #kn > i { background: rgba(69,96,234,.14); }
+#kn { left: 1500px; top: 560px; width: 420px; } #kn > i { background: rgba(69,96,234,.14); }
 .tgch .scr { background: #dfe9f2; padding: 30px 14px; }
 .tgch .hd { display: flex; align-items: center; gap: 10px; padding: 0 6px 12px; font-size: 16px; font-weight: 800; }
 .tgch .hd i { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-style: normal; background: var(--sa, #F2A516); }
@@ -182,16 +202,20 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
     <div id="t-title"><h1>Лира для компании</h1><p>Сотрудники, клиенты, сайт и деньги — в одном месте</p></div></div>
 <div class="mess" id="mess"><span style="left:0px;top:0px">Кто взял заказ Ивановых?</span><span style="left:420px;top:50px">Заявка с сайта — 2 дня без ответа</span><span style="left:800px;top:10px">Сергей, ты где?</span><span style="left:120px;top:170px">Счёт «Ромашке» оплатили?</span><span style="left:560px;top:200px">Telegram: 14 непрочитанных</span><span style="left:30px;top:320px">Где фото работ?</span><span style="left:480px;top:330px">Смета — у кого?</span><span style="left:860px;top:300px">Клиент ждёт звонка</span><b>Всё — в голове руководителя</b></div>
   <div class="layer" id="L-left">
-    <div class="st" id="stu"><nav><div class="g">Главное</div><span data-n=""><i>🏠</i>Главная</span><div class="g">Для себя</div><span data-n=""><i>💬</i>Чат</span><span data-n=""><i>📅</i>Календарь</span><div class="g">Работа</div><span data-n="team"><i>📋</i>Поручения</span><span data-n="clients"><i>👥</i>Клиенты</span><span data-n="sites"><i>🌐</i>Сайты</span><span data-n="sitechat"><i>💭</i>Чат для сайта</span><div class="g">Настройка</div><span data-n="brain"><i>🧠</i>Мозг</span></nav>
+    <div class="st" id="stu"><nav><div class="g">Главное</div><span data-n=""><i>🏠</i>Главная</span><div class="g">Для себя</div><span data-n=""><i>💬</i>Чат</span><span data-n=""><i>📅</i>Календарь</span><div class="g">Работа</div><span data-n="team"><i>🏢</i>Компания</span><span data-n="clients"><i>👥</i>Клиенты</span><span data-n="sites"><i>🌐</i>Сайты</span><span data-n="sitechat"><i>💭</i>Чат для сайта</span><div class="g">Настройка</div><span data-n="brain"><i>🧠</i>Мозг</span></nav>
       <div class="pg">
-        <div class="pane" id="pCo"><h3>Мозг</h3><small>Компания: код от руководителя или своя</small>
-          <div class="cd" style="margin-top:18px" id="coNew"><div class="lbl" style="margin-top:0">Название компании</div><div class="fld" id="coName"></div>
-            <div style="margin-top:16px"><span class="btn pri" id="coGo">Создать компанию</span></div></div>
-          <div id="coDone"><div class="cd" style="margin-top:18px"><h4>Компания «Электро Плюс»<small>Вы — руководитель</small></h4>
-              <div id="coBal"><b>120 т.</b><span>баланс компании — один на всех</span></div></div>
-            <div class="grid2"><div class="cd"><h4>Места и лимиты</h4><div class="pp"><span class="ava" style="background:#5aa9e6">С</span><div>Сергей<small>электрик</small></div><em>лимит 10 т./мес.</em></div><div class="pp"><span class="ava" style="background:#e59a1f">А</span><div>Анна<small>менеджер</small></div><em>лимит 10 т./мес.</em></div><div class="pp"><span class="ava" style="background:#2fb383">О</span><div>Олег<small>сметчик</small></div><em>лимит 10 т./мес.</em></div></div>
-              <div class="cd"><h4>Запуск компании</h4><div id="coSteps"><div class="pp"><span class="ava" style="background:#2fb383">✓</span><div>Компания</div></div><div class="pp"><span class="ava" style="background:#b8c5d6">2</span><div>Знания</div></div><div class="pp"><span class="ava" style="background:#b8c5d6">3</span><div>Каналы</div></div></div></div></div></div></div>
-        <div class="pane" id="pIn"><h3>Поручения</h3><small>Пригласить сотрудника</small>
+        <div class="pane" id="pCo">
+          <div id="coNew"><div class="zh"><div><h3>Лира для компании</h3><p>Поручения, клиенты, сайт и заявки — в одном месте. Четыре шага, и компания работает.</p></div></div>
+            <div class="cd" style="margin-top:16px">
+              <div class="zst now"><i>1</i><div><b>Назовите компанию</b><small>Вы станете руководителем. Баланс — один на всех, вы видите расход каждого.</small>
+                <div class="row2"><div class="fld ph" id="coName"></div><span class="btn pri" id="coGo">Создать</span></div></div></div><div class="zst"><i>2</i><div><b>Пригласите сотрудников</b><small>Имя и чем занят — получите ссылку. Сотрудник открывает её на телефоне, ставить ничего не нужно.</small></div></div><div class="zst"><i>3</i><div><b>Откуда придут клиенты</b><small>Чат на ваш сайт и бот в Telegram: Лира отвечает клиентам, заявки сразу становятся поручениями.</small></div></div><div class="zst"><i>4</i><div><b>Расскажите Лире о компании</b><small>Цены, услуги, адрес и часы работы — по ним она отвечает клиентам и сотрудникам.</small></div></div></div></div>
+          <div id="coDone"><div class="zh"><div><h3>Компания «Электро Плюс»</h3><p>Вы — руководитель · на балансе компании <b style="color:var(--accent)">120 т.</b> — один на всех</p></div></div>
+            <div class="cd" style="margin-top:12px;padding:14px 22px"><div class="zh" style="justify-content:space-between"><div><h4 style="margin:0">Запуск компании</h4>
+                <small style="font-size:15px;font-weight:700;color:var(--mut)">Осталось 4 — каждый шаг здесь же, в один клик</small></div>
+                <div class="ring" id="zRing"><b id="zN">1<small>из 5</small></b></div></div>
+              <div class="zl"><div class="pp" data-z="0"><span class="ava" style="background:#2fb383">✓</span><div>Компания<small>«Электро Плюс» заведена, на балансе — 120 тал.</small></div></div><div class="pp" data-z="1"><span class="ava" style="background:#b8c5d6">2</span><div>Люди<small>пригласите сотрудников — одна ссылка на каждого</small></div><span class="btn pri">Пригласить</span></div><div class="pp" data-z="2"><span class="ava" style="background:#b8c5d6">3</span><div>Каналы<small>чат для сайта и свой бот в Telegram — клиенты пишут, Лира отвечает</small></div><span class="btn">Открыть</span></div><div class="pp" data-z="3"><span class="ava" style="background:#b8c5d6">4</span><div>Знания<small>цены, услуги, адрес и часы работы — по ним Лира отвечает</small></div><span class="btn">Открыть</span></div><div class="pp" data-z="4"><span class="ava" style="background:#b8c5d6">5</span><div>Заявки<small>кому поручать заявки клиентов</small></div><span class="btn">Выбрать</span></div></div></div>
+            <div class="tiles"><div class="tile" data-t="0"><small>Поручения</small><b>0</b><em>поручите голосом: «поручи Сергею…»</em></div><div class="tile" data-t="1"><small>Люди</small><b>1</b><em>пригласите — одна ссылка на каждого</em></div><div class="tile" data-t="2"><small>Клиенты пишут</small><b>0<span>из 2</span></b><em>чат на сайте · бот в Telegram</em></div></div></div></div>
+        <div class="pane" id="pIn"><h3>Компания</h3><small>Пригласить сотрудника</small>
           <div class="cd" style="margin-top:18px;max-width:560px"><div class="lbl" style="margin-top:0">Имя</div><div class="fld" id="inName"></div>
             <div class="lbl">Чем занят</div><div class="fld" id="inRole"></div>
             <div style="margin-top:16px"><span class="btn pri" id="inGo">Получить ссылку</span></div>
@@ -209,7 +233,7 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
           <div class="cb me" id="cq">Сколько стоит заменить розетку?</div>
           <div class="cb" id="ca">От 25 руб. за розетку, выезд сегодня с 14 до 18. Оставите телефон — мастер перезвонит.</div>
           <div class="cb me" id="cp">+375 29 •••-••-17, Анна</div></div></div></div>
-    <div class="toast" id="kn"><i>🌐</i><div><small>ЗНАНИЯ — С ВАШЕГО САЙТА</small><b>Цены, услуги, адрес и часы работы</b></div></div>
+    <div class="toast" id="kn"><i>📚</i><div><small>ШАГ «ЗНАНИЯ» · ГОТОВО</small><b>Цены, услуги, адрес и часы работы</b></div></div>
     <div class="toast" id="lt"><i>🔔</i><div><small>НОВАЯ ЗАЯВКА · САЙТ</small><b>Анна оставила телефон</b></div></div>
     <div class="card" id="ccard"><h3>Анна Петрова</h3><small>Клиенты · новая карточка</small>
       <div class="kvl">Телефон<b>+375 29 •••-••-17</b></div><div class="kvl">Откуда<b>чат на сайте</b></div>
@@ -221,9 +245,9 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
     <div class="card" id="wk"><h3>Итог недели</h3><small>Пятница, 18:00 · компания «Электро Плюс»</small><div class="ln"><i>📋</i><span>Поручено 24, сделано 21.</span></div><div class="ln"><i>👷</i><span>Кто сделал: Сергей — 9, Анна — 7, Олег — 5.</span></div><div class="ln"><i>📨</i><span>Заявок клиентов 12, связались по 12.</span></div><div class="ln late"><i>⚠️</i><span>Просрочено 1: Олег — «Смета для школы».</span></div></div>
     <div class="dayg" id="dayg"><div class="toast"><i>⏰</i><div><small>в 15:00 — «Ромашка»</small><b>Напомню о встрече</b></div></div><div class="toast"><i>✉️</i><div><small>3 важных из 40</small><b>Разберу почту</b></div></div><div class="toast"><i>📄</i><div><small>договор со школой, п. 4</small><b>Найду в документах</b></div></div><div class="toast"><i>✅</i><div><small>5 дел, 2 звонка</small><b>Дела на день</b></div></div></div>
     <div class="who" id="whoR"><span><i>💻</i>Руководителю</span><span><i>📱</i>Каждому сотруднику</span><span><i>🎙</i>Голосом</span></div>
-    <div class="card" id="how"><h3>Лира для компании</h3><small>Студия → «Мозг» → «Создать компанию»</small>
-      <div class="lbl" style="margin-top:22px">Запуск компании — пять шагов</div>
-      <div class="chk" id="chk"><span><i>✓</i>Компания</span><span><i>✓</i>Знания</span><span><i>✓</i>Каналы</span><span><i>✓</i>Люди</span><span><i>✓</i>Заявки</span></div>
+    <div class="card" id="how"><div class="zh" style="justify-content:space-between"><div><h3>Лира для компании</h3><small>Студия → «Компания» → назовите компанию</small>
+      <div class="lbl" style="margin-top:18px">Запуск компании — пять шагов, каждый в один клик</div></div><div class="ring lg" id="hRing"><b id="hN">0<small>из 5</small></b></div></div>
+      <div class="chk" id="chk"><span><i>✓</i>Компания</span><span><i>✓</i>Люди</span><span><i>✓</i>Каналы</span><span><i>✓</i>Знания</span><span><i>✓</i>Заявки</span></div>
       <div class="row"><i>📋</i>Поручения: «Беру» → «Сделано» с фото<em>доска и календарь</em></div>
       <div class="row"><i>💭</i>Консультант на сайте и в Telegram<em>днём и ночью</em></div>
       <div class="row"><i>👥</i>Заявка → карточка клиента и поручение<em class="ok">сама</em></div></div>
@@ -328,11 +352,20 @@ window.render = function (T, f) {
   vis($("#stu"), clamp(stuK), 24, .97);
   const pane = T < S("people") ? "pCo" : T < S("tasks") ? "pIn" : T < S("clients") ? "pBo" : "pDe";
   ["pCo", "pIn", "pBo", "pDe"].forEach(p => $("#" + p).style.display = p === pane ? "" : "none");
-  navOn({ pCo: "brain", pIn: "team", pBo: "team", pDe: "clients" }[pane]);
+  navOn({ pCo: "team", pIn: "team", pBo: "team", pDe: "clients" }[pane]);
   $("#stu").classList.toggle("narrow", pane === "pIn" || pane === "pBo");     // рядом телефон сотрудника
-  // компания: название → «Создать компанию» → баланс, места, «Запуск компании»
-  const c0 = S("company"), cd = LN.s3a.dur, tCo = c0 + 0.5 + cd * 0.28;
-  $("#coName").textContent = type("Электро Плюс", (T - c0 - 0.6) / (cd * 0.18));
+  // «Компания»: назовите → «Создать» → кольцо «Запуск компании» 1 из 5, шаги по очереди, плитки пульса
+  const c0 = S("company"), cd = LN.s3a.dur, tCo = c0 + 0.5 + cd * 0.34;
+  const nm = type("Электро Плюс", (T - c0 - 0.5 - cd * 0.12) / (cd * 0.16));
+  $("#coName").textContent = nm || "Например, «Электро Плюс»"; $("#coName").classList.toggle("ph", !nm);
+  $("#zRing").style.setProperty("--p", (20 * out((T - tCo - 0.9) / 0.8)).toFixed(2));
+  const b0 = at("s3b"), bd = LN.s3b.dur;
+  [...$("#pCo").querySelectorAll(".zl .pp")].forEach((c, i) => {
+    vis(c, out((T - tCo - 0.7 - i * 0.12) / 0.35), 8);
+    const k = i ? clamp(1 - Math.abs((T - b0 - bd * (0.18 + (i - 1) * 0.16)) / (bd * 0.09))) : 0;
+    c.style.background = k > 0 ? `rgba(69,96,234,${(0.14 * k).toFixed(3)})` : ""; c.style.borderRadius = "14px"; });
+  [...$("#pCo").querySelectorAll(".tile")].forEach((c, i) => vis(c, out((T - b0 - bd * 0.72 - i * 0.2) / 0.4), 10));
+  $("#zRing").style.transform = `scale(${(1 + 0.06 * clamp(1 - Math.abs((T - b0 - 0.4) / 0.5))).toFixed(3)})`;
   vis($("#coNew"), T < tCo + 0.5 ? 1 : 0, 0); $("#coNew").style.display = T < tCo + 0.5 ? "" : "none";
   vis($("#coDone"), out((T - tCo - 0.5) / 0.4), 12); $("#coDone").style.display = T < tCo + 0.5 ? "none" : "";
   tap($("#coGo"), tCo);
@@ -382,9 +415,12 @@ window.render = function (T, f) {
   // как начать
   const h0 = S("how");
   scene($("#how"), T, h0 + 0.2, S("end"));
-  [...$("#chk").children].forEach((c, i) => c.classList.toggle("on", T > h0 + LN.s11a.dur * 0.45 + i * 0.35));
+  const hk = clamp((T - h0 - LN.s11a.dur * 0.4) / 1.75);
+  [...$("#chk").children].forEach((c, i) => c.classList.toggle("on", hk * 5 > i + 0.5));
+  $("#hRing").style.setProperty("--p", (100 * hk).toFixed(2));
+  $("#hN").innerHTML = Math.round(hk * 5) + "<small>из 5</small>";
   [...$("#how").querySelectorAll(".row")].forEach((c, i) => vis(c, out((T - h0 - 0.8 - i * 0.3) / 0.4), 12));
-  // курсор: «Создать компанию», «Получить ссылку»
+  // курсор: «Создать», «Получить ссылку»
   cursor(walk([[c0, [1500, 760]], [tCo, ctr($("#coGo"))], [i0 + 0.3, ctr($("#coGo"))], [tIn, ctr($("#inGo"))]]),
     T < S("people") ? Math.min(out((T - c0 - 0.2) / 0.4), 1 - out((T - tCo - 0.9) / 0.4)) : Math.min(out((T - i0 - 0.2) / 0.4), 1 - out((T - tIn - 0.9) / 0.4)));
 

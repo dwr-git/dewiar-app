@@ -11,6 +11,7 @@
 <a href="https://github.com/dwr-git/dewiar-app/releases/latest/download/Dewiar-Setup-online.exe"><img src="https://img.shields.io/badge/Windows-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-667eea?style=for-the-badge&logo=windows&logoColor=white" alt="Windows — скачать"></a>
 <a href="https://github.com/dwr-git/dewiar-app/releases/latest/download/Dewiar-mac.dmg"><img src="https://img.shields.io/badge/Mac-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-8b8cf7?style=for-the-badge&logo=apple&logoColor=white" alt="Mac — скачать"></a>
 <a href="https://github.com/dwr-git/dewiar-app/releases/latest/download/dewiar-assistant_all.deb"><img src="https://img.shields.io/badge/Ubuntu-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-764ba2?style=for-the-badge&logo=ubuntu&logoColor=white" alt="Ubuntu — скачать"></a>
+<a href="https://www.rustore.ru/catalog/app/pro.dewiar.app"><img src="https://img.shields.io/badge/Android-RuStore-0077FF?style=for-the-badge&logo=android&logoColor=white" alt="Android — RuStore"></a>
 <a href="https://dewiar.pro/dwrapp/Dewiar.apk"><img src="https://img.shields.io/badge/Android-%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-3ddc84?style=for-the-badge&logo=android&logoColor=white" alt="Android — скачать"></a>
 <a href="https://dewiar.pro/dwrapp/web/"><img src="https://img.shields.io/badge/%D0%92%20%D0%B1%D1%80%D0%B0%D1%83%D0%B7%D0%B5%D1%80%D0%B5-%D0%B1%D0%B5%D0%B7%20%D1%83%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BA%D0%B8-4BE3A1?style=for-the-badge&logo=safari&logoColor=white" alt="В браузере — без установки"></a>
 <a href="https://dewiar.pro/dwrapp/download"><img src="https://img.shields.io/badge/%D0%92%D1%81%D0%B5%20%D1%83%D1%81%D1%82%D1%80%D0%BE%D0%B9%D1%81%D1%82%D0%B2%D0%B0-dewiar.pro-FF7AC6?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Все устройства — dewiar.pro"></a>
@@ -142,7 +143,7 @@
 | **Windows 10 / 11** | [Dewiar-Setup-online.exe](https://github.com/dwr-git/dewiar-app/releases/latest/download/Dewiar-Setup-online.exe) |
 | **Ubuntu 22.04 / 24.04** | [dewiar-assistant_all.deb](https://github.com/dwr-git/dewiar-app/releases/latest/download/dewiar-assistant_all.deb) |
 | **macOS 13 и новее** | Apple Silicon (M1 и новее) — [Dewiar-mac.dmg](https://github.com/dwr-git/dewiar-app/releases/latest/download/Dewiar-mac.dmg) · Mac на Intel — [Dewiar-mac-intel.dmg](https://github.com/dwr-git/dewiar-app/releases/latest/download/Dewiar-mac-intel.dmg) |
-| **Android** | [Dewiar.apk](https://dewiar.pro/dwrapp/Dewiar.apk) · с управлением приложениями — [Dewiar-hands.apk](https://dewiar.pro/dwrapp/Dewiar-hands.apk) — с сайта, подписаны ключом выпуска |
+| **Android** | [RuStore](https://www.rustore.ru/catalog/app/pro.dewiar.app) — обновляется магазином · [Dewiar.apk](https://dewiar.pro/dwrapp/Dewiar.apk) · с управлением приложениями — [Dewiar-hands.apk](https://dewiar.pro/dwrapp/Dewiar-hands.apk) — с сайта, подписаны ключом выпуска |
 
 ## Установка
 
@@ -152,7 +153,7 @@
 | **Другой Linux** (Arch, Manjaro, Omarchy, Fedora, openSUSE, ALT, Void, Debian…) | `curl -fsSL https://raw.githubusercontent.com/dwr-git/dewiar-app/main/install.sh \| bash` — поставит библиотеки окна и звука вашим менеджером пакетов и сам Dewiar; удалить — `bash install.sh --remove` |
 | **Windows 10 / 11** | `Dewiar-Setup-X.Y.Z-online.exe` (< 30 МБ) или полный `Dewiar-Setup-X.Y.Z.exe`; права администратора не нужны |
 | **macOS 13 и новее** | откройте `Dewiar-mac.dmg` и перетащите Dewiar в «Программы» — дальше обновляется сам. Mac пишет «Не удалось проверить разработчика» — нажмите «Готово», затем «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть» (один раз: Dewiar пока не подписан сертификатом Apple) |
-| **Android** | [`Dewiar.apk`](https://dewiar.pro/dwrapp/Dewiar.apk) или QR-код в студии → «Подключение» → «Dewiar на телефоне» |
+| **Android** | [RuStore](https://www.rustore.ru/catalog/app/pro.dewiar.app), [`Dewiar.apk`](https://dewiar.pro/dwrapp/Dewiar.apk) или QR-код в студии → «Подключение» → «Dewiar на телефоне» |
 | **Сервер, круглосуточно** | тот же `.deb`, затем `sudo dewiar-server setup` — [подробнее](docs/self-hosting.md#ассистент-круглосуточно-dewiar-server) |
 
 Первый запуск откроет студию на разделе «Мозг»: выберите, где думать ассистенту, — мастер найдёт сервер в сети,
@@ -196,7 +197,7 @@ flowchart LR
 | `server/` | Серверы речи и синтеза для своей машины с видеокартой (`install-server.sh`) |
 | `packaging/`, `tools/` | Пакет `.deb`, установщики Windows, выпуск версии одной командой |
 | `data/` | Облики персонажей, встроенные навыки, модель VAD, радио |
-| `tests/` | 865 наборов проверок: настоящее ядро, окна в Chromium, телефон на подменённом мосте |
+| `tests/` | 867 наборов проверок: настоящее ядро, окна в Chromium, телефон на подменённом мосте |
 
 </details>
 

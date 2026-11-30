@@ -424,8 +424,9 @@ async function syncRun(manual) {
   const all = good.some(r => r.d.all) ? Object.values(merged).sort((x, y) => (y.me - x.me) || ((y.seen || 0) - (x.seen || 0))) : null;
   const chs = res.map(r => ({ home: !!r.c.home, via: r.c.via, ok: r.skip ? (homeLastErr ? false : null) : !!r.ok, error: r.err ? r.err.message : r.skip ? homeLastErr : "" }));
   if (first) {
+    const sst = syncSt() || {};
     syncStatus = { ok: true, at: Date.now(), error: "", devices: devs, all, counts: good.reduce((o, r) => ({ sent: o.sent + r.sent, got: o.got + r.got }), { sent: 0, got: 0 }),
-      via: syncChan().via, chans: chs };
+      via: syncChan().via, chans: chs, e2e: { on: !!(S.sync && S.sync.e2e), key: !!syncKeyGet(), locked: +sst.locked || 0, undec: +sst.undec || 0 } };
     if (all) { DEVS = all; try { devFresh(); bsBoot(); } catch (e) { } }
     const cr = good.find(r => !r.c.home);
     if (cr) { NEAR = { near: cr.d.near || [], asks: cr.d.asks || [] }; try { devNearFresh(); } catch (e) { } }
@@ -545,7 +546,7 @@ async function syncOne(c, opts) {
     changes.push({ kind: k.slice(0, k.indexOf(":")), id: k.slice(k.indexOf(":") + 1), data: {}, updated: now, deleted: true, _h: null }); }
   const info = JSON.parse(D.info() || "{}");
   let body = { since: st.rev || 0, device, name: devMyName(), app: D.web ? "web" : "phone", ver: info.version || "", kinds: SYNC_KINDS, changes: changes.map(({ _h, ...x }) => x),
-    act: +prefGet("act_at") || 0 }, got = 0, d = {}, kept = 0;
+    act: +prefGet("act_at") || 0 }, got = 0, d = {}, kept = 0, undec = 0;
   const hdr = { Authorization: "Bearer " + c.token, "Content-Type": "application/json" };
   if (c.link && c.link !== c.token) hdr["X-Sync-Link"] = c.link;
   for (let round = 0; round < 20; round++) {
@@ -589,7 +590,9 @@ async function syncOne(c, opts) {
       if (e2eSealed(it.data)) {                                       // зашифровано на устройстве
         const kk = ek || anyKey();
         if (!kk) { st.locked = (st.locked || 0) + 1; st.e2eRemote = true; continue; }   // ключа нет — ждём его со своего устройства
-        try { it = Object.assign({}, it, { data: e2eOpen(kk, it.data) }); } catch (x) { console.warn("sync: не расшифровалось", k); continue; }
+        // №1202 (30.11, владелец: «напоминания с компьютера не добавились с обеда»): не расшифровалось — ключ здесь не тот, что
+        // у компьютера. Раньше молча пропускали (обмен «ok», а напоминаний нет) — теперь считаем, в отчёт, и сверяем ключ
+        try { it = Object.assign({}, it, { data: e2eOpen(kk, it.data) }); } catch (x) { undec++; continue; }
       } else if (ek && !it.deleted && e2eSealable(it.kind, it.id, it.data || {})) plainIn = true;   // пришло открытым — перешифруем
       let lk = syncLocKey(st, k), second = false, same = false;
       if (it.kind === "note" && lk === k) {
@@ -627,6 +630,12 @@ async function syncOne(c, opts) {
       break;
     }
   }
+  st.undec = undec;
+  if (undec && !c.home && Date.now() - (window._keyMis || 0) > 600000) {   // ключи разошлись: свой — своим, и прошу их ключ (новее — победит)
+    window._keyMis = Date.now();
+    plog("warn", `🔐 с других устройств не расшифровалось записей: ${undec} — ключи шифрования разные; сверяю ключ со своими устройствами`);
+    ownShare(["sync_key"], true).catch(() => { });
+  }
   // полученное запоминаем отпечатком «как оно легло у нас» — иначе следующий обмен отправил бы его обратно как своё
   if (got) { const s2 = syncSnapFor(st); for (const k in st.idx) { const e = st.idx[k]; if (e.h === null && !e.del && !e.skip && k in s2) e.h = syncHash(s2[k]); } }
   if (st.ali) for (const r in st.ali) { const e = st.idx["note:" + r]; if (e && e.del) delete st.ali[r]; }
@@ -643,7 +652,10 @@ let NEAR = { near: [], asks: [] };
 function remWatchSet() {
   if (!D.remWatch) return;
   const c = syncChans().find(x => !x.home), st = c && syncStOk(c);
-  const j = c && st && S.sync.on && !S.sync.e2e ? JSON.stringify({ base: c.base, token: c.token, link: c.link && c.link !== c.token ? c.link : "", since: +st.rev || 0, sid: st.sid || "" }) : "";
+  // №1202 (30.11): с шифрованием — и ключ своих устройств (только в своём хранилище приложения): фоновая проверка открывает
+  // напоминания сама, а не ждёт, пока откроют приложение
+  const sk = S.sync.e2e ? syncKeyGet() : null;
+  const j = c && st && S.sync.on && (!S.sync.e2e || sk) ? JSON.stringify(Object.assign({ base: c.base, token: c.token, link: c.link && c.link !== c.token ? c.link : "", since: +st.rev || 0, sid: st.sid || "" }, sk ? { k: sk.k } : {})) : "";
   if (j !== remWatchSet.last) { remWatchSet.last = j; D.remWatch(j); }
 }
 function syncSoon() { if (SANDBOX) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncRun(false), 3000); }   // экзамен — без обмена   // несколько правок подряд — один обмен
@@ -666,7 +678,8 @@ function widgetCard() {
 function syncCard() {                             // 0.56: синхронизация и подключение устройств — во вкладке «Устройства» (devices.js)
   const c = syncChan(), st = syncStatus, t = st.at ? new Date(st.at) : null;
   return `<p class="hint" style="margin-top:0">${!c ? "Телефон и компьютер — одна Лира: напоминания, заметки, расходы и память общие. Подключается кодом из 6 цифр."
-    : !S.sync.on ? "Синхронизация выключена." : st.ok === false ? "Не синхронизировалось: " + esc(st.error) : t ? `Синхронизировано в ${pad(t.getHours())}:${pad(t.getMinutes())}.` : "Синхронизация включена."}</p>
+    : !S.sync.on ? "Синхронизация выключена." : st.ok === false ? "Не синхронизировалось: " + esc(st.error)
+    : st.e2e && st.e2e.undec ? "Часть записей с других устройств не открывается — ключ шифрования здесь другой. Сверяю ключ сам; не помогло за 10 минут — подключите телефон заново кодом с компьютера («Устройства» → «Подключить ещё устройство»)." : t ? `Синхронизировано в ${pad(t.getHours())}:${pad(t.getMinutes())}.` : "Синхронизация включена."}</p>
     <button class="btn w p" id="sy-open">Устройства и синхронизация</button>`;
 }
 /* №329 (пакет 27.10): «невозможно найти, где создаётся код синхронизации» — кнопка была только в карточке баланса и

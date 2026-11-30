@@ -7,6 +7,7 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.nio.charset.StandardCharsets;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import org.json.JSONArray;
@@ -15,8 +16,9 @@ import org.json.JSONObject;
 /** Напоминания с других устройств, пока приложение закрыто (1.0.36; письмо 18.11: «на компьютере сказал — напомни завтра
  *  в час… а если я засяду с телефоном — телефон мне напомнит?»). Раз в ~15 минут (JobScheduler, нужна сеть) спросить облако
  *  ?p=/sync/peek — напоминания после номера since — и поставить их здесь так же, как синхронизация в app.js (syncApply):
- *  тот же id — тот же сигнал, удалённое — снять. Зашифрованные на устройстве не трогаем: их поставит приложение, когда
- *  его откроют (ключ — только там). Что спрашивать ({base, token, link, since}) кладёт интерфейс через Bridge.remWatch. */
+ *  тот же id — тот же сигнал, удалённое — снять. Зашифрованные на устройстве (№1202, 30.11) — открываем ключом своих
+ *  устройств (SyncSeal): раньше с шифрованием проверка выключалась, и напоминание с компьютера приходило, только когда
+ *  открывали приложение. Что спрашивать ({base, token, link, since, k}) кладёт интерфейс через Bridge.remWatch. */
 public class RemWatch extends JobService {
     static final int JOB = 4714;
 
@@ -79,6 +81,9 @@ public class RemWatch extends JobService {
         JSONObject w = new JSONObject(pr.getString("rem_watch", "{}"));
         String base = w.optString("base"), token = w.optString("token");
         if (base.isEmpty() || token.isEmpty()) return;
+        byte[] key = null;
+        try { if (!w.optString("k").isEmpty()) key = SyncSeal.b64d(w.optString("k")); } catch (Throwable ignored) { }
+        if (key != null && key.length != 32) key = null;
         long since = Math.max(w.optLong("since"), pr.getLong("rem_since", 0));
         HttpURLConnection h = (HttpURLConnection) new URL(base + "?p=/sync/peek&since=" + since).openConnection();
         h.setConnectTimeout(connectMs); h.setReadTimeout(readMs);
@@ -95,14 +100,19 @@ public class RemWatch extends JobService {
             if (id.isEmpty()) continue;
             JSONObject was = Alarms.get(c, id);
             if (it.optBoolean("deleted") || (x != null && x.optBoolean("paused"))) { if (was != null) Alarms.remove(c, id); continue; }
-            if (x == null || x.has("e2e") || x.has("c")) continue;           // зашифровано на устройстве — откроют приложение
+            if (x != null && (x.has("e2e") || x.has("c"))) {                  // зашифровано на устройстве — ключом своих
+                if (key == null) continue;                                     // ключа нет — откроет приложение
+                try { x = new JSONObject(new String(SyncSeal.open(key, SyncSeal.b64d(x.optString("c"))), StandardCharsets.UTF_8)); }
+                catch (Throwable e) { continue; }                              // не тот ключ — разберётся приложение
+            }
+            if (x == null) continue;
             long at = x.optLong("at");
             String rep = repeat(x.optJSONObject("repeat"));
             if (at <= 0 || (rep.isEmpty() && at < now - 300000 && was == null)) continue;
             String k = x.optString("kind");
             JSONObject a = new JSONObject().put("id", id).put("title", x.optString("text", "Напоминание")).put("at", at)
                     .put("kind", "alarm".equals(k) || "timer".equals(k) ? k : "reminder").put("repeat", rep);
-            String note = x.has("note") ? x.optString("note") : was != null ? was.optString("note") : "";
+            String note = x.has("note") ? (x.isNull("note") ? "" : x.optString("note")) : was != null ? was.optString("note") : "";   // note: null — без «null»
             if (!note.isEmpty()) a.put("note", note);
             if (was != null && was.optLong("at") == at && was.optString("title").equals(a.optString("title"))
                     && was.optString("repeat").equals(rep)) continue;      // уже стоит так же

@@ -28,8 +28,10 @@ function coFill(c) {
   box.hidden = !co;
   if (co) {
     const lim = +co.lim || 0;
-    $("#cc-sub").textContent = `Компания «${co.name}»` + (c.active ? " · отвечает облако" : "");
-    $("#cc-co-t").textContent = co.role === "owner"
+    if (!co.own_wallet) $("#cc-sub").textContent = `Компания «${co.name}»` + (c.active ? " · отвечает облако" : "");
+    $("#cc-co-t").textContent = co.own_wallet      // вошли аккаунтом dewiar.pro (30.11): за себя — со своего счёта, сотрудники — из котла
+      ? `Вы — руководитель компании «${co.name}». На её счёте — ${coNum(co.left)} тал.: с него идут ответы сотрудников, а за себя вы платите со своего счёта dewiar.pro.`
+      : co.role === "owner"
       ? `Вы — руководитель. На балансе компании — ${coNum(co.left)} тал.${+c.turns ? ` (≈ ${(+c.turns).toLocaleString("ru-RU")} ответов Лиры)` : ""}. С него идут ответы Лиры у всех ${co.seats_n} человек, пополняете вы.` + coBonus(co)
       : `За ответы Лиры платит компания «${co.name}». ` + (lim ? `Ваш лимит — ${coNum(lim)} тал. в месяц, потрачено ${coNum(co.spent_month)}.` : `Потрачено в этом месяце: ${coNum(co.spent_month)} тал.`)
         + " Ваш собственный баланс сохранится.";
@@ -90,8 +92,8 @@ function coTeam(force) {
   const box = $("#tm-co"); if (!box) return;
   const co = COMP.c;
   if (!co && COMP.cl) { coLaunch(box, force); return; }
-  if (!co || co.role !== "owner") { box.hidden = true; box.innerHTML = ""; COMP.sig = ""; document.body.classList.remove("co-none"); return; }
-  document.body.classList.remove("co-none");
+  if (!co || co.role !== "owner") { box.hidden = true; box.innerHTML = ""; COMP.sig = ""; document.body.classList.remove("co-empty"); return; }
+  document.body.classList.remove("co-empty");
   box.hidden = false;
   // перерисовка — только когда данные изменились и человек ничего не вводит (баланс обновляется часто: иначе стирались бы
   // набранное имя в «Пригласить» и лимит в поле)
@@ -109,7 +111,7 @@ function coTeam(force) {
   box.innerHTML = coSteps(co, team) + coPulse(co, team) + `<div class="co-head">
       <div class="co-t"><b>Компания «${coEsc(co.name)}»</b><span>Один баланс на всю компанию: каждый просто пользуется Лирой, ответы списываются отсюда сами. Ниже — сколько потратил каждый; разговоров сотрудников здесь не видно.</span></div>
       <div class="co-left"><b>${coNum(left)}</b><span>тал. на балансе</span><i class="co-bar"><i style="width:${Math.max(left > 0 ? 2 : 0, Math.min(100, left / full * 100))}%"></i></i>
-        ${coBonus(co) ? `<small>${coEsc(coBonus(co).trim())}</small>` : ""}</div>
+        ${coBonus(co) ? `<small>${coEsc(coBonus(co).trim())}</small>` : ""}<button class="btn small" id="co-fund" type="button">Пополнить из моего баланса</button></div>
     </div>
     <ul class="co-seats">${seats.map(s => { const lim = +s.lim || +co.lim_default || 0, sp = +s.spent_month || 0;
       return `<li data-k="${s.key}"><span class="co-who"><b>${coEsc(s.name)}</b><small>${s.role === "owner" && !/^руководител/i.test(s.name) ? "руководитель · " : ""}${coEsc(coAgo(s.seen))}</small></span>
@@ -122,6 +124,7 @@ function coTeam(force) {
         <select id="co-leads"><option value="">никому, только в «Клиенты»</option>${mem.map(m => `<option value="${coEsc(m.id)}"${m.id === team.leads_to ? " selected" : ""}>${coEsc(m.name)}</option>`).join("")}</select></label></div>
     <div class="co-new" id="co-new" hidden></div>`;
   $("#co-inv").onclick = coInvite;
+  $("#co-fund").onclick = coFund;
   $$("#tm-co [data-go]").forEach(b => b.onclick = () => coGo(b.dataset.go));
   $("#co-leads").onchange = async (e) => {
     const v = e.target.value;
@@ -157,6 +160,16 @@ function coPulse(co, team) {
   </div>`;
 }
 
+/* Пополнить котёл компании из своего баланса (30.11): руководитель со счётом dewiar.pro платит за себя сам, а ответы
+   сотрудников — из котла; пополняют его здесь же, не уходя в «Мозг». */
+async function coFund() {
+  const c = COMP.cl || {}, have = +c.balance || 0;
+  const v = await askText(`Сколько талеров перенести на счёт компании?${have ? ` У вас сейчас ${coNum(have)} тал.` : ""}`, have ? coNum(Math.min(have, 1)) : "", { ok: "Перенести" });
+  const n = parseFloat(String(v || "").replace(",", "."));
+  if (!(n > 0)) return;
+  coOp({ op: "fund", amount: n }, `На счёт компании — ${coNum(n)} тал.`);
+}
+
 /* Кольцо хода запуска — n из m (инфографика: каждый шаг заметно двигает кольцо) */
 function coRing(n, m) {
   const p = Math.round(n / Math.max(1, m) * 100);
@@ -167,9 +180,11 @@ function coRing(n, m) {
    Сотруднику — вход по коду руководителя тут же. Выбранное — оттенком и тенью, без обводок (владелец 30.11) */
 function coLaunch(box, force) {
   const c = COMP.cl || {}, team = (typeof TM !== "undefined" && TM) || {};
-  const can = !!(c.connected && !c.site && !c.account);
+  // 30.11 (владелец: «Лира давно работает на мозгах Dewiar — зачем снова подключать?»): подходит любой вход в облако Dewiar —
+  // ключ, счёт или аккаунт dewiar.pro. Нет облака — одна кнопка сразу открывает его подключение, а не весь «Мозг».
+  const can = !!c.connected;
   const sig = JSON.stringify(["launch", can, +c.balance > 0]);
-  document.body.classList.toggle("co-none", !((team.members || []).length));
+  document.body.classList.toggle("co-empty", !((team.members || []).length));
   if (!force && sig === COMP.sig && box.innerHTML) return;
   if (!force && box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
   COMP.sig = sig; box.hidden = false;
@@ -181,11 +196,11 @@ function coLaunch(box, force) {
         <button class="cz-vid" type="button" data-lesson="30"><i aria-hidden="true"></i>Урок 30 · как это устроено</button></div>
         ${coRing(0, 4)}</div>
       <ol class="cz-path">
-        ${step(1, "Назовите компанию", can ? "Вы станете руководителем. Баланс — один на всех, вы видите расход каждого." : "Сначала подключите модели Dewiar в «Мозге» — компания работает на них.",
+        ${step(1, "Назовите компанию", can ? "Вы станете руководителем. Баланс — один на всех, вы видите расход каждого." : "Компании нужен счёт Dewiar: с него оплачиваются ответы сотрудников. Сейчас Лира думает вашей моделью — подключите облако Dewiar (на старте подарок) и возвращайтесь сюда.",
           can ? `<div class="cz-row"><input type="text" id="cz-name" maxlength="80" placeholder="Например, «Электро Плюс»" aria-label="Название компании"><button class="btn primary" id="cz-go">Создать</button></div>`
             + (+c.balance > 0 ? `<label class="chk cz-mv"><input type="checkbox" id="cz-mv" checked><span>Перенести мой баланс на счёт компании</span></label>` : "")
             + `<p class="res" id="cz-res"></p>`
-          : `<div class="cz-row"><button class="btn primary" id="cz-brain">Открыть «Мозг»</button></div>`, "now")}
+          : `<div class="cz-row"><button class="btn primary" id="cz-brain">Подключить облако Dewiar</button></div>`, "now")}
         ${step(2, "Пригласите сотрудников", "Имя и чем занят — получите ссылку. Сотрудник открывает её на телефоне, ставить ничего не нужно.")}
         ${step(3, "Откуда придут клиенты", "Чат на ваш сайт и бот в Telegram: Лира отвечает клиентам, заявки приходят сюда и сразу становятся поручениями.")}
         ${step(4, "Расскажите Лире о компании", "Цены, услуги, адрес и часы работы — по ним она отвечает клиентам и сотрудникам.")}
@@ -200,7 +215,8 @@ function coLaunch(box, force) {
     go.onclick = run;
     $("#cz-name").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); run(); } };
   }
-  const br = $("#cz-brain"); if (br) br.onclick = () => { const b = $('nav button[data-p="brain"]'); if (b) b.click(); };
+  const br = $("#cz-brain"); if (br) br.onclick = () => { const b = $('nav button[data-p="brain"]'); if (b) b.click();
+    setTimeout(() => { const w = $('.wtile[data-w="dwkey"]'); if (w) w.click(); }, 120); };
   $("#cz-join").onclick = async () => {
     const r = $("#cz-jres"), code = $("#cz-code").value.trim();
     if (!/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(code)) { r.className = "res bad"; r.textContent = "Код — 8 знаков, как его дал руководитель: XXXX-XXXX"; return; }

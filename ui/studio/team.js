@@ -26,12 +26,15 @@ async function tmCall(cmd, args, ok) {
 
 function tmRender() {
   const d = TM; if (!d || !$("#p-team")) return;
+  // сотрудники пришли позже экрана запуска «Компании» — доску прятать больше нельзя (метка co-empty — по TM, company.js)
+  if ((d.members || []).length) document.body.classList.remove("co-empty");
   const on = !!d.connected;
   $("#tm-setup").hidden = on;
   $("#tm-tabs").hidden = !on; $("#tm-new").hidden = !on || !d.members.length;
   ["board", "people", "how"].forEach(t => { const w = $(t === "board" ? "#tm-boardwrap" : t === "people" ? "#tm-peoplewrap" : "#tm-howwrap"); w.hidden = !on || TM_TAB !== t; });
   $$("#tm-tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === TM_TAB));
-  $("#tm-h").textContent = on && d.company ? `Компания «${d.company}»` : "Компания";   // 30.11: «Поручения» → «Компания» (company.js coLaunch)
+  const coName = (typeof COMP !== "undefined" && COMP.c && COMP.c.name) || d.company;      // название компании в облаке — главнее
+  $("#tm-h").textContent = on && coName ? `Компания «${coName}»` : "Компания";   // 30.11: «Поручения» → «Компания» (company.js coLaunch)
   const now = new Date(), joined = d.members.filter(m => m.joined).length;
   $("#tm-sub").textContent = on
     ? (d.members.length ? `${tmWord(joined, "сотрудник", "сотрудника", "сотрудников")} на связи${d.members.length > joined ? ` · ещё ${d.members.length - joined} ждём` : ""} · сегодня ${TM_WD[now.getDay()]}, ${now.getDate()} ${TM_MON[now.getMonth()]}`

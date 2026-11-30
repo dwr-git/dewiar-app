@@ -370,9 +370,13 @@ class Team:
     def boss(self):
         return (self.st.get("boss") or self.host.s.get("user_name") or "руководитель").strip()
 
-    def company(self):
+    def company_name(self):
+        """Название без запасного слова (30.11: заголовок «Компания «компании»», когда названия ещё нет)."""
         names = [(b.data.get("bot") or {}).get("name") for b in self.bots.values() if b.connected()]
-        return (self.st.get("company") or next((n for n in names if n), "") or "компании").strip()
+        return (self.st.get("company") or next((n for n in names if n), "") or "").strip()
+
+    def company(self):
+        return self.company_name() or "компании"
 
     def connected(self):
         return any(b.connected() for b in self.bots.values())
@@ -1340,7 +1344,7 @@ class Team:
         return {"connected": self.connected(), "bot": bot.get("username", ""), "bot_name": bot.get("name", ""), "bots": bots,
                 "problem": "; ".join(f"{b['name']}: {b['problem']}" for b in bots if b["connected"] and b["problem"]),
                 "running": any(b["running"] for b in bots),
-                "company": self.company() if self.connected() or self.st.get("company") else "", "boss": self.boss(),
+                "company": self.company_name(), "boss": self.boss(),
                 "speak": self.st.get("speak", True) is not False, "members": members, "tasks": tasks, "digest": self.st.get("digest", "18:30"),
                 "leads_to": self.st.get("leads_to", "") if self.st.get("leads_to", "") in self.st["members"] else "",
                 "repeats": [dict(r, name=(self.st["members"].get(r["who"]) or {}).get("name", "—"), rule=repeat_text(r["rep"]),

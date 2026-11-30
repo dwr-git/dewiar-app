@@ -242,6 +242,9 @@ $("#dv-e2e").onchange = async (ev) => {
    код» — QR со ссылкой dewiar://home (адреса, номер ключа, ключ) на 10 минут; подключился — телефон в списке («Отключить»
    — ключ удалён). Ядро: homelan_get, homelan_set {on, tasks}, homelan_pair, homelan_forget {tid} (home_* — умный дом Яндекса). */
 let DV_HOME = null, DV_HTICK = 0, DV_HPOLL = 0;
+/* №1200 (30.11): телефон «по Wi-Fi» сутки «был 23 ч назад», заметки не доходят — а почему, не сказано (на телефоне был VPN:
+   через него домашняя сеть не видна). Все телефоны дольше часа не заходили — подсказка, что проверить. */
+const dvHomeStale = (h) => (h.phones || []).length > 0 && (h.phones || []).every(p => Date.now() / 1000 - (p.seen || 0) > 3600);
 function dvHome(h) {
   if (!h || !$("#dv-home")) return;
   DV_HOME = h;
@@ -252,7 +255,8 @@ function dvHome(h) {
   if (!r.dataset.keep) { r.className = "res" + (h.on && h.ok === false ? " bad" : "");
     r.textContent = !h.on ? "" : !h.running ? "Не получилось слушать сеть — " + (h.error || "порт занят") : !h.ips.length ? "Этот компьютер сейчас не в домашней сети."
       : h.ok === false ? "Не синхронизировалось: " + h.error
-      : `Включено${t ? " · обмен в " + t : ""} · адрес компьютера в сети: ${h.ips[0]}${h.win && !(h.phones || []).length ? ". Если Windows спросит про доступ к сети — разрешите для частной сети." : ""}`; }
+      : `Включено${t ? " · обмен в " + t : ""} · адрес компьютера в сети: ${h.ips[0]}${h.win && !(h.phones || []).length ? ". Если Windows спросит про доступ к сети — разрешите для частной сети." : ""}`
+        + (dvHomeStale(h) ? `. Телефон давно не заходил — он не видит компьютер: выключите на телефоне VPN (значок ключа) или разрешите в нём доступ к локальной сети${h.win ? ", в брандмауэре Windows разрешите Dewiar для частной сети" : ""}; телефон и компьютер — в одной сети Wi-Fi.` : ""); }
   $("#dv-home-list").innerHTML = (h.phones || []).map(p => { const on = Date.now() / 1000 - (p.seen || 0) < DV_ONLINE;
     return `<li class="${on ? "on" : ""}"><span class="dv-ic phone"><svg viewBox="0 0 24 24">${DV_IC.phone}</svg></span><div class="dv-row"><b>${escH(p.name || "Телефон")}</b>`
       + `<small><span class="dv-dot"></span>${on ? "на связи сейчас" : dvAgo(p.seen)}</small></div><button class="btn small" type="button" data-hforget="${escH(p.tid)}">Отключить</button></li>`; }).join("");

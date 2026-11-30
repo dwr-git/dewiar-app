@@ -354,6 +354,16 @@ ok(any(e["t"].startswith("закрыта AI-5") and e["t"].endswith("— Maria K
 ok(any(e["t"].startswith("AI-7 «") and "→ «Ревью» — Artyom Kolago" in e["t"] and not e["important"] for e in _w), "переход по статусу — событие, не важное")
 ok(not any(e["id"].startswith("AI-6|") for e in _w), "старше 6 часов — не вываливаем")
 ok(S.watch()["events"] == [], "второй раз подряд — пусто: отдаём только новое")
+# 30.11 (владелец: «с одной доски оповещения приходят, с другой — нет, хотя событие внутри есть»): событие догрузилось позже
+# (большая доска не уложилась в один проход) или часы Jira отстают — по времени оно «раньше прошлой проверки», но не отдавалось
+_d = S.load()
+_d["issues"]["AI-6"]["ev"].append([_now - 3600, "Dmitriy Lepushenko", "В работе", "indeterminate"])
+S.save(_d)
+_w = S.watch()["events"]
+ok(any(e["id"] == f"AI-6|{_now - 3600}|В работе" for e in _w) and len(_w) == 1, f"догруженное позже прошлой проверки — не теряется: {[e['t'] for e in _w]}")
+ok(S.watch()["events"] == [], "и не повторяется")
+_d = S.load(); _d.pop("watch_sent", None); _d["watch_at"] = int(time.time()) - 30; S.save(_d)
+ok(S.watch()["events"] == [], "учёт прежней версии (без списка отданного) — без лавины за 6 часов")
 tl = [t["name"] for t in S.TOOLS]
 ok("jira_watch" in tl and next(t for t in S.TOOLS if t["name"] == "jira_watch")["_meta"] == {"dewiar/page": True}, "jira_watch модели не виден")
 
@@ -443,6 +453,9 @@ with sync_playwright() as p:
     pg.wait_for_timeout(400)
     ok(pg.is_visible("#task") and "Готово к ревью" in pg.inner_text("#task") and "Ход" in pg.inner_text("#task"), "задача — карточка: описание, ход по статусам, комментарии")
     pg.screenshot(path="/tmp/claude-0/jira_task.png")
+    # 30.11 (владелец: «задача открывается прозрачной, ничего не рассмотреть — сливается с фоном»): лист карточки — плотный
+    bgc = pg.evaluate("getComputedStyle(document.querySelector('#task')).backgroundColor")
+    ok(bgc.startswith("rgb(") or bgc.endswith(", 1)"), f"карточка задачи — плотный фон, сквозь неё не видно страницы: {bgc}")
     pg.click("#t-open")
     ok(any(c[0] == "url" and "/browse/AI-" in c[1] for c in pg.evaluate("calls")), "«Открыть в Jira» — задача в Jira")
     pg.keyboard.press("Escape")

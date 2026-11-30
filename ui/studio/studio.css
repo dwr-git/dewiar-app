@@ -5289,7 +5289,7 @@ html.st-light .ch-chip, html.st-light .ch-chip i { background: color-mix(in srgb
 @media (max-width: 720px) { .co-seats li { grid-template-columns: 1fr; gap: 6px; } .co-act { justify-content: flex-start; } .co-left { text-align: left; } }
 /* «Компания» (30.11, по макету, утверждён владельцем): экран запуска и кольцо хода. Выбранное и следующий шаг — оттенком
    и тенью (приподнят), без обводок — так хочет владелец */
-body.co-none #p-team :is(#tm-tabs, #tm-setup, #tm-new, #tm-boardwrap, #tm-peoplewrap, #tm-howwrap) { display: none !important; }
+body.co-empty #p-team :is(#tm-tabs, #tm-setup, #tm-new, #tm-boardwrap, #tm-peoplewrap, #tm-howwrap) { display: none !important; }
 .cz-launch { display: flex; flex-direction: column; gap: 18px; }
 .cz-hero { display: flex; gap: 24px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .cz-hero-t { flex: 1 1 360px; min-width: 0; }

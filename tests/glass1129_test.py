@@ -47,7 +47,7 @@ out.pick_fixed = w.dewiarSkinPick("skylagoon", false).id; out.ids = out.ids.size
     ok(r["sameDay"] and r["after_midnight"], "в пределах отрезка тема не скачет; после полуночи — та же, что вечером")
     ok(r["pick_fixed"] == "skylagoon", "выключено — своя тема")
 
-ok(re.search(r'DEWIAR_SKINS = \[\s*(?://[^\n]*\n\s*)?\{ id: "neusky"', js) is not None,
+ok(re.search(r'DEWIAR_SKINS = \[\s*(?://[^\n]*\n\s*)*\{ id: "neusky"', js) is not None,
    "«Небесный» — первым в списке тем (владелец 29.11: «самый красивый… первым в списке»)")
 from core.settings import DEFAULTS
 ok(DEFAULTS["ui"].get("skin_auto") is False, "по умолчанию «каждый день новая» выключена")

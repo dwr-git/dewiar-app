@@ -156,8 +156,29 @@ with sync_playwright() as p:
     ok(["cloud_company", {"op": "create", "name": "Свет и Ток", "move": True}] in pg.evaluate("calls") and "создана" in pg.inner_text("#cz-res"),
        "«Создать компанию» — сам, без администратора, на экране «Компания»")
     ok(pg.is_hidden("#tm-tabs") and pg.is_hidden("#tm-boardwrap"), "пока нет ни компании, ни сотрудников — только экран запуска, без пустой доски")
+    # 30.11: метка тела называлась .co-none — как подпись «пока пусто» (мелко и приглушённо), и вся студия бледнела
+    ok(pg.evaluate("document.body.classList.contains('co-empty') && !document.body.classList.contains('co-none')")
+       and pg.evaluate("getComputedStyle(document.body).fontSize") != "12.5px", "без компании студия не бледнеет: метка тела — своя, не «пусто»")
     if SHOT:
         pg.locator("#tm-co").screenshot(path=str(Path(SHOT) / "company-create.png"))
+    pg.close()
+    # 30.11 (владелец: «Лира давно работает на мозгах Dewiar — а первый шаг велит открыть „Мозг“ и подключить модель… дальше
+    # не понимаю»): вошедший аккаунтом dewiar.pro заводит компанию прямо здесь, как и с ключом
+    pg = page(dict(NONE, account=True, site=True, tail=""))
+    pg.evaluate("() => { const b = document.querySelector('nav button[data-p=team]'); b.hidden = false; b.click(); }"); pg.wait_for_timeout(500)
+    ok(pg.is_visible("#cz-name") and pg.is_visible("#cz-go") and pg.locator("#cz-brain").count() == 0 and "Сначала подключите" not in pg.inner_text("#tm-co"),
+       "вход аккаунтом dewiar.pro — первый шаг «Назовите компанию» прямо здесь, без отправки в «Мозг»")
+    pg.close()
+    pg = page({"connected": False})
+    pg.evaluate("() => { const b = document.querySelector('nav button[data-p=team]'); b.hidden = false; b.click(); }"); pg.wait_for_timeout(500)
+    ok(pg.is_visible("#cz-brain") and "Подключить облако Dewiar" in pg.inner_text("#cz-brain") and "счёт Dewiar" in pg.inner_text("#tm-co"),
+       "облака Dewiar нет — сказано зачем (счёт для ответов сотрудников) и одна кнопка «Подключить облако Dewiar»")
+    pg.click("#cz-brain"); pg.wait_for_timeout(500)
+    ok(pg.is_visible("#p-brain"), "кнопка ведёт прямо в подключение облака (раздел «Мозг», мастер «Подключить мозг Dewiar»)")
+    pg.close()
+    pg = page(dict(OWNER, site=True, account=True, company=dict(OWNER["company"], own_wallet=True)))
+    t = pg.inner_text("#cloud-card")
+    ok("за себя вы платите со своего счёта dewiar.pro" in t, "руководитель со счётом сайта: сотрудники — из котла, сам — со своего счёта")
     pg.close()
     # ---------- телефон ----------
     import subprocess, tempfile

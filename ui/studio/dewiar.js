@@ -396,7 +396,9 @@ const perTaler = (c) => (c && +c.per_taler) || (c && +c.balance > 0 && +c.turns 
 const turnsWord = (n) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? "ответ" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "ответа" : "ответов"; };
 function cloudFill(c) {
   const card = $("#cloud-card"), chip = $("#nav-cloud");
-  if (!c || !c.connected) { card.style.display = "none"; chip.style.display = "none"; DW.cloud = c || null; dkAccFill(); return; }
+  if (!c || !c.connected) { card.style.display = "none"; chip.style.display = "none"; DW.cloud = c || null; dkAccFill();
+    if (typeof coFill === "function") coFill(c || { connected: false });   // 30.11: «Компания» без облака — экран запуска с кнопкой подключения
+    return; }
   const pct = Math.max(0, Math.min(100, c.percent ?? 0)), err = c.error && c.percent === undefined;
   card.style.display = ""; chip.style.display = "";
   card.className = "cloudc" + (c.empty ? " empty" : c.low ? " low" : ""); chip.className = "cchip" + (c.empty ? " empty" : c.low ? " low" : "");

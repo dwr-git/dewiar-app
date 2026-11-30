@@ -2,30 +2,31 @@ TITLE
 Lira for your company: staff, clients, website and leads in one place | Lira's AI Academy, lesson 30
 
 DESCRIPTION
-Can't see who's doing what, website leads get lost, clients wait for a call? In Dewiar it all comes together in one place: assignments to employees with photo reports, an assistant on your website and in Telegram, client cards, deals and a weekly summary. Half an hour of setup — and then your company runs itself.
+Can't see who's doing what, website leads get lost, clients wait for a call? In Dewiar it all comes together on one screen — “Company”: assignments to employees with photo reports, an assistant on your website and in Telegram, client cards, deals and a weekly summary. Half an hour of setup — and then your company runs itself.
 
 How it works:
-• Your company lives in the studio: “Brain” → “Create company”. One balance for everyone, and each employee has their own limit.
+• Your company has its own section in the studio — “Company”: name it and you're the manager. One balance for everyone, you see what each person spends, and each employee can have a limit.
+• The “Company launch” ring shows what's left: Company, People, Channels, Knowledge, Requests — every step right there, one click away.
 • An employee joins with a link: they open it on their phone — nothing to install. Assignments arrive in their “Work” section.
 • Assign by voice: “Lira, tell Sergey to replace the wiring at the Ivanovs' by Friday.” The employee taps “I'll take it”, then “Done” with a photo; rescheduling needs a reason. An hour before the deadline, Lira reminds them herself.
-• The board: who's doing what, what's waiting for your review, what's overdue. The same board is on the manager's phone.
-• A website from a description, plus “Website chat”: the knowledge comes from your site in one click. The assistant answers clients day and night — on the site and in the company's Telegram bot, even when the computer is off.
-• A client leaves a phone number — a card appears in “Clients”, and the lead instantly becomes a task for an employee: get in touch within two hours.
+• The “Tasks” tile opens the board: who's doing what, what's waiting for your review, what's overdue. The same board is on the manager's phone.
+• The “Channels” step — a chat for your website and your own Telegram bot. The “Knowledge” step — prices, services, address and opening hours. The assistant answers clients day and night — on the site and in the company's Telegram bot, even when the computer is off.
+• The “Requests” step — who gets them. A client leaves a phone number — a card appears in “Clients”, and an employee gets a task: get in touch within two hours.
 • Deals from lead to payment; who owes you is shown in red.
 • Every Friday — the week in review: tasks given and done, who did how much, how many leads came in, and what's overdue.
 • And every day Lira is an assistant for everyone: reminders, mail, documents, tasks — by voice, on the computer and on the phone.
-• To start: Studio → “Brain” → “Create company”, then “Company launch” walks you through five steps.
+• To start: Studio → “Company” → name your company; the ring walks you through five steps.
 
 0:00 A familiar picture
-0:23 Your company and one balance
-0:32 An employee joins with a link
-0:42 Assignments: “I'll take it” → “Done” with a photo
-1:06 Website and the Telegram assistant
-1:26 Lead → client card and an assignment
-1:37 Deals and who owes you
-1:46 The week in review, and the board on your phone
-2:06 An assistant for everyone, every day
-2:22 How to start
+0:24 The “Company” screen and the launch ring
+0:40 An employee joins with a link
+0:49 Assignments: “I'll take it” → “Done” with a photo
+1:13 Channels and knowledge: website and Telegram
+1:34 Requests → client card and an assignment
+1:46 Deals and who owes you
+1:56 The week in review, and the board on your phone
+2:15 An assistant for everyone, every day
+2:31 How to start
 
 Dewiar is a voice AI assistant for your computer (Windows, Linux, Mac) and phone (Android, iPhone in the browser): https://dewiar.pro
 

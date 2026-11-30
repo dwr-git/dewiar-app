@@ -37,22 +37,29 @@
    "id": "s2b",
    "scene": "problem",
    "who": "lira",
-   "sub": "Let's put it all in one place. Half an hour of setup — and then your company runs itself.",
-   "tts": "Let's put it all in one place. Half an hour of setup — and then your company runs itself."
+   "sub": "Let's put it all on one screen — “Company”. Half an hour of setup — and then your company runs itself.",
+   "tts": "Let's put it all on one screen: Company. Half an hour of setup — and then your company runs itself."
   },
   {
    "id": "s3a",
    "scene": "company",
    "who": "lira",
-   "sub": "Studio, “Brain”, “Create company”. The company has one balance for everyone, and each employee has their own limit.",
-   "tts": "Studio, Brain, Create company. The company has one balance for everyone, and each employee has their own limit."
+   "sub": "In the studio, open “Company”. Name it — and you're the manager. One balance for everyone, and you see what each person spends.",
+   "tts": "In the studio, open Company. Name it — and you're the manager. One balance for everyone, and you see what each person spends."
+  },
+  {
+   "id": "s3b",
+   "scene": "company",
+   "who": "lira",
+   "sub": "The “Company launch” ring shows what's left. Every step is right here, one click away.",
+   "tts": "The Company launch ring shows what's left. Every step is right here, one click away."
   },
   {
    "id": "s4a",
    "scene": "people",
    "who": "lira",
-   "sub": "“Invite an employee”: a name and what they do. Send the link in a messenger. They open it on their phone — nothing to install.",
-   "tts": "Invite an employee: a name, and what they do. Send the link in a messenger. They open it on their phone — nothing to install."
+   "sub": "“Invite”: a name and what they do — and the link is ready. They open it on their phone — nothing to install.",
+   "tts": "Invite: a name, and what they do — and the link is ready. They open it on their phone — nothing to install."
   },
   {
    "id": "s5a",
@@ -72,15 +79,15 @@
    "id": "s5c",
    "scene": "tasks",
    "who": "lira",
-   "sub": "And the board shows at a glance: who's doing what, what's waiting for your review, and what's overdue.",
-   "tts": "And the board shows at a glance: who's doing what, what's waiting for your review, and what's overdue."
+   "sub": "The “Tasks” tile opens the board: who's doing what, what's waiting for your review, and what's overdue.",
+   "tts": "The Tasks tile opens the board: who's doing what, what's waiting for your review, and what's overdue."
   },
   {
    "id": "s6a",
    "scene": "site",
    "who": "lira",
-   "sub": "I'll build the website from a description. In “Website chat”, I take the knowledge from your site in one click — prices, services, address.",
-   "tts": "I'll build the website from a description. In Website chat, I take the knowledge from your site in one click — prices, services, address."
+   "sub": "The “Channels” step — a chat for your website and your own Telegram bot. The “Knowledge” step — prices, services, address: that's what I answer from.",
+   "tts": "The Channels step — a chat for your website and your own Telegram bot. The Knowledge step — prices, services, address: that's what I answer from."
   },
   {
    "id": "s6b",
@@ -93,8 +100,8 @@
    "id": "s7a",
    "scene": "lead",
    "who": "lira",
-   "sub": "A client left a phone number — a card appears in “Clients”, and the lead instantly becomes a task for an employee: get in touch within two hours.",
-   "tts": "A client left a phone number — a card appears in Clients, and the lead instantly becomes a task for an employee: get in touch within two hours."
+   "sub": "The last step — “Requests”: who gets them. A client left a phone number — a card appears in “Clients”, and an employee gets a task: get in touch within two hours.",
+   "tts": "The last step — Requests: who gets them. A client left a phone number — a card appears in Clients, and an employee gets a task: get in touch within two hours."
   },
   {
    "id": "s8a",
@@ -135,8 +142,8 @@
    "id": "s11a",
    "scene": "how",
    "who": "lira",
-   "sub": "Studio, “Brain”, “Create company” — then “Company launch” walks you through five steps with checkboxes.",
-   "tts": "Studio, Brain, Create company — then Company launch walks you through five steps with checkboxes."
+   "sub": "Studio, “Company”: name your company — and the ring walks you through five steps until it closes.",
+   "tts": "Studio, Company: name your company — and the ring walks you through five steps until it closes."
   },
   {
    "id": "s12a",

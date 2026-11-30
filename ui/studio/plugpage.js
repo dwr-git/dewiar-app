@@ -482,7 +482,10 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;p
 function plpTheme() {
   const cs = getComputedStyle(document.documentElement);
   const vars = PLP_TOKENS.map(k => { const v = cs.getPropertyValue(k).trim(); return v ? `${k}:${v};` : ""; }).join("");
-  return `:root{${vars}color-scheme:${cs.colorScheme || "dark"}}`;
+  // --sheet — плотный фон всплывающих листов (карточка задачи Jira, 30.11: «открывается прозрачной, сливается с фоном»):
+  // --glass2 почти прозрачен, а фрейм плагина — без своего фона; тон — как у окон-вопросов студии (dialog.js)
+  const light = document.documentElement.classList.contains("st-light") || document.body.classList.contains("light");
+  return `:root{${vars}--sheet:${light ? "#f4f7fc" : "#1b1c27"};color-scheme:${cs.colorScheme || "dark"}}`;
 }
 /* тема студии поменялась (тема из плагина, сброс) — страница плагина во фрейме перекрашивается следом */
 function plpFrameTheme() { const f = $("#plp-frame"); if (f && f.contentWindow) setTimeout(() => { try { f.contentWindow.postMessage({ __dwt: plpTheme() }, "*"); } catch (e) { } }, 30); }

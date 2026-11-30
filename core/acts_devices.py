@@ -276,6 +276,17 @@ class DevicesMixin:
         import threading
         threading.Thread(target=self.close._own_quiet, args=({"want": ["sync_key"]},), daemon=True).start()
 
+    def sync_key_mismatch(self):
+        """№1202 (30.11): запись своего устройства не расшифровалась — ключи шифрования разошлись. Свой ключ — своим
+        устройствам и просьба прислать их (новее — победит у всех), не чаще раза в 10 минут."""
+        import time as _t
+        if _t.time() - getattr(self, "_key_mis", 0) < 600 or not getattr(self, "close", None):
+            return
+        self._key_mis = _t.time()
+        log.info("🔐 Запись со своего устройства не расшифровалась — сверяю ключ шифрования со своими устройствами")
+        import threading
+        threading.Thread(target=self.close._own_quiet, args=(dict(self.own_snapshot() or {}, want=["sync_key"]),), daemon=True).start()
+
     def note_rel_of(self, nid):
         """Заметка, пришедшая синхронизацией с id другого устройства, -> её путь в папке ассистента («Заметки/…») или None."""
         from sync import NOTES

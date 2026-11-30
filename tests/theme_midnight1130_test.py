@@ -29,5 +29,10 @@ m = re.search(r"#b-pad\.on, #b-play\.on \{([^}]*)\}", hud)
 ok(m and "var(--accent" not in m.group(1) and "var(--ink" in m.group(1), "открытый блокнот — цветом значков, не акцентом")
 th = (ROOT / "ui/studio/theme.css").read_text(encoding="utf-8")
 ok(':not(.st-vivid) .nt-fc.on { color: #1f2640; }' in th, "студия на тёмных темах: «Все» в заметках читается")
+# владелец 30.11: «первым рядом — 5 дизайнов: Небесный, Полночь, Фирменная, Туманность, Сияние — они самые главные»
+sk = (ROOT / "ui/assets/skins.js").read_text(encoding="utf-8")
+first = re.findall(r'\{ id: "(\w+)", name: "[^"]+", group: "([^"]+)"', sk)
+ok([i for i, _ in first[:5]] == ["neusky", "vision", "brand", "nebula", "aurora"] and {g for _, g in first[:5]} == {"Главные"}
+   and all(g != "Главные" for _, g in first[5:]), f"в «Оформлении» первым рядом — пять главных тем: {first[:6]}")
 print("ИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

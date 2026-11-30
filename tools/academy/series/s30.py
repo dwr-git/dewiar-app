@@ -5,7 +5,8 @@ TITLE = "Урок 30 · Лира для компании"
 IDEA = ("Главная вещь урока — полный цикл компании в одном месте (владелец 19.11: «руководитель, посмотрев одно видео, сразу "
         "понимал бы, зачем она ему»): компания и общий баланс, сотрудник по ссылке, поручение голосом → «Беру» → «Сделано» с "
         "фото, доска; сайт и консультант на сайте и в Telegram; заявка → карточка клиента и поручение; сделки и кто должен; "
-        "итог недели; каждому — помощник на каждый день; «Запуск компании» — пять шагов.")
+        "итог недели; каждому — помощник на каждый день. 30.11 — переснят по экрану «Компания»: всё руководителю в одном "
+        "месте, кольцо «Запуск компании» (пять шагов, каждый в один клик), плитки «Поручения», «Люди», «Клиенты пишут».")
 H1 = "Лира для компании"
 TAG = "Сотрудники, клиенты, сайт и деньги — в одном месте"
 NEXT = "Скоро — новые уроки"
@@ -17,7 +18,7 @@ POS = {"problem": TWO, "tasks": TWO, "week": TWO}
 
 CO = "Электро Плюс"
 NAV = [("g", "Главное"), ("🏠", "Главная", ""), ("g", "Для себя"), ("💬", "Чат", ""), ("📅", "Календарь", ""),
-       ("g", "Работа"), ("📋", "Поручения", "team"), ("👥", "Клиенты", "clients"), ("🌐", "Сайты", "sites"), ("💭", "Чат для сайта", "sitechat"),
+       ("g", "Работа"), ("🏢", "Компания", "team"), ("👥", "Клиенты", "clients"), ("🌐", "Сайты", "sites"), ("💭", "Чат для сайта", "sitechat"),
        ("g", "Настройка"), ("🧠", "Мозг", "brain")]
 
 
@@ -33,7 +34,17 @@ DEALS = [("Заявка", "1 200", [("Петрова", "замена прово�
          ("Счёт", "1 450", [("«Ромашка»", "до 15 ноября", "late")]), ("Оплачено", "5 900", [("Ивановы", "проводка")])]
 WEEK = ["Поручено 24, сделано 21.", "Кто сделал: Сергей — 9, Анна — 7, Олег — 5.", "Заявок клиентов 12, связались по 12.",
         "Просрочено 1: Олег — «Смета для школы»."]
-STEPS = ["Компания", "Знания", "Каналы", "Люди", "Заявки"]
+STEPS = ["Компания", "Люди", "Каналы", "Знания", "Заявки"]
+PRE = [("Пригласите сотрудников", "Имя и чем занят — получите ссылку. Сотрудник открывает её на телефоне, ставить ничего не нужно."),
+       ("Откуда придут клиенты", "Чат на ваш сайт и бот в Telegram: Лира отвечает клиентам, заявки сразу становятся поручениями."),
+       ("Расскажите Лире о компании", "Цены, услуги, адрес и часы работы — по ним она отвечает клиентам и сотрудникам.")]
+LAUNCH = [("Компания", "«" + CO + "» заведена, на балансе — 120 тал.", ""),
+          ("Люди", "пригласите сотрудников — одна ссылка на каждого", "Пригласить"),
+          ("Каналы", "чат для сайта и свой бот в Telegram — клиенты пишут, Лира отвечает", "Открыть"),
+          ("Знания", "цены, услуги, адрес и часы работы — по ним Лира отвечает", "Открыть"),
+          ("Заявки", "кому поручать заявки клиентов", "Выбрать")]
+TILES = [("Поручения", "0", "поручите голосом: «поручи Сергею…»"), ("Люди", "1", "пригласите — одна ссылка на каждого"),
+         ("Клиенты пишут", "0<span>из 2</span>", "чат на сайте · бот в Telegram")]
 DAY = [("⏰", "Напомню о встрече", "в 15:00 — «Ромашка»"), ("✉️", "Разберу почту", "3 важных из 40"),
        ("📄", "Найду в документах", "договор со школой, п. 4"), ("✅", "Дела на день", "5 дел, 2 звонка")]
 
@@ -60,6 +71,26 @@ CSS = KIT_CSS + KIT2_CSS + """
 #coBal span { font-size: 17px; font-weight: 700; color: var(--mut); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; }
 #stu.narrow { width: 760px; } #stu.narrow .board { gap: 10px; } #stu.narrow .tk b { font-size: 15px; } #stu.narrow .tk small { font-size: 12.5px; }
+/* экран «Компания»: запуск — шаги, кольцо, плитки */
+.zh { display: flex; align-items: center; gap: 26px; } .zh h3 { font-size: 34px; } .zh p { margin-top: 6px; font-size: 17px; font-weight: 600; color: var(--mut); max-width: 900px; line-height: 1.45; }
+.zst { display: flex; gap: 16px; padding: 16px 6px; border-bottom: 1px solid rgba(36,50,74,.08); }
+.zst:last-child { border-bottom: 0; } .zst > i { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 800; color: var(--mut); box-shadow: var(--press); }
+.zst.now > i { color: #fff; background: var(--brand); box-shadow: none; }
+.zst b { display: block; font-size: 19px; } .zst small { display: block; margin-top: 3px; font-size: 15px; font-weight: 600; color: var(--mut); line-height: 1.4; }
+.zst .row2 { display: flex; gap: 12px; margin-top: 12px; } .zst .row2 .fld { margin-top: 0; width: 330px; }
+.ring { position: relative; flex: none; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; }
+.ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(#2fb383 calc(var(--p, 0) * 1%), rgba(36,50,74,.1) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 12px), #000 calc(100% - 11px)); mask: radial-gradient(farthest-side, transparent calc(100% - 12px), #000 calc(100% - 11px)); }
+.ring b { font: 700 26px Unbounded; } .ring b small { font: 800 14px Manrope; color: var(--mut); margin-left: 3px; }
+.ring.lg { width: 150px; height: 150px; } .ring.lg b { font-size: 40px; }
+.zl { margin-top: 8px; } .zl .pp { padding: 7px 8px; } .zl .pp > div { flex: 1; } .zl .pp .btn { padding: 8px 14px; font-size: 14px; }
+.zl .pp .ava { width: 32px; height: 32px; font-size: 15px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 14px; }
+.tile { padding: 12px 18px; border-radius: 22px; box-shadow: var(--raise-s); }
+.tile small { display: block; font-size: 14px; font-weight: 800; color: var(--mut); } .tile b { display: block; margin-top: 2px; font: 600 28px Unbounded; }
+.tile b span { font: 800 15px Manrope; color: var(--mut); margin-left: 6px; } .tile em { display: block; margin-top: 4px; font-style: normal; font-size: 14px; font-weight: 700; color: var(--mut); }
+.tile.hot { box-shadow: var(--raise-s), 0 0 0 0 transparent; background: rgba(69,96,234,.07); }
 /* доска поручений */
 .board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
 .board > div > h6 { font-size: 14px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); margin: 0 4px 8px; }
@@ -94,7 +125,7 @@ CSS = KIT_CSS + KIT2_CSS + """
 .chatw > small { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; } .chatw > small img { width: 28px; height: 28px; border-radius: 50%; }
 .cb { margin-top: 10px; padding: 10px 13px; border-radius: 16px; font-size: 15px; font-weight: 600; line-height: 1.4; background: #eef2f8; max-width: 88%; }
 .cb.me { margin-left: auto; color: #fff; background: #3550E0; }
-#kn { left: 900px; top: 770px; width: 620px; } #kn > i { background: rgba(69,96,234,.14); }
+#kn { left: 1500px; top: 560px; width: 420px; } #kn > i { background: rgba(69,96,234,.14); }
 .tgch .scr { background: #dfe9f2; padding: 30px 14px; }
 .tgch .hd { display: flex; align-items: center; gap: 10px; padding: 0 6px 12px; font-size: 16px; font-weight: 800; }
 .tgch .hd i { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-style: normal; background: var(--sa, #F2A516); }
@@ -146,16 +177,22 @@ HTML = PROBLEM + """
   <div class="layer" id="L-left">
     <div class="st" id="stu"><nav>""" + nav() + """</nav>
       <div class="pg">
-        <div class="pane" id="pCo"><h3>Мозг</h3><small>Компания: код от руководителя или своя</small>
-          <div class="cd" style="margin-top:18px" id="coNew"><div class="lbl" style="margin-top:0">Название компании</div><div class="fld" id="coName"></div>
-            <div style="margin-top:16px"><span class="btn pri" id="coGo">Создать компанию</span></div></div>
-          <div id="coDone"><div class="cd" style="margin-top:18px"><h4>Компания «""" + CO + """»<small>Вы — руководитель</small></h4>
-              <div id="coBal"><b>120 т.</b><span>баланс компании — один на всех</span></div></div>
-            <div class="grid2"><div class="cd"><h4>Места и лимиты</h4>""" + "".join(
-                f'<div class="pp"><span class="ava" style="background:{c}">{n[0]}</span><div>{n}<small>{r}</small></div><em>лимит 10 т./мес.</em></div>' for n, r, c in PEOPLE) + """</div>
-              <div class="cd"><h4>Запуск компании</h4><div id="coSteps">""" + "".join(
-                f'<div class="pp"><span class="ava" style="background:{"#2fb383" if i == 0 else "#b8c5d6"}">{"✓" if i == 0 else i + 1}</span><div>{t}</div></div>' for i, t in enumerate(STEPS[:3])) + """</div></div></div></div></div>
-        <div class="pane" id="pIn"><h3>Поручения</h3><small>Пригласить сотрудника</small>
+        <div class="pane" id="pCo">
+          <div id="coNew"><div class="zh"><div><h3>Лира для компании</h3><p>Поручения, клиенты, сайт и заявки — в одном месте. Четыре шага, и компания работает.</p></div></div>
+            <div class="cd" style="margin-top:16px">
+              <div class="zst now"><i>1</i><div><b>Назовите компанию</b><small>Вы станете руководителем. Баланс — один на всех, вы видите расход каждого.</small>
+                <div class="row2"><div class="fld ph" id="coName"></div><span class="btn pri" id="coGo">Создать</span></div></div></div>""" + "".join(
+                f'<div class="zst"><i>{i + 2}</i><div><b>{t}</b><small>{d}</small></div></div>' for i, (t, d) in enumerate(PRE)) + """</div></div>
+          <div id="coDone"><div class="zh"><div><h3>Компания «""" + CO + """»</h3><p>Вы — руководитель · на балансе компании <b style="color:var(--accent)">120 т.</b> — один на всех</p></div></div>
+            <div class="cd" style="margin-top:12px;padding:14px 22px"><div class="zh" style="justify-content:space-between"><div><h4 style="margin:0">Запуск компании</h4>
+                <small style="font-size:15px;font-weight:700;color:var(--mut)">Осталось 4 — каждый шаг здесь же, в один клик</small></div>
+                <div class="ring" id="zRing"><b id="zN">1<small>из 5</small></b></div></div>
+              <div class="zl">""" + "".join(
+                f'<div class="pp" data-z="{i}"><span class="ava" style="background:{"#2fb383" if i == 0 else "#b8c5d6"}">{"✓" if i == 0 else i + 1}</span>'
+                f'<div>{t}<small>{d}</small></div>{"" if i == 0 else f"""<span class="btn{" pri" if i == 1 else ""}">{b}</span>"""}</div>'
+                for i, (t, d, b) in enumerate(LAUNCH)) + """</div></div>
+            <div class="tiles">""" + "".join(f'<div class="tile" data-t="{i}"><small>{a}</small><b>{n}</b><em>{e}</em></div>' for i, (a, n, e) in enumerate(TILES)) + """</div></div></div>
+        <div class="pane" id="pIn"><h3>Компания</h3><small>Пригласить сотрудника</small>
           <div class="cd" style="margin-top:18px;max-width:560px"><div class="lbl" style="margin-top:0">Имя</div><div class="fld" id="inName"></div>
             <div class="lbl">Чем занят</div><div class="fld" id="inRole"></div>
             <div style="margin-top:16px"><span class="btn pri" id="inGo">Получить ссылку</span></div>
@@ -177,7 +214,7 @@ HTML = PROBLEM + """
           <div class="cb me" id="cq">Сколько стоит заменить розетку?</div>
           <div class="cb" id="ca">От 25 руб. за розетку, выезд сегодня с 14 до 18. Оставите телефон — мастер перезвонит.</div>
           <div class="cb me" id="cp">+375 29 •••-••-17, Анна</div></div></div></div>
-    <div class="toast" id="kn"><i>🌐</i><div><small>ЗНАНИЯ — С ВАШЕГО САЙТА</small><b>Цены, услуги, адрес и часы работы</b></div></div>
+    <div class="toast" id="kn"><i>📚</i><div><small>ШАГ «ЗНАНИЯ» · ГОТОВО</small><b>Цены, услуги, адрес и часы работы</b></div></div>
     <div class="toast" id="lt"><i>🔔</i><div><small>НОВАЯ ЗАЯВКА · САЙТ</small><b>Анна оставила телефон</b></div></div>
     <div class="card" id="ccard"><h3>Анна Петрова</h3><small>Клиенты · новая карточка</small>
       <div class="kvl">Телефон<b>+375 29 •••-••-17</b></div><div class="kvl">Откуда<b>чат на сайте</b></div>
@@ -190,8 +227,8 @@ HTML = PROBLEM + """
         f'<div class="ln{" late" if i == 3 else ""}"><i>{["📋", "👷", "📨", "⚠️"][i]}</i><span>{t}</span></div>' for i, t in enumerate(WEEK)) + """</div>
     <div class="dayg" id="dayg">""" + "".join(f'<div class="toast"><i>{i}</i><div><small>{s}</small><b>{t}</b></div></div>' for i, t, s in DAY) + """</div>
     <div class="who" id="whoR"><span><i>💻</i>Руководителю</span><span><i>📱</i>Каждому сотруднику</span><span><i>🎙</i>Голосом</span></div>
-    <div class="card" id="how"><h3>Лира для компании</h3><small>Студия → «Мозг» → «Создать компанию»</small>
-      <div class="lbl" style="margin-top:22px">Запуск компании — пять шагов</div>
+    <div class="card" id="how"><div class="zh" style="justify-content:space-between"><div><h3>Лира для компании</h3><small>Студия → «Компания» → назовите компанию</small>
+      <div class="lbl" style="margin-top:18px">Запуск компании — пять шагов, каждый в один клик</div></div><div class="ring lg" id="hRing"><b id="hN">0<small>из 5</small></b></div></div>
       <div class="chk" id="chk">""" + "".join(f'<span><i>✓</i>{t}</span>' for t in STEPS) + """</div>
       <div class="row"><i>📋</i>Поручения: «Беру» → «Сделано» с фото<em>доска и календарь</em></div>
       <div class="row"><i>💭</i>Консультант на сайте и в Telegram<em>днём и ночью</em></div>
@@ -232,11 +269,20 @@ JS = CURSOR_JS + MESS_JS + """
   vis($("#stu"), clamp(stuK), 24, .97);
   const pane = T < S("people") ? "pCo" : T < S("tasks") ? "pIn" : T < S("clients") ? "pBo" : "pDe";
   ["pCo", "pIn", "pBo", "pDe"].forEach(p => $("#" + p).style.display = p === pane ? "" : "none");
-  navOn({ pCo: "brain", pIn: "team", pBo: "team", pDe: "clients" }[pane]);
+  navOn({ pCo: "team", pIn: "team", pBo: "team", pDe: "clients" }[pane]);
   $("#stu").classList.toggle("narrow", pane === "pIn" || pane === "pBo");     // рядом телефон сотрудника
-  // компания: название → «Создать компанию» → баланс, места, «Запуск компании»
-  const c0 = S("company"), cd = LN.s3a.dur, tCo = c0 + 0.5 + cd * 0.28;
-  $("#coName").textContent = type(\"""" + CO + """\", (T - c0 - 0.6) / (cd * 0.18));
+  // «Компания»: назовите → «Создать» → кольцо «Запуск компании» 1 из 5, шаги по очереди, плитки пульса
+  const c0 = S("company"), cd = LN.s3a.dur, tCo = c0 + 0.5 + cd * 0.34;
+  const nm = type(\"""" + CO + """\", (T - c0 - 0.5 - cd * 0.12) / (cd * 0.16));
+  $("#coName").textContent = nm || "Например, «""" + CO + """»"; $("#coName").classList.toggle("ph", !nm);
+  $("#zRing").style.setProperty("--p", (20 * out((T - tCo - 0.9) / 0.8)).toFixed(2));
+  const b0 = at("s3b"), bd = LN.s3b.dur;
+  [...$("#pCo").querySelectorAll(".zl .pp")].forEach((c, i) => {
+    vis(c, out((T - tCo - 0.7 - i * 0.12) / 0.35), 8);
+    const k = i ? clamp(1 - Math.abs((T - b0 - bd * (0.18 + (i - 1) * 0.16)) / (bd * 0.09))) : 0;
+    c.style.background = k > 0 ? `rgba(69,96,234,${(0.14 * k).toFixed(3)})` : ""; c.style.borderRadius = "14px"; });
+  [...$("#pCo").querySelectorAll(".tile")].forEach((c, i) => vis(c, out((T - b0 - bd * 0.72 - i * 0.2) / 0.4), 10));
+  $("#zRing").style.transform = `scale(${(1 + 0.06 * clamp(1 - Math.abs((T - b0 - 0.4) / 0.5))).toFixed(3)})`;
   vis($("#coNew"), T < tCo + 0.5 ? 1 : 0, 0); $("#coNew").style.display = T < tCo + 0.5 ? "" : "none";
   vis($("#coDone"), out((T - tCo - 0.5) / 0.4), 12); $("#coDone").style.display = T < tCo + 0.5 ? "none" : "";
   tap($("#coGo"), tCo);
@@ -286,9 +332,12 @@ JS = CURSOR_JS + MESS_JS + """
   // как начать
   const h0 = S("how");
   scene($("#how"), T, h0 + 0.2, S("end"));
-  [...$("#chk").children].forEach((c, i) => c.classList.toggle("on", T > h0 + LN.s11a.dur * 0.45 + i * 0.35));
+  const hk = clamp((T - h0 - LN.s11a.dur * 0.4) / 1.75);
+  [...$("#chk").children].forEach((c, i) => c.classList.toggle("on", hk * 5 > i + 0.5));
+  $("#hRing").style.setProperty("--p", (100 * hk).toFixed(2));
+  $("#hN").innerHTML = Math.round(hk * 5) + "<small>из 5</small>";
   [...$("#how").querySelectorAll(".row")].forEach((c, i) => vis(c, out((T - h0 - 0.8 - i * 0.3) / 0.4), 12));
-  // курсор: «Создать компанию», «Получить ссылку»
+  // курсор: «Создать», «Получить ссылку»
   cursor(walk([[c0, [1500, 760]], [tCo, ctr($("#coGo"))], [i0 + 0.3, ctr($("#coGo"))], [tIn, ctr($("#inGo"))]]),
     T < S("people") ? Math.min(out((T - c0 - 0.2) / 0.4), 1 - out((T - tCo - 0.9) / 0.4)) : Math.min(out((T - i0 - 0.2) / 0.4), 1 - out((T - tIn - 0.9) / 0.4)));
 """
