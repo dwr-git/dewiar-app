@@ -60,6 +60,9 @@ class SysMusic:
         self.level = 0.0
         self.playing = False
         self._ref = None
+        self._bus = ""                   # плеер MPRIS, который сейчас показан (для перемотки)
+        self._track = ""                 # его mpris:trackid (SetPosition требует)
+        self._vol = (0.0, None)          # (когда узнали, громкость системы 0…1) — не спрашиваем систему чаще раза в 2 с
 
     # ---------- звук компьютера ----------
 
@@ -137,10 +140,9 @@ class SysMusic:
 
     def now(self, env=None):
         """Что играет в чужом плеере -> {"title", "artist", "player", "status", "can": [...]} ; пустые поля — не знаем."""
-        out = {"title": "", "artist": "", "player": "", "status": "", "can": ["previous", "play_pause", "next"]}
-        if WIN or os.environ.get("DEWIAR_DRY_TOOLS"):
-            return out
-        if MAC:
+        out = {"title": "", "artist": "", "player": "", "status": "", "can": ["previous", "play_pause", "next"],
+               "vol": self.volume()}
+        if WIN or MAC or os.environ.get("DEWIAR_DRY_TOOLS"):
             return out
         if not shutil.which("gdbus"):
             return out
@@ -148,17 +150,70 @@ class SysMusic:
             from tools_media import _mpris_players, desktop_env
             env = env or desktop_env()
             players = _mpris_players(env)
-            best = None
+            best, bus = None, ""
             for pl in players:
                 meta = mpris_meta(env, pl)
                 if meta and (best is None or meta["status"] == "Playing" and best["status"] != "Playing"):
-                    best = meta
+                    best, bus = meta, pl
             if best:
+                self._bus, self._track = bus, best.pop("track", "")
                 out.update(best)
                 out["art"] = art_data(out.pop("art_src", ""))
+                # ход трека: плеер сказал длину и умеет перематывать — полоса хода в капсуле (владелец 01.12, 17:49)
+                if out.get("dur") and self._track and "true" in _gdbus_get(env, bus, "org.mpris.MediaPlayer2.Player", "CanSeek"):
+                    m = re.search(r"(-?\d+)", _gdbus_get(env, bus, "org.mpris.MediaPlayer2.Player", "Position") or "")
+                    if m:
+                        out.update(pos=max(0.0, int(m.group(1)) / 1e6), seek=True)
         except Exception:  # noqa: BLE001
             log.debug("MPRIS: что играет", exc_info=True)
         return out
+
+
+    def seek(self, t, env=None):
+        """Перемотать показанный трек MPRIS на t секунд (SetPosition). -> True, если плеер принял."""
+        if not (self._bus and self._track) or WIN or MAC or not shutil.which("gdbus"):
+            return False
+        from tools_media import desktop_env
+        try:
+            r = subprocess.run(["gdbus", "call", "--session", "--dest", self._bus, "--object-path", "/org/mpris/MediaPlayer2",
+                                "--method", "org.mpris.MediaPlayer2.Player.SetPosition", self._track, str(int(max(0.0, float(t)) * 1e6))],
+                               capture_output=True, text=True, env=env or desktop_env(), timeout=3)
+            return r.returncode == 0
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return False
+
+    def volume(self, v=None):
+        """Громкость системы 0…1 (то, что человек слышит из любого плеера); v — поставить. None — узнать нельзя."""
+        if os.environ.get("DEWIAR_DRY_TOOLS") and v is None:
+            return None
+        if v is None and time.time() - self._vol[0] < 2.0:
+            return self._vol[1]
+        pct = None if v is None else round(max(0.0, min(1.0, float(v))) * 100)
+        try:
+            if WIN:                                  # Core Audio напрямую: winsys.volume без pycaw жмёт клавиши — тут не надо
+                import winsys
+                try:
+                    import comtypes
+                    comtypes.CoInitialize()          # поток ядра, где спрашивает сцена, — COM ему ещё не открыт
+                except Exception:  # noqa: BLE001
+                    pass
+                ev = winsys._endpoint()
+                if pct is not None:
+                    ev.SetMasterVolumeLevelScalar(pct / 100, None)
+                got = round(ev.GetMasterVolumeLevelScalar() * 100)
+            elif MAC:
+                import macsys
+                got = macsys.volume(percent=pct) if pct is not None else None
+            else:
+                import pulse
+                got = pulse.volume(percent=pct)
+        except Exception as e:  # noqa: BLE001 — нет звуковой службы: ползунка не будет
+            log.debug("громкость системы: %s", e)
+            self._vol = (time.time() + 58, None)     # не вышло — не пробуем минуту
+            return None
+        val = None if got is None else round(min(1.5, got / 100), 2)
+        self._vol = (time.time(), val)
+        return val
 
 
 def _gdbus_get(env, player, iface, prop):
@@ -179,8 +234,11 @@ def parse_meta(meta_out, status_out="", ident_out=""):
     artist = s(r"'xesam:artist': <\['((?:[^'\\]|\\.)*)'") or s(r"'xesam:artist': <\[\"((?:[^\"\\]|\\.)*)\"")
     st = re.search(r"(Playing|Paused|Stopped)", status_out or "")
     who = re.search(r"<'([^']*)'>", ident_out or "")
+    ln = re.search(r"'mpris:length': <(?:u?int64|int32|uint32)?\s*(\d+)>", meta_out or "")
+    tid = re.search(r"'mpris:trackid': <(?:objectpath )?'([^']+)'>", meta_out or "")
     return {"title": title.strip(), "artist": artist.strip(), "player": who.group(1) if who else "",
-            "status": st.group(1) if st else "", "art_src": s(r"'mpris:artUrl': <'((?:[^'\\]|\\.)*)'>")}
+            "status": st.group(1) if st else "", "art_src": s(r"'mpris:artUrl': <'((?:[^'\\]|\\.)*)'>"),
+            "dur": round(int(ln.group(1)) / 1e6, 1) if ln else 0, "track": tid.group(1) if tid else ""}
 
 
 _ART = {}                 # адрес обложки -> data:URL (последние несколько)

@@ -65,25 +65,27 @@ h1, h2, h3, .uf { font-family: Unbounded, Manrope, sans-serif; font-weight: 600;
   background: radial-gradient(circle, transparent 55%, color-mix(in srgb, var(--c) 34%, transparent) 62%, transparent 72%); }
 .halo .face { box-shadow: 0 0 0 calc(var(--s) * .035) color-mix(in srgb, var(--c) 30%, transparent), 0 0 calc(var(--s) * .35) color-mix(in srgb, var(--c) 45%, transparent); }
 
-/* обложка */
-#banner { height: 400px; padding: 44px 52px; }
-#banner .left { width: 420px; position: relative; z-index: 2; }
-#banner .chips { display: flex; gap: 8px; margin-bottom: 22px; }
-#banner .chips span { padding: 5px 12px; border-radius: 999px; background: rgba(255,255,255,.08); color: var(--t2); font-size: 13px; font-weight: 600; }
-#banner h1 { font-size: 64px; line-height: 1; }
-#banner .sub { margin-top: 16px; font-size: 21px; line-height: 1.35; color: var(--t2); font-weight: 600; }
+/* обложка: слева — имя, строка и разговор; справа — Лира в кольце эквалайзера из частиц («Образы» → «Музыка»);
+   внизу — где работает. Частицы — настоящий движок (ui/assets/holo/morph-core.js), не картинка. */
+#banner { height: 400px; padding: 46px 52px; }
+#banner .left { width: 430px; position: relative; z-index: 2; }
+#banner h1 { font-size: 66px; line-height: 1; letter-spacing: -.025em; }
+#banner .sub { margin-top: 14px; font-size: 21px; line-height: 1.35; color: var(--t2); font-weight: 600; }
 #banner .talk { margin-top: 26px; display: grid; gap: 8px; }
 #banner .b { display: inline-block; padding: 9px 14px; border-radius: 14px; font-size: 14.5px; max-width: 340px; }
 #banner .you { background: rgba(255,255,255,.08); color: var(--t2); justify-self: start; }
 #banner .her { background: linear-gradient(135deg, rgba(102,126,234,.55), rgba(118,75,162,.55)); color: #fff; justify-self: start; margin-left: 26px; }
-#banner .lira { position: absolute; right: 62px; top: 40px; --s: 262px; --c: #B78CFF; }
-#banner .lira .face { width: 262px; height: 262px; }
-#banner .pat { position: absolute; right: 318px; top: 214px; --s: 112px; --c: #FFB547; }
-#banner .pat .face { width: 112px; height: 112px; }
-#banner .tag { position: absolute; left: 50%; bottom: -30px; transform: translateX(-50%); z-index: 3; padding: 6px 14px; border-radius: 999px;
+#banner .plat { position: absolute; left: 52px; bottom: 30px; z-index: 2; display: flex; align-items: center; gap: 6px; }
+#banner .plat span { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 10px; border-radius: 999px;
+  background: rgba(255,255,255,.07); color: var(--t2); font-size: 13px; font-weight: 600; }
+#banner .plat svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+#banner .orb { position: absolute; right: 34px; top: 12px; width: 376px; height: 376px; }
+#banner .orb canvas { position: absolute; inset: -44px; width: 464px; height: 464px; mix-blend-mode: screen; }
+#banner .orb .face { position: absolute; left: 50%; top: 50%; width: 168px; height: 168px; transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 5px rgba(183,140,255,.22), 0 0 70px rgba(183,140,255,.5); }
+#banner .orb .tag { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px;
   background: rgba(15,15,28,.78); color: var(--t1); font-weight: 700; font-size: 14px; box-shadow: var(--shadow); white-space: nowrap; }
-#banner .lira .tag { bottom: -22px; }
-#banner .tag small { color: var(--t3); font-weight: 600; font-size: 12.5px; margin-left: 6px; }
+#banner .orb .tag small { color: var(--t3); font-weight: 600; font-size: 12.5px; margin-left: 6px; }
 
 /* команда */
 #team { padding: 38px 40px 40px; }
@@ -130,6 +132,26 @@ ICON = {
 }
 
 
+BANNER_JS = """<script src="morph-core.js"></script>
+<script>
+// кольцо эквалайзера, как в «Образах» → «Музыка» (ui/assets/scene.js eqShape("ring")), застывшее на красивой доле
+(() => {
+  const C = ["#9fe7ff", "#8fb8ff", "#a98bff", "#d58cff", "#ff8ad0", "#ff9aa8", "#ffc38a", "#ffe08a"], parts = [], n = 60, R = 0.6, L = 0.42;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, f = Math.abs(((a / Math.PI) % 2) - 1), dx = -Math.sin(a), dy = Math.cos(a), bi = Math.min(7, (1 - f) * 7.4);
+    parts.push({ type: "box", size: [0.03, L, 0.03], pos: [dx * (R + L / 2), dy * (R + L / 2), 0], rot: [0, 0, a * 180 / Math.PI], plain: true,
+      color: C[Math.round(bi)], density: 2.2, motion: { type: "eq", band: bi, amp: 1.05, axis: [dx, dy, 0], pivot: [dx * R, dy * R, 0] } });
+  }
+  parts.push({ type: "torus", R: R - 0.03, r: 0.005, rot: [90, 0, 0], density: 2.5, color: "#cfe3ff" });
+  const st = new Morph.Stage(document.getElementById("bn-holo"), { count: 60000, glow: 1, autoRotate: 0, interactive: false, touch: false, zoom: false, bg: [0, 0, 0] });
+  st.camera({ yaw: 0, pitch: 0, zoom: 1, spin: 0 });
+  st.show({ title: "eq", parts }, { transition: "soft" });
+  st.setBands([1, .5, .95, .42, .8, .36, .7, .3]);
+  window.bnStage = st;
+})();
+</script>"""
+
+
 def face(k, p, size_cls=""):
     inner = f'<img src="{p["photo"]}" alt="">' if p["photo"] else f'<canvas data-style="{p["style"]}" data-color="{p["color"]}" width="300" height="300"></canvas>'
     return f'<div class="halo" style="--c:{p["color"]}"><div class="face">{inner}</div></div>'
@@ -138,15 +160,18 @@ def face(k, p, size_cls=""):
 def page(ps):
     lira, pat = ps["lira"], ps["patrik"]
     lira_img, pat_img = "av/lira.webp", "av/patrik.webp"      # с глазами (живой облик рисует их поверх)
+    pc = '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></svg>'
+    ph = '<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>'
+    web = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.2 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.2-3.6-8.5S9.6 5.8 12 3.5z"/></svg>'
     banner = f"""<div class="scene" id="banner">
   <div class="left">
-    <div class="chips"><span>Windows</span><span>Ubuntu</span><span>Android</span></div>
     <h1>Dewiar</h1>
     <div class="sub">Голосовая помощница, с которой просто разговаривают</div>
     <div class="talk"><span class="b you">Лира, что у меня в среду?</span><span class="b her">В 15:00 — встреча с подрядчиком. Напомнить за час?</span></div>
   </div>
-  <div class="halo lira"><div class="face"><img src="{lira_img}" alt=""></div><span class="tag">Лира<small>главная помощница</small></span></div>
-  <div class="halo pat"><div class="face"><img src="{pat_img}" alt=""></div><span class="tag">Патрик<small>наставник</small></span></div>
+  <div class="plat"><span>{pc}Windows</span><span>{pc}Ubuntu</span><span>{pc}macOS</span><span>{ph}Android</span><span>{web}Браузер</span></div>
+  <div class="orb"><canvas id="bn-holo"></canvas><div class="face"><img src="{lira_img}" alt=""></div>
+    <span class="tag">Лира<small>главная помощница</small></span></div>
 </div>"""
     main = ""
     for k, call in (("lira", "«Лира, напомни через два часа…»"), ("patrik", "«Патрик, стоит ли менять работу?»")):
@@ -191,6 +216,7 @@ def page(ps):
     return f"""<!doctype html><html lang="ru"><head><meta charset="utf-8"><style>{CSS}</style></head><body>
 <div style="display:grid; gap:30px; padding:20px; width:920px">{banner}{team}{how}</div>
 <script src="entities.js"></script>
+{BANNER_JS}
 <script>
 const PS = {data};
 window.ents = [];
@@ -208,15 +234,16 @@ def main():
     shutil.copytree(ROOT / "ui/assets/live", tmp / "live")
     shutil.copytree(ROOT / "data/avatars", tmp / "av")
     shutil.copy(ROOT / "ui/assets/entities.js", tmp / "entities.js")
+    shutil.copy(ROOT / "ui/assets/holo/morph-core.js", tmp / "morph-core.js")
     (tmp / "index.html").write_text(page(people()), encoding="utf-8")
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = p.chromium.launch(args=["--use-gl=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"])   # частицы обложки — WebGL
         pg = b.new_page(viewport={"width": 960, "height": 1800}, device_scale_factor=2)
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto((tmp / "index.html").as_uri())
-        pg.wait_for_timeout(2500)                         # живые облики успевают «заговорить», шрифты — загрузиться
+        pg.wait_for_timeout(4500)                         # живые облики успевают «заговорить», частицы — собраться, шрифты — загрузиться
         pg.evaluate("() => { ents.forEach(e => e.paused = true); }")
         for el, name in (("#banner", "banner"), ("#team", "team"), ("#how", "how")):
             png = tmp / f"{name}.png"

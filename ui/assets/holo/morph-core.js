@@ -102,13 +102,15 @@ PRIMS.ellipsoid=PRIMS.sphere; PRIMS.ring=PRIMS.torus;
 
 /* Движение детали. Типы: spin — вращение, pulse — дыхание, beat — сердцебиение, wave — волна от точки опоры,
    flap — взмах (чем дальше от оси, тем сильнее), bob — покачивание целиком, swing — маятник. */
-const MOT={spin:1,pulse:2,beat:3,wave:4,flap:5,bob:6,swing:7}, MOT_AMP={2:.08,3:.12,4:.1,5:.25,6:.1,7:25};
+/* eq — под музыку (Stage.setBands, 8 полос): speed — номер полосы (дробный — между соседними), phase 0 — деталь тянется
+   вдоль оси от опоры (столбик эквалайзера), 1 — сдвигается вдоль оси (волна, точки); amp — сила. */
+const MOT={spin:1,pulse:2,beat:3,wave:4,flap:5,bob:6,swing:7,eq:8}, MOT_AMP={2:.08,3:.12,4:.1,5:.25,6:.1,7:25};
 function parseMotion(p,home){
   let m=p.motion; if((!m||typeof m!=='object')&&p.spin&&typeof p.spin==='object') m=Object.assign({},p.spin,{type:'spin'});
   if(!m||typeof m!=='object'||!MOT[m.type]) return null;
-  const t=MOT[m.type]; let amp=num(m.amp,MOT_AMP[t]||0,-100,100); if(t===7) amp*=D2R;
-  return { t, ax:norm(vec3(m.axis,[0,1,0])), amp, speed:num(m.speed,t===1?.5:2,-12,12), phase:num(m.phase,0),
-           pivot:Array.isArray(m.pivot)?vec3(m.pivot,home):home, world:t===4||t===6 };
+  const t=MOT[m.type]; let amp=num(m.amp,t===8?1:MOT_AMP[t]||0,-100,100); if(t===7) amp*=D2R;
+  return { t, ax:norm(vec3(m.axis,[0,1,0])), amp, speed:t===8?num(m.band,0,0,7):num(m.speed,t===1?.5:2,-12,12), phase:t===8?(m.push?1:0):num(m.phase,0),
+           pivot:Array.isArray(m.pivot)?vec3(m.pivot,home):home, world:t===4||t===6||t===8 };
 }
 /* То же движение, что в шейдере, — чтобы знать, где частица сейчас. Пишет результат в out[o..o+2]. */
 function motionAt(out,o,x,y,z,px,py,pz,ax,ay,az,ty,amp,speed,phase,time){
@@ -124,8 +126,11 @@ function motionAt(out,o,x,y,z,px,py,pz,ax,ay,az,ty,amp,speed,phase,time){
   else if(ty<4.5){ const d=Math.hypot(rx,ry,rz); push(amp*Math.sin(ph-d*5)*Math.min(1,d*2.5)); }
   else if(ty<5.5){ const dp=ax*rx+ay*ry+az*rz; push(amp*Math.hypot(rx-ax*dp,ry-ay*dp,rz-az*dp)*Math.sin(ph)); }
   else if(ty<6.5) push(amp*Math.sin(ph));
-  else rot(amp*Math.sin(ph));
+  else if(ty<7.5) rot(amp*Math.sin(ph));
+  else { const i=Math.min(6,Math.floor(speed)), f=Math.min(1,speed-i), b=BANDS[i]+(BANDS[i+1]-BANDS[i])*f;
+    if(phase>.5) push(amp*b); else { const dp=ax*rx+ay*ry+az*rz, k=dp*(.08+amp*b-1); out[o]=x+ax*k; out[o+1]=y+ay*k; out[o+2]=z+az*k; } }
 }
+const BANDS=new Float32Array(8);     // текущие полосы (сглаженные), общие для шейдера и для motionAt
 
 /* Собирает N точек по описанию формы. Возвращает массивы для шейдера. */
 /* Точки одного образа в его собственных координатах. share — доля от N частиц. */
@@ -758,6 +763,7 @@ attribute vec3 aFrom,aTo,aFromCol,aToCol,aPivot,aAxis; attribute vec4 aMot,aRnd;
 #ifdef GROUPS
 attribute vec4 aGrp; attribute vec3 aGdir;
 #endif
+uniform float uBand[8];
 uniform float uT,uTime,uAgit,uYaw,uPitch,uDist,uAspect,uPx,uZoom,uSwirl,uLevel,uTouch,uFine,uTrans,uHolo;
 uniform vec2 uMouse; uniform vec3 uTint;
 varying vec3 vCol; varying float vA;
@@ -787,7 +793,10 @@ vec3 motion(vec3 p){
   if(ty<4.5){ float d=length(r); return p+aAxis*(amp*sin(ph-d*5.)*min(1.,d*2.5)); }
   if(ty<5.5){ vec3 perp=r-aAxis*dot(r,aAxis); return p+aAxis*(amp*length(perp)*sin(ph)); }
   if(ty<6.5) return p+aAxis*(amp*sin(ph));
-  return aPivot+rotAx(r,aAxis,amp*sin(ph));
+  if(ty<7.5) return aPivot+rotAx(r,aAxis,amp*sin(ph));
+  int i=int(min(6.,floor(aMot.z))); float f=min(1.,aMot.z-float(i)), b=mix(uBand[i],uBand[i+1],f);
+  if(aMot.w>.5) return p+aAxis*(amp*b);
+  return p+aAxis*(dot(r,aAxis)*(.08+amp*b-1.));
 }
 #ifdef GROUPS
 vec3 gmove(vec3 p,out float fade){   // элемент сцены движется целиком: покачивание, облёт, парение, проход
@@ -935,6 +944,7 @@ class Stage {
     if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
     gl.useProgram(prog); this.prog=prog; this.loc={}; this.buf={};
     for(const n of ['uT','uTime','uAgit','uYaw','uPitch','uDist','uAspect','uPx','uZoom','uSwirl','uLevel','uTouch','uFine','uTrans','uHolo','uMouse','uTint','uAcc']) this.loc[n]=gl.getUniformLocation(prog,n);
+    this.loc.uBand=gl.getUniformLocation(prog,'uBand'); this.bandT=new Float32Array(8);
     for(const [n,size] of ATTRS){ const l=gl.getAttribLocation(prog,n); this.buf[n]={b:gl.createBuffer(),l,size};
       gl.bindBuffer(gl.ARRAY_BUFFER,this.buf[n].b); if(l>=0){ gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l,size,gl.FLOAT,false,0,0); } }
     const r=new Float32Array(this.count*4), g=mulberry(7); for(let i=0;i<r.length;i++) r[i]=g(); this._put('aRnd',r);
@@ -1006,6 +1016,8 @@ class Stage {
   tint(c){ this.tintTarget=Array.isArray(c)&&c.length>=3?[+c[0]||0,+c[1]||0,+c[2]||0]:[1,1,1]; }
   /* Громкость 0…1: облако пульсирует в такт голосу */
   setLevel(v){ this.levelTarget=Math.max(0,Math.min(1,+v||0)); }
+  /* полосы спектра 0…1 (8 шт., от баса к верхам) — для деталей с motion eq; null — всё в ноль */
+  setBands(a){ for(let k=0;k<8;k++) this.bandT[k]=Math.max(0,Math.min(1.2,+(a&&a[k])||0)); }
   /* Снимок образа с привычного ракурса: data-URL JPEG. Нужен, чтобы показать образ модели. */
   snapshot(maxPx){
     const keep=[this.yaw,this.pitch,this.zoom,this.level,this.touch,this.agit];
@@ -1041,6 +1053,7 @@ class Stage {
     if(this.queued && t-this.morphStart>=this.curSec*.9){ const q=this.queued; this.queued=null; this.show(q[0],q[1]); }
     this.agit+=(this.agitTarget-this.agit)*(this.agitTarget>this.agit?.025:.06);   // «мысль» нарастает плавно, отпускает быстрее
     this.level+=(this.levelTarget-this.level)*(this.levelTarget>this.level?.5:.12);   // быстро вверх, плавно вниз
+    for(let k=0;k<8;k++){ const d=this.bandT[k]-BANDS[k]; BANDS[k]+=d*(d>0?.55:.14); }   // полосы: удар — сразу, спад — плавно
     if(this._drag) this.touchTarget=0; else this.touchTarget*=.95;                 // разлёт сам гаснет меньше чем за секунду
     this.touch+=(this.touchTarget-this.touch)*(this.touchTarget>this.touch?.3:.07);  // разлетаются быстро, собираются плавно
     this.zoom+=(this.zoomTarget-this.zoom)*.18; this.fine+=(this.fineTarget-this.fine)*.04; this.holo+=(this.holoTarget-this.holo)*.05; for(let k=0;k<3;k++) this.tintNow[k]+=(this.tintTarget[k]-this.tintNow[k])*.03;
@@ -1063,7 +1076,7 @@ class Stage {
     gl.uniform1f(L.uT,still?1:Math.min(1,(t-this.morphStart)/this.curSec)); gl.uniform1f(L.uTime,t); gl.uniform1f(L.uAgit,this.agit);
     gl.uniform1f(L.uYaw,this.yaw); gl.uniform1f(L.uPitch,this.pitch); gl.uniform1f(L.uDist,3.35*Math.max(1,.8/aspect));
     gl.uniform1f(L.uAspect,aspect); gl.uniform1f(L.uPx,H*.0125); gl.uniform1f(L.uZoom,this.zoom);
-    gl.uniform1f(L.uSwirl,this.swirl); gl.uniform1f(L.uLevel,this.level); gl.uniform1f(L.uTouch,this.touch); gl.uniform1f(L.uFine,this.fine); gl.uniform1f(L.uTrans,this.trans||0); gl.uniform1f(L.uHolo,this.holo); gl.uniform3f(L.uTint,this.tintNow[0],this.tintNow[1],this.tintNow[2]); gl.uniform2f(L.uMouse,this.mouse[0],this.mouse[1]);
+    if(L.uBand) gl.uniform1fv(L.uBand,BANDS); gl.uniform1f(L.uSwirl,this.swirl); gl.uniform1f(L.uLevel,this.level); gl.uniform1f(L.uTouch,this.touch); gl.uniform1f(L.uFine,this.fine); gl.uniform1f(L.uTrans,this.trans||0); gl.uniform1f(L.uHolo,this.holo); gl.uniform3f(L.uTint,this.tintNow[0],this.tintNow[1],this.tintNow[2]); gl.uniform2f(L.uMouse,this.mouse[0],this.mouse[1]);
     gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.POINTS,0,this.count);
     // свечение: уменьшаем кадр и размываем в два захода (узко и широко)
     gl.disable(gl.BLEND); gl.bindBuffer(gl.ARRAY_BUFFER,this.quad); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);

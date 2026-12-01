@@ -38,7 +38,7 @@
     mine: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>' };
   // «Как это работает» (владелец 30.11, 22:37: «возле „Во весь экран“ — информация, как работает… чтобы было легко понять»)
   const HOW = {
-    music: ["Включите музыку в любом плеере на компьютере или радио Лиры — частицы дышат в такт, а на сильной доле образ разлетается и собирается в новый. Внизу — плеер: ⏮ ⏯ ⏭, название трека и подрежимы: образы, обложка трека, космос, плазма.", "Лира слышит только громкость звука компьютера по частотам — ничего не записывает и никуда не отправляет."],
+    music: ["Включите музыку в любом плеере на компьютере или радио Лиры — частицы дышат в такт, а на сильной доле образ разлетается и собирается в новый. Внизу — плеер: ⏮ ⏯ ⏭, громкость, ход трека (нажмите — перемотка) и виды: образы, обложка, космос, эквалайзер (ещё нажатие — другой стиль), плазма и «Сама» — меняет всё под музыку. Колесо мыши — ближе и дальше.", "Лира слышит только громкость звука компьютера по частотам — ничего не записывает и никуда не отправляет."],
     radar: ["Самое важное, что «Радар» нашёл за последние дни: каждая новость — образом по смыслу, с заголовком и источником. Между ними — растущая тема надписью из частиц и погода (город — как в «Утре с Лирой»).", "Нажмите на образ или «Читать» — статья откроется в браузере."],
     dream: ["Картины, которые не повторяются: встречи с маленькой историей (кот и луна), образ в своём мире, стайки и превращения — гусеница → кокон → бабочка.", "Меняются сами; «Дальше» — новая сразу."],
     calm: ["Пейзажи без сюжета: звёздное небо, северное сияние, море, снегопад, горы и водопады — один медленно сменяет другой. Хорошо фоном для работы или отдыха.", "Во весь экран — как заставка. Истории с героями — в «Снах»."],
@@ -158,7 +158,27 @@
       ".sc-np .sub svg{fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}" +
       ".sc-plasma{position:absolute;inset:-8%;width:116%;height:116%;display:block;pointer-events:none;filter:blur(28px) saturate(1.25);" +
         "opacity:0;transition:opacity 1.4s ease}.sc-plasma.on{opacity:.72}" +
-      ".sc-host.np .sc-say{bottom:calc(9% + 54px)}";
+      ".sc-host.np .sc-say{bottom:calc(9% + 54px)}" +
+      /* ход трека — тонкая линия по низу капсулы (нажать — перемотать), громкость — ползунок раскрывается у динамика */
+      ".sc-np .bar{position:absolute;left:26px;right:26px;bottom:0;height:11px;cursor:pointer;display:none}.sc-np.seek .bar{display:block}" +
+      ".sc-np .bar::before,.sc-np .bar i{content:'';position:absolute;left:0;bottom:3px;height:2px;border-radius:2px;transition:height .15s,bottom .15s}" +
+      ".sc-np .bar::before{right:0;background:rgba(255,255,255,.16)}.sc-np .bar i{width:calc(var(--p,0) * 100%);background:rgba(255,255,255,.8)}" +
+      ".sc-np .bar:hover::before,.sc-np .bar:hover i{height:4px;bottom:2px}" +
+      ".sc-np .bar b{position:absolute;bottom:15px;left:calc(var(--h,0) * 100%);transform:translateX(-50%);padding:3px 8px;border-radius:8px;" +
+        "background:rgba(10,12,30,.7);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s}" +
+      ".sc-np .bar:hover b{opacity:1}" +
+      ".sc-np .vol{display:flex;align-items:center}.sc-np .vol[hidden]{display:none}.sc-np .vol button svg{fill:none;stroke-width:1.6;stroke-linecap:round}" +
+      ".sc-np .vol button svg path:first-child{fill:currentColor}" +
+      ".sc-np .vol input{width:0;opacity:0;margin:0;padding:0;height:20px;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;" +
+        "transition:width .25s ease,opacity .2s ease,margin .25s ease}" +
+      ".sc-np .vol:hover input,.sc-np .vol:focus-within input{width:76px;opacity:1;margin:0 6px 0 0}" +
+      ".sc-np .vol input:focus{outline:none}" +
+      ".sc-np .vol input::-webkit-slider-runnable-track{height:3px;border-radius:3px;background:linear-gradient(90deg,rgba(255,255,255,.9) calc(var(--v,0) * 100%),rgba(255,255,255,.2) 0)}" +
+      ".sc-np .vol input::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-4.5px;border-radius:50%;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.35)}" +
+      ".sc-np .vol input::-moz-range-track{height:3px;border-radius:3px;background:rgba(255,255,255,.2)}" +
+      ".sc-np .vol input::-moz-range-progress{height:3px;border-radius:3px;background:rgba(255,255,255,.9)}" +
+      ".sc-np .vol input::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#fff}" +
+      ".sc-np.narrow .tt{display:none}.sc-np .sub.auto[aria-pressed=true]{background:linear-gradient(135deg,rgba(255,255,255,.28),rgba(255,255,255,.12))}";
     document.head.appendChild(st);
   }
 
@@ -171,7 +191,7 @@
     cv.setAttribute("aria-hidden", "true"); say.className = "sc-say"; say.setAttribute("aria-live", "polite");
     host.append(cv, say);
     let stage = null, dead = false, mode = MODES.includes(opt.mode) ? opt.mode : "music", cur = "", t0 = 0, last = 0, timer = 0, vis = null,
-      lvl = 0, avg = 0, playing = false, revealed = false, phase = "", recent = [], chain = null, news = null, ni = 0, item = null, hold = 14, pickBtn = null, file = null;
+      lvl = 0, avg = 0, uz = 1, zb = 1, playing = false, revealed = false, phase = "", recent = [], chain = null, news = null, ni = 0, item = null, hold = 14, pickBtn = null, file = null;
     /* ---------- капсула плеера («Музыка») ---------- */
     const NP_SVG = { previous: '<path d="M6.5 6v12"/><path d="M18 6.5v11L9.5 12z"/>', next: '<path d="M17.5 6v12"/><path d="M6 6.5v11l8.5-5.5z"/>',
       play: '<path d="M8.5 6v12l9.5-6z"/>', pause: '<path d="M7.5 6h3v12h-3zM13.5 6h3v12h-3z"/>' };
@@ -182,17 +202,69 @@
     const SUB = { img: ["Образы", '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'],
       cover: ["Обложка трека из частиц", '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r=".6"/>'],
       space: ["Космос", '<circle cx="12" cy="12" r="3.4"/><path d="M3.5 14.5c2.6 2.2 14.4-1.6 17-6.5M17.5 4.5l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5zM5.5 5.5v.01"/>'],
+      eq: ["Эквалайзер", '<path d="M4 10v4M8 7v10M12 4.5v15M16 8v8M20 10.5v3"/>'],
+      auto: ["Сама — меняет вид и фон под музыку", '<path d="M3.5 7h3.2c2 0 3.2 1 4.3 2.6l2.4 3.8c1.1 1.6 2.3 2.6 4.3 2.6h2.8"/><path d="M3.5 17h3.2c1.6 0 2.7-.7 3.6-1.8M14.6 8.8c.9-1.1 2-1.8 3.6-1.8h2.3"/><path d="M18.2 4.6 20.6 7l-2.4 2.4M18.2 14.6l2.4 2.4-2.4 2.4"/>'],
       plasma: ["Плазма — цветной фон, дышит басом", '<path d="M4 15c1.8-4.5 4.6-6.8 8-6.8s6.2 2.3 8 6.8"/><path d="M6.5 18.5c1.4-2.4 3.2-3.6 5.5-3.6s4.1 1.2 5.5 3.6" opacity=".6"/>'] };
     const keyGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
     const keySet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
-    let msub = keyGet("dw.scene.msub", "img"), plasmaOn = keyGet("dw.scene.plasma", "") === "1", coverShown = "";
-    if (!SUB[msub] || msub === "plasma") msub = "img";
+    // стили эквалайзера (владелец 01.12: «как в Алисе… выбрать под музыку разные стили, как прыгают частицы»):
+    // повторное нажатие на кнопку — следующий стиль
+    const EQS = { bars: "столбики", ring: "кольцо", wave: "волна" }, EQK = Object.keys(EQS);
+    let msub = keyGet("dw.scene.msub", "img"), plasmaOn = keyGet("dw.scene.plasma", "") === "1", coverShown = "",
+      eqs = keyGet("dw.scene.eq", "bars"), autoOn = keyGet("dw.scene.auto", "") === "1", autoAt = 0;
+    if (!SUB[msub] || msub === "plasma" || msub === "auto") msub = "img";
+    if (!EQS[eqs]) eqs = "bars";
     np.innerHTML = ["previous", "play_pause", "next"].map(k => `<button type="button" data-k="${k}"${k === "play_pause" ? ' class="pp"' : ""}></button>`).join("") +
+      '<span class="vol" hidden><button type="button" data-v="1"></button><input type="range" min="0" max="1" step="0.01" aria-label="Громкость"></span>' +
       '<span class="tt" hidden><b></b><small></small></span><i class="sep" aria-hidden="true"></i>' +
-      ["img", "cover", "space", "plasma"].map(k => `<button type="button" class="sub" data-s="${k}" title="${SUB[k][0]}" aria-label="${SUB[k][0]}" aria-pressed="false">` +
-        `<svg viewBox="0 0 24 24" aria-hidden="true">${SUB[k][1]}</svg></button>`).join("");
+      ["img", "cover", "space", "eq", "plasma", "auto"].map(k => `<button type="button" class="sub${k === "auto" ? " auto" : ""}" data-s="${k}" title="${SUB[k][0]}" aria-label="${SUB[k][0]}" aria-pressed="false">` +
+        `<svg viewBox="0 0 24 24" aria-hidden="true">${SUB[k][1]}</svg></button>`).join("") +
+      '<span class="bar" role="slider" aria-label="Ход трека" tabindex="-1"><i></i><b></b></span>';
     host.append(np);
-    let npd = null, npAt = 0, npIdle = 0, npBusy = false;
+    let npd = null, npAt = 0, npIdle = 0, npBusy = false, npGot = 0, volAt = 0, lastTitle = "", titleT = 0;
+    const volBox = np.querySelector(".vol"), volIn = volBox.querySelector("input"), volBtn = volBox.querySelector("button"), bar = np.querySelector(".bar");
+    const VOL_SVG = (v) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L11.5 6v12l-4.3-3.5H4z"/>' +
+      (v <= 0.001 ? '<path d="M15 9.5l5 5M20 9.5l-5 5"/>' : '<path d="M14.6 9.6a3.4 3.4 0 0 1 0 4.8"/>' + (v > 0.5 ? '<path d="M16.9 7.3a6.6 6.6 0 0 1 0 9.4"/>' : "")) + "</svg>";
+    const mmss = (x) => { x = Math.max(0, Math.round(x || 0)); return Math.floor(x / 60) + ":" + String(x % 60).padStart(2, "0"); };
+    // где сейчас трек: плеер сказал при последнем опросе, а между опросами — считаем сами, пока играет
+    const npPos = () => !npd || !npd.dur ? 0 : Math.min(npd.dur, (npd.pos || 0) + (npPlaying() ? (performance.now() - npGot) / 1000 : 0));
+    function volPaint() {
+      const v = npd && typeof npd.vol === "number" ? Math.min(1, npd.vol) : null;
+      volBox.hidden = v == null;
+      if (v == null) return;
+      if (performance.now() - volAt > 1500) volIn.value = String(v);
+      const cur = +volIn.value; volIn.style.setProperty("--v", String(cur));
+      const k = cur <= 0.001 ? "0" : cur > 0.5 ? "2" : "1";
+      if (volBtn.dataset.i !== k) { volBtn.dataset.i = k; volBtn.innerHTML = VOL_SVG(cur); }
+      volBtn.title = volBtn.ariaLabel = cur <= 0.001 ? "Включить звук" : "Без звука"; volBtn.setAttribute("aria-label", volBtn.title);
+    }
+    function barPaint() {
+      const on = !!(npd && npd.seek && npd.dur > 1); np.classList.toggle("seek", on);
+      if (on) bar.style.setProperty("--p", String(npPos() / npd.dur));
+    }
+    let volT = 0;
+    async function volSet(v) {
+      v = Math.max(0, Math.min(1, v)); volAt = performance.now(); volIn.value = String(v); if (npd) npd.vol = v; volPaint();
+      clearTimeout(volT);
+      volT = setTimeout(async () => { try { const r = await core.call("mm_key", { act: "vol", v }); if (r && !dead) { npd = Object.assign(r, { vol: v }); npGot = performance.now(); } } catch (e) {} }, 90);
+    }
+    volIn.oninput = (e) => { e.stopPropagation(); npWake(); volSet(+volIn.value); };
+    volIn.onclick = (e) => e.stopPropagation();
+    let volMem = 0.5;
+    volBtn.onclick = (e) => { e.stopPropagation(); npWake(); const v = +volIn.value; if (v > 0.001) { volMem = v; volSet(0); } else volSet(volMem || 0.5); };
+    np.addEventListener("wheel", (e) => {                         // колесо над капсулой — громкость (над сценой — масштаб)
+      e.preventDefault(); e.stopPropagation(); npWake();
+      if (!volBox.hidden) volSet(+volIn.value + (e.deltaY < 0 ? 0.05 : -0.05));
+    }, { passive: false });
+    bar.onpointermove = (e) => { const r = bar.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      bar.style.setProperty("--h", String(f)); bar.lastChild.textContent = npd && npd.dur ? mmss(f * npd.dur) + " / " + mmss(npd.dur) : ""; };
+    bar.onclick = async (e) => {
+      e.stopPropagation(); npWake(); if (!npd || !npd.dur) return;
+      const r = bar.getBoundingClientRect(), t = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * npd.dur;
+      npd.pos = t; npGot = performance.now(); barPaint();
+      try { const x = await core.call("mm_key", { act: "seek", t }); if (x && !dead) { npd = x; npd.pos = t; npGot = performance.now(); } } catch (er) {}
+      npAt = performance.now() - 1200;
+    };
     // плеер сам сказал, играет ли (MPRIS, свой плеер) — верим ему; не сказал (Windows) — по звуку компьютера
     const npPlaying = () => npd && npd.status ? npd.status === "Playing" : !!(vis && vis.playing);
     function npPaint() {
@@ -205,9 +277,13 @@
         b.hidden = !(npd.can || []).includes(b.dataset.k);
         if (b.dataset.i !== k) { b.dataset.i = k; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${NP_SVG[k]}</svg>`; b.title = NP_LBL[k]; b.setAttribute("aria-label", NP_LBL[k]); }
       });
-      np.querySelectorAll(".sub").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s === "plasma" ? plasmaOn : b.dataset.s === msub)));
+      np.querySelectorAll(".sub").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s === "plasma" ? plasmaOn : b.dataset.s === "auto" ? autoOn : b.dataset.s === msub)));
+      const eb = np.querySelector('.sub[data-s="eq"]'), el = `${SUB.eq[0]}: ${EQS[eqs]}` + (msub === "eq" ? ` (ещё раз — ${EQS[EQK[(EQK.indexOf(eqs) + 1) % EQK.length]]})` : "");
+      eb.title = el; eb.setAttribute("aria-label", el);
       const tt = np.querySelector(".tt"); tt.hidden = !npd.title;
       tt.firstChild.textContent = npd.title || ""; tt.lastChild.textContent = [npd.artist, npd.player].filter(Boolean).join(" · ");
+      np.classList.toggle("narrow", host.clientWidth < 700);
+      volPaint(); barPaint();
       if (!npPlaying()) np.classList.remove("idle");                 // тишина — кнопка «Играть» видна, не прячем
     }
     function npWake() {
@@ -218,11 +294,24 @@
       if (mode !== "music" || document.hidden || !root.core || !core.call || performance.now() - npAt < 2500) return;
       npAt = performance.now();
       try { npd = await core.call("mm_np"); } catch (e) { npd = null; }
-      if (!dead) npPaint();
+      npGot = performance.now();
+      if (dead) return;
+      npPaint();
+      // новый трек — название крупно на несколько секунд (владелец 01.12: «буквы названия… из пикселей?» — частицами
+      // мелкие буквы не читаются, а так — ясно и красиво, как у музыкальных плееров)
+      const tl = npd && npd.title ? npd.title + "\n" + (npd.artist || "") : "";
+      if (tl !== lastTitle) {
+        const first = !lastTitle; lastTitle = tl;
+        if (tl && !first && npPlaying() && mode === "music") {
+          text(npd.title, npd.artist || ""); clearTimeout(titleT);
+          titleT = setTimeout(() => { if (!dead && mode === "music" && playing) text(""); }, 5200);
+        }
+      }
     }
     np.onclick = async (e) => {
       e.stopPropagation(); const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.s) { subPick(b.dataset.s); return; }
+      if (b.dataset.s) { subPick(b.dataset.s, true); return; }
+      if (b.dataset.v) return;
       if (npBusy) return;
       npBusy = true; npWake();
       try { const r = await core.call("mm_key", { act: b.dataset.k }); if (r) { npd = r; if (r.error) text(r.error, ""); } }
@@ -230,14 +319,72 @@
       npBusy = false; npAt = performance.now() - 1700; npPaint();
     };
     host.addEventListener("pointermove", npWake);
-    function subPick(k) {
+    function subPick(k, manual) {
       npWake();
       if (k === "plasma") { plasmaOn = !plasmaOn; keySet("dw.scene.plasma", plasmaOn ? "1" : ""); }
+      else if (k === "auto") { autoOn = !autoOn; keySet("dw.scene.auto", autoOn ? "1" : ""); autoAt = autoOn ? 0 : autoAt; if (autoOn) autoNext(); }
+      else if (k === "eq" && msub === "eq") { eqs = EQK[(EQK.indexOf(eqs) + 1) % EQK.length]; keySet("dw.scene.eq", eqs); if (manual) autoOff(); eqShow(); hint(`Эквалайзер: ${EQS[eqs]}`); }
       else if (k !== msub) {
+        if (manual) autoOff();
         msub = k; keySet("dw.scene.msub", k); coverShown = "";
-        if (stage && mode === "music") { if (k === "cover" && npd && npd.art) cover(); else show(pick(avail(k === "space" ? "space" : "music"), cur), "burst"); }
+        if (stage && mode === "music") { if (k === "cover" && npd && npd.art) cover(); else if (k === "eq") eqShow(); else show(pick(avail(k === "space" ? "space" : "music"), cur), "burst"); }
+        if (k === "eq" && manual) hint(`Эквалайзер: ${EQS[eqs]}`);
       }
       npPaint(); plasmaPaint();
+    }
+    function autoOff() { if (autoOn) { autoOn = false; keySet("dw.scene.auto", ""); } }
+    let hintT = 0;
+    function hint(s) { if (playing && mode === "music") { text(s, ""); clearTimeout(hintT); hintT = setTimeout(() => { if (!dead && mode === "music" && playing) text(""); }, 2600); } }
+    /* «Сама» (владелец 01.12: «само будет сменять комбинации режимов»): раз в полминуты-минуту, лучше на сильной доле —
+       новый вид (образы, космос, обложка, эквалайзер любого стиля) и фон (плазма или небо); ручной выбор вида её выключает */
+    function autoNext() {
+      autoAt = performance.now();
+      const opts = ["img", "space", "eq:bars", "eq:ring", "eq:wave"].concat(npd && npd.art ? ["cover", "cover"] : []);
+      const now = msub === "eq" ? "eq:" + eqs : msub, k = pick(opts, now);
+      if (k.startsWith("eq:")) { eqs = k.slice(3); if (msub === "eq") { eqShow(); } else subPick("eq"); }
+      else if (k !== msub) subPick(k);
+      const pz = Math.random() < (plasmaOn ? 0.4 : 0.55); if (pz !== plasmaOn) { plasmaOn = pz; plasmaPaint(); }
+      npPaint();
+    }
+    /* эквалайзер из частиц: детали шевелятся по полосам спектра (morph-core: motion eq, Stage.setBands) — без пересборки */
+    const EQC = ["#9fe7ff", "#8fb8ff", "#a98bff", "#d58cff", "#ff8ad0", "#ff9aa8", "#ffc38a", "#ffe08a"];
+    const bandAt = (f) => Math.min(7, f * 7.4);                    // 0 — бас (середина), 1 — верха (края)
+    function eqShape(kind) {
+      const parts = [];
+      if (kind === "ring") {
+        const n = 56, R = 0.52, L = 0.5;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2, f = Math.abs(((a / Math.PI) % 2) - 1), dx = -Math.sin(a), dy = Math.cos(a);   // верх — бас, низ — верха
+          const bi = bandAt(1 - f);
+          parts.push({ type: "box", size: [0.035, L, 0.035], pos: [dx * (R + L / 2), dy * (R + L / 2), 0], rot: [0, 0, a * 180 / Math.PI], plain: true,
+            color: EQC[Math.round(bi)], density: 2.2, motion: { type: "eq", band: bi, amp: 1.05, axis: [dx, dy, 0], pivot: [dx * R, dy * R, 0] } });
+        }
+        parts.push({ type: "torus", R: R - 0.04, r: 0.006, rot: [90, 0, 0], density: 2.5, color: "#cfe3ff" });
+        parts.push({ type: "sphere", r: 0.16, density: 0.6, color: "#bfa8ff" });
+      } else if (kind === "wave") {
+        const n = 44;
+        for (let i = 0; i < n; i++) {
+          const x = -1.3 + 2.6 * i / (n - 1), bi = bandAt(Math.abs(x) / 1.3);
+          parts.push({ type: "box", size: [0.03, 0.006, 1.5], pos: [x, 0, 0], plain: true, color: EQC[Math.round(bi)], density: 3,
+            motion: { type: "eq", band: bi, amp: 0.62, push: true, axis: [0, 1, 0] } });
+        }
+        parts.push({ type: "box", size: [2.6, 0.004, 1.5], pos: [0, -0.04, 0], plain: true, density: 0.12, color: "#8fa6d8" });   // тихая «земля», из которой встаёт волна
+      } else {
+        const n = 31, w = 2.5 / n;
+        for (let i = 0; i < n; i++) {
+          const x = -1.25 + w * (i + 0.5), bi = bandAt(Math.abs(x) / 1.25);
+          parts.push({ type: "box", size: [w * 0.5, 1, w * 0.5], pos: [x, 0, 0], plain: true, color: EQC[Math.round(bi)], density: 1.6,
+            motion: { type: "eq", band: bi, amp: 1.1, axis: [0, 1, 0], pivot: [x, 0, 0] } });
+        }
+      }
+      return { title: "eq", parts };
+    }
+    function eqShow() {
+      if (!stage || mode !== "music") return;
+      cur = "eq:" + eqs; last = performance.now(); coverShown = "";
+      const z = eqs === "ring" ? fit() * 0.95 : Math.min(1, Math.sqrt(host.clientWidth / Math.max(1, host.clientHeight) / 1.45));   // столбики и волна — широкие
+      stage.camera(eqs === "wave" ? { yaw: 0.35, pitch: 0.5, zoom: z, spin: 0.05 } : eqs === "ring" ? { yaw: 0, pitch: 0, zoom: z, spin: 0 } : { yaw: 0.25, pitch: 0.12, zoom: z, spin: 0.04 });
+      stage.show(eqShape(eqs), { transition: "burst" });
     }
     /* обложка трека из частиц: новая — разлёт и сборка; нет обложки (плеер её не отдаёт) — образы, как обычно */
     function cover() {
@@ -252,17 +399,63 @@
     /* плазма: несколько больших мягких пятен под частицами, плывут и дышат басом (как фон у музыкальных плееров) */
     const pl = document.createElement("canvas"); pl.className = "sc-plasma"; pl.width = 96; pl.height = 60; pl.setAttribute("aria-hidden", "true");
     host.insertBefore(pl, host.firstChild);
-    const PL = [["110,40,235", .62, .13, 0], ["220,40,150", .5, .17, 2.1], ["30,100,235", .55, .11, 4.2], ["0,170,220", .38, .19, 1.3], ["130,60,230", .45, .09, 3.3]];
+    /* плазма (владелец 01.12: «у Яндекса разнообразный — цвета и формы сами переливаются»): цвета — из обложки трека
+       (нет обложки — свои наборы, сменяются), пятна вытянуты и вращаются, в середине — вспышка-«звезда», лучи бьют басом */
+    const PALS = [[[110, 40, 235], [220, 40, 150], [30, 100, 235]], [[235, 60, 70], [255, 120, 60], [180, 30, 120]], [[0, 170, 220], [40, 90, 240], [0, 200, 170]],
+      [[255, 140, 40], [235, 70, 50], [255, 200, 80]], [[200, 60, 230], [90, 60, 240], [255, 90, 180]]];
+    let palNow = PALS[0].map(c => c.slice()), palGoal = PALS[0], palKey = "", palAt = 0, palI = 0;
+    const PL = [[.62, .13, 0], [.5, .17, 2.1], [.55, .11, 4.2], [.4, .19, 1.3], [.45, .09, 3.3]];
     function plasmaPaint() { pl.classList.toggle("on", mode === "music" && plasmaOn); }
+    // три цвета обложки: насыщенные и светлые, разные по оттенку
+    function artPal(src) {
+      const im = new Image();
+      im.onload = () => {
+        try {
+          const c = document.createElement("canvas"); c.width = c.height = 18; const g = c.getContext("2d"); g.drawImage(im, 0, 0, 18, 18);
+          const d = g.getImageData(0, 0, 18, 18).data, px = [];
+          for (let i = 0; i < d.length; i += 4) {
+            const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), s2 = mx ? (mx - mn) / mx : 0;
+            const h = mx === mn ? 0 : mx === r ? ((gg - b) / (mx - mn) + 6) % 6 : mx === gg ? (b - r) / (mx - mn) + 2 : (r - gg) / (mx - mn) + 4;
+            px.push({ c: [r, gg, b], h: h * 60, w: s2 * s2 * (mx / 255) + 0.02 });
+          }
+          px.sort((a, b) => b.w - a.w);
+          const out = [];
+          for (const p of px) { if (out.length < 3 && out.every(o => Math.min(Math.abs(o.h - p.h), 360 - Math.abs(o.h - p.h)) > 28)) out.push(p); }
+          while (out.length < 3) out.push(out[0] || { c: [120, 80, 230] });
+          // тёмная обложка — цвета поднимаем, чтобы фон светился, а не серел
+          palGoal = out.map(o => { const m = Math.max(...o.c, 1), k = Math.max(1, 210 / m); return o.c.map(v => Math.min(255, Math.round(v * k))); });
+          palKey = src;
+        } catch (e) { palKey = src; }
+      };
+      im.onerror = () => { palKey = src; };
+      im.src = src;
+    }
     function plasmaTick(t, lv) {
       if (!(mode === "music" && plasmaOn)) return;
-      const g = pl.getContext("2d"), W = pl.width, H = pl.height; g.clearRect(0, 0, W, H); g.globalCompositeOperation = "screen";
-      PL.forEach(([c, a, sp, ph], i) => {
-        const x = W * (0.5 + 0.38 * Math.sin(t * sp + ph)), y = H * (0.5 + 0.34 * Math.cos(t * sp * 1.3 + ph * 1.7));
-        const r = W * (0.27 + 0.08 * Math.sin(t * 0.4 + i)) * (1 + lv * 0.55);
-        const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${c},${a})`); gr.addColorStop(1, `rgba(${c},0)`);
-        g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      const art = npd && npd.art || "";
+      if (art && art !== palKey && palKey !== "…" + art) { palKey = "…" + art; artPal(art); }
+      else if (!art && performance.now() - palAt > 40000) { palAt = performance.now(); palI = (palI + 1) % PALS.length; palGoal = PALS[palI]; palKey = ""; }
+      for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) palNow[i][k] += (palGoal[i][k] - palNow[i][k]) * 0.03;
+      const g = pl.getContext("2d"), W = pl.width, H = pl.height; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
+      g.globalCompositeOperation = "screen";
+      const col = (i, a) => `rgba(${palNow[i % 3].map(Math.round).join(",")},${a})`;
+      PL.forEach(([a, sp, ph], i) => {                                // пятна: плывут, вытягиваются и поворачиваются
+        const x = W * (0.5 + 0.4 * Math.sin(t * sp + ph)), y = H * (0.5 + 0.36 * Math.cos(t * sp * 1.3 + ph * 1.7));
+        const r = W * (0.26 + 0.08 * Math.sin(t * 0.4 + i)) * (1 + lv * 0.5), st2 = 1 + 0.55 * Math.sin(t * 0.23 + ph);
+        g.setTransform(st2, 0, 0, 1 / st2, x, y); g.rotate(t * 0.07 * (i % 2 ? 1 : -1) + ph);
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, col(i, a)); gr.addColorStop(1, col(i, 0));
+        g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
       });
+      // вспышка в середине: лучи разной длины медленно поворачиваются, бас их выталкивает
+      g.setTransform(1, 0, 0, 1, W / 2, H / 2); g.rotate(t * 0.05);
+      for (let i = 0; i < 7; i++) {
+        const L = H * (0.34 + 0.12 * Math.sin(t * 0.6 + i * 1.7) + lv * 0.28), w2 = H * 0.06;
+        g.save(); g.rotate(i * Math.PI * 2 / 7 + 0.3 * Math.sin(t * 0.17 + i)); g.scale(1, w2 / L);
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, L); gr.addColorStop(0, col(i + 1, 0.55 + lv * 0.3)); gr.addColorStop(1, col(i + 1, 0));
+        g.fillStyle = gr; g.beginPath(); g.arc(0, 0, L, 0, Math.PI * 2); g.fill(); g.restore();
+      }
+      const core2 = g.createRadialGradient(0, 0, 0, 0, 0, H * (0.16 + lv * 0.08)); core2.addColorStop(0, `rgba(255,255,255,${0.35 + lv * 0.35})`); core2.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = core2; g.fillRect(-W, -H, 2 * W, 2 * H); g.setTransform(1, 0, 0, 1, 0, 0);
     }
     const st = (x) => { if (opt.onState) try { opt.onState(Object.assign({ mode, playing, revealed, name: cur && byId(cur) ? byId(cur).name : "" }, x || {})); } catch (e) {} };
     const byId = (id) => (root.HOLO_LIB || []).find(a => a.id === id);
@@ -295,14 +488,15 @@
     function enter(m) {
       mode = MODES.includes(m) ? m : "music"; revealed = false; phase = ""; t0 = performance.now(); sky(); text("");
       if (pickBtn) pickBtn.hidden = mode !== "mine";
-      coverShown = ""; npPaint(); plasmaPaint();
+      coverShown = ""; npPaint(); plasmaPaint(); uz = 1;
       if (!stage) return;
-      stage.setLevel(0); stage.setZoom(fit());
+      stage.setLevel(0); stage.setBands(null); stage.setZoom(fit());
       if (mode === "breath") { show("fullmoon", "rise"); stage.camera({ yaw: 0, pitch: 0, zoom: 1, spin: 0 }); }   // луна — лицом к нам
       else if (mode === "guess") next();
       else if (mode === "dream") dream("rise");
       else if (mode === "radar") radar();
       else if (mode === "mine") mine();
+      else if (mode === "music" && msub === "eq") eqShow();
       else show(pick(avail(mode), cur), "rise");
       st();
     }
@@ -519,10 +713,14 @@
         const was = playing; playing = !!b;
         const e = b ? Math.min(1, (b[0] || 0) * 0.45 + (b[1] || 0) * 0.35 + (b[2] || 0) * 0.2) : 0;
         lvl += (e - lvl) * (e > lvl ? 0.5 : 0.15); avg += (e - avg) * 0.02;
-        stage.setLevel(Math.min(1, lvl * 1.1));
+        stage.setLevel(Math.min(1, lvl * (msub === "eq" ? 0.35 : 1.1)));      // эквалайзер прыгает сам — облако почти не «дышит»
+        stage.setBands(b ? b.map(x => Math.min(1.2, x * 1.1)) : null);
+        barPaint();
         if (was !== playing) { text(playing ? "" : "Включите музыку — частицы будут танцевать в такт", playing ? "" : npd ? "в любом плеере на компьютере или «Лира, включи радио»" : "«Лира, включи радио» или раздел «Музыка»"); st(); npPaint(); if (playing) npWake(); }
         plasmaTick(t, lvl);
+        if (autoOn && playing && (performance.now() - autoAt) / 1000 > (e > 0.55 && e > avg * 1.8 ? 26 : 48)) autoNext();
         if (msub === "cover" && npd && npd.art) cover();          // обложка держится, пока играет трек; новый трек — новая
+        else if (msub === "eq") { if (cur !== "eq:" + eqs) eqShow(); }
         else {
           if (msub === "cover" && coverShown) coverShown = "";
           const set = avail(msub === "space" ? "space" : "music");
@@ -559,6 +757,30 @@
       stage = new root.Morph.Stage(cv, { count: opt.full ? (phone ? 60000 : 120000) : big ? 80000 : 42000, fps: phone ? 30 : 45, glow: 1,
         autoRotate: 0.35, interactive: false, touch: false, zoom: false, bg: [0, 0, 0] });
     } catch (e) { cv.remove(); say.remove(); np.remove(); pl.remove(); host.classList.remove("sc-host"); return null; }
+    /* масштаб (владелец 01.12: «стоит ли делать зум? в исходной программе он был»): колесо и два пальца — множитель поверх
+       того, что задаёт сценарий (камера, «уместить в окно»); новый режим — снова как задумано */
+    {
+      const sz = stage.setZoom.bind(stage), cam = stage.camera.bind(stage);
+      stage.setZoom = (z) => { zb = +z || 1; sz(zb * uz); };
+      stage.camera = (c) => { cam(c ? Object.assign({}, c, { zoom: (c.zoom || 1) * uz }) : c); if (!c) sz(zb * uz); };
+      const zoomTo = (k) => {
+        const old = uz; uz = Math.max(0.5, Math.min(2.6, k)); if (uz === old) return;
+        if (stage.camT) stage.camT.zoom *= uz / old; else sz(zb * uz);
+      };
+      host.addEventListener("wheel", (e) => {
+        if (e.target.closest(".sc-np,.sc-pick,.sc-menu,.sc-how") || e.ctrlKey) return;
+        e.preventDefault(); zoomTo(uz * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)));
+      }, { passive: false });
+      const tp = new Map(); let pinch = 0;
+      const span = () => { const [a, b] = [...tp.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+      host.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") { tp.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (tp.size === 2) pinch = span(); } });
+      host.addEventListener("pointermove", (e) => {
+        if (!tp.has(e.pointerId)) return; tp.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (tp.size === 2 && pinch > 0) { const d = span(); zoomTo(uz * d / pinch); pinch = d; }
+      });
+      const up = (e) => { tp.delete(e.pointerId); if (tp.size < 2) pinch = 0; };
+      host.addEventListener("pointerup", up); host.addEventListener("pointercancel", up);
+    }
     enter(mode); poll();
     timer = setInterval(tick, 50);
     return {
