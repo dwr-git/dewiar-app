@@ -176,7 +176,7 @@ function grAlbum(box) {
     + `<div class="actions" style="margin-top:14px"><button class="btn" id="gr-ax">К переписке</button></div>`;
   $$("#cl-gp img[data-thumb]").forEach(im => { const k = im.dataset.thumb;
     (CL.thumbs[k] = CL.thumbs[k] || core.call("close_thumb", { path: k }).then(r => r.data || "").catch(() => "")).then(d => { if (d) im.src = d; }); });
-  const open = (path) => { const i = path.lastIndexOf("Близкие/"); if (i >= 0) core.call("ws_open", { path: path.slice(i) }).catch(e => toast(e.message)); };
+  const open = (path) => clOpenFile(path);
   $$("#cl-gp [data-path]").forEach(b => b.onclick = () => open(b.dataset.path));
   $$("#cl-gp [data-open]").forEach(b => b.onclick = () => open(b.dataset.open));
   $$("#cl-gp [data-fw]").forEach(b => b.onclick = () => clFwd(h[+b.dataset.fw]));

@@ -153,6 +153,11 @@ function clRePick(el, m) {
   });
   setTimeout(() => document.addEventListener("pointerdown", function out(ev) { if (!ev.target.closest(".cl-repick")) { clReClose(); document.removeEventListener("pointerdown", out, true); } }, true), 0);
 }
+/* открыть скачанное: путь — от папки «Близкие» (№1223, 01.12: на Windows путь с «\\» — «Открыть» молчал у видео и файлов) */
+function clOpenFile(path) {
+  const p = String(path || "").replace(/\\/g, "/"), i = p.lastIndexOf("/Близкие/");
+  if (i >= 0) core.call("ws_open", { path: p.slice(i + 1) }).catch(e => toast(e.message));
+}
 /* картинка — по расширению имени или пути (студия дописывает его при скачивании, 30.10) или по типу из письма */
 const clIsImg = (f) => !!f && (/\.(jpe?g|png|webp|gif)$/i.test(f.path || "") || /\.(jpe?g|png|webp|gif)$/i.test(f.name || "") || /^image\/(?:png|jpe?g|webp|gif)$/i.test(f.type || ""));
 function clMsgs() {
@@ -166,8 +171,7 @@ function clMsgs() {
   $$("#cl-msgs img[data-thumb]").forEach(im => { const k = im.dataset.thumb;   // фото — картинкой (core close_thumb, кэш по пути)
     (CL.thumbs[k] = CL.thumbs[k] || core.call("close_thumb", { path: k }).then(r => r.data || "").catch(() => "")).then(d => { if (d) im.src = d; else im.closest(".cl-ph").classList.add("bad"); }); });
   $$("#cl-msgs .cl-f[data-path], #cl-msgs .cl-ph[data-path]").forEach(b => b.onclick = () => {
-    const path = b.dataset.path, i = path.indexOf("/Близкие/"), rel = i >= 0 ? path.slice(path.lastIndexOf("Близкие/")) : "";
-    if (rel) core.call("ws_open", { path: rel }).catch(e => toast(e.message));
+    clOpenFile(b.dataset.path);
   });
   if (CL.pick) { clPickWire(); return; }
   $$("#cl-msgs .cl-m").forEach(el => {

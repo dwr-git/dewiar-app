@@ -1153,7 +1153,12 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                             turn.full += " "
                         self.set_state("thinking")
                         continue
+                # владелец 01.12 (снимок «С возвращением»: «Привет, Миша. Скоро обед, не забудь взять карту. С возвращением, Миша.
+                # Через сорок минут обед…» — дважды): приветствие с теми же фактами — то же, что час назад, и проверка «повтор
+                # слово в слово» просила «ответь по существу»; второй ответ дописывался к первому, модель работала дважды.
+                # Повтор ловим только на вопрос человека, а не в поручениях программы (приветствие, дела по расписанию — raw)
                 if not calls and not called and not turn.cancel.is_set() and step < 6 and not repeat_checked \
+                        and not getattr(turn, "raw", False) and not getattr(turn, "greet", False) \
                         and 0 < len(turn.full.strip()) and _norm_answer(turn.full) in prev_said \
                         and (len(turn.full.strip()) < 160 or _norm_answer(ask0) in prev_asked):
                     # экзамен 0.84.1: «расскажи о себе» дважды — длинный ответ слово в слово; длинный повтор ловим, когда и

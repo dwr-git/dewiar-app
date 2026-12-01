@@ -170,6 +170,11 @@ ok(spoken == "Включаю.\nГотово." and EA.ACTS_RX.sub("", "Включ
    f"пометку модель могла повторить — вслух и на экране её нет: {spoken!r}")
 ok("self._call_cmd(text, via)" in srctext.text(ROOT, "core/engine_answer.py"), "быстрый звонок стоит перед моделью")
 ok('("action", lambda: action_claim(text, step_text, called))' in srctext.text(ROOT, "core/engine_answer.py"), "проверка стоит в ходе разговора")
+# владелец 01.12 (снимок «С возвращением» — приветствие дважды): «повтор слово в слово» — только на вопрос человека;
+# приветствие и дела по расписанию (raw) с теми же фактами, что час назад, — не переспрашиваем
+src_ea = srctext.text(ROOT, "core/engine_answer.py")
+blk = src_ea[src_ea.index("and not repeat_checked"):][:400]
+ok('not getattr(turn, "raw", False)' in blk and 'not getattr(turn, "greet", False)' in blk, "повтор не ловим в приветствии и делах по расписанию")
 if fails:
     print("\n".join(l for l in log.splitlines() if "dewiar" in l)[-3000:])
 print("\nИТОГ:", "всё прошло" if not fails else f"не прошло {len(fails)}")
