@@ -62,7 +62,10 @@ if [ "$ONLINE" = 1 ]; then
   OUT="$ROOT/dist/Dewiar-Setup-$VERSION-online.exe"
   makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DOUT="$OUT" -DONLINE=1 "$ROOT/packaging/windows/dewiar.nsi"
 else
+  # №1226: отпечаток Python с библиотеками — обновление, у которого он тот же, папку python не переписывает (dewiar.nsi PythonSame)
+  PYSTAMP=$( { echo "$PYVER $PYREL $PYSHA"; cat "$ROOT/requirements-win.lock"; sha256sum "$ROOT/packaging/windows/vcruntime/"*.dll | cut -c1-64; } | sha256sum | cut -c1-24)
+  printf '%s' "$PYSTAMP" > "$STAGE/python/dewiar-python.stamp"
   OUT="$ROOT/dist/Dewiar-Setup-$VERSION.exe"
-  makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DOUT="$OUT" "$ROOT/packaging/windows/dewiar.nsi"
+  makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DOUT="$OUT" -DPYSTAMP="$PYSTAMP" "$ROOT/packaging/windows/dewiar.nsi"
 fi
 ls -la "$OUT"

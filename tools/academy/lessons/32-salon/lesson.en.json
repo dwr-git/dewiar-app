@@ -23,14 +23,14 @@
    "scene": "title",
    "who": "lira",
    "sub": "This is Lira's Academy, lesson thirty-two — “Lira at a salon”.",
-   "tts": "This is Lira's Academy, lesson thirty-two — “Lira at a salon”."
+   "tts": "This is Lira's Academy, lesson thirty-two — Lira at a salon."
   },
   {
    "id": "s2a",
    "scene": "problem",
    "who": "patrik",
    "sub": "The stylist is cutting hair and the phone keeps ringing: “can I come tomorrow?”, “how much is it?”. And at eleven at night, people write in DMs.",
-   "tts": "The stylist is cutting hair and the phone keeps ringing: “can I come tomorrow?”, “how much is it?”. And at eleven at night, people write in DMs."
+   "tts": "The stylist is cutting hair and the phone keeps ringing: can I come tomorrow?, how much is it?. And at eleven at night, people write in DMs."
   },
   {
    "id": "s2b",
@@ -44,7 +44,7 @@
    "scene": "setup",
    "who": "lira",
    "sub": "Studio, “Company”, “Appointments”. Just paste your price list as text or drop a file.",
-   "tts": "Studio, “Company”, “Appointments”. Just paste your price list as text or drop a file."
+   "tts": "Studio, Company, Appointments. Just paste your price list as text or drop a file."
   },
   {
    "id": "s3b",
@@ -72,7 +72,7 @@
    "scene": "client",
    "who": "lira",
    "sub": "The client picks a service, a specialist — or “any”, — a day and a free time. Name, phone — done.",
-   "tts": "The client picks a service, a specialist — or “any”, — a day and a free time. Name, phone — done."
+   "tts": "The client picks a service, a specialist — or any, — a day and a free time. Name, phone — done."
   },
   {
    "id": "s6b",
@@ -86,14 +86,14 @@
    "scene": "master",
    "who": "lira",
    "sub": "The specialist gets the booking in Telegram. They tap “Confirm” — and the client knows right away.",
-   "tts": "The specialist gets the booking in Telegram. They tap “Confirm” — and the client knows right away."
+   "tts": "The specialist gets the booking in Telegram. They tap Confirm — and the client knows right away."
   },
   {
    "id": "s8a",
    "scene": "remind",
    "who": "lira",
    "sub": "Two hours before, I'll remind the client. Can't make it — one “Cancel” button, and others see the time again.",
-   "tts": "Two hours before, I'll remind the client. Can't make it — one “Cancel” button, and others see the time again."
+   "tts": "Two hours before, I'll remind the client. Can't make it — one Cancel button, and others see the time again."
   },
   {
    "id": "s9a",
@@ -135,14 +135,14 @@
    "scene": "how",
    "who": "lira",
    "sub": "Studio, “Company”, “Business kits” — “Appointments”. You can turn the computer off: everything runs on the Dewiar server.",
-   "tts": "Studio, “Company”, “Business kits” — “Appointments”. You can turn the computer off: everything runs on the Dewiar server."
+   "tts": "Studio, Company, Business kits — Appointments. You can turn the computer off: everything runs on the Deviar server."
   },
   {
    "id": "s11a",
    "scene": "end",
    "who": "lira",
    "sub": "Dewiar — at dewiar.pro.",
-   "tts": "Dewiar — at dewiar.pro."
+   "tts": "Deviar — at deviar.pro."
   },
   {
    "id": "s11b",

@@ -122,6 +122,10 @@ function dwRender() {
     const px = $("#dw-px");
     if (document.activeElement !== px && !px.dataset.dirty) px.value = n.proxy || "";
     $("#dw-px-dw").checked = !!n.dewiar;
+    // №1229 (01.12): раздачу прокси Dewiar выключил администратор — «Использовать прокси Dewiar» и «Запасной путь» не
+    // показываем (обещали то, чего нет); остаётся свой прокси — поле выше
+    const dwOff = !!n.dewiar_off && !n.dewiar;
+    $("#dw-px-dw").closest(".switch").style.display = dwOff ? "none" : ""; $("#dw-rv").closest(".switch").style.display = dwOff ? "none" : "";
     $("#dw-rv").checked = n.reserve !== false;
     $("#dw-rv").disabled = !!(n.proxy || n.dewiar);        // свой прокси или прокси Dewiar включены — и так всё через прокси
     $("#dw-rv-hint").dataset.state = n.reserve_used ? "used" : n.reserve_ready ? "ready" : "";
@@ -265,7 +269,8 @@ $("#dw-px-save").onclick = async (ev) => {
 $("#dw-px-dw").onchange = async (ev) => {
   const on = ev.target.checked, res = $("#dw-net-res");
   ev.target.disabled = true; res.className = "res"; res.textContent = on ? "получаю прокси с dewiar.pro и проверяю…" : "выключаю…";
-  try { DW.net = await core.call("net_dewiar", { on }); dwRender(); }
+  try { DW.net = await core.call("net_dewiar", { on }); dwRender();
+        if (on && DW.net.dewiar_off) { res.className = "res"; res.textContent = "Прокси Dewiar сейчас не раздаётся. Если провайдер блокирует dewiar.pro — укажите свой прокси в поле выше (HTTP или SOCKS5)."; } }
   catch (e) { res.className = "res bad"; res.textContent = e.message; }
   ev.target.disabled = false;
 };

@@ -1266,6 +1266,7 @@ class Api:
             h = self._hwnd(mode)
             w, hh = SIZES[mode]
             x, y = winshell.clamp(h, cx + dx, cy + dy, w, hh) if h else (cx + dx, cy + dy)
+            self._hid_at = (x, y)                  # №1226: и показ из трея — сюда же, а не на место создания окна
             if h:
                 winshell.move(h, x, y)
             self.wins[mode].show()
@@ -1355,7 +1356,9 @@ class Api:
                         print(f"Форма окна не задана: {e}", file=sys.stderr)
                 self._win_shape_events(m)
             self.mode = mode
-            self._place(mode, cx, cy)
+            got = self._place(mode, cx, cy)
+            if [int(cx), int(cy)] != [int(v) for v in got]:  # №1226: в отчёте видно, почему виджет встал не туда
+                _ui_log(f"виджет: место из настроек {int(cx)},{int(cy)} — за краем экрана, поставлен в {got[0]},{got[1]}")
             self._activate()
             self._win_shape_keeper()
             return
@@ -1616,6 +1619,15 @@ class Api:
             except Exception:  # noqa: BLE001
                 pass
             self.wins[self.mode].show()
+            # №1226 (01.12): «не сохраняет расположение окна, приходится сдвигать каждый раз после перезапуска»: с автозапуском
+            # виджет начинает в трее, а показ скрытой формы WinForms возвращает её на место создания окна (у _place — то же,
+            # там двигаем и после показа). Здесь двигали только при первом показе — из трея виджет приходил «по умолчанию»
+            at = getattr(self, "_hid_at", None)
+            if h and at:
+                try:
+                    winshell.move(h, at[0], at[1])
+                except Exception:  # noqa: BLE001
+                    pass
             self._win_shape(self.mode)
             return
         self._gtk(lambda: self._gw(self.mode).show_all())
@@ -1644,6 +1656,12 @@ class Api:
 
     def _hide_now(self):
         if WIN:
+            try:                                      # №1226: где был — туда и вернём при показе (show)
+                h = self._hwnd(self.mode)
+                if h and winshell.visible(h):
+                    self._hid_at = tuple(winshell.get_pos(h))
+            except Exception:  # noqa: BLE001
+                pass
             self.wins[self.mode].hide()
             return
         self._gtk(lambda: self._gw(self.mode).hide())

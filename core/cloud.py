@@ -70,7 +70,9 @@ def fetch(url, key, path, timeout=10, body=None):
     if r.status_code >= 400 or not isinstance(d, dict):
         msg = ((d.get("error") or {}).get("message") if isinstance(d, dict) and isinstance(d.get("error"), dict) else "") or \
             f"облако ответило ошибкой {r.status_code}"
-        raise CloudError(msg)
+        err = CloudError(msg)
+        err.code = str(((d.get("error") or {}).get("code") or "") if isinstance(d, dict) and isinstance(d.get("error"), dict) else "")
+        raise err
     return d
 
 

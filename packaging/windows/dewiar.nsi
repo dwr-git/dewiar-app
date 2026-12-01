@@ -82,6 +82,9 @@ InstallDirRegKey HKCU "${UNKEY}" "InstallLocation"
 !insertmacro MUI_LANGUAGE "Russian"
 
 Var IsUpdate
+!ifndef ONLINE
+Var PyKeep        ; №1226: обновление, а Python с библиотеками тот же — его не переписываем (см. PythonSame)
+!endif
 Var NoLaunch      ; /NOLAUNCH (№1196): запущены с правами администратора — новую версию запустит сторож Dewiar, без этих прав
 
 ; ---------- остановить запущенный Dewiar (только его pythonw/python, другие программы на Python не трогаем) ----------
@@ -118,6 +121,35 @@ Var NoLaunch      ; /NOLAUNCH (№1196): запущены с правами ад
   Sleep 700
 !macroend
 
+
+!ifndef PYSTAMP
+  !define PYSTAMP ""
+!endif
+; №1226 (01.12, Windows 10: «автоматический перезапуск после обновления очень долго, 5–10 минут… я не выдерживал и
+; запускал вручную»): обновление переписывало папку python целиком — тысячи файлов библиотек, каждый проверяет антивирус.
+; Python и библиотеки меняются редко; build_win.sh кладёт в python\dewiar-python.stamp отпечаток (Python, его сборка,
+; vcruntime, requirements-win.lock) и передаёт его сюда (-DPYSTAMP). Тихое обновление (/UPDATE), отпечаток тот же и
+; главные файлы на месте — папку python не трогаем: ставится только app (секунды). Иначе, и при обычной
+; установке или переустановке, — как раньше, целиком (она же чинит то, что мог убрать антивирус).
+!ifndef ONLINE
+Function PythonSame
+  StrCpy $PyKeep "0"
+  StrCmp "${PYSTAMP}" "" done
+  StrCmp $IsUpdate "1" 0 done
+  IfFileExists "$INSTDIR\python\python.exe" 0 done
+  IfFileExists "$INSTDIR\python\pythonw.exe" 0 done
+  IfFileExists "$INSTDIR\python\Lib\site-packages\webview\__init__.py" 0 done
+  IfFileExists "$INSTDIR\python\Lib\site-packages\numpy\__init__.py" 0 done
+  ClearErrors
+  FileOpen $0 "$INSTDIR\python\dewiar-python.stamp" r
+  IfErrors done
+  FileRead $0 $1
+  FileClose $0
+  StrCmp $1 "${PYSTAMP}" 0 done
+  StrCpy $PyKeep "1"
+  done:
+FunctionEnd
+!endif
 
 Function LaunchApp
   Exec '"${PYW}" -X utf8 "${APPPY}"'
@@ -179,13 +211,23 @@ Section "Dewiar" SecMain
   ; старые файлы программы убираем целиком (настройки, модели и заметки лежат в других папках)
 !ifdef ONLINE
   RMDir /r "$INSTDIR\app"                         ; компактный: скачанные прошлой установкой библиотеки оставляем
-!else
-  RMDir /r "$INSTDIR\python"
-  RMDir /r "$INSTDIR\app"
-!endif
   SetOutPath "$INSTDIR"
   File /r "${STAGE}\python"
   File /r "${STAGE}\app"
+!else
+  Call PythonSame
+  ${If} $PyKeep != "1"
+    RMDir /r "$INSTDIR\python"
+  ${Else}
+    DetailPrint "Python и библиотеки не изменились — обновляю только программу."
+  ${EndIf}
+  RMDir /r "$INSTDIR\app"
+  SetOutPath "$INSTDIR"
+  File /r "${STAGE}\app"                         ; программа — первой: при сжатии одним потоком пропуск python ниже
+  ${If} $PyKeep != "1"                            ; не распаковывает его зря
+    File /r "${STAGE}\python"
+  ${EndIf}
+!endif
   File "${STAGE}\dewiar.ico"
 !ifdef ONLINE
   Call InstallLibs

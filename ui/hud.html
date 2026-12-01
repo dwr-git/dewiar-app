@@ -1497,7 +1497,7 @@ core.on("hello", d => {
   step(() => applyLook(d.settings.ui));
   step(() => { pultOn = ((d.settings.ui || {}).pult_on) !== false; featuresSet(d.settings.features); });
   step(() => setLocal(d.settings.privacy && d.settings.privacy.local_only));
-  step(() => { $("b-mic").classList.toggle("on", muted); setTextOnly(d.settings.tts && d.settings.tts.text_only); });
+  step(() => { micBtn(muted); setTextOnly(d.settings.tts && d.settings.tts.text_only); });
   step(() => { setRadio(d.radio); setState(d.state); note(d.status); });
   if (!d.settings.llm.active && (d.settings.ui || {}).intro !== "") { showCap("", d.settings.llm.trial === false ? "Чтобы я могла отвечать, меня нужно один раз подключить — без регистрации, на старте подарок: студия → «Мозг» → «Подключить мозг Dewiar»."
     : "Спросите меня что-нибудь — отвечу и без настройки, пока коротко. Напоминания, поиск и дела — после подключения мозга (на старте подарок): студия → «Мозг» → «Подключить мозг Dewiar».", true); }
@@ -1567,7 +1567,7 @@ core.on("hello", d => {
 .on("sleep", () => { showCap(null, window.t("hud.st.sleep"), false); hideCapLater(2500); })
 .on("interrupted", () => hideCapLater(1500))
 .on("status", e => note(e.status))
-.on("muted", e => { muted = !!e.on; $("b-mic").classList.toggle("on", muted); $("b-mic").title = muted ? window.t("hud.mic_on") : window.t("hud.mic_off"); })
+.on("muted", e => { muted = !!e.on; micBtn(muted); })
 .on("calib", e => {
   if (e.step === "listen") showCap("", `Скажите «${e.name}» — 1 из ${e.need}`);
   if (e.step === "sample") showCap("", e.n < e.need ? `Ещё раз «${e.name}» — ${e.n + 1} из ${e.need}` : "Запоминаю…");
@@ -1842,7 +1842,17 @@ card.addEventListener("pointercancel", () => { if (hold && hold.by === "mouse") 
 $("y").onclick = () => core.call("confirm_answer", { ok: true }).catch(showErr);
 $("n").onclick = () => core.call("confirm_answer", { ok: false }).catch(showErr);
 $("ya").onclick = () => core.call("confirm_answer", { ok: true, always: true }).catch(showErr);
-$("b-mic").onclick = guard($("b-mic"), () => core.call("mute", { on: !muted }).then(m => { muted = m; $("b-mic").classList.toggle("on", m); $("b-mic").title = m ? window.t("hud.mic_on") : window.t("hud.mic_off"); }).catch(showErr));
+/* №1227 (01.12): «после перезапуска микрофон надо руками выключать, причём жать на кнопку 2 раза». Выключенный микрофон
+   помнится (№649), но значок был тот же — только розовый, а подсказка при запуске — «Выключить микрофон»: человек жал —
+   и включал. Теперь выключенный — перечёркнутый значок и подсказка «Включить микрофон» с первой секунды. */
+const MIC_SVG = { on: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  off: '<rect x="9" y="3" width="6" height="11" rx="3" opacity=".55"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" opacity=".55"/><path d="M4 4l16 16"/>' };
+function micBtn(m) {
+  const b = $("b-mic"); if (!b) return;
+  b.classList.toggle("on", !!m); b.title = m ? window.t("hud.mic_on") : window.t("hud.mic_off");
+  const svg = b.querySelector("svg"); if (svg) svg.innerHTML = m ? MIC_SVG.off : MIC_SVG.on;
+}
+$("b-mic").onclick = guard($("b-mic"), () => core.call("mute", { on: !muted }).then(m => { muted = m; micBtn(m); }).catch(showErr));
 /* Кнопки разделов (30.10, пользователь): первое нажатие — студия на разделе, второе подряд — студия сворачивается */
 const studioToggle = (page) => { const a = api(); if (!a) return; if (a.toggle_settings) a.toggle_settings(page); else a.open_settings(page); };
 $("b-set").onclick = () => { const a = api(); if (a) a.open_settings(); };

@@ -106,13 +106,19 @@ class BrainMixin:
             d = fetch(url, key, "/netcfg", timeout=15)
         except CloudError as e:
             (log.debug if auto else log.info)("🌐 Прокси Dewiar не получен: %s", e)
+            if getattr(e, "code", "") == "proxy_off":
+                # №1229 (01.12): раздачу выключил администратор — галочка «Использовать прокси Dewiar» и «Запасной путь» в
+                # «Сети» обещают то, чего нет («Прокси Dewiar сейчас не раздаётся» красным). Помним: студия их прячет и
+                # предлагает свой прокси; раздачу включат — следующий запрос (раз в 6 ч или галочкой) снимет метку
+                self.s.update({"net": {"dewiar_off": time.time(), "dewiar": False, "dewiar_secret": ""}})
+                return "" if auto else "off"
             return "" if auto else str(e)
         import net
         try:
             px = net.normalize_proxy(d.get("proxy") or "")
         except net.NetError as e:
             return str(e)
-        self.s.update({"net": {"dewiar_secret": px, "dewiar_at": time.time()}})
+        self.s.update({"net": {"dewiar_secret": px, "dewiar_at": time.time(), "dewiar_off": 0}})
         self._px_stale = False                           # свежий логин — снова можно через прокси Dewiar
         log.info("🌐 Прокси Dewiar получен%s: %s", " (запасной путь, если dewiar.pro не откроется)" if auto else "", net.hide(px) or "раздача выключена")
         return ""
@@ -168,7 +174,8 @@ class BrainMixin:
         r = {"proxy": net.hide(cur), "on": bool(eff), "hosts": list(net.current()[1]), "check_url": url,
              "reserve": self.s.get("net", "reserve") is not False, "reserve_ready": bool(net.reserve()),
              "reserve_used": bool(net._reserve_bad),
-             "dewiar": bool(self.s.get("net", "dewiar")), "dewiar_ready": bool(self.s.get("net", "dewiar_secret")), "dewiar_error": err,
+             "dewiar": bool(self.s.get("net", "dewiar")), "dewiar_ready": bool(self.s.get("net", "dewiar_secret")),
+             "dewiar_error": "" if err == "off" else err, "dewiar_off": bool(self.s.get("net", "dewiar_off")),
              "via": "own" if cur else ("dewiar" if eff else ""),
              "sys_socks4": net.SOCKS4_HINT.format(px=net.hide(net.SOCKS4["seen"])) if net.SOCKS4["seen"] and not cur else ""}
         if cmd not in ("net", "net_dewiar", "net_reserve") or (cmd == "net_dewiar" and a.get("on")):
