@@ -345,7 +345,7 @@
     function autoNext() {
       autoAt = performance.now(); autoN++;
       if (autoN % 5 === 0 && performance.now() - wxAt > 20 * 60000) { wxAt = performance.now(); weather().then(w => { if (w && !dead && mode === "music" && autoOn) { msub = "wx"; view(false); wxShow(w); npPaint(); } }); return; }
-      const opts = ["space", "space", "img"].concat(viz ? ["eq", "eq", "plasma", "plasma"] : []).concat(npd && npd.art ? ["cover"] : []);
+      const opts = ["space", "space", "img"].concat(viz ? ["eq", "eq"].concat(viz.plasmaOk ? ["plasma", "plasma"] : []) : []).concat(npd && npd.art ? ["cover"] : []);
       const k = pick(opts, msub);
       if (k !== msub) subPick(k);
       else if (k === "eq" && viz) viz.next(false);
@@ -699,7 +699,10 @@
         autoRotate: 0.35, interactive: true, touch: false, zoom: false, bg: [0, 0, 0] });   // вертеть мышью и пальцем (владелец 01.12); масштаб — свой, ниже
     } catch (e) { cv.remove(); say.remove(); np.remove(); host.classList.remove("sc-host"); return null; }
     cv.classList.add("sc-st");
-    if (VZ) try { viz = VZ.create(host); } catch (e) { viz = null; }
+    // плазма не справилась с видеокартой (кадр чёрный) — кнопка уходит, вместо неё «Космос»
+    const plzGone = () => { const b = np.querySelector('.sub[data-s="plasma"]'); if (b) b.hidden = true;
+      if (msub === "plasma") { msub = "space"; keySet("dw.scene.msub", "space"); if (mode === "music") { view(true); hint("Плазма на этой видеокарте не рисуется — показываю «Космос»"); } npPaint(); } };
+    if (VZ) try { viz = VZ.create(host, (what) => { if (what === "plasma") plzGone(); }); if (!viz.plasmaOk) plzGone(); } catch (e) { viz = null; }
     /* масштаб (владелец 01.12: «стоит ли делать зум? в исходной программе он был»): колесо и два пальца — множитель поверх
        того, что задаёт сценарий (камера, «уместить в окно»); новый режим — снова как задумано */
     {

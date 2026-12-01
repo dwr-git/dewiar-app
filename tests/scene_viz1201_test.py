@@ -111,6 +111,20 @@ with sync_playwright() as p:
         ok(pg.evaluate("localStorage.getItem('dw.scene.mode')") == "mine" and pg.get_attribute('#sc-view .sc-menu [data-m="mine"]', "aria-checked") == "true",
            "бросили — «Своя картинка» выбрана и в списке")
         ok((pg.evaluate("localStorage.getItem('dw.scene.mine')") or "").startswith("data:image/"), "и картинка запомнена")
+    # плазма на видеокарте, где шейдер даёт чёрный кадр (владелец 02.12, Ubuntu: «чёрный экран, и всё»): сама уступает «Космосу»
+    sh_ = (ROOT / "ui/assets/sceneviz.js").read_text(encoding="utf-8")
+    ok("smoothstep(R+" not in sh_ and "smoothstep(.32,.0" not in sh_ and "precision highp float" in sh_, "шейдер плазмы: края smoothstep по порядку, highp, где есть")
+    pg2 = b.new_page(viewport={"width": 1000, "height": 700})
+    pg2.on("pageerror", lambda x: errs.append(str(x))); pg2.route(re.compile(r"^https?://"), lambda q: q.abort())
+    pg2.add_init_script("window.pywebview = { api: new Proxy({}, { get: () => () => Promise.resolve(true) }) };")
+    pg2.add_init_script(CORE); pg2.add_init_script("Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 });")
+    pg2.add_init_script("try { localStorage.clear(); localStorage.setItem('dw.scene.mode', 'music'); localStorage.setItem('dw.scene.msub', 'plasma'); localStorage.setItem('dw.scene.autoOn', '0'); } catch (e) {}")
+    pg2.add_init_script("const rp = WebGLRenderingContext.prototype.readPixels; WebGLRenderingContext.prototype.readPixels = function (x, y, w, h, f, t, px) { const r = rp.apply(this, arguments); if (this.canvas && this.canvas.classList.contains('sc-plz') && px) px.fill(0); return r; };")
+    pg2.goto((ROOT / "ui/pad.html").as_uri() + "?skin=brand&cfg=" + up.quote(json.dumps({"side": "left", "gap": 14, "clips": []}))); pg2.wait_for_timeout(900)
+    pg2.click("#sc-tab"); pg2.wait_for_timeout(4000)
+    if pg2.evaluate("Scene.ok()"):
+        st_ = pg2.evaluate("({ on: document.querySelector('#sc-view .sc-plz').classList.contains('on'), btn: document.querySelector('#sc-view .sc-np [data-s=plasma]').hidden, space: document.querySelector('#sc-view .sc-np [data-s=space]').getAttribute('aria-pressed') })")
+        ok(not st_["on"] and st_["btn"] and st_["space"] == "true", f"плазма дала чёрный кадр — кнопка ушла, вместо неё «Космос»: {st_}")
     ok(not errs, f"без ошибок на странице: {errs[:2]}")
     b.close()
 

@@ -29,7 +29,67 @@ const pyStatus = (st, b) => {
 
 async function loadPayPage() {
   try { PY.ov = await core.call("pay_overview"); } catch (e) { $("#py-body").innerHTML = `<p class="hint">${escH(e.message)}</p>`; return; }
+  await pyMoLoad();
   pyTabs(); pyRender();
+}
+/* «Траты» на той же странице (владелец 02.12: «интуитивно здесь же ищу свои расходы — продиктовал в магазине… никогда в
+   голову не приходит искать в Календаре… персональная простая понятная бухгалтерия»). Данные те же, что в «Календарь» →
+   «Деньги» (core/money.py): здесь — месяц целиком на одной странице с платежами, там — любые периоды и доходы. */
+const PY_MO_N = 7;
+async function pyMoLoad() {
+  const t = new Date(), iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const f = iso(new Date(t.getFullYear(), t.getMonth(), 1)), to = iso(new Date(t.getFullYear(), t.getMonth() + 1, 0));
+  try {
+    const [sm, list, cal] = await Promise.all([core.call("money_summary", { from: f, to }), core.call("money_list", { from: f, to }),
+      typeof calData !== "undefined" && calData ? Promise.resolve(calData) : core.call("calendar_month", {}).catch(() => null)]);
+    const cur = (cal && cal.currency) || (sm.by_currency[0] && sm.by_currency[0].currency) || "";
+    const main = sm.by_currency.find(c => c.currency === cur) || sm.by_currency[0] || { currency: cur, income: 0, expense: 0, expense_cats: [] };
+    PY.mo = { main, cur: main.currency || cur, list: list.filter(x => x.currency === (main.currency || cur)), others: sm.by_currency.filter(c => c !== main && c.expense) };
+  } catch (e) { PY.mo = null; }
+}
+const pyCash = (n, cur) => (typeof fmtMoney === "function" && cur ? fmtMoney(n, cur) : pyMoney(n));
+function pyMoBlock() {
+  const mo = PY.mo; if (!mo) return "";
+  const m = mo.main, now = new Date(), cats = m.expense_cats || [], top = cats.slice(0, 6), rest = cats.slice(6).reduce((a, c) => a + c.sum, 0);
+  const rows = rest ? top.concat([{ name: "Остальное", sum: rest }]) : top, mx = Math.max(1, ...rows.map(c => c.sum));
+  const ops = mo.list.slice(0, PY_MO_N);
+  const catsHtml = rows.length ? rows.map((c, i) => `<li><span class="py-dot" style="--c: var(--ser-${i % 8 + 1})"></span><b>${escH(c.name)}</b>
+      <em>${pyCash(c.sum, mo.cur)}</em><span class="py-mo-bar"><i style="width:${Math.max(3, 100 * c.sum / mx)}%; --c: var(--ser-${i % 8 + 1})"></i></span></li>`).join("")
+    : `<li class="py-mo-none">Трат за ${PY_MONF[now.getMonth()].toLowerCase()} пока нет — скажите Лире «купил продукты за 25» или запишите здесь.</li>`;
+  const opsHtml = ops.map(x => `<li class="${x.kind === "income" ? "in" : ""}"><span><b>${escH(x.note || x.category || (x.kind === "income" ? "Доход" : "Трата"))}</b>
+      <small>${pyDay(x.date)}${x.note && x.category ? " · " + escH(x.category) : ""}</small></span><em>${x.kind === "income" ? "+" : "−"}${pyCash(x.amount, mo.cur)}</em></li>`).join("");
+  const more = mo.list.length > PY_MO_N ? mo.list.length - PY_MO_N : 0;
+  return `<div class="py-mo glass" role="region" aria-label="Траты за месяц">
+    <div class="py-mo-h"><div><h3>Траты</h3><span>${PY_MONF[now.getMonth()]} · всё, что продиктовали и записали</span></div>
+      <div class="py-mo-tot"><b>${pyCash(m.expense, mo.cur)}</b>${m.income ? `<small>доходы +${pyCash(m.income, mo.cur)}</small>` : ""}${mo.others.length ? `<small>и ${mo.others.map(c => pyCash(c.expense, c.currency)).join(" · ")}</small>` : ""}</div></div>
+    <div class="py-mo-grid"><div><ul class="py-mo-cats">${catsHtml}</ul>${pyMoDays(mo, now)}</div>
+      <div class="py-mo-ops">${ops.length ? `<ul>${opsHtml}</ul>` : ""}
+        <button class="linkbtn py-mo-all" type="button" data-goto="calendar" data-ct="money">${more ? `Ещё ${more} — все траты и доходы` : "Все траты и доходы, любой период"} →</button></div></div>
+    <form class="py-mo-add" id="py-mo-add" autocomplete="off"><input id="py-mo-amt" inputmode="decimal" placeholder="сумма" aria-label="Сумма траты">
+      <input id="py-mo-cat" list="py-mo-catl" placeholder="категория" aria-label="Категория"><datalist id="py-mo-catl">${(typeof MO_CATS !== "undefined" ? MO_CATS.expense : []).map(c => `<option value="${escH(c)}">`).join("")}</datalist>
+      <input id="py-mo-note" placeholder="что именно — необязательно" aria-label="Что именно"><button class="btn primary" type="submit">Записать трату</button></form>
+  </div>`;
+}
+// по дням месяца: столбик — траты дня (сегодня — ярче), впереди — пустые места
+function pyMoDays(mo, now) {
+  if (!mo.list.some(x => x.kind === "expense")) return "";
+  const nd = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(), by = Array(nd).fill(0);
+  mo.list.forEach(x => { if (x.kind === "expense") by[+x.date.slice(8, 10) - 1] += x.amount; });
+  const mx = Math.max(1, ...by), W = 600, H = 64, w = W / nd, today = now.getDate();
+  const bars = by.map((v, i) => { const h = v ? Math.max(4, (H - 6) * v / mx) : 2;
+    return `<rect x="${i * w + 2}" y="${H - h}" width="${Math.max(2, w - 4)}" height="${h}" rx="2.5" class="${v ? (i + 1 === today ? "now" : "on") : i + 1 > today ? "ahead" : ""}"><title>${i + 1} ${PY_MON[now.getMonth()]}: ${v ? "−" + pyMoney(Math.round(v * 100) / 100) : "без трат"}</title></rect>`; }).join("");
+  return `<div class="py-mo-days"><small>По дням</small><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Траты по дням месяца">${bars}</svg></div>`;
+}
+function pyMoWire() {
+  const f = $("#py-mo-add"); if (!f) return;
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const amt = parseFloat(($("#py-mo-amt").value || "").replace(",", ".").replace(/\s/g, "")); if (!(amt > 0)) return $("#py-mo-amt").focus();
+    try { await core.call("money_add", { kind: "expense", amount: amt, category: $("#py-mo-cat").value.trim(), note: $("#py-mo-note").value.trim() }); toast("Записано"); }
+    catch (er) { toast(er.message); return; }
+    await pyMoLoad(); if (PY.tab === "month") pyRender();
+  };
+  // «Все траты» — data-goto: переход делает общий обработчик студии (links.js)
 }
 function pyTabs() { $$("#py-tabs button").forEach(b => { const on = b.dataset.t === PY.tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); }); }
 async function pyRender() {
@@ -45,7 +105,12 @@ async function pyRender() {
     return;
   }
   if (PY.tab === "month") pyMonth(box);
-  else if (PY.tab === "year") { box.innerHTML = '<p class="hint">Собираю таблицу…</p>'; PY.grid = await core.call("pay_grid", { year: PY.year }).catch(() => null); pyYear(box); }
+  else if (PY.tab === "year") {
+    box.innerHTML = '<p class="hint">Собираю таблицу…</p>';
+    [PY.grid, PY.yspend] = await Promise.all([core.call("pay_grid", { year: PY.year }).catch(() => null),
+      core.call("money_list", { from: `${PY.year}-01-01`, to: `${PY.year}-12-31` }).catch(() => null)]);
+    pyYear(box);
+  }
   else { box.innerHTML = '<p class="hint">Считаю…</p>'; PY.stats = await core.call("pay_stats", { year: PY.year }).catch(() => null); pyStats(box); }
 }
 
@@ -54,16 +119,20 @@ function pyMonth(box) {
   const live = PY.ov.bills.filter(b => !b.archived), now = new Date();
   const paid = live.filter(b => b.now.s === "paid"), sum = paid.reduce((a, b) => a + (b.now.amount || 0), 0);
   const seg = live.map(b => `<i class="s-${pyStatus(b.now, b)[0] || "wait"}" title="${escH(b.name)}: ${escH(pyStatus(b.now, b)[1])}"></i>`).join("");
-  box.innerHTML = `<div class="py-sum glass"><div><small>${PY_MONF[now.getMonth()]} ${now.getFullYear()}</small>
+  const mo = PY.mo, spent = mo ? mo.main.expense : 0;
+  box.innerHTML = `<div class="py-sum glass${mo ? " py-sum3" : ""}"><div><small>${PY_MONF[now.getMonth()]} ${now.getFullYear()}</small>
       <b>Оплачено ${paid.length} из ${live.length}</b><span>${sum ? pyMoney(sum) + " за месяц · " : ""}${pyMoney(PY.ov.total_year)} за ${PY.ov.year} год</span></div>
-      <div class="py-seg" role="img" aria-label="Оплачено ${paid.length} из ${live.length}">${seg}</div></div>
+      <div class="py-seg" role="img" aria-label="Оплачено ${paid.length} из ${live.length}">${seg}</div>
+      ${mo ? `<div class="py-all"><small>Всего за месяц</small><b>${pyCash(sum + spent, mo.cur)}</b><span>платежи ${pyMoney(sum)} + траты ${pyMoney(spent)}</span></div>` : ""}</div>
     <div class="py-cards">${live.map(pyCard).join("")}</div>
+    ${pyMoBlock()}
     ${PY.ov.bills.some(b => b.archived) ? `<details class="py-arch"><summary>В архиве: ${PY.ov.bills.filter(b => b.archived).length}</summary><div class="py-cards">${PY.ov.bills.filter(b => b.archived).map(pyCard).join("")}</div></details>` : ""}`;
   $$("#py-body .py-card").forEach(c => {
     c.onclick = (e) => { if (e.target.closest(".py-pay")) return; pyOpen(c.dataset.b); };
     c.onkeydown = (e) => { if (e.key === "Enter" && e.target === c) pyOpen(c.dataset.b); };
   });
   $$("#py-body .py-pay").forEach(b => b.onclick = (e) => { e.stopPropagation(); pyPayForm(b.dataset.b); });
+  pyMoWire();
 }
 function pyCard(b) {
   const [cls, txt] = pyStatus(b.now, b), l = b.last;
@@ -90,10 +159,19 @@ function pyYear(box) {
   box.innerHTML = `<div class="py-yhead"><button class="ib" id="py-yp" aria-label="Прошлый год">‹</button><b>${g.year}</b><button class="ib" id="py-yn" aria-label="Следующий год">›</button>
       <span class="py-legend"><i class="s-ok"></i>оплачено <i class="s-warn"></i>не погашено <i class="s-bad"></i>не оплачено в срок <i class="s-soon"></i>скоро срок</span></div>
     <div class="py-tw glass"><table class="py-grid"><thead><tr><th></th>${PY_MON.map(m => `<th>${m}</th>`).join("")}<th class="py-tot">за год</th></tr></thead>
-    <tbody>${rows}</tbody><tfoot><tr><th scope="row">Всего</th>${tot.map(v => `<td>${v ? pyMoney(Math.round(v)) : ""}</td>`).join("")}<td class="py-tot">${pyMoney(Math.round(tot.reduce((a, b) => a + b, 0)))}</td></tr></tfoot></table></div>`;
+    <tbody>${rows}</tbody><tfoot><tr><th scope="row">Всего</th>${tot.map(v => `<td>${v ? pyMoney(Math.round(v)) : ""}</td>`).join("")}<td class="py-tot">${pyMoney(Math.round(tot.reduce((a, b) => a + b, 0)))}</td></tr>${pyYearSpend(tot)}</tfoot></table></div>`;
   $("#py-yp").onclick = () => { PY.year--; pyRender(); };
   $("#py-yn").onclick = () => { PY.year++; pyRender(); };
   $$("#py-body .py-cell[data-b]").forEach(c => c.onclick = () => pyOpen(c.dataset.b));
+}
+// под таблицей года — траты по месяцам (валюта — та же, что у «Трат» месяца) и итог «платежи + траты»
+function pyYearSpend(tot) {
+  const cur = PY.mo && PY.mo.cur, L = (PY.yspend || []).filter(x => x.kind === "expense" && (!cur || x.currency === cur));
+  if (!L.length) return "";
+  const sp = Array(12).fill(0); L.forEach(x => { sp[+x.date.slice(5, 7) - 1] += x.amount; });
+  const all = sp.map((v, i) => v + tot[i]), S = (a) => a.reduce((x, y) => x + y, 0);
+  return `<tr class="py-ysp"><th scope="row">Траты</th>${sp.map(v => `<td>${v ? pyMoney(Math.round(v)) : ""}</td>`).join("")}<td class="py-tot">${pyMoney(Math.round(S(sp)))}</td></tr>
+    <tr class="py-yall"><th scope="row">Платежи и траты</th>${all.map(v => `<td>${v ? pyMoney(Math.round(v)) : ""}</td>`).join("")}<td class="py-tot">${pyMoney(Math.round(S(all)))}</td></tr>`;
 }
 function pyCell(c, b, i) {
   const map = { paid: ["ok", "✓"], unpaid: ["warn", "!"], overdue: ["bad", "✕"], missed: ["bad", "✕"], soon: ["soon", "•"] };
@@ -435,3 +513,4 @@ if ($("#p-pay")) {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && PY.cur && !document.querySelector(".py-modal")) pyClose(); });
 }
 core.on("pay_saved", () => { if ($("#p-pay") && $("#p-pay").classList.contains("cur") && !document.querySelector(".py-modal")) pyReload().then(() => { if (PY.cur) pyOpen(PY.cur); }); });
+core.on("money_saved", () => { if ($("#p-pay") && $("#p-pay").classList.contains("cur") && PY.tab === "month" && !document.activeElement.closest("#py-mo-add")) pyMoLoad().then(pyRender); });

@@ -162,6 +162,11 @@ async def go():
             await call("pay_save", pay={"bill": "Интернет", "date": f"{y}-{m:02d}-23", "amount": 55 if m < 6 else 75, "note": "автооплата"})
             await call("pay_save", pay={"bill": "Кредит", "date": f"{y}-{m:02d}-25", "amount": 100})
         await call("pay_save", pay={"bill": "Газ", "date": f"{y - 1}-11-25", "amount": 120})
+        # траты месяца — на той же странице (владелец 02.12: «интуитивно здесь же ищу свои расходы»)
+        today = dt.date.today().isoformat()
+        for amt, cat, note in [(21, "Продукты", "Евроопт"), (4, "Продукты", "Хурма, сырок, груша"), (12.75, "Кафе и рестораны", "Столовая"), (9.5, "Транспорт", "Такси")]:
+            await call("money_add", kind="expense", amount=amt, category=cat, note=note, date=today)
+        await call("money_add", kind="income", amount=300, category="Подработка", note="", date=today)
         R["voice"] = await say("Лира, оплатил газ 8,65 показания 28325")
         R["open"] = await say("что у меня не оплачено?")
         R["how"] = await say("как платить за газ")
@@ -188,8 +193,20 @@ try:
         pg.click('nav button[data-p="pay"]'); time.sleep(1.2)
         cards = pg.evaluate("[...document.querySelectorAll('#py-body .py-card')].map(c => c.querySelector('.py-top b').textContent)")
         ok(cards[:4] == ["Газ", "Электричество", "Интернет", "Кредит"], f"«Этот месяц» — карточки по порядку: {cards}")
+        mo = pg.evaluate("""(() => { const m = document.querySelector('#py-body .py-mo'); if (!m) return null;
+          return { tot: m.querySelector('.py-mo-tot b').textContent, cats: [...m.querySelectorAll('.py-mo-cats li b')].map(x => x.textContent),
+                   ops: m.querySelectorAll('.py-mo-ops li').length, all: (document.querySelector('#py-body .py-all b') || {}).textContent || '' }; })()""")
+        ok(mo and "47,25" in mo["tot"] and mo["cats"][:2] == ["Продукты", "Кафе и рестораны"] and mo["ops"] == 5 and mo["all"],
+           f"«Траты» на странице платежей: итог месяца, категории, последние записи, «всего за месяц»: {mo}")
+        pg.fill("#py-mo-amt", "3,5"); pg.fill("#py-mo-cat", "Продукты"); pg.fill("#py-mo-note", "Хлеб"); pg.click("#py-mo-add button"); time.sleep(1.2)
+        ok("50,75" in pg.inner_text("#py-body .py-mo-tot b"), f"«Записать трату» прямо здесь — итог обновился: {pg.inner_text('#py-body .py-mo-tot b')}")
         if SHOTS:
             pg.screenshot(path=os.path.join(SHOTS, "pay-month.png"))
+            pg.locator("#py-body .py-mo").screenshot(path=os.path.join(SHOTS, "pay-spend.png"))
+        pg.click("#py-body .py-mo-all"); time.sleep(1)
+        ok(pg.evaluate("document.querySelector('#p-calendar').classList.contains('cur') && document.querySelector('#cal-tabs [data-ct=money]').classList.contains('on')"),
+           "«Все траты и доходы» — «Календарь» → «Деньги»")
+        pg.click('nav button[data-p="pay"]'); time.sleep(1)
         pg.click('#py-body .py-card[data-b] >> nth=0'); time.sleep(0.8)
         ok(pg.is_visible("#py-drawer.on") and "Записать оплату" in pg.inner_text("#py-drawer"), "карточка — панель с историей")
         # владелец 25.10: «справа обрезается надпись» — в своей рамке окна (frame=1) заголовок панели прятался под полосой окна
@@ -218,6 +235,8 @@ try:
         pg.click("#py-dx"); time.sleep(0.4)
         pg.click('#py-tabs button[data-t="year"]'); time.sleep(1)
         ok(pg.locator("#py-body .py-grid tbody tr").count() == 4 and pg.locator("#py-body .py-cell.s-ok").count() >= 4, "«Год» — таблица счета × месяцы")
+        ysp = pg.evaluate("[...document.querySelectorAll('#py-body .py-grid tfoot tr')].map(r => r.querySelector('th').textContent + ' ' + r.querySelector('.py-tot').textContent)")
+        ok(len(ysp) == 3 and ysp[1].startswith("Траты") and ysp[2].startswith("Платежи и траты"), f"«Год» — под таблицей траты по месяцам и «платежи и траты»: {ysp}")
         if SHOTS:
             pg.screenshot(path=os.path.join(SHOTS, "pay-year.png"))
         pg.click('#py-tabs button[data-t="stats"]'); time.sleep(1)

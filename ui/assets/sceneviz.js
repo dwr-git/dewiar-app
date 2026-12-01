@@ -69,9 +69,16 @@
 
   /* ---------- плазма (WebGL) ---------- */
   const VSQ = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
-  const FSP = `precision mediump float;
+  /* 02.12 (владелец, Ubuntu: «плазма — чёрный экран»): smoothstep с перевёрнутыми краями по стандарту GLSL не определён
+     (у Mesa — NaN, весь кадр чёрный), а хэш в mediump переполнялся (fp16 до 65504 → inf → NaN). Края — по порядку,
+     хэш — малыми числами, точность — highp, где есть */
+  const FSP = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
 uniform vec2 uR;uniform float uT,uB,uM,uH,uE;uniform vec3 uC0,uC1,uC2,uC3;
-float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float h3(vec3 p){p=mod(p,97.);return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*4375.85);}
 float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
             mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -86,7 +93,7 @@ void main(){
  float a=atan(uv.y,uv.x);
  float d=length(uv*vec2(.92,1.05));
  float R=.235+.075*uB+.15*(f-.45)+.03*sin(a*3.+t*5.)+.025*sin(a*5.-t*3.7);
- float body=smoothstep(R+.10,R-.07,d);
+ float body=1.-smoothstep(R-.07,R+.10,d);
  float halo=exp(-max(d-R,0.)*6.)*.42;
  vec3 c=mix(uC0,uC1,smoothstep(.36,.64,f));
  c=mix(c,uC2,smoothstep(.45,.85,length(q)*.9));
@@ -98,7 +105,7 @@ void main(){
  col=bg*(1.-body)+col;
  vec2 sc=gl_FragCoord.xy/7.,g=floor(sc),l=fract(sc)-.5;float s=h3(vec3(g,7.));
  vec2 o=vec2(h3(vec3(g,3.)),h3(vec3(g,5.)))-.5;l-=o*.55;
- if(s>.985){float tw=.5+.5*sin(uT*(1.2+s*30.)+s*90.);col+=vec3(.9,.92,1.)*smoothstep(.32,.0,length(l))*tw*(.35+uH*.7)*(1.-body*.8);}
+ if(s>.985){float tw=.5+.5*sin(uT*(1.2+s*30.)+s*90.);col+=vec3(.9,.92,1.)*(1.-smoothstep(.0,.32,length(l)))*tw*(.35+uH*.7)*(1.-body*.8);}
  col*=.9+.15*uE;
  col=1.-exp(-col*1.35);
  float lu=dot(col,vec3(.3,.55,.15));col=clamp(mix(vec3(lu),col,1.45),0.,1.);
@@ -115,6 +122,7 @@ void main(){
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const U = {}; ["uR", "uT", "uB", "uM", "uH", "uE", "uC0", "uC1", "uC2", "uC3"].forEach(n => { U[n] = gl.getUniformLocation(pr, n); });
     return {
+      ok: true, n: 0,
       draw(t, pal, bass, mid, high, en) {
         const k = 0.5, W = Math.max(2, Math.round(cv.clientWidth * Math.min(2, root.devicePixelRatio || 1) * k)), H = Math.max(2, Math.round(cv.clientHeight * Math.min(2, root.devicePixelRatio || 1) * k));
         if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
@@ -122,6 +130,14 @@ void main(){
         gl.uniform2f(U.uR, W, H); gl.uniform1f(U.uT, t); gl.uniform1f(U.uB, bass); gl.uniform1f(U.uM, mid); gl.uniform1f(U.uH, high); gl.uniform1f(U.uE, en);
         pal.now.forEach((c, i) => gl.uniform3f(U["uC" + i], c[0] / 255, c[1] / 255, c[2] / 255));
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        // проверка себя: через секунду после начала кадр совсем чёрный — видеокарта не справилась с шейдером, плазма уступает место
+        if (++this.n === 1) this.t1 = performance.now();
+        if (!this.done && this.n >= 3 && performance.now() - this.t1 > 900) {
+          this.done = true;
+          const px = new Uint8Array(4); let sum = 0;
+          for (const [fx, fy] of [[0.5, 0.5], [0.42, 0.55], [0.58, 0.45], [0.5, 0.62], [0.2, 0.8]]) { gl.readPixels(Math.floor(W * fx), Math.floor(H * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); sum += px[0] + px[1] + px[2]; }
+          if (sum < 6) this.ok = false;
+        }
       },
       lose() { const x = gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); }
     };
@@ -133,7 +149,7 @@ void main(){
   const N = 40;                                       // полос спектра (ядро отдаёт fine — 40; старое — 8, растягиваем)
   const LED = [[150, 235, 60], [255, 205, 50], [255, 72, 48]];
 
-  function create(host) {
+  function create(host, onFail) {
     const pal = Palette();
     const pz = document.createElement("canvas"), cv = document.createElement("canvas");
     pz.className = "sc-plz"; cv.className = "sc-viz"; pz.setAttribute("aria-hidden", "true"); cv.setAttribute("aria-hidden", "true");
@@ -330,7 +346,10 @@ void main(){
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), t = (now - t0) / 1000; last = now;
       step(dt); pal.tick(0.02 * Math.min(2, dt * 60));
       const on = view === "eq", pon = view === "plasma";
-      if (pon && plasma && pz.clientWidth) plasma.draw(t, pal, bass, mid, high, energy);
+      if (pon && plasma && pz.clientWidth) {
+        plasma.draw(t, pal, bass, mid, high, energy);
+        if (!plasma.ok) { plasma.lose(); plasma = null; pz.classList.remove("on"); if (onFail) try { onFail("plasma"); } catch (e) { } }
+      }
       if (on || now - offAt < 1600) {
         const dpr = Math.min(2, root.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
         if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
