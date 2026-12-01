@@ -187,7 +187,11 @@ if imported:
     ok(a.shot_hide(True) is False and not a._shot_hid, "окно не спряталось — снимаем как есть, без ошибки")
 js = (ROOT / "ui/assets/dewiar.js").read_text(encoding="utf-8")
 ok("async shot(args = {})" in js and "finally { if (hid)" in js, "core.shot: вернуть виджет — в finally (и при ошибке снимка)")
-for f in ("ui/hud.html", "ui/studio/icons.js", "ui/studio/links.js"):
+# владелец 01.12: жучок самого виджета снимает экран вместе с виджетом и блокнотом («ошибка чаще всего в самом виджете,
+# а он исчезает») — без виджета снимают только жучки разделов студии
+hud = (ROOT / "ui/hud.html").read_text(encoding="utf-8")
+ok('core.call("bug_shot", {})' in hud and "core.shot(" not in hud, "ui/hud.html: жучок виджета снимает экран вместе с виджетом")
+for f in ("ui/studio/icons.js", "ui/studio/links.js"):
     t = (ROOT / f).read_text(encoding="utf-8")
     # снимает экран — только core.shot; core.call("bug_shot", { image }) — вставленная картинка, экран не снимается
     ok(not re.search(r'core\.call\("bug_shot"(?:\)|, \{ add)', t) and "core.shot(" in t, f"{f}: снимок для жалобы — через core.shot (без виджета)")

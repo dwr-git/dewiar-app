@@ -99,6 +99,8 @@ const PRIMS = {
       return [pts[0][0],pts[0][1],z]; } }; },
 };
 PRIMS.ellipsoid=PRIMS.sphere; PRIMS.ring=PRIMS.torus;
+/* field — точки, которые выдаёт функция gen(i,n,rnd) -> [x,y,z, r,g,b] (цвета 0…1): природные формы «Космоса» (ui/assets/sceneviz.js) */
+PRIMS.field=function(p){ const g=typeof p.gen==='function'?p.gen:null; if(!g) return null; return { area:num(p.area,4,.01,100), gu:0, gv:0, at:(i,n,rnd)=>g(i,n,rnd) }; };
 
 /* Движение детали. Типы: spin — вращение, pulse — дыхание, beat — сердцебиение, wave — волна от точки опоры,
    flap — взмах (чем дальше от оси, тем сильнее), bob — покачивание целиком, swing — маятник. */

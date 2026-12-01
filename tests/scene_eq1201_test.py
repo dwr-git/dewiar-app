@@ -2,8 +2,8 @@
 которая включит рандом… само будет сменять комбинации»; «режимов визуализации точек под музыку… как в Алисе… разные
 стили, как прыгают эквалайзер частицы»; «плазма у Яндекса разнообразный, цвета и формы переливаются»; «регулятор
 громкости… статус проигрывания… перемотку в рамках композиции… дизайн первичен».
-Проверяем: эквалайзер — три стиля по кругу на одной кнопке (столбики, кольцо, волна), детали шевелятся по полосам
-(motion eq в движке, Stage.setBands); «Сама» меняет вид и фон и выключается ручным выбором; колесо над сценой —
+Проверяем (переделка 01.12, 22:17 — «довезти до идеала»): эквалайзер — чёткий 2D-холст, шесть видов по кругу на одной
+кнопке и сами по себе; «Космос» — природные формы-генераторы; плазма — WebGL; «Сама» меняет вид и фон и выключается ручным выбором; колесо над сценой —
 масштаб, над капсулой — громкость; ползунок громкости и полоса хода зовут ядро (mm_key vol / seek); плазма берёт
 цвета обложки. Ядро: длина трека и trackid из MPRIS, перемотка и громкость — своему плееру или чужому."""
 import json, os, re, sys, tempfile, urllib.parse as up
@@ -113,25 +113,35 @@ with sync_playwright() as p:
     if not pg.evaluate("Scene.ok()"):
         print("WebGL нет — сцену не проверяю")
     else:
-        sub(pg, "eq"); pg.wait_for_timeout(1500)
-        ok(pg.evaluate("SHOWN") == "eq" and pg.evaluate("NPARTS") >= 20, f"эквалайзер: столбики из частиц ({pg.evaluate('NPARTS')} деталей)")
-        ok(pg.evaluate("Array.isArray(window.BANDS) && BANDS.length === 8 && Math.max(...BANDS) > 0.2"), "полосы спектра идут в движок")
-        lbl = pg.get_attribute('#sc-view .sc-np [data-s="eq"]', "aria-label")
-        ok("столбики" in lbl and "кольцо" in lbl, f"подпись — стиль и что дальше: {lbl!r}")
-        if SHOT: wake(pg); pg.screenshot(path=SHOT + "/eq-bars.png")
-        n0 = pg.evaluate("NPARTS"); sub(pg, "eq"); pg.wait_for_timeout(1200)
-        ok("кольцо" in pg.get_attribute('#sc-view .sc-np [data-s="eq"]', "aria-label").split("(")[0] and pg.evaluate("NPARTS") != n0, "ещё раз — кольцо")
-        sub(pg, "eq"); pg.wait_for_timeout(1200)
-        ok("волна" in pg.get_attribute('#sc-view .sc-np [data-s="eq"]', "aria-label").split("(")[0], "и волна")
-        sub(pg, "eq"); pg.wait_for_timeout(600)
-        ok("столбики" in pg.get_attribute('#sc-view .sc-np [data-s="eq"]', "aria-label").split("(")[0], "по кругу — снова столбики")
-        # «Сама»
+        # «Сама» — по умолчанию (владелец 01.12, 22:22); ручной выбор вида её выключает
+        ok(pg.get_attribute('#sc-view .sc-np [data-s="auto"]', "aria-pressed") == "true", "«Сама» включена сразу")
+        sub(pg, "eq"); pg.wait_for_timeout(1600)
+        ok(pg.get_attribute('#sc-view .sc-np [data-s="auto"]', "aria-pressed") == "false", "выбрали вид руками — «Сама» выключилась")
+        # эквалайзер (владелец 01.12, 22:17: «столбики вращаются и очень размыты… должен меняться на разные свои виды») —
+        # чёткий 2D-холст, частицы под ним гаснут и не тратят видеокарту; шесть видов
+        ok(pg.evaluate("document.querySelector('#sc-view .sc-viz').classList.contains('on') && document.querySelector('#sc-view').classList.contains('vz')"),
+           "эквалайзер — свой чёткий холст, частицы погасли")
+        pg.wait_for_timeout(600)
+        ok(pg.evaluate("ST.paused === true"), "частицы на паузе, пока виден эквалайзер")
+        px = pg.evaluate("""(() => { const c = document.querySelector('#sc-view .sc-viz'), g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data;
+          let n = 0; for (let i = 0; i < d.length; i += 4 * 37) if (d[i] + d[i + 1] + d[i + 2] > 240) n++; return n; })()""")
+        ok(px > 40, f"эквалайзер рисуется по спектру (ярких точек: {px})")
+        ok(any(c[0] == "mm_vis" for c in pg.evaluate("calls")), "спектр — из ядра (mm_vis)")
+        names = []
+        for i in range(7):
+            lbl = pg.get_attribute('#sc-view .sc-np [data-s="eq"]', "aria-label"); names.append(lbl.split(": ")[1].split(" (")[0])
+            if SHOT and i < 6: wake(pg); pg.wait_for_timeout(1500); pg.screenshot(path=SHOT + f"/eq-{i}.png")
+            sub(pg, "eq"); pg.wait_for_timeout(500)
+        ok(names[:6] == ["столбики", "радуга", "кольцо", "волны", "шёлк", "огоньки"] and names[6] == "столбики", f"шесть видов по кругу: {names}")
+        ok("(ещё раз — " in pg.get_attribute('#sc-view .sc-np [data-s="eq"]', "aria-label"), "подпись — что будет дальше")
         sub(pg, "auto"); pg.wait_for_timeout(1500)
-        ok(pg.get_attribute('#sc-view .sc-np [data-s="auto"]', "aria-pressed") == "true", "«Сама» включилась")
+        ok(pg.get_attribute('#sc-view .sc-np [data-s="auto"]', "aria-pressed") == "true", "«Сама» включилась снова")
         pressed = pg.evaluate("[...document.querySelectorAll('#sc-view .sc-np .sub[aria-pressed=true]')].map(b => b.dataset.s)")
-        ok(any(k in pressed for k in ("img", "cover", "space", "eq")), f"и сразу выбрала вид: {pressed}")
-        sub(pg, "space"); pg.wait_for_timeout(500)
+        ok(any(k in pressed for k in ("img", "cover", "space", "eq", "plasma")) or pg.evaluate("document.querySelector('#sc-view .sc-say').textContent").strip(), f"и сразу выбрала вид: {pressed}")
+        sub(pg, "space"); pg.wait_for_timeout(1500)
         ok(pg.get_attribute('#sc-view .sc-np [data-s="auto"]', "aria-pressed") == "false", "ручной выбор вида — «Сама» выключилась")
+        ok(pg.evaluate("ST.paused === false && !document.querySelector('#sc-view').classList.contains('vz')"), "«Космос» — частицы снова живы")
+        ok(str(pg.evaluate("ST.current && ST.current.title")).startswith("cosmos:"), f"«Космос» — природная форма-генератор: {pg.evaluate('ST.current && ST.current.title')}")
         # громкость и ход
         wake(pg)
         ok(pg.evaluate("!document.querySelector('#sc-view .sc-np .vol').hidden"), "громкость видна (плеер её сказал)")
@@ -153,11 +163,13 @@ with sync_playwright() as p:
         pg.mouse.wheel(0, 3000); pg.wait_for_timeout(300)
         z2 = pg.evaluate("ST.camT ? ST.camT.zoom : ST.zoomTarget")
         ok(z2 < z1 and z2 >= z0 * 0.45, f"и дальше — с пределом: {z2:.2f}")
-        # плазма: цвета обложки
-        if not pg.evaluate("document.querySelector('#sc-view .sc-plasma').classList.contains('on')"):   # «Сама» могла включить её сама
-            sub(pg, "plasma")
-        pg.wait_for_timeout(2500)
-        ok(pg.evaluate("document.querySelector('#sc-view .sc-plasma').classList.contains('on')"), "плазма включена")
+        # вертеть мышью (владелец 01.12, вечер: «в оригинале можно было вертеть изображения… давало интерактив»)
+        y0 = pg.evaluate("ST.yaw"); pg.mouse.move(500, 300); pg.mouse.down(); pg.mouse.move(620, 330, steps=8); pg.mouse.up(); pg.wait_for_timeout(200)
+        ok(abs(pg.evaluate("ST.yaw") - y0) > 0.3, f"потянули мышью — образ повернулся: {y0:.2f} → {pg.evaluate('ST.yaw'):.2f}")
+        ok(pg.evaluate("getComputedStyle(document.querySelector('#sc-view canvas.sc-st')).cursor") == "grab", "курсор — «рука»: видно, что можно вертеть")
+        # плазма (владелец 01.12: «бесформенный перетекающий образ, светящийся разными цветами под разные треки»)
+        sub(pg, "plasma"); pg.wait_for_timeout(2500)
+        ok(pg.evaluate("document.querySelector('#sc-view .sc-plz').classList.contains('on')"), "плазма — живой свет (WebGL) вместо частиц")
         if SHOT: wake(pg); pg.screenshot(path=SHOT + "/eq-plasma.png")
     ok(not errs, f"без ошибок на странице: {errs[:2]}")
     b.close()
@@ -165,4 +177,4 @@ with sync_playwright() as p:
 if fails:
     print(f"\n❌ провалов: {len(fails)}")
     sys.exit(1)
-print("\n✅ «Музыка»: эквалайзер трёх стилей, «Сама», громкость, перемотка и масштаб")
+print("\n✅ «Музыка»: эквалайзер шести видов, плазма, «Космос», «Сама», громкость, перемотка и масштаб")

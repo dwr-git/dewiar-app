@@ -48,6 +48,30 @@ def bands(x, np, rate=16000, ref=None):
     return [float(max(0.0, min(1.0, (d - (top - 42)) / 46))) for d in db], peak
 
 
+FINE = 40             # полос для эквалайзера «Музыки» (владелец 01.12: «красивые аккуратные эквалайзеры» — 8 мало)
+
+
+def fine(x, np, rate=16000, ref=None, n=FINE, top_hz=None):
+    """n полос (≈50 Гц … до 7,5–12 кГц, по логарифму) для эквалайзера: с наклоном +3,5 дБ на октаву (у музыки верха
+    тише — без наклона правая половина всегда пустая), от опорного пика ref (дБ), 0..1."""
+    if x.size < 256:
+        return [0.0] * n, -120.0
+    x = x[-2048:] * np.hanning(min(2048, x.size))
+    sp = np.abs(np.fft.rfft(x))
+    f = np.fft.rfftfreq(x.size, 1.0 / rate)
+    hz = np.geomspace(50, top_hz or min(12000, rate * 0.47), n + 1)
+    edges = np.searchsorted(f, hz)
+    out = []
+    for i in range(n):
+        a, b = int(edges[i]), int(edges[i + 1])
+        e = float(sp[a:max(b, a + 1)].mean()) if a < sp.size else 0.0
+        c = (hz[i] * hz[i + 1]) ** 0.5
+        out.append(20 * np.log10(e + 1e-6) + 3.5 * np.log2(c / 500.0))
+    peak = max(out)
+    top = max(peak, ref if ref is not None else peak)
+    return [round(float(max(0.0, min(1.0, (d - (top - 40)) / 42))), 3) for d in out], peak
+
+
 class SysMusic:
     def __init__(self, capture=None):
         self._capture = capture          # фабрика LoopbackCapture (проверки подставляют свою)
@@ -57,6 +81,8 @@ class SysMusic:
         self._fail_at = 0.0
         self.error = ""
         self.bands = [0.0] * 8
+        self.fine = [0.0] * FINE
+        self._fref = None
         self.level = 0.0
         self.playing = False
         self._ref = None
@@ -83,7 +109,7 @@ class SysMusic:
             if self._thread is None:
                 return None
         return {"playing": self.playing, "bands": [round(b, 3) for b in self.bands] if self.playing else [0.0] * 8,
-                "src": "system"}
+                "fine": list(self.fine) if self.playing else [0.0] * FINE, "src": "system"}
 
     def _open(self):
         if self._capture:
@@ -108,20 +134,22 @@ class SysMusic:
                 x = np.frombuffer(chunk, dtype=np.int16).astype(np.float32) / 32768.0
                 buf = np.concatenate([buf, x])[-4096:]
                 n += x.size
-                if n < 1600:                   # ~10 раз в секунду
+                if n < 800:                    # ~20 раз в секунду (эквалайзеру — плавно)
                     continue
                 n = 0
                 rms = float(np.sqrt(np.mean(buf[-1600:] ** 2)))
                 self.level = rms
                 b, peak = bands(buf, np, ref=self._ref)
                 # опора — недавний пик: громкая песня не «зашкаливает», тихая не пропадает; спадает ~1 дБ в секунду
-                self._ref = peak if self._ref is None else max(peak, self._ref - 0.1)
+                self._ref = peak if self._ref is None else max(peak, self._ref - 0.05)
                 if rms >= QUIET:
                     quiet_since = time.monotonic()
                     self.playing = True
                 elif time.monotonic() - quiet_since > 1.5:   # пауза между песнями — не «выключили»
                     self.playing = False
                 self.bands = b
+                self.fine, fp = fine(buf, np, ref=self._fref)
+                self._fref = fp if self._fref is None else max(fp, self._fref - 0.05)
         except Exception as e:  # noqa: BLE001 — нет монитора вывода, нет soundcard, устройство заняли
             self.error = str(e)[:200]
             self._fail_at = time.monotonic()
@@ -132,7 +160,7 @@ class SysMusic:
                     cap.close()
                 except Exception:  # noqa: BLE001
                     pass
-            self.playing, self.bands, self._ref = False, [0.0] * 8, None
+            self.playing, self.bands, self._ref, self.fine, self._fref = False, [0.0] * 8, None, [0.0] * FINE, None
             with self._lock:
                 self._thread = None
 

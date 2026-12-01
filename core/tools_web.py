@@ -525,8 +525,13 @@ def t_read_webpage(a, ctx):
     eng = ctx.get("engine")
     find, question = (a.get("find") or "").strip(), getattr(eng, "_turn_text", "") if eng else ""
     url = (a.get("url") or "").strip()
+    if url.startswith("file://") or (url.startswith("/") and not url.startswith("//")):
+        # владелец 01.12: модель открывала свои заметки «веб-страницей» (file:///home/…/Память/Разговоры/…md) и получала
+        # «нужен полный адрес страницы» трижды подряд. Файл — читаем как файл (только из папки ассистента)
+        from tools_docs import t_read_file
+        return t_read_file({"path": url}, ctx)
     if not re.match(r"^https?://", url):
-        raise ToolError("нужен полный адрес страницы")
+        raise ToolError("нужен полный адрес страницы (https://…); заметки и файлы читай read_file")
     import video                                 # YouTube, Rutube, VK: текст ролика — из субтитров (video.py), а не описание
     if video.is_video(url):
         try:

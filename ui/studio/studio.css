@@ -3729,6 +3729,16 @@ html.st-light .cl-gstack, html.st-neu .cl-gstack { --ring: rgba(255,255,255,.92)
 .cl-ph { display: block; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: rgba(127,127,140,.15); cursor: zoom-in; max-width: 320px; min-width: 120px; min-height: 80px; }
 .cl-ph img { display: block; width: 100%; max-height: 320px; object-fit: cover; }
 .cl-ph.bad { display: none; }
+/* видео в переписке — кадр с кнопкой ▶ и подписью (владелец 01.12) */
+.cl-ph.vid { position: relative; cursor: pointer; min-width: 200px; min-height: 120px; }
+.cl-ph.vid i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(10,12,24,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 6px 18px rgba(0,0,0,.35); transition: transform .15s; }
+.cl-ph.vid i svg { width: 22px; height: 22px; fill: #fff; margin-left: 2px; }
+.cl-ph.vid:hover i { transform: scale(1.08); }
+.cl-ph.vid small { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 10px 6px; font-size: 11.5px; color: #fff; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: linear-gradient(transparent, rgba(0,0,0,.6)); }
+.cl-ph.vid.noposter { width: 220px; height: 130px; background: linear-gradient(135deg, rgba(102,126,234,.35), rgba(118,75,162,.35)); }
+.cl-ph.vid.noposter img { display: none; }
 .cl-grem { align-self: flex-start; font-size: 12.5px; font-weight: 600; padding: 4px 9px; border-radius: 9px; background: rgba(127,127,140,.16); }
 /* «Напомнить об оплате» и выгрузка (studio/deals.js, 0.62) */
 .dl-tools { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; } .dl-tools .dl-new { margin-bottom: 0; }

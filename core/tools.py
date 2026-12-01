@@ -706,6 +706,20 @@ SKILL_TOOLS = {
 }
 
 
+def mcp_outside_hint(text, server):
+    """№1243, №1236 (01.12: «Чат не видит файлы в локальном каталоге, доступ есть 100%»): файловый плагин (MCP filesystem)
+    отвечает «Access denied — path outside allowed directories: … not in C:\\Users\\…» — человеку это ничего не говорит,
+    а модель отвечала «нет доступа» без пути решения. Дописываем по-русски: какие папки плагину разрешены и где добавить."""
+    t = str(text or "")
+    m = re.search(r"outside allowed directories:?\s*(.*?)\s+not in\s+(.+)", t, re.S)
+    if not m:
+        return t
+    return (t + f"\n\nПо-русски: плагину «{server}» разрешены только папки: {m.group(2).strip()[:300]}. Папка «{m.group(1).strip()[:200]}» "
+            f"вне их — это настройка плагина, а не права Windows. Скажи человеку, как открыть доступ: студия → «Мои файлы» → «Подключённые "
+            "папки» → добавить эту папку — Лира сама прочитает её файлы и будет отвечать по ним (или в «Плагины» → «MCP-серверы» "
+            f"пересоздать «{server}», указав в нём эту папку). Не говори «доступа нет» без этого пути.")
+
+
 class Toolbox:
     """Что модели доступно и как это выполнить: TOOLS + инструменты навыков + MCP. Пользуются чат (engine_tools.py)
     и задачи (tasks.py)."""
@@ -1115,6 +1129,13 @@ class Toolbox:
     def run(self, name, args):
         """Выполнить инструмент -> текст или {"text", "image"}. Ошибки (ToolError и др.) ловит вызывающий."""
         if not self.policy(name)[0]:
+            # №1240 (01.12: «проверь почту» → «инструмент read_emails выключен или неизвестен»): почта не подключена — так и
+            # говорим, и куда нажать (модуль знает свою подсказку «need»), а не названием инструмента
+            m = modules.of(name) if name in TOOLS else None
+            if m is not None and m.get("need") and modules.feature_on(m, self.s) and not modules.ready(m, name, self.hooks, self.s):
+                raise ToolError(m["need"][0])
+            if m is not None and not modules.feature_on(m, self.s):
+                raise ToolError(f"«{m['title']}» выключено в студии → «Возможности» — включите там, и можно")
             raise ToolError(f"инструмент {name} выключен или неизвестен")
         if name == "use_skill":
             return self.skills.use(str(args.get("name", "")))
@@ -1122,7 +1143,13 @@ class Toolbox:
             return self.skills.read_file(str(args.get("name", "")), str(args.get("path", "")))
         if self.mcp and self.mcp.has(name):
             self.__dict__.setdefault("_used", {})["mcp:" + self.mcp.server_of(name)] = time.time()   # «Короткая подсказка»
-            return self._fused("mcp:" + self.mcp.server_of(name), lambda: self.mcp.call(name, args or {}))
+            try:
+                r = self._fused("mcp:" + self.mcp.server_of(name), lambda: self.mcp.call(name, args or {}))
+            except Exception as e:  # noqa: BLE001
+                if "outside allowed" in str(e):
+                    raise ToolError(mcp_outside_hint(str(e), self.mcp.server_of(name))) from e
+                raise
+            return mcp_outside_hint(r, self.mcp.server_of(name)) if isinstance(r, str) else r
         # _truncated — служебная пометка llm.py об оборванном ответе, обработчикам не нужна
         args = {k: v for k, v in coerce_args(TOOLS[name][1], args).items() if not k.startswith("_trunc")}
         call = lambda: TOOLS[name][3](args or {}, {"settings": self.s, "reminders": self.reminders, "skills": self.skills, **self.hooks})  # noqa: E731

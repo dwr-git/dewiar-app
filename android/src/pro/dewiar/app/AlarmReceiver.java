@@ -40,9 +40,11 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (DISMISS.equals(act)) {                                     // уведомление смахнули — человек его видел: тишина
             stopped(c, id);
             AlarmActivity.closeIfOpen(id);
+            RemAck.send(c, id);                                        // и на компьютере (01.12)
             return;
         }
         if (DONE.equals(act) || SNOOZE.equals(act) || MADE.equals(act)) {
+            RemAck.send(c, id);                                        // услышали здесь — компьютер замолкает сам (01.12)
             if (MADE.equals(act)) made(c, id, in.getStringExtra("title"));
             if (SNOOZE.equals(act)) AlarmActivity.snoozeLater(c, id, in.getStringExtra("title"), in.getStringExtra("kind"), in.getStringExtra("who"));
             stopped(c, id);
@@ -134,6 +136,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         // тихое — обновлением того же уведомления, а не снятием: часы (Honor/Huawei Health) видят одно уведомление,
         // а не «появилось и пропало»; звук уведомления к этому времени уже отзвучал (окно ждёт AlarmActivity.SOUND_DELAY_MS)
         nm.notify(id.hashCode(), n);
+        RemAck.shown(c, id, fired);                                      // услышат на компьютере — уйдёт само (01.12)
         if (!loud || !open) return;
         // приложение на экране — окно сразу; из фона Android 10+ окно не откроет — тогда остаётся уведомление
         try { c.startActivity(full); } catch (Throwable ignored) { }

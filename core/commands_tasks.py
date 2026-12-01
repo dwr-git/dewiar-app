@@ -412,6 +412,26 @@ class TasksCommands:
                         out["day"].append({"k": "lead", "ts": int(ts), "t": (r.get("name") or "Посетитель сайта")[:60]})
             except Exception:  # noqa: BLE001
                 pass
+        cl = getattr(self, "close", None)
+        if cl is not None:                                     # «Близкие» (владелец 01.12: «открыл Пульт — там сообщений из
+            try:                                               # Близких нет и не было»): входящие за 12 ч — точками дня
+                st = cl.st
+                names = {p.get("pid"): p.get("name") or "" for p in st.get("people") or []}
+                names.update({g.get("gid"): g.get("name") or "Группа" for g in st.get("groups") or []})
+                got = []
+                for pid, hist in list((st.get("hist") or {}).items()):
+                    for m in (hist or [])[-30:]:
+                        ts = (m.get("ts") or 0) / 1000
+                        if m.get("out") or not ts or now - ts > 12 * 3600:
+                            continue
+                        who = names.get(pid) or "Близкий"
+                        if str(pid).startswith("g") and m.get("who"):
+                            who = f"{str(m['who']).split()[0]} в «{who}»"
+                        what = " ".join(str(m.get("t") or "").split())[:140] or ("📎 " + str(((m.get("f") or [{}])[0]).get("name") or "файл"))
+                        got.append({"k": "close", "ts": int(ts), "t": f"{who}: {what}"[:200], "pid": pid})
+                out["day"] += sorted(got, key=lambda x: x["ts"])[-10:]
+            except Exception:  # noqa: BLE001
+                pass
         pw = getattr(self, "plugwatch", None)
         if pw is not None:
             out["day"] += pw.day(now)                          # события плагинов (Jira: кто завёл, перевёл, закрыл) — 26.11

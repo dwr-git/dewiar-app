@@ -253,10 +253,16 @@ class MusicMixin:
         # 20.11 (владелец, снова: «рассказывает о напоминаниях, которые каждый день — бред»; «А — пора выключать комп и бежать
         # на автобус» по двум дням недели прошла в итог): привычка — повторяющееся два и больше дней в неделю. Раз в неделю
         # (планёрка в понедельник) — событие недели, о нём в планах на завтра сказать можно; раз в месяц — тоже
-        hs = [x for x in items if (x.get("kind") != "job" or weekly) and x.get("repeat")
+        # 01.12 (владелец, в который раз — «завтра к 12:28 не забудь карту на обед»): «Обед, не забудь взять карту» у него —
+        # не напоминание, а ДЕЛО по расписанию (каждый будний день в 12:28), и дела в привычки не попадали — фильтр и проверка
+        # его не знали. Теперь повторяющееся дело — тоже привычка; его «название» — короткое имя дела (job_name), а не всё
+        # поручение: по длинному тексту проверка ловила бы посторонние фразы
+        hs = [x for x in items if x.get("repeat") and (weekly or not x.get("brief") and not (
+                  x.get("kind") == "job" and (x.get("preset") in ("evening", "week") or SUMMARY_JOB_RX.search(str(x.get("text") or "")))))
               and ((x["repeat"].get("kind") in ("daily", "interval"))
                    or (x["repeat"].get("kind") == "weekly" and (weekly or len(x["repeat"].get("days") or []) >= 2)))]
-        return {str(x.get("id")) for x in hs if x.get("id")}, {x.get("text", "").strip() for x in hs if x.get("text", "").strip()}
+        name = lambda x: (MusicMixin.job_name(x) if x.get("kind") == "job" else str(x.get("text") or "")).strip().rstrip("…")   # noqa: E731
+        return {str(x.get("id")) for x in hs if x.get("id")}, {name(x) for x in hs if name(x)}
 
     def _habit_pred(self, weekly=False):
         """-> habit(title, rid): привычка ли — напоминание каждый день или 3+ дня в неделю (как «Обед — не забудь взять
@@ -1049,8 +1055,11 @@ class MusicMixin:
         now = datetime.now()
         items = self.calendar_month(now.year, now.month)["days"].get(now.date().isoformat(), [])
         lo, hi = f"{now:%H:%M}", f"{now + timedelta(hours=hours):%H:%M}" if (now + timedelta(hours=hours)).date() == now.date() else "23:59"
+        # привычки (каждый день, по будням, отмечаемые изо дня в день) — не новость при возвращении (владелец 01.12: «Привет,
+        # Миша. Скоро обед, не забудь взять карту» — «Скоро» шло мимо фильтра привычек)
+        habit = self._habit_pred() if hasattr(self, "_habit_pred") else (lambda t, r="": False)
         out = [(x["time"], x["title"]) for x in items if x.get("type") in ("reminder", "event") and x.get("time")
-               and lo <= x["time"] <= hi and not x.get("done")]
+               and lo <= x["time"] <= hi and not x.get("done") and not (x.get("type") == "reminder" and habit(x.get("title"), x.get("id")))]
         return sorted(out)
 
     def _eve_job_pending(self, now=None):

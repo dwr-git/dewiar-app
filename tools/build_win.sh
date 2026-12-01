@@ -54,16 +54,17 @@ rm -rf "$STAGE/python/Lib/test" "$STAGE/python/Lib/idlelib" "$STAGE/python/Lib/t
 cp "$ROOT/packaging/windows/dewiar.ico" "$ROOT/packaging/windows/welcome.bmp" "$ROOT/packaging/windows/header.bmp" "$STAGE/"
 cp "$ROOT/requirements-win.lock" "$STAGE/app/"
 
+# №1226 / №1237: отпечаток Python с библиотеками (и колёс компактного установщика) — обновление, у которого он тот же,
+# папку python не переписывает и pip не зовёт (dewiar.nsi PythonSame); полный кладёт его сразу, компактный — после pip
+PYSTAMP=$( { echo "$PYVER $PYREL $PYSHA"; cat "$ROOT/requirements-win.lock"; sha256sum "$ROOT/packaging/windows/vcruntime/"*.dll | cut -c1-64; cat "$ROOT/packaging/windows/wheels/"*.whl 2>/dev/null | sha256sum | cut -c1-64; } | sha256sum | cut -c1-24)
 if [ "$ONLINE" = 1 ]; then
   rm -f "$STAGE/app/data/"*.zip                            # модель имён программа скачает сама при первом запуске
   # на PyPI у двух крошечных библиотек нет готовых колёс (только исходники) — везём колёса с собой,
   # чтобы установка ничего не собирала (packaging/windows/wheels, сделаны `uv build --wheel`)
   cp -r "$ROOT/packaging/windows/wheels" "$STAGE/app/wheels"
   OUT="$ROOT/dist/Dewiar-Setup-$VERSION-online.exe"
-  makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DOUT="$OUT" -DONLINE=1 "$ROOT/packaging/windows/dewiar.nsi"
+  makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DOUT="$OUT" -DONLINE=1 -DPYSTAMP="$PYSTAMP" "$ROOT/packaging/windows/dewiar.nsi"
 else
-  # №1226: отпечаток Python с библиотеками — обновление, у которого он тот же, папку python не переписывает (dewiar.nsi PythonSame)
-  PYSTAMP=$( { echo "$PYVER $PYREL $PYSHA"; cat "$ROOT/requirements-win.lock"; sha256sum "$ROOT/packaging/windows/vcruntime/"*.dll | cut -c1-64; } | sha256sum | cut -c1-24)
   printf '%s' "$PYSTAMP" > "$STAGE/python/dewiar-python.stamp"
   OUT="$ROOT/dist/Dewiar-Setup-$VERSION.exe"
   makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DOUT="$OUT" -DPYSTAMP="$PYSTAMP" "$ROOT/packaging/windows/dewiar.nsi"

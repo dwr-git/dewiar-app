@@ -128,8 +128,8 @@ def mode(pg, m):
 
 sj = (ROOT / "ui/assets/scene.js").read_text(encoding="utf-8")
 calm = json.loads("[" + re.search(r"calm: \[([^\]]*)\]", sj.split("const SETS")[1]).group(1) + "]")
-ok(not {"whale", "jellyfish", "butterfly", "owl", "deer", "swan"} & set(calm) and {"stars", "aurora", "sea"} <= set(calm),
-   f"«Покой» — пейзажи без героев: {calm}")
+ok(not {"whale", "jellyfish", "butterfly", "owl", "deer", "swan"} & set(calm) and {"aurora", "sea"} <= set(calm) and "stars" not in calm,
+   f"«Покой» — пейзажи без героев и без «пустых звёзд» (владелец 01.12, 22:37): {calm}")
 ok("!SETS.calm.includes(a.id)" in sj, "«Сны» не берут пейзажи «Покоя»")
 
 with sync_playwright() as p:
@@ -175,13 +175,13 @@ with sync_playwright() as p:
             ok(pg.evaluate("FI") >= 1 and pg.get_attribute('#sc-view .sc-np [data-s="cover"]', "aria-pressed") == "true", "«Обложка»: обложка трека собирается из частиц")
             if SHOT: pg.mouse.move(520, 600); pg.wait_for_timeout(600); pg.screenshot(path=SHOT + "/scene-cover.png")
             press(pg, '#sc-view .sc-np [data-s="plasma"]'); pg.wait_for_timeout(1800)
-            ok(pg.evaluate("document.querySelector('#sc-view .sc-plasma').classList.contains('on')"), "«Плазма» — цветной фон под частицами")
+            ok(pg.evaluate("document.querySelector('#sc-view .sc-plz').classList.contains('on') && document.querySelector('#sc-view').classList.contains('vz')"), "«Плазма» — живой свет вместо частиц (частицы гаснут)")
             if SHOT: pg.mouse.move(520, 600); pg.wait_for_timeout(600); pg.screenshot(path=SHOT + "/scene-plasma.png")
             press(pg, '#sc-view .sc-np [data-s="space"]'); pg.wait_for_timeout(1200)
             ok(pg.get_attribute('#sc-view .sc-np [data-s="space"]', "aria-pressed") == "true", "«Космос» выбран")
             mode(pg, "calm")
             ok(not pg.evaluate("document.querySelector('#sc-view .sc-np').classList.contains('on')"), "в «Покое» капсулы нет")
-            ok(not pg.evaluate("document.querySelector('#sc-view .sc-plasma').classList.contains('on')"), "и плазмы нет — она только в «Музыке»")
+            ok(not pg.evaluate("document.querySelector('#sc-view .sc-plz').classList.contains('on') || document.querySelector('#sc-view').classList.contains('vz')"), "и плазмы нет — она только в «Музыке»")
             ln = pg.evaluate("document.querySelector('#sc-view .sc-pick .ln').textContent")
             ok("пейзажи" in ln, f"«Покой» — у лампочки: {ln!r}")
             mode(pg, "dream")

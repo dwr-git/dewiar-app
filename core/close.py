@@ -956,6 +956,7 @@ class Close:
         priv, _ = self._keys()
         d = self._req("GET", "/close/inbox", params={"after": int(self.st["cursor"]), "geo": 1, "gup": 1}).json()   # и места для радара, и «группы изменились»
         got, refreshed = 0, False
+        self._batch = []
         for it in d.get("items") or []:
             try:                                   # одно кривое сообщение не должно стопорить весь ящик
                 n, refreshed = self._take(it, priv, refreshed)
@@ -965,6 +966,7 @@ class Close:
         with self._lock:
             self.st["cursor"] = max(int(self.st["cursor"]), int(d.get("last") or 0))
             self._save()
+        self._tell_batch()
         lost, self._lost = getattr(self, "_lost", []), []
         if lost:
             who = ", ".join(dict.fromkeys(x for x in lost if x)) or "близких"
@@ -1115,7 +1117,7 @@ class Close:
         self.host.emit("close_msg", pid=peer, name=name, text=item["t"], files=[x.get("name") for x in item["f"]])
         if item["f"]:
             threading.Thread(target=self._fetch_files, args=(peer, name, item), daemon=True).start()
-        self._tell(name, item)
+        self._heard(peer, name, item)
         return 1, refreshed
 
     def _take_group(self, it, gid, body):
@@ -1142,7 +1144,7 @@ class Close:
         self.host.emit("close_msg", pid=gid, name=name, text=item["t"], files=[x.get("name") for x in item["f"]])
         if item["f"]:
             threading.Thread(target=self._fetch_files, args=(gid, g.get("name") or "Группа", item), daemon=True).start()
-        self._tell(name, item)
+        self._heard(gid, name, item)
         return 1
 
     def _pub_of(self, peer, dev, out):
@@ -1153,6 +1155,58 @@ class Close:
         if out and dev == self.st["dev"]:
             return CC.b64d(self._keys()[1])
         return None
+
+    FRESH_MS = 15 * 60 * 1000      # сообщение свежее — читаем вслух; старше (компьютер был выключен) — не пересказываем
+
+    def _heard(self, pid, name, item):
+        """Новое входящее — сказать о нём после разбора всего ящика (_tell_batch): пачкой пришедшее — одной фразой."""
+        b = getattr(self, "_batch", None)
+        if b is None:
+            self._tell(name, item)
+        else:
+            b.append((pid, name, item))
+
+    def _tell_batch(self):
+        """Владелец 01.12, 21:01: «мне написали в Близкие, и оно начало пересказывать написанное» — компьютер включили
+        вечером, из ящика пришли 12 сообщений Арса за утро (уже прочитанных и отвеченных на телефоне), и Лира читала их
+        вслух одно за другим, а между ними слушала — и приняла хвост собственного пересказа за вопрос. Теперь:
+        отвеченные с другого устройства (после них в переписке есть ваш ответ) — прочитаны: не вслух и не в «новых»;
+        свежие (до 15 минут) — вслух, как раньше, если их одно-два; пачка или старые — одной фразой: от кого и сколько."""
+        batch, self._batch = getattr(self, "_batch", None) or [], None
+        if not batch:
+            return
+        now = time.time() * 1000
+        by = {}
+        for pid, name, item in batch:
+            by.setdefault(pid, (name, []))[1].append(item)
+        for pid, (name, items) in by.items():
+            hist = self.st["hist"].get(pid) or []
+            last_out = max((_int(x.get("ts")) for x in hist if x.get("out")), default=0)
+            new = [x for x in items if _int(x.get("ts")) > last_out]
+            if len(new) < len(items):                   # на часть уже ответили с телефона — они прочитаны
+                with self._lock:
+                    unread = sum(1 for x in hist if not x.get("out") and _int(x.get("ts")) > last_out)
+                    self.st["unread"][pid] = min(int(self.st["unread"].get(pid, 0)), unread)
+                    if not self.st["unread"][pid]:
+                        self.st["unread"].pop(pid, None)
+                    self._save()
+                self.host.emit("close", state=self.state())
+            if not new:
+                continue
+            fresh = [x for x in new if now - _int(x.get("ts")) < self.FRESH_MS]
+            if len(new) <= 2 and len(fresh) == len(new):
+                for x in new:
+                    self._tell(name, x)
+                continue
+            n = len(new)
+            word = "сообщение" if n % 10 == 1 and n % 100 != 11 else "сообщения" if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else "сообщений"
+            text = f"{name}: {n} {word}" + ("" if fresh else ", пока вас не было") + " — в «Близких»."
+            try:
+                self.host.push(f"💌 {name}", f"{n} {word}", telegram=False)
+            except TypeError:
+                self.host.push(f"💌 {name}", f"{n} {word}")
+            if self.host.s.get("close", "speak") is not False:
+                self.host.announce(text)
 
     def _tell(self, name, item):
         """Вслух и в окна: «Сообщение от Михаила: …» (если не выключено в студии)."""

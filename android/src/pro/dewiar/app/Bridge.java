@@ -206,6 +206,11 @@ public final class Bridge {
     }
 
     /** Напоминания с других устройств в фоне (RemWatch, 1.0.36): {base, token, link, since, sid} строкой JSON; "" — выключить. */
+    /** «Услышали» напоминание на компьютере (синхронизация, app.js syncApply): здесь замолкнуть и убрать из шторки (01.12). */
+    @JavascriptInterface public void remAcked(String id, String acked) {
+        try { RemAck.ackedElsewhere(a, id, Long.parseLong(acked)); } catch (Throwable ignored) { }
+    }
+
     @JavascriptInterface public void remWatch(String json) {
         prefs.edit().putString("rem_watch", json == null ? "" : json).apply();
         RemWatch.schedule(a, json != null && !json.isEmpty());

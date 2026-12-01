@@ -90,6 +90,43 @@ class Reminders:
     def get(self, rid):
         return next((dict(x) for x in self.items if x["id"] == rid), None)
 
+    # ---------- «услышали» на одном устройстве — замолчать на всех (владелец 01.12) ----------
+    ACK_KEEP = 6 * 3600          # столько отметка живёт в синхронизации (потом уходит удалением)
+
+    @staticmethod
+    def ack_base(rid):
+        """Отложенное («-s2», 1.0.x телефона) — то же напоминание."""
+        return re.sub(r"-s\d+$", "", str(rid or ""))
+
+    def acks(self):
+        """{id напоминания: когда услышали (мс)} за ACK_KEEP — для синхронизации (sync_snap: «reminder:ack-<id>»)."""
+        if not hasattr(self, "_acks"):
+            try:
+                self._acks = {str(k): int(v) for k, v in json.loads((STATE_DIR / "reminder_acks.json").read_text(encoding="utf-8")).items()}
+            except (OSError, ValueError, AttributeError):
+                self._acks = {}
+        cut = (time.time() - self.ACK_KEEP) * 1000
+        return {k: v for k, v in self._acks.items() if v >= cut}
+
+    def ack(self, rid, at_ms=None, push=True):
+        """Напоминание «услышали» здесь (Готово, Отложить, Стоп) — отметка уходит своим устройствам: телефон перестаёт звенеть
+        и убирает уведомление сам (владелец 01.12: «на компе нажал Сделано, а телефон не перестаёт, пока не разблокирую»)."""
+        base = self.ack_base(rid)
+        if not base:
+            return
+        acks = self.acks()
+        acks[base] = int(at_ms or time.time() * 1000)
+        self._acks = acks
+        try:
+            (STATE_DIR / "reminder_acks.json").write_text(json.dumps(acks), encoding="utf-8")
+        except OSError:
+            pass
+        if push and self.on_change:
+            try:
+                self.on_change(list(self.items))
+            except Exception as e:  # noqa: BLE001
+                log.warning("Напоминания: %s", e)
+
     @staticmethod
     def job_sig(x):
         """Чем одно дело по расписанию совпадает с другим: готовое (preset) или текст, повтор, время дня, куда отвечать.
@@ -425,6 +462,30 @@ def _rings_too(ctx):
             + (" — где он будет, там и напомнит; если человек спросит, так и скажи." if phones else "."))
 
 
+_URL = re.compile(r"https?://[^\s<>«»\"')\]]+")
+
+
+def _with_link(text, ctx):
+    """Владелец 01.12: «попросил напомнить по времени перейти по ссылке — напомнила, а ссылку не дала» («Открыть ссылку на
+    Instagram Reel» — без самой ссылки; модель её отбросила). Ссылка из просьбы — в само напоминание, программой: в этом
+    сообщении есть адрес — он едет с напоминанием; нет, а напоминание «про ссылку» — последний адрес из недавних реплик."""
+    text = str(text or "").strip()
+    if _URL.search(text):
+        return text
+    eng = ctx.get("engine")
+    asked = str(getattr(eng, "_turn_text", "") or "") if eng is not None else ""
+    urls = _URL.findall(asked)
+    if not urls and re.search(r"ссылк|линк|перейти\s+по|link", text + " " + asked, re.I) and eng is not None:
+        for m in reversed(list(getattr(eng, "history", None) or [])[-8:]):
+            c = m.get("content") if isinstance(m, dict) else None
+            if isinstance(c, str):
+                urls = _URL.findall(c)
+                if urls:
+                    break
+    urls = list(dict.fromkeys(u.rstrip(".,;:!?") for u in urls))[:2]
+    return (text + " — " + " ".join(urls)).strip(" —") if urls else text
+
+
 def t_reminder(a, ctx):
     from when import describe_repeat, human
     when, rep, text, kind = _when(a)
@@ -441,6 +502,7 @@ def t_reminder(a, ctx):
         while when < datetime.now():                                  # ставим на ближайшее такое же время, а не в прошлое
             when += timedelta(days=1)
         moved = " Это время сегодня уже прошло — поэтому на завтра; так и скажи."
+    text = _with_link(text, ctx)
     item = ctx["reminders"].add(when, text or "Напоминание", rep, kind)
     from when import guess_note
     return (f"Напоминание «{item['text']}» поставлено: {human(when)}" + (f", {describe_repeat(rep)}" if rep else "") +

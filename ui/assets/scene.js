@@ -38,7 +38,7 @@
     mine: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>' };
   // «Как это работает» (владелец 30.11, 22:37: «возле „Во весь экран“ — информация, как работает… чтобы было легко понять»)
   const HOW = {
-    music: ["Включите музыку в любом плеере на компьютере или радио Лиры — частицы дышат в такт, а на сильной доле образ разлетается и собирается в новый. Внизу — плеер: ⏮ ⏯ ⏭, громкость, ход трека (нажмите — перемотка) и виды: образы, обложка, космос, эквалайзер (ещё нажатие — другой стиль), плазма и «Сама» — меняет всё под музыку. Колесо мыши — ближе и дальше.", "Лира слышит только громкость звука компьютера по частотам — ничего не записывает и никуда не отправляет."],
+    music: ["Включите музыку в любом плеере на компьютере или радио Лиры — всё живёт в такт. Внизу — плеер: ⏮ ⏯ ⏭, громкость, ход трека (нажмите — перемотка) и виды: образы, обложка, космос (каждый раз новая галактика, туманность или узор), эквалайзер (шесть видов, меняются сами; ещё нажатие — следующий), плазма в цветах трека и «Сама» — меняет всё под музыку, иногда покажет погоду. Колесо мыши — ближе и дальше, потянуть — повернуть.", "Лира слышит только громкость звука компьютера по частотам — ничего не записывает и никуда не отправляет."],
     radar: ["Самое важное, что «Радар» нашёл за последние дни: каждая новость — образом по смыслу, с заголовком и источником. Между ними — растущая тема надписью из частиц и погода (город — как в «Утре с Лирой»).", "Нажмите на образ или «Читать» — статья откроется в браузере."],
     dream: ["Картины, которые не повторяются: встречи с маленькой историей (кот и луна), образ в своём мире, стайки и превращения — гусеница → кокон → бабочка.", "Меняются сами; «Дальше» — новая сразу."],
     calm: ["Пейзажи без сюжета: звёздное небо, северное сияние, море, снегопад, горы и водопады — один медленно сменяет другой. Хорошо фоном для работы или отдыха.", "Во весь экран — как заставка. Истории с героями — в «Снах»."],
@@ -48,11 +48,14 @@
   const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ""}</svg>`;
   // музыке — инструменты и то, что «звучит» (космос, вода, огонь, бабочки); покою — природа и небо; угадайке — понятное всем
   const SETS = {
-    music: ["headphones", "piano", "violin", "trumpet", "speaker", "microphone", "galaxy", "nebula", "saturn", "comet", "aurora", "stars",
-      "jellyfish", "whale", "butterfly", "firefly", "fire", "wave", "waterfall", "sakura", "rainbow", "hummingbird", "dolphin"],
+    // «Музыка»: птицы, деревья, цветы, море, небо — то, что узнаётся сразу (владелец 01.12, 22:37: «много картинок непонятных…
+    // есть красивые — птицы, деревья, а есть фигня невнятная»; рояль, микрофон, наушники и «пустые звёзды» — убраны)
+    music: ["swan", "dove", "hummingbird", "flamingo", "heron", "parrot", "swallow", "butterfly", "dragonfly", "jellyfish", "whale", "dolphin",
+      "seahorse", "deer", "sakura", "tree", "appletree", "autumntree", "birch", "palm", "flower", "rose", "sunflower", "tulip", "feather",
+      "galaxy", "nebula", "saturn", "comet", "rainbow", "wave"],
     // «Покой» — пейзажи без героев (владелец 01.12: «„Сны“ и „Покой“ не очень понятно чем отличаются, одни и те же картинки»)
-    space: ["stars", "galaxy", "nebula", "saturn", "comet", "aurora", "earth", "fullmoon", "astronaut", "rocket", "ufo", "telescope"],
-    calm: ["stars", "aurora", "sea", "snowfall", "river", "fullmoon", "galaxy", "nebula", "earth",
+    space: ["galaxy", "nebula", "saturn", "comet", "aurora", "earth", "fullmoon", "astronaut", "rocket", "ufo", "telescope"],
+    calm: ["aurora", "sea", "snowfall", "river", "fullmoon", "galaxy", "nebula", "earth",
       "mountain", "waterfall", "lake", "forest", "island"],
     guess: ["cat", "dog", "horse", "elephant", "giraffe", "lion", "bear", "rabbit", "fox", "owl", "penguin", "dolphin", "whale", "turtle",
       "butterfly", "snail", "octopus", "crab", "eagle", "panda", "kangaroo", "camel", "dinosaur", "piano", "violin", "trumpet", "headphones",
@@ -98,7 +101,11 @@
       ".sc-host{position:relative;overflow:hidden;isolation:isolate;transition:background 2.4s ease;" +
         "background:radial-gradient(circle at 20% 85%,var(--g1),transparent 55%),radial-gradient(circle at 85% 15%,var(--g2),transparent 55%)," +
         "radial-gradient(circle at 45% 45%,var(--g3),transparent 55%),linear-gradient(140deg,var(--b1) 0%,var(--b2) 52%,var(--b3) 100%)}" +
-      ".sc-host canvas{position:absolute;inset:0;width:100%;height:100%;display:block;mix-blend-mode:screen}" +
+      ".sc-host canvas{position:absolute;inset:0;width:100%;height:100%;display:block;mix-blend-mode:screen;cursor:grab;touch-action:none}" +
+      ".sc-host canvas.turning{cursor:grabbing}.sc-host canvas.sc-st{transition:opacity 1s ease}.sc-host.vz canvas.sc-st{opacity:0;cursor:auto}" +
+      /* эквалайзер и плазма (sceneviz.js) — свои холсты поверх неба: плавно появляются, частицы под ними гаснут */
+      ".sc-host canvas.sc-viz,.sc-host canvas.sc-plz{mix-blend-mode:normal;pointer-events:none;cursor:auto;opacity:0;transition:opacity 1.1s ease}" +
+      ".sc-host canvas.sc-viz.on,.sc-host canvas.sc-plz.on{opacity:1}" +
       ".sc-host::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,transparent 58%,rgba(4,6,20,.45) 100%)}" +
       ".sc-say{position:absolute;left:0;right:0;bottom:9%;z-index:2;text-align:center;color:#fff;pointer-events:none;" +
         "font:600 clamp(15px,2.4vmin,30px)/1.3 var(--font,'Manrope',system-ui,sans-serif);letter-spacing:.02em;text-shadow:0 2px 18px rgba(0,0,0,.45);" +
@@ -156,9 +163,8 @@
       ".sc-np i.sep{flex:none;width:1px;height:22px;margin:0 6px;background:rgba(255,255,255,.18)}" +
       ".sc-np .sub{width:32px;height:32px;opacity:.62}.sc-np .sub:hover{opacity:1}.sc-np .sub[aria-pressed=true]{opacity:1;background:rgba(255,255,255,.2)}" +
       ".sc-np .sub svg{fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}" +
-      ".sc-plasma{position:absolute;inset:-8%;width:116%;height:116%;display:block;pointer-events:none;filter:blur(28px) saturate(1.25);" +
-        "opacity:0;transition:opacity 1.4s ease}.sc-plasma.on{opacity:.72}" +
       ".sc-host.np .sc-say{bottom:calc(9% + 54px)}" +
+      ".sc-host.drop::before{content:'';position:absolute;inset:10px;z-index:6;border:2px dashed rgba(255,255,255,.55);border-radius:22px;pointer-events:none;background:rgba(255,255,255,.06)}" +
       /* ход трека — тонкая линия по низу капсулы (нажать — перемотать), громкость — ползунок раскрывается у динамика */
       ".sc-np .bar{position:absolute;left:26px;right:26px;bottom:0;height:11px;cursor:pointer;display:none}.sc-np.seek .bar{display:block}" +
       ".sc-np .bar::before,.sc-np .bar i{content:'';position:absolute;left:0;bottom:3px;height:2px;border-radius:2px;transition:height .15s,bottom .15s}" +
@@ -203,17 +209,15 @@
       cover: ["Обложка трека из частиц", '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r=".6"/>'],
       space: ["Космос", '<circle cx="12" cy="12" r="3.4"/><path d="M3.5 14.5c2.6 2.2 14.4-1.6 17-6.5M17.5 4.5l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5zM5.5 5.5v.01"/>'],
       eq: ["Эквалайзер", '<path d="M4 10v4M8 7v10M12 4.5v15M16 8v8M20 10.5v3"/>'],
-      auto: ["Сама — меняет вид и фон под музыку", '<path d="M3.5 7h3.2c2 0 3.2 1 4.3 2.6l2.4 3.8c1.1 1.6 2.3 2.6 4.3 2.6h2.8"/><path d="M3.5 17h3.2c1.6 0 2.7-.7 3.6-1.8M14.6 8.8c.9-1.1 2-1.8 3.6-1.8h2.3"/><path d="M18.2 4.6 20.6 7l-2.4 2.4M18.2 14.6l2.4 2.4-2.4 2.4"/>'],
-      plasma: ["Плазма — цветной фон, дышит басом", '<path d="M4 15c1.8-4.5 4.6-6.8 8-6.8s6.2 2.3 8 6.8"/><path d="M6.5 18.5c1.4-2.4 3.2-3.6 5.5-3.6s4.1 1.2 5.5 3.6" opacity=".6"/>'] };
+      auto: ["Сама — меняет виды под музыку", '<path d="M3.5 7h3.2c2 0 3.2 1 4.3 2.6l2.4 3.8c1.1 1.6 2.3 2.6 4.3 2.6h2.8"/><path d="M3.5 17h3.2c1.6 0 2.7-.7 3.6-1.8M14.6 8.8c.9-1.1 2-1.8 3.6-1.8h2.3"/><path d="M18.2 4.6 20.6 7l-2.4 2.4M18.2 14.6l2.4 2.4-2.4 2.4"/>'],
+      plasma: ["Плазма — живой свет в цветах трека", '<path d="M4 15c1.8-4.5 4.6-6.8 8-6.8s6.2 2.3 8 6.8"/><path d="M6.5 18.5c1.4-2.4 3.2-3.6 5.5-3.6s4.1 1.2 5.5 3.6" opacity=".6"/>'] };
     const keyGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
     const keySet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
-    // стили эквалайзера (владелец 01.12: «как в Алисе… выбрать под музыку разные стили, как прыгают частицы»):
-    // повторное нажатие на кнопку — следующий стиль
-    const EQS = { bars: "столбики", ring: "кольцо", wave: "волна" }, EQK = Object.keys(EQS);
-    let msub = keyGet("dw.scene.msub", "img"), plasmaOn = keyGet("dw.scene.plasma", "") === "1", coverShown = "",
-      eqs = keyGet("dw.scene.eq", "bars"), autoOn = keyGet("dw.scene.auto", "") === "1", autoAt = 0;
-    if (!SUB[msub] || msub === "plasma" || msub === "auto") msub = "img";
-    if (!EQS[eqs]) eqs = "bars";
+    // эквалайзер, плазма и «Космос» — ui/assets/sceneviz.js (владелец 01.12, 22:17: «довезти до идеала»). Эквалайзер —
+    // шесть видов, сами сменяют друг друга; повторное нажатие — следующий. «Сама» — по умолчанию (владелец 01.12, 22:22)
+    const VZ = root.SceneViz || null;
+    let msub = keyGet("dw.scene.msub", "img"), coverShown = "", autoOn = keyGet("dw.scene.autoOn", "1") === "1", autoAt = 0, autoN = 0, wxAt = 0, viz = null;
+    if (!SUB[msub] || msub === "auto" || ((msub === "eq" || msub === "plasma") && !VZ)) msub = "img";
     np.innerHTML = ["previous", "play_pause", "next"].map(k => `<button type="button" data-k="${k}"${k === "play_pause" ? ' class="pp"' : ""}></button>`).join("") +
       '<span class="vol" hidden><button type="button" data-v="1"></button><input type="range" min="0" max="1" step="0.01" aria-label="Громкость"></span>' +
       '<span class="tt" hidden><b></b><small></small></span><i class="sep" aria-hidden="true"></i>' +
@@ -277,8 +281,8 @@
         b.hidden = !(npd.can || []).includes(b.dataset.k);
         if (b.dataset.i !== k) { b.dataset.i = k; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${NP_SVG[k]}</svg>`; b.title = NP_LBL[k]; b.setAttribute("aria-label", NP_LBL[k]); }
       });
-      np.querySelectorAll(".sub").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s === "plasma" ? plasmaOn : b.dataset.s === "auto" ? autoOn : b.dataset.s === msub)));
-      const eb = np.querySelector('.sub[data-s="eq"]'), el = `${SUB.eq[0]}: ${EQS[eqs]}` + (msub === "eq" ? ` (ещё раз — ${EQS[EQK[(EQK.indexOf(eqs) + 1) % EQK.length]]})` : "");
+      np.querySelectorAll(".sub").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s === "auto" ? autoOn : b.dataset.s === msub)));
+      const eb = np.querySelector('.sub[data-s="eq"]'), el = viz ? `${SUB.eq[0]}: ${viz.styleName()}` + (msub === "eq" ? ` (ещё раз — ${viz.after()})` : "") : SUB.eq[0];
       eb.title = el; eb.setAttribute("aria-label", el);
       const tt = np.querySelector(".tt"); tt.hidden = !npd.title;
       tt.firstChild.textContent = npd.title || ""; tt.lastChild.textContent = [npd.artist, npd.player].filter(Boolean).join(" · ");
@@ -321,70 +325,51 @@
     host.addEventListener("pointermove", npWake);
     function subPick(k, manual) {
       npWake();
-      if (k === "plasma") { plasmaOn = !plasmaOn; keySet("dw.scene.plasma", plasmaOn ? "1" : ""); }
-      else if (k === "auto") { autoOn = !autoOn; keySet("dw.scene.auto", autoOn ? "1" : ""); autoAt = autoOn ? 0 : autoAt; if (autoOn) autoNext(); }
-      else if (k === "eq" && msub === "eq") { eqs = EQK[(EQK.indexOf(eqs) + 1) % EQK.length]; keySet("dw.scene.eq", eqs); if (manual) autoOff(); eqShow(); hint(`Эквалайзер: ${EQS[eqs]}`); }
+      if (k === "auto") { autoOn = !autoOn; keySet("dw.scene.autoOn", autoOn ? "1" : "0"); autoAt = autoOn ? 0 : autoAt; if (autoOn) autoNext(); }
+      else if (k === "eq" && msub === "eq" && viz) { if (manual) autoOff(); viz.next(true); hint(`Эквалайзер: ${viz.styleName()}`); }
+      else if (k === msub) { if (manual) autoOff(); }                 // нажали тот вид, что уже идёт, — «оставь его»
       else if (k !== msub) {
         if (manual) autoOff();
-        msub = k; keySet("dw.scene.msub", k); coverShown = "";
-        if (stage && mode === "music") { if (k === "cover" && npd && npd.art) cover(); else if (k === "eq") eqShow(); else show(pick(avail(k === "space" ? "space" : "music"), cur), "burst"); }
-        if (k === "eq" && manual) hint(`Эквалайзер: ${EQS[eqs]}`);
+        msub = k; keySet("dw.scene.msub", k); coverShown = ""; wxAt = 0;
+        if (stage && mode === "music") view(true);
+        if (k === "eq" && manual && viz) hint(`Эквалайзер: ${viz.styleName()}`);
       }
-      npPaint(); plasmaPaint();
-    }
-    function autoOff() { if (autoOn) { autoOn = false; keySet("dw.scene.auto", ""); } }
-    let hintT = 0;
-    function hint(s) { if (playing && mode === "music") { text(s, ""); clearTimeout(hintT); hintT = setTimeout(() => { if (!dead && mode === "music" && playing) text(""); }, 2600); } }
-    /* «Сама» (владелец 01.12: «само будет сменять комбинации режимов»): раз в полминуты-минуту, лучше на сильной доле —
-       новый вид (образы, космос, обложка, эквалайзер любого стиля) и фон (плазма или небо); ручной выбор вида её выключает */
-    function autoNext() {
-      autoAt = performance.now();
-      const opts = ["img", "space", "eq:bars", "eq:ring", "eq:wave"].concat(npd && npd.art ? ["cover", "cover"] : []);
-      const now = msub === "eq" ? "eq:" + eqs : msub, k = pick(opts, now);
-      if (k.startsWith("eq:")) { eqs = k.slice(3); if (msub === "eq") { eqShow(); } else subPick("eq"); }
-      else if (k !== msub) subPick(k);
-      const pz = Math.random() < (plasmaOn ? 0.4 : 0.55); if (pz !== plasmaOn) { plasmaOn = pz; plasmaPaint(); }
       npPaint();
     }
-    /* эквалайзер из частиц: детали шевелятся по полосам спектра (morph-core: motion eq, Stage.setBands) — без пересборки */
-    const EQC = ["#9fe7ff", "#8fb8ff", "#a98bff", "#d58cff", "#ff8ad0", "#ff9aa8", "#ffc38a", "#ffe08a"];
-    const bandAt = (f) => Math.min(7, f * 7.4);                    // 0 — бас (середина), 1 — верха (края)
-    function eqShape(kind) {
-      const parts = [];
-      if (kind === "ring") {
-        const n = 56, R = 0.52, L = 0.5;
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2, f = Math.abs(((a / Math.PI) % 2) - 1), dx = -Math.sin(a), dy = Math.cos(a);   // верх — бас, низ — верха
-          const bi = bandAt(1 - f);
-          parts.push({ type: "box", size: [0.035, L, 0.035], pos: [dx * (R + L / 2), dy * (R + L / 2), 0], rot: [0, 0, a * 180 / Math.PI], plain: true,
-            color: EQC[Math.round(bi)], density: 2.2, motion: { type: "eq", band: bi, amp: 1.05, axis: [dx, dy, 0], pivot: [dx * R, dy * R, 0] } });
-        }
-        parts.push({ type: "torus", R: R - 0.04, r: 0.006, rot: [90, 0, 0], density: 2.5, color: "#cfe3ff" });
-        parts.push({ type: "sphere", r: 0.16, density: 0.6, color: "#bfa8ff" });
-      } else if (kind === "wave") {
-        const n = 44;
-        for (let i = 0; i < n; i++) {
-          const x = -1.3 + 2.6 * i / (n - 1), bi = bandAt(Math.abs(x) / 1.3);
-          parts.push({ type: "box", size: [0.03, 0.006, 1.5], pos: [x, 0, 0], plain: true, color: EQC[Math.round(bi)], density: 3,
-            motion: { type: "eq", band: bi, amp: 0.62, push: true, axis: [0, 1, 0] } });
-        }
-        parts.push({ type: "box", size: [2.6, 0.004, 1.5], pos: [0, -0.04, 0], plain: true, density: 0.12, color: "#8fa6d8" });   // тихая «земля», из которой встаёт волна
-      } else {
-        const n = 31, w = 2.5 / n;
-        for (let i = 0; i < n; i++) {
-          const x = -1.25 + w * (i + 0.5), bi = bandAt(Math.abs(x) / 1.25);
-          parts.push({ type: "box", size: [w * 0.5, 1, w * 0.5], pos: [x, 0, 0], plain: true, color: EQC[Math.round(bi)], density: 1.6,
-            motion: { type: "eq", band: bi, amp: 1.1, axis: [0, 1, 0], pivot: [x, 0, 0] } });
-        }
-      }
-      return { title: "eq", parts };
+    function autoOff() { if (autoOn) { autoOn = false; keySet("dw.scene.autoOn", "0"); } }
+    let hintT = 0;
+    function hint(s) { if (playing && mode === "music") { text(s, ""); clearTimeout(hintT); hintT = setTimeout(() => { if (!dead && mode === "music" && playing) text(""); }, 2600); } }
+    /* «Сама» (по умолчанию): раз в полминуты-минуту, лучше на сильной доле, — новый вид: космос, эквалайзер (он и сам
+       меняет вид), плазма, обложка, образы; изредка — погода (владелец 01.12: «допускается в музыке иногда показывать
+       погоду, мне нравится, как это выглядит»). Ручной выбор вида её выключает */
+    function autoNext() {
+      autoAt = performance.now(); autoN++;
+      if (autoN % 5 === 0 && performance.now() - wxAt > 20 * 60000) { wxAt = performance.now(); weather().then(w => { if (w && !dead && mode === "music" && autoOn) { msub = "wx"; view(false); wxShow(w); npPaint(); } }); return; }
+      const opts = ["space", "space", "img"].concat(viz ? ["eq", "eq", "plasma", "plasma"] : []).concat(npd && npd.art ? ["cover"] : []);
+      const k = pick(opts, msub);
+      if (k !== msub) subPick(k);
+      else if (k === "eq" && viz) viz.next(false);
+      npPaint();
     }
-    function eqShow() {
-      if (!stage || mode !== "music") return;
-      cur = "eq:" + eqs; last = performance.now(); coverShown = "";
-      const z = eqs === "ring" ? fit() * 0.95 : Math.min(1, Math.sqrt(host.clientWidth / Math.max(1, host.clientHeight) / 1.45));   // столбики и волна — широкие
-      stage.camera(eqs === "wave" ? { yaw: 0.35, pitch: 0.5, zoom: z, spin: 0.05 } : eqs === "ring" ? { yaw: 0, pitch: 0, zoom: z, spin: 0 } : { yaw: 0.25, pitch: 0.12, zoom: z, spin: 0.04 });
-      stage.show(eqShape(eqs), { transition: "burst" });
+    /* вид «Музыки» на сцене: эквалайзер и плазма — свои холсты (частицы прячутся и не тратят видеокарту), остальное — частицы */
+    let pauseT = 0;
+    function view(fresh) {
+      const v = mode === "music" && (msub === "eq" || msub === "plasma") && viz ? msub : null;
+      if (viz) viz.view(v);
+      host.classList.toggle("vz", !!v); clearTimeout(pauseT);
+      if (v) { cur = v; text(""); pauseT = setTimeout(() => { if (!dead && host.classList.contains("vz") && stage) stage.pause(); }, 1300); return; }
+      if (stage) stage.resume();
+      if (!fresh || !stage || mode !== "music" || msub === "wx") return;
+      if (msub === "cover" && npd && npd.art) cover();
+      else if (msub === "space") cosmo("swirl");
+      else show(pick(avail("music"), cur), "burst");
+    }
+    /* «Космос»: природная форма из частиц, каждый раз новая (галактика, туманность, аттрактор, шёлк, сияние…) */
+    function cosmo(tr) {
+      if (!stage || !VZ) return show(pick(avail("space"), cur), tr);
+      const c = VZ.cosmos(viz ? viz.pal() : null); cur = "cosmos:" + c.name; last = performance.now();
+      stage.camera(Object.assign({}, c.cam, { zoom: fit() * 1.02 }));
+      stage.show(c.spec, { transition: tr || "soft" });
     }
     /* обложка трека из частиц: новая — разлёт и сборка; нет обложки (плеер её не отдаёт) — образы, как обычно */
     function cover() {
@@ -395,67 +380,6 @@
         last = performance.now(); cur = "cover"; stage.camera(null);
         stage.show(sh, { transition: "burst" }); stage.setZoom(fit() * 0.92);
       }, () => { coverShown = ""; });
-    }
-    /* плазма: несколько больших мягких пятен под частицами, плывут и дышат басом (как фон у музыкальных плееров) */
-    const pl = document.createElement("canvas"); pl.className = "sc-plasma"; pl.width = 96; pl.height = 60; pl.setAttribute("aria-hidden", "true");
-    host.insertBefore(pl, host.firstChild);
-    /* плазма (владелец 01.12: «у Яндекса разнообразный — цвета и формы сами переливаются»): цвета — из обложки трека
-       (нет обложки — свои наборы, сменяются), пятна вытянуты и вращаются, в середине — вспышка-«звезда», лучи бьют басом */
-    const PALS = [[[110, 40, 235], [220, 40, 150], [30, 100, 235]], [[235, 60, 70], [255, 120, 60], [180, 30, 120]], [[0, 170, 220], [40, 90, 240], [0, 200, 170]],
-      [[255, 140, 40], [235, 70, 50], [255, 200, 80]], [[200, 60, 230], [90, 60, 240], [255, 90, 180]]];
-    let palNow = PALS[0].map(c => c.slice()), palGoal = PALS[0], palKey = "", palAt = 0, palI = 0;
-    const PL = [[.62, .13, 0], [.5, .17, 2.1], [.55, .11, 4.2], [.4, .19, 1.3], [.45, .09, 3.3]];
-    function plasmaPaint() { pl.classList.toggle("on", mode === "music" && plasmaOn); }
-    // три цвета обложки: насыщенные и светлые, разные по оттенку
-    function artPal(src) {
-      const im = new Image();
-      im.onload = () => {
-        try {
-          const c = document.createElement("canvas"); c.width = c.height = 18; const g = c.getContext("2d"); g.drawImage(im, 0, 0, 18, 18);
-          const d = g.getImageData(0, 0, 18, 18).data, px = [];
-          for (let i = 0; i < d.length; i += 4) {
-            const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), s2 = mx ? (mx - mn) / mx : 0;
-            const h = mx === mn ? 0 : mx === r ? ((gg - b) / (mx - mn) + 6) % 6 : mx === gg ? (b - r) / (mx - mn) + 2 : (r - gg) / (mx - mn) + 4;
-            px.push({ c: [r, gg, b], h: h * 60, w: s2 * s2 * (mx / 255) + 0.02 });
-          }
-          px.sort((a, b) => b.w - a.w);
-          const out = [];
-          for (const p of px) { if (out.length < 3 && out.every(o => Math.min(Math.abs(o.h - p.h), 360 - Math.abs(o.h - p.h)) > 28)) out.push(p); }
-          while (out.length < 3) out.push(out[0] || { c: [120, 80, 230] });
-          // тёмная обложка — цвета поднимаем, чтобы фон светился, а не серел
-          palGoal = out.map(o => { const m = Math.max(...o.c, 1), k = Math.max(1, 210 / m); return o.c.map(v => Math.min(255, Math.round(v * k))); });
-          palKey = src;
-        } catch (e) { palKey = src; }
-      };
-      im.onerror = () => { palKey = src; };
-      im.src = src;
-    }
-    function plasmaTick(t, lv) {
-      if (!(mode === "music" && plasmaOn)) return;
-      const art = npd && npd.art || "";
-      if (art && art !== palKey && palKey !== "…" + art) { palKey = "…" + art; artPal(art); }
-      else if (!art && performance.now() - palAt > 40000) { palAt = performance.now(); palI = (palI + 1) % PALS.length; palGoal = PALS[palI]; palKey = ""; }
-      for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) palNow[i][k] += (palGoal[i][k] - palNow[i][k]) * 0.03;
-      const g = pl.getContext("2d"), W = pl.width, H = pl.height; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
-      g.globalCompositeOperation = "screen";
-      const col = (i, a) => `rgba(${palNow[i % 3].map(Math.round).join(",")},${a})`;
-      PL.forEach(([a, sp, ph], i) => {                                // пятна: плывут, вытягиваются и поворачиваются
-        const x = W * (0.5 + 0.4 * Math.sin(t * sp + ph)), y = H * (0.5 + 0.36 * Math.cos(t * sp * 1.3 + ph * 1.7));
-        const r = W * (0.26 + 0.08 * Math.sin(t * 0.4 + i)) * (1 + lv * 0.5), st2 = 1 + 0.55 * Math.sin(t * 0.23 + ph);
-        g.setTransform(st2, 0, 0, 1 / st2, x, y); g.rotate(t * 0.07 * (i % 2 ? 1 : -1) + ph);
-        const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, col(i, a)); gr.addColorStop(1, col(i, 0));
-        g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
-      });
-      // вспышка в середине: лучи разной длины медленно поворачиваются, бас их выталкивает
-      g.setTransform(1, 0, 0, 1, W / 2, H / 2); g.rotate(t * 0.05);
-      for (let i = 0; i < 7; i++) {
-        const L = H * (0.34 + 0.12 * Math.sin(t * 0.6 + i * 1.7) + lv * 0.28), w2 = H * 0.06;
-        g.save(); g.rotate(i * Math.PI * 2 / 7 + 0.3 * Math.sin(t * 0.17 + i)); g.scale(1, w2 / L);
-        const gr = g.createRadialGradient(0, 0, 0, 0, 0, L); gr.addColorStop(0, col(i + 1, 0.55 + lv * 0.3)); gr.addColorStop(1, col(i + 1, 0));
-        g.fillStyle = gr; g.beginPath(); g.arc(0, 0, L, 0, Math.PI * 2); g.fill(); g.restore();
-      }
-      const core2 = g.createRadialGradient(0, 0, 0, 0, 0, H * (0.16 + lv * 0.08)); core2.addColorStop(0, `rgba(255,255,255,${0.35 + lv * 0.35})`); core2.addColorStop(1, "rgba(255,255,255,0)");
-      g.fillStyle = core2; g.fillRect(-W, -H, 2 * W, 2 * H); g.setTransform(1, 0, 0, 1, 0, 0);
     }
     const st = (x) => { if (opt.onState) try { opt.onState(Object.assign({ mode, playing, revealed, name: cur && byId(cur) ? byId(cur).name : "" }, x || {})); } catch (e) {} };
     const byId = (id) => (root.HOLO_LIB || []).find(a => a.id === id);
@@ -488,15 +412,17 @@
     function enter(m) {
       mode = MODES.includes(m) ? m : "music"; revealed = false; phase = ""; t0 = performance.now(); sky(); text("");
       if (pickBtn) pickBtn.hidden = mode !== "mine";
-      coverShown = ""; npPaint(); plasmaPaint(); uz = 1;
+      coverShown = ""; npPaint(); uz = 1; if (msub === "wx") msub = keyGet("dw.scene.msub", "img");
       if (!stage) return;
-      stage.setLevel(0); stage.setBands(null); stage.setZoom(fit());
+      stage.setLevel(0); stage.setBands(null); stage.setZoom(fit()); view(false);
       if (mode === "breath") { show("fullmoon", "rise"); stage.camera({ yaw: 0, pitch: 0, zoom: 1, spin: 0 }); }   // луна — лицом к нам
       else if (mode === "guess") next();
       else if (mode === "dream") dream("rise");
       else if (mode === "radar") radar();
       else if (mode === "mine") mine();
-      else if (mode === "music" && msub === "eq") eqShow();
+      else if (mode === "music" && (msub === "eq" || msub === "plasma") && viz) { view(false); st(); return; }
+      else if (mode === "music" && msub === "space") cosmo("rise");
+      else if (mode === "calm" && VZ && Math.random() < 0.35) cosmo("rise");
       else show(pick(avail(mode), cur), "rise");
       st();
     }
@@ -662,7 +588,7 @@
     }
     async function mine(data) {
       data = data || stored(); mineUi();
-      if (!data) { if (byId("sparkles")) show("sparkles", "soft"); text("Ваш логотип или фото — из частиц", "выберите картинку или вставьте её (Ctrl+V)"); return; }
+      if (!data) { if (byId("sparkles")) show("sparkles", "soft"); text("Ваш логотип или фото — из частиц", "выберите картинку, перетащите её сюда или вставьте (Ctrl+V)"); return; }
       text("");
       try {
         const sh = await root.Morph.fromImage(data, { max: 300, holo: false });
@@ -680,6 +606,18 @@
       if (f) { e.preventDefault(); take(f.getAsFile()); }
     };
     document.addEventListener("paste", onPaste);
+    // картинку перетащили на сцену — сразу «Своя картинка» с ней (владелец 01.12: «думал, драг-энд-дроп включит „Свою
+    // картинку“, — не работает»)
+    const isImg = (e) => [...((e.dataTransfer && e.dataTransfer.items) || [])].some(x => x.kind === "file" && /^image\//.test(x.type));
+    host.addEventListener("dragover", (e) => { if (!dead && isImg(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; host.classList.add("drop"); } });
+    host.addEventListener("dragleave", (e) => { if (!host.contains(e.relatedTarget)) host.classList.remove("drop"); });
+    host.addEventListener("drop", (e) => {
+      host.classList.remove("drop");
+      const f = [...((e.dataTransfer && e.dataTransfer.files) || [])].find(x => /^image\//.test(x.type)); if (!f || dead) return;
+      e.preventDefault();
+      if (mode !== "mine") { enter("mine"); if (opt.onMode) try { opt.onMode("mine"); } catch (er) { } }
+      take(f);
+    });
     function next() {
       if (!stage) return;
       if (mode === "guess") {
@@ -703,7 +641,7 @@
         try { vis = await core.call("mm_vis", { ext: 1 }); } catch (e) { vis = null; }
         npFetch();
       }
-      if (!dead) setTimeout(poll, 140);
+      if (!dead) setTimeout(poll, mode === "music" && host.classList.contains("vz") ? 70 : 140);   // эквалайзеру — чаще
     }
     function tick() {
       if (dead || !stage) return;
@@ -713,24 +651,27 @@
         const was = playing; playing = !!b;
         const e = b ? Math.min(1, (b[0] || 0) * 0.45 + (b[1] || 0) * 0.35 + (b[2] || 0) * 0.2) : 0;
         lvl += (e - lvl) * (e > lvl ? 0.5 : 0.15); avg += (e - avg) * 0.02;
-        stage.setLevel(Math.min(1, lvl * (msub === "eq" ? 0.35 : 1.1)));      // эквалайзер прыгает сам — облако почти не «дышит»
-        stage.setBands(b ? b.map(x => Math.min(1.2, x * 1.1)) : null);
+        stage.setLevel(Math.min(1, lvl * (msub === "space" ? 0.7 : 1.1)));
         barPaint();
         if (was !== playing) { text(playing ? "" : "Включите музыку — частицы будут танцевать в такт", playing ? "" : npd ? "в любом плеере на компьютере или «Лира, включи радио»" : "«Лира, включи радио» или раздел «Музыка»"); st(); npPaint(); if (playing) npWake(); }
-        plasmaTick(t, lvl);
-        if (autoOn && playing && (performance.now() - autoAt) / 1000 > (e > 0.55 && e > avg * 1.8 ? 26 : 48)) autoNext();
-        if (msub === "cover" && npd && npd.art) cover();          // обложка держится, пока играет трек; новый трек — новая
-        else if (msub === "eq") { if (cur !== "eq:" + eqs) eqShow(); }
-        else {
+        if (viz) { viz.data(vis); if (npd) viz.track(npd.art || "", npd.title || ""); }
+        if (autoOn && playing && (performance.now() - autoAt) / 1000 > (msub === "wx" ? 12 : e > 0.55 && e > avg * 1.8 ? 26 : 48)) autoNext();
+        if (msub === "wx") { /* погода держится ~12 с, потом «Сама» выберет вид */ }
+        else if (msub === "cover" && npd && npd.art) cover();          // обложка держится, пока играет трек; новый трек — новая
+        else if (msub === "eq" || msub === "plasma") { if (!viz) { msub = "img"; view(true); } }
+        else if (msub === "space") {
+          // «Космос» — плавно, без разлётов (владелец 01.12: «плавные, рандомные, не повторяющиеся… завораживали»)
+          if (since > (playing ? 22 : 30)) cosmo(pick(["soft", "swirl", "soft"]));
+        } else {
           if (msub === "cover" && coverShown) coverShown = "";
-          const set = avail(msub === "space" ? "space" : "music");
+          const set = avail("music");
           // смена образа: раз в ~18 с, а на сильной доле после тихого места — сразу, разлётом
           if (playing && since > 7 && e > 0.55 && e > avg * 1.9) show(pick(set, cur), "burst");
           else if (since > (playing ? 18 : 26)) show(pick(set, cur), playing ? "swirl" : "soft");
         }
       } else if (mode === "calm") {
         stage.setLevel(0.06 + 0.04 * Math.sin(t * 0.7));
-        if (since > 22) show(pick(avail("calm"), cur), ["soft", "sweep"][Math.floor(Math.random() * 2)]);
+        if (since > 22) { if (VZ && Math.random() < 0.35) cosmo("soft"); else show(pick(avail("calm"), cur), ["soft", "sweep"][Math.floor(Math.random() * 2)]); }
       } else if (mode === "breath") {
         const per = BREATH_IN + BREATH_OUT, k = t % per, inh = k < BREATH_IN;
         const f = inh ? k / BREATH_IN : 1 - (k - BREATH_IN) / BREATH_OUT, ease = 0.5 - 0.5 * Math.cos(Math.PI * f);
@@ -755,8 +696,10 @@
     try {
       const phone = /Android|iPhone|iPad/i.test(navigator.userAgent || ""), big = Math.min(host.clientWidth, host.clientHeight) > 600;
       stage = new root.Morph.Stage(cv, { count: opt.full ? (phone ? 60000 : 120000) : big ? 80000 : 42000, fps: phone ? 30 : 45, glow: 1,
-        autoRotate: 0.35, interactive: false, touch: false, zoom: false, bg: [0, 0, 0] });
-    } catch (e) { cv.remove(); say.remove(); np.remove(); pl.remove(); host.classList.remove("sc-host"); return null; }
+        autoRotate: 0.35, interactive: true, touch: false, zoom: false, bg: [0, 0, 0] });   // вертеть мышью и пальцем (владелец 01.12); масштаб — свой, ниже
+    } catch (e) { cv.remove(); say.remove(); np.remove(); host.classList.remove("sc-host"); return null; }
+    cv.classList.add("sc-st");
+    if (VZ) try { viz = VZ.create(host); } catch (e) { viz = null; }
     /* масштаб (владелец 01.12: «стоит ли делать зум? в исходной программе он был»): колесо и два пальца — множитель поверх
        того, что задаёт сценарий (камера, «уместить в окно»); новый режим — снова как задумано */
     {
@@ -780,6 +723,14 @@
       });
       const up = (e) => { tp.delete(e.pointerId); if (tp.size < 2) pinch = 0; };
       host.addEventListener("pointerup", up); host.addEventListener("pointercancel", up);
+      // образ вертят (владелец 01.12: «в оригинале можно было вертеть изображения… это давало интерактив»): потянули —
+      // это поворот, а не нажатие (в «Радаре» нажатие открывает статью)
+      let down = null, turned = false;
+      cv.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; turned = false; cv.classList.add("turning"); });
+      cv.addEventListener("pointermove", (e) => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) turned = true; });
+      const end = () => { down = null; cv.classList.remove("turning"); };
+      cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+      host.addEventListener("click", (e) => { if (turned && e.target === cv) { e.stopImmediatePropagation(); turned = false; } }, true);
     }
     enter(mode); poll();
     timer = setInterval(tick, 50);
@@ -792,7 +743,8 @@
       stop() {
         if (dead) return; dead = true; clearInterval(timer);
         try { const gl = stage.gl, lose = gl && gl.getExtension("WEBGL_lose_context"); stage.destroy(); if (lose) lose.loseContext(); } catch (e) {}
-        cv.remove(); say.remove(); np.remove(); pl.remove(); clearTimeout(npIdle); host.classList.remove("sc-host", "np"); host.removeEventListener("pointermove", npWake);
+        if (viz) viz.destroy(); clearTimeout(pauseT);
+        cv.remove(); say.remove(); np.remove(); clearTimeout(npIdle); host.classList.remove("sc-host", "np", "vz"); host.removeEventListener("pointermove", npWake);
         document.removeEventListener("paste", onPaste); if (pickBtn) { pickBtn.remove(); file.remove(); }
       },
       get alive() { return !dead; },

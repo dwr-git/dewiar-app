@@ -90,14 +90,18 @@ class EchoMixin:
         fresh = barge or bool(snap and now - snap["at"] < 20)
         if len(words) < (2 if fresh else 4):
             return False
-        if not fresh and self.state != "speaking" and now - self._spoke_until > 3.5:
+        late = not fresh and self.state != "speaking" and now - self._spoke_until > 3.5
+        if not fresh and self.state != "speaking" and now - self._spoke_until > 15:
             return False                                  # эхо бывает, пока говорим, и сразу после
         said = set(re.findall(r"\w{3,}", norm(" ".join(t for at, t in list(self._said) if now - at < 25))))
         if not said:
             return False
         stems = {w[:5] for w in said if len(w) >= 5}
         hit = sum(1 for w in words if w in said or (len(w) >= 5 and w[:5] in stems))
-        return hit / len(words) >= 0.75
+        # владелец 01.12: Лира читала вслух сообщение из «Близких» («Арс пишет: это по сути самостоятельно…»), распознавание
+        # отдало хвост её же голоса позже 3,5 с — и он ушёл в модель как вопрос человека («Принято, это его самостоятельный
+        # блок»). Почти дословный повтор только что сказанного (90 %+ слов) — эхо и спустя 15 с; частичный — как раньше
+        return hit / len(words) >= (0.9 if late else 0.75)
 
     def _barge_keep(self, reason):
         """Перебили голосом (речь, имя) во время ответа — запомнить ход: если окажется, что «перебила» я сама себя

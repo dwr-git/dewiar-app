@@ -36,6 +36,25 @@ public class MainActivity extends Activity implements Net.Sink {
     private JSONObject pending;                     // пришедшее намерение, пока страница его не забрала (Dewiar.takeIntent)
     private ValueCallback<Uri[]> fileCb;            // <input type=file> в интерфейсе: снимок оплаты для пополнения
     private static final int PICK_FILE = 7;
+    private static final int PICK_SHOT = 8, SHOT_PERM = 9;
+    private boolean shotWait = false;
+
+    /** Камера: снимок — в ShotProvider (cache/shot/photo.jpg); вернётся — отдаём его странице вложением. */
+    boolean shoot() {
+        try {
+            ShotProvider.file(this).delete();
+            Intent i = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+            i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, ShotProvider.URI);
+            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            i.setClipData(android.content.ClipData.newRawUri("", ShotProvider.URI));      // разрешение на запись — и через ClipData (Android 10+)
+            startActivityForResult(i, PICK_SHOT);
+            return true;
+        } catch (Throwable e) {                                 // камеры нет или её приложение запрещено
+            if (fileCb != null) fileCb.onReceiveValue(null);
+            fileCb = null;
+            return false;
+        }
+    }
 
     @SuppressWarnings("deprecation")
     @Override protected void onCreate(Bundle b) {
@@ -78,6 +97,12 @@ public class MainActivity extends Activity implements Net.Sink {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCb != null) fileCb.onReceiveValue(null);       // прежний выбор не закрыт: без ответа WebView больше не откроет выбор
                 fileCb = cb;
+                if (p.isCaptureEnabled()) {                             // «📎 → Сфотографировать» (01.12): сразу камера
+                    if (has(Manifest.permission.CAMERA)) return shoot();
+                    shotWait = true;                                    // разрешения ещё нет — спросим, ответят — снимем
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, SHOT_PERM);
+                    return true;
+                }
                 try {
                     // что просит страница (accept): снимок оплаты — только картинки, вложение для Лиры — фото и текстовые файлы
                     java.util.ArrayList<String> types = new java.util.ArrayList<>();
@@ -142,6 +167,11 @@ public class MainActivity extends Activity implements Net.Sink {
                 }
             }
             fileCb.onReceiveValue(out);
+            fileCb = null;
+        }
+        if (req == PICK_SHOT && fileCb != null) {               // «Сфотографировать»: снимок есть — вложением, отменили — ничего
+            java.io.File f = ShotProvider.file(this);
+            fileCb.onReceiveValue(res == RESULT_OK && f.length() > 0 ? new Uri[]{ShotProvider.URI} : null);
             fileCb = null;
         }
         if (req == SafeKey.REQ) SafeKey.onResult(this, res == RESULT_OK);   // сейф: подтвердили себя экраном блокировки
@@ -273,6 +303,11 @@ public class MainActivity extends Activity implements Net.Sink {
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (code == SHOT_PERM && shotWait) {                    // ответили на «камеру» для снимка
+            shotWait = false;
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) shoot();
+            else if (fileCb != null) { fileCb.onReceiveValue(null); fileCb = null; }
+        }
         for (int i = 0; i < perms.length; i++) {
             try { event("perm", new JSONObject().put("name", perms[i]).put("granted", res.length > i && res[i] == PackageManager.PERMISSION_GRANTED)); }
             catch (Exception ignored) { }

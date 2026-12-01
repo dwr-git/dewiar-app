@@ -108,6 +108,8 @@
         <provider android:name=".SoundProvider" android:authorities="pro.dewiar.app.sound" android:exported="true"/>
         <!-- скачанное обновление — установщику Android, только по выданному разрешению -->
         <provider android:name=".UpdateProvider" android:authorities="pro.dewiar.app.update" android:exported="false" android:grantUriPermissions="true"/>
+        <!-- «📎 → Сфотографировать»: снимок камеры — сюда, только по выданному разрешению (ShotProvider) -->
+        <provider android:name=".ShotProvider" android:authorities="pro.dewiar.app.shot" android:exported="false" android:grantUriPermissions="true"/>
         <service android:name=".Hands" android:exported="true" android:label="@string/app_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>

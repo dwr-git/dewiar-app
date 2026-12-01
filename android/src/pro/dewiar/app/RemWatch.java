@@ -106,6 +106,10 @@ public class RemWatch extends JobService {
                 catch (Throwable e) { continue; }                              // не тот ключ — разберётся приложение
             }
             if (x == null) continue;
+            if ("ack".equals(x.optString("kind"))) {                        // «услышали» на другом устройстве (01.12)
+                if (!it.optBoolean("deleted")) RemAck.ackedElsewhere(c, x.optString("ack_of", id.replaceFirst("^ack-", "")), x.optLong("acked"));
+                continue;
+            }
             long at = x.optLong("at");
             String rep = repeat(x.optJSONObject("repeat"));
             if (at <= 0 || (rep.isEmpty() && at < now - 300000 && was == null)) continue;

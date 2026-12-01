@@ -191,8 +191,12 @@ def _ts(v):
 
 def parse_feed(text, base=""):
     """RSS 2.0 / Atom / RDF -> [{title, url, ts, text}] (без сторонних библиотек). Не лента — []."""
+    # №1248 (01.12): лента в windows-1251 уже раскодирована в строку, а в шапке осталось encoding="windows-1251" — парсер
+    # читал байты UTF-8 как cp1251 и падал на «И» (D0 98: 0x98 в cp1251 нет) — молча 0 материалов. Строке шапка не нужна
+    if isinstance(text, str):
+        text = re.sub(r"^\ufeff?\s*<\?xml[^>]*\?>", "", text or "", count=1).encode("utf-8")
     try:
-        root = ET.fromstring((text or "").encode("utf-8") if isinstance(text, str) else text)
+        root = ET.fromstring(text or b"")
     except ET.ParseError:
         return []
     out = []

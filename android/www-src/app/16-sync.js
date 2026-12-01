@@ -301,6 +301,8 @@ function syncApply(it) {
     return true;
   }
   if (it.kind === "reminder") {
+    // «услышали» на другом устройстве (01.12): здесь замолкнуть и убрать из шторки; сама запись — не напоминание
+    if (/^ack-/.test(it.id)) { if (!del && d.kind === "ack" && D.remAcked) D.remAcked(String(d.ack_of || it.id.slice(4)), String(+d.acked || 0)); return false; }
     if (del) { D.alarmCancel(it.id); return true; }
     const exists = JSON.parse(D.alarms() || "[]").some(x => x.id === it.id);
     if (!d.repeat && +d.at < Date.now() - 300000 && !exists) return false;

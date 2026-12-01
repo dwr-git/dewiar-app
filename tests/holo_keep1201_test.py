@@ -9,13 +9,13 @@ import hashlib, os, re, sys
 from pathlib import Path
 ROOT = Path(os.environ.get("DEWIAR_ROOT") or Path(__file__).resolve().parent.parent)
 KEEP = {  # файл → отпечаток (01.12, 1.1.12 = вид 1.1.9; в holo.js с 1.1.10 добавлены только _news/_weather для «Образов»)
-    "ui/assets/holo/morph-core.js": "aacc1c22fb7a756b2a0bd3b9c1ae81f8f31b4262a7b2813a2cfb57e91481749d",   # 01.12: + motion eq и Stage.setBands (под музыку); прежние движения и вид не тронуты, виджет проверен глазами
+    "ui/assets/holo/morph-core.js": "1c015fd47a175c5c92ae22057f97d60387f1ff6eca19ace4baaea4ee8bc00cfb",   # 01.12, 23:00: + деталь field (точки от генератора — «Космос»); motion eq и setBands; прежние образы не тронуты (снимки сверены)
     "ui/assets/holo.js": "6027443644617ad3715786858e4659a5364bd81d9c69fa00944c3a7dc4bd6783",
     "ui/hud.html#holo": "f6665b327304480f9d00ad1b04f416da6cc2ff448bf437cb4c3657f29eb1ebde",
     # «Образы» (1.1.10; владелец 01.12, утро: «как оно под Радар показывает новости и погоду… просто восторг, эстетическое
     # удовольствие!!! теперь не сломать это»): сценарии, Радар, «Сны», погода — код scene.js без строк стиля (кнопки и
     # отступы подправлять можно)
-    "ui/assets/scene.js!code": "19ea3fe90e61808527be79a4c42c68a2313c1da3aa0607a34f8e35dedbc49e1e",   # 01.12 вечер: эквалайзер, «Сама», громкость и ход, масштаб, плазма из обложки (остальные сценарии не тронуты)
+    "ui/assets/scene.js!code": "66c8d6ca326258382e34dbe5e2d41935c63cd6458074cd90d02cb03224c62b74",   # 01.12, 23:00: «Музыка» до идеала — эквалайзер и плазма своими холстами (sceneviz.js), «Космос» из генераторов, набор образов без невнятных, «Сама» по умолчанию и погода, картинку можно перетащить (снимки сверены)
 }
 fails = []
 for name, want in KEEP.items():

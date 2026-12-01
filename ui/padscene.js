@@ -68,7 +68,7 @@
     try { await Scene.ready(); } catch (e) { SC.loading = false; el("#sc-view").hidden = true; el("#sc-none").hidden = false; return; }
     SC.loading = false;
     if (!SC.active || document.hidden || SC.run) return;
-    SC.run = Scene.start(el("#sc-view"), { mode: SC.mode, onOpen: openUrl, onState: (x) => { el("#sc-read").hidden = SC.mode !== "radar" || !x.item; } });
+    SC.run = Scene.start(el("#sc-view"), { mode: SC.mode, onOpen: openUrl, onMode: setMode, onState: (x) => { el("#sc-read").hidden = SC.mode !== "radar" || !x.item; } });
     if (!SC.run) { el("#sc-view").hidden = true; el("#sc-none").hidden = false; }
   }
   function halt() { if (SC.run) { SC.run.stop(); SC.run = null; } }

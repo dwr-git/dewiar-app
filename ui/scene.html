@@ -20,7 +20,7 @@
   #act button { border: 0; border-radius: 13px; padding: 12px 18px; font: 600 15px/1 inherit; font-family: inherit; cursor: pointer; background: rgba(255,255,255,.16); color: #fff;
     -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
   body.still { cursor: none; } body.still #view .sc-pick, body.still #x, body.still #act { opacity: 0; pointer-events: none; }
-  #none[hidden] { display: none; }
+  #none[hidden], #act[hidden] { display: none; }
   #none { position: fixed; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.7); font-size: 16px; text-align: center; padding: 30px; }
   button:focus-visible { outline: none; box-shadow: 0 0 16px rgba(139,140,247,.6); }
 </style>
@@ -32,6 +32,7 @@
 <div id="none" hidden>Образы здесь не получатся: в системе включено «меньше движения» или нет ускорения графики.</div>
 <script src="assets/dewiar.js"></script>
 <script src="assets/holo.js"></script>
+<script src="assets/sceneviz.js"></script>
 <script src="assets/scene.js"></script>
 <script>
 (() => {
@@ -49,7 +50,7 @@
   async function go() {
     if (!window.Scene || !Scene.ok()) { $("#none").hidden = false; showWin(); return; }
     try { await Scene.ready(); } catch (e) { $("#none").hidden = false; showWin(); return; }
-    run = Scene.start($("#view"), { mode, full: true, onOpen: openUrl, onState: (x) => { $("#read").hidden = mode !== "radar" || !x.item; } });
+    run = Scene.start($("#view"), { mode, full: true, onOpen: openUrl, onMode: (m) => { mode = m; marks(); }, onState: (x) => { $("#read").hidden = mode !== "radar" || !x.item; } });
     if (!run) $("#none").hidden = false;
     showWin();
   }

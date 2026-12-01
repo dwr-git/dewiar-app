@@ -108,7 +108,7 @@ ok(".pu-ev .e.plugin .dot { fill: var(--pu-plug); }" in ph and ph.count("--pu-pl
 ok("PU.plug = {" in pj and 'lb.classList.toggle("plug", !!plug)' in pj and "PU.plug && Date.now() - PU.plug.seen < 3600e3" in pj,
    "«Пульт»: свежее событие — карточкой сверху и строкой над листом, пока не посмотрели (час)")
 dj = (ROOT / "ui/studio/dewiar.js").read_text(encoding="utf-8")
-ok("/^plg:[\\w-]+$/.test(String(p" in dj and "#plg:" in dj, "студия открывает «plg:jira» — и открытая, и новым окном")
+ok("/^plg:[\\w-]+$/.test(String(p" in dj and ("#plg:" in dj or "#(?:plg|close" in dj), "студия открывает «plg:jira» — и открытая, и новым окном")
 import json as _j  # noqa: E402
 ok(_j.loads((ROOT / "data/i18n/ru.json").read_text(encoding="utf-8")).get("hud.push.open.plg") == "Открыть плагин", "кнопка карточки — «Открыть плагин»")
 hj = (ROOT / "ui/studio/home.js").read_text(encoding="utf-8")

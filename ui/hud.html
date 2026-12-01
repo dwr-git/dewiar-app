@@ -1891,7 +1891,7 @@ function clbSet(st, last) {
 core.on("close_msg", e => { CLB.hid = 0; core.call("close_state").then(st => clbSet(st, e)).catch(() => clbSet({ people: [{ pid: e.pid, name: e.name, unread: 1 }] }, e)); })
   .on("close", e => { if ($("clb").classList.contains("on") || CLB.hid) clbSet(e.state); })
   .on("hello", () => setTimeout(() => core.call("close_state").then(st => clbSet(st)).catch(() => {}), 2000));
-$("clb").onclick = () => { const a = api(); if (a) a.open_settings("close"); };
+$("clb").onclick = () => { const a = api(); if (a) a.open_settings(CLB.pid ? "close:" + CLB.pid : "close"); };   // сразу его переписка (01.12)
 function drbSet(e) {                              // «💬 Разработчик ответил на жалобу №…» — пока не посмотрели
   const el = $("drb");
   if (!e || !e.unread) { el.className = ""; return; }
@@ -1932,10 +1932,12 @@ core.on("hello", d => setRest(d.rest));
 $("b-rst").onclick = () => core.call("rest_end", {}).then(setRest).catch(showErr);
 $("b-rest").onclick = () => window.restToggle();
 $("b-lo").onclick = () => { const a = api(); if (a) a.open_settings("safety"); };
-// жалоба: сначала снимок экрана (каким его видит человек в момент проблемы), потом форма в студии («О программе»)
+// жалоба: сначала снимок экрана (каким его видит человек в момент проблемы), потом форма в студии («О программе»).
+// Жучок самого виджета снимает экран ВМЕСТЕ с виджетом и блокнотом (владелец 01.12: «виджет исчезает, а пульт остаётся…
+// ошибка чаще всего в самом виджете, а он исчезает»): прятать виджет для снимка (№559) — только жучку разделов студии
 $("b-bug").onclick = guard($("b-bug"), async () => {
   note({ note: "Снимаю экран для жалобы…" });
-  try { await core.shot(); } catch (e) { /* без снимка — форма всё равно откроется */ }
+  try { await core.call("bug_shot", {}); } catch (e) { /* без снимка — форма всё равно откроется */ }
   note({ note: "" });
   const a = api(); if (a) a.open_settings("about");
 });

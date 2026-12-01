@@ -83,7 +83,7 @@ with sync_playwright() as p:
        f"пришло от Андрея — у виджета «💌 Андрей: Я переслал!» и счётчик: {h.inner_text('#clb')!r}")
     h.screenshot(path="/tmp/claude-0/hud_clb.png")
     h.click("#clb"); h.wait_for_timeout(200)
-    ok(["open_settings", "close"] in h.evaluate("window.apiCalls || []"), "нажали — студия, «Близкие»")
+    ok(["open_settings", "close:p2"] in h.evaluate("window.apiCalls || []"), "нажали — студия, переписка с Андреем (01.12: сразу его)")
     h.evaluate("ST.people[1].unread = 0; core.emit('close', { state: JSON.parse(JSON.stringify(ST)) })"); h.wait_for_timeout(150)
     ok(not h.evaluate("document.getElementById('clb').classList.contains('on')"), "прочитали — строка исчезла")
     h.evaluate("ST.people[0].unread = 1; core.emit('close_msg', { pid: 'p1', name: 'Людмила', text: 'Ты где?', files: [] })"); h.wait_for_timeout(300)

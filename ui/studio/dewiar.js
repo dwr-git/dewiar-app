@@ -347,9 +347,12 @@ window.studioGo = (p) => {
   // «insight:<id>» (12.11): весточка Радара в виджете — сразу материал в «читалке» Радара
   const m = /^insight:([\w-]+)$/.exec(String(p || "")); if (m) p = "insight";
   const sb = /^sites-blog:([\w-]+)$/.exec(String(p || "")); if (sb) p = "sites";      // 0.93: черновик статьи — сразу «Статьи» сайта
+  // «close:<pid>» (владелец 01.12: «нажатие никуда не вело»): сообщение близкого в виджете или на «Пульте» — сразу его переписка
+  const cp = /^close:([\w-]+)$/.exec(String(p || "")); if (cp) p = "close";
   ($(`nav button[data-p="${p}"]`) || { click() {} }).click();
   if (m) setTimeout(() => window.rdRead && rdRead(m[1]), 250);
   if (sb && typeof stOpen === "function") setTimeout(() => stOpen(sb[1]).then(() => stTab("blog")), 300);
+  if (cp && typeof clOpen === "function") setTimeout(() => clOpen(cp[1]), 300);
 };
 $("#dw-key-go").onclick = async () => { const r = $("#dw-cloud-res"), key = $("#dw-key").value.trim(); if (!key) return; r.className = "res"; r.textContent = "проверяю ключ…";
   try { const c = await core.call("cloud_connect", { key }); DW.cloud = c; cloudFill(c); renderProfiles(); $("#dw-key").value = ""; r.className = "res ok"; r.textContent = "Ключ подключён."; dwLoad(); } catch (e) { r.className = "res bad"; r.textContent = e.message; } };
@@ -890,7 +893,7 @@ core.on("hello", d => {
   else if (q.get("address")) { $("#c-addr").value = q.get("address"); preview({ address: q.get("address") }); }
   else if (q.get("note") && !DW.noteShown) { DW.noteShown = true; ntGoto(q.get("note")); }    // заметка из окна напоминания
   else if (location.hash === "#topup") setTimeout(openTopup, 300);
-  else if (!DW.hashLoaded && /^#plg:[\w-]+$/.test(location.hash)) { DW.hashLoaded = true; setTimeout(() => window.studioGo(location.hash.slice(1)), 300); }
+  else if (!DW.hashLoaded && /^#(?:plg|close|insight):[\w-]+$/.test(location.hash)) { DW.hashLoaded = true; setTimeout(() => window.studioGo(location.hash.slice(1)), 300); }
   else if (!S.llm.active && !location.hash) $('nav button[data-p="brain"]').click();
   // владелец 17.11: «из блокнота „Всё облако — в студии“ — „Мои файлы“ пустые, а через другой раздел — всё есть». Студию
   // открыли сразу на разделе (#docs): кнопку раздела нажали при загрузке, ещё до связи с ядром (S нет — данные раздела не

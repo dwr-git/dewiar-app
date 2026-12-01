@@ -199,8 +199,21 @@ body.holo-pill #stopx[hidden] { display: none; }
 #typebox textarea::placeholder { color: var(--muted); }
 #row #send, #row .ib.att { display: none; flex: none; }
 #row #send { background: var(--brand); color: #fff; }
-#row .ib.att { background: var(--field); color: var(--muted); }
-#row .ib.att:active { background: var(--frost-hi); }
+#row .ib.att { color: var(--muted); }        /* кнопка, а не поле: выпуклая, как соседние (владелец 01.12: «почему вдавленная?») */
+#row .ib.att[aria-expanded=true] { color: var(--ink); background: var(--frost-hi); }
+/* 📎 — меню как в мессенджерах (владелец 01.12: «думал, можно сразу сфотографировать… пришлось фотографировать отдельно») */
+#att-menu { position: absolute; left: 14px; bottom: calc(100% - 4px); z-index: 6; display: flex; flex-direction: column; gap: 2px; min-width: 210px;
+  padding: 6px; border-radius: 20px; background: linear-gradient(rgba(34,34,42,.9), rgba(22,22,30,.94)); border: 1px solid var(--glass-line);
+  backdrop-filter: blur(24px) saturate(1.2); -webkit-backdrop-filter: blur(24px) saturate(1.2); box-shadow: 0 18px 44px -14px rgba(0,0,0,.6);
+  transform-origin: 22px 100%; animation: attIn .16s ease-out; }
+#att-menu[hidden] { display: none; }
+#att-menu button { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 14px; color: var(--ink); font: 600 15px/1.2 inherit; font-family: inherit; text-align: left; }
+#att-menu button:active { background: var(--frost-hi); }
+#att-menu svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+@keyframes attIn { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #att-menu { animation: none; } }
+body.light #att-menu { background: rgba(255,255,255,.94); box-shadow: 0 18px 44px -16px rgba(30,40,80,.35); }
+body.neu #att-menu { background: var(--glass); border: 0; box-shadow: var(--raise); backdrop-filter: none; -webkit-backdrop-filter: none; }
 body.typing #row #send, body.typing #row .ib.att { display: grid; }
 body.typing #mic { width: 58px; height: 58px; box-shadow: 0 10px 24px -12px rgba(118,75,162,.95), inset 0 1px 0 rgba(255,255,255,.25); }
 body.typing #mic svg { width: 25px; height: 25px; }
@@ -643,7 +656,7 @@ body.neu .sheet { background: var(--glass); box-shadow: 0 -12px 30px var(--neu-d
 body.neu :is(.btn, .tabs button, #bot .acts button, #soul-body .chip, .pill button) { background: var(--glass); color: var(--ink); box-shadow: var(--raise-s); }
 body.neu :is(.btn:active, .tabs button:active, #bot .acts button:active) { box-shadow: var(--press); }
 body.neu :is(.btn.p, .tabs button.on, #soul-body .chip.on) { background: var(--brand); color: #fff; box-shadow: var(--raise-s); }
-body.neu :is(#typebox textarea, .f input, .f select, .f textarea, .wk-form textarea, .wk-msg textarea, .bs-msg select, #row .ib.att, .cl-shot, .kbi, .tf) { background: var(--glass); box-shadow: var(--press); }
+body.neu :is(#typebox textarea, .f input, .f select, .f textarea, .wk-form textarea, .wk-msg textarea, .bs-msg select, .cl-shot, .kbi, .tf) { background: var(--glass); box-shadow: var(--press); }
 body.neu .tg i { background: var(--glass); box-shadow: inset 2px 2px 5px var(--neu-dark), inset -2px -2px 5px var(--neu-light); }
 body.neu .tg input:checked + i { background: var(--brand); box-shadow: inset 2px 2px 5px rgba(0,0,0,.18); }
 body.neu #mic { box-shadow: var(--raise), inset 0 1px 0 rgba(255,255,255,.25); }

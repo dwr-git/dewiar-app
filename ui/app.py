@@ -1918,6 +1918,8 @@ class Api:
             cmd = ["pkexec", "apt-get", "install", "-y", "--allow-downgrades", "-o", "APT::Status-Fd=1", str(p)]
         if getattr(self, "_upd", {}).get("stage") in ("auth", "install"):
             return {"ok": True, "started": True}                  # уже ставится — студия просто покажет ход
+        # №1250 (01.12, Debian aarch64: «не устанавливается обновление» — в журнале ни следа): что запускаем и чем кончилось
+        _ui_log(f"обновление: ставлю {p.name} — {cmd[0]}{' (окно пароля)' if cmd[0] == 'pkexec' else ''}")
         self._upd = {"stage": "auth", "pct": 0, "line": "", "error": "", "t0": time.time()}
         import threading
         threading.Thread(target=self._run_update, args=(cmd,), name="update", daemon=True).start()
@@ -1933,6 +1935,7 @@ class Api:
                                     env=dict(os.environ, LC_ALL="C.UTF-8"))
         except FileNotFoundError:
             u.update(stage="error", error="нет pkexec — установите вручную: sudo apt install " + cmd[-1])
+            _ui_log("обновление: нет pkexec")
             return
         tail = []
         for raw in proc.stdout:
@@ -1983,6 +1986,7 @@ class Api:
             except OSError:
                 pass
             u.update(stage="error", error=err)
+            _ui_log(f"обновление: не встало (код {rc}): {err[:300]}")
             try:                                          # установщик успел остановить ядро — поднимем прежнее
                 ensure_core()
             except Exception:  # noqa: BLE001
@@ -2301,7 +2305,9 @@ class Api:
         # Linux: своя рамка — чёрная полоса заголовка и скруглённые углы со всех сторон (системная рамка GNOME
         # светлая и снизу квадратная). Перетаскивание и размер — через сам оконный менеджер (прилипание к краям
         # работает). Вернуть системную рамку: settings.ui.studio_frame = "native".
-        own = not WIN and ui_settings().get("studio_frame", "custom") != "native"
+        # №1244 (01.12, Mac): «окно нельзя перемещать по экрану, только размер — кнопками по краям»: свою рамку двигает
+        # GTK (begin_move_drag), а на Mac его нет — студия на Mac в системной рамке macOS (двигается за заголовок)
+        own = not WIN and not MAC and ui_settings().get("studio_frame", "custom") != "native"
         sw, sh = self._studio_size()
         skin, light = ui_skin()                     # тема — сразу в адресе: студия открывается в своём стиле, без вспышки
         url, bridge = self._bridged(self._url("settings.html", ("&frame=1" if own else "") + "&skin=" + urllib.parse.quote(skin) + ui_zoom_q() + query + ("#" + page if page else "")))
@@ -3093,7 +3099,7 @@ class Api:
             self._focus_title(SCENE_TITLE)
             return True
         self._scene = "opening"
-        mode = mode if mode in ("music", "calm", "breath", "guess") else "music"
+        mode = mode if mode in ("music", "radar", "dream", "calm", "breath", "guess", "mine") else "music"
 
         def make():
             import webview
@@ -3119,7 +3125,10 @@ class Api:
             if WIN:
                 win.show()
                 hw = winshell.hwnd(SCENE_TITLE)
-                mon = winshell.monitor_area(hw) if hw else None
+                # владелец 01.12: «нажал во весь экран — открылось на втором мониторе, у меня их три» — на мониторе
+                # блокнота (откуда нажали), а не там, где Windows поставила новое окно
+                ph = winshell.hwnd(PAD_TITLE)
+                mon = (winshell.monitor_area(ph) if ph else None) or (winshell.monitor_area(hw) if hw else None)
                 if mon:
                     l, t, r, b = mon
                     win.resize(int(round(r - l)), int(round(b - t)))
@@ -3132,7 +3141,8 @@ class Api:
                 if gw is None:
                     return False
                 gw.show_all()
-                gw.fullscreen()
+                if not _fullscreen_like(gw, PAD_TITLE):
+                    gw.fullscreen()
                 _present(gw)
                 return True
             if not self._gtk(run, timeout=5):
@@ -4358,6 +4368,24 @@ def _keep_on_screen(gw, center=False):
     fit(True)
     GLib.timeout_add(150, lambda: fit(False))
     GLib.timeout_add(600, lambda: fit(False))
+
+
+def _fullscreen_like(gw, title):
+    """Окно — во весь экран на том мониторе, где окно с заголовком title (блокнот: оттуда нажали ⤢). Нет его — False."""
+    from gi.repository import Gtk
+    ref = next((g for g in Gtk.Window.list_toplevels() if g.get_title() == title and g.get_window() is not None and g.get_visible()), None)
+    if ref is None:
+        return False
+    try:
+        disp = ref.get_display()
+        mon = disp.get_monitor_at_window(ref.get_window())
+        idx = next(i for i in range(disp.get_n_monitors()) if disp.get_monitor(i) == mon)
+        g = mon.get_geometry()
+        gw.move(g.x, g.y)
+        gw.fullscreen_on_monitor(gw.get_screen(), idx)
+        return True
+    except Exception:  # noqa: BLE001 — старый GTK без fullscreen_on_monitor: как раньше
+        return False
 
 
 def _present(gw):

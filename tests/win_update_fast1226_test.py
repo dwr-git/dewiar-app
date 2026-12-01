@@ -46,6 +46,15 @@ env2 = dict(env, PYREL="20261231")
 st2 = subprocess.run(["bash", "-c", line + '\necho "$PYSTAMP"'], env=env2, capture_output=True, text=True).stdout.strip()
 ok(st2 and st2 != st, "другая сборка Python — другой отпечаток (обновление поставит python целиком)")
 
+# №1237 (01.12): обновление из программы ставит КОМПАКТНЫЙ установщик — пропуск python и pip нужен и ему
+onl = nsi.split("!ifdef ONLINE\n  Call PythonSame")[1].split("!else")[0] if "!ifdef ONLINE\n  Call PythonSame" in nsi else ""
+ok(onl and re.search(r'\$\{If\} \$PyKeep != "1"\s+File /r "\$\{STAGE\}\\python"', onl), "компактный: отпечаток тот же — python не распаковывается")
+ok(re.search(r'\$\{If\} \$PyKeep != "1"\s+Call InstallLibs', nsi), "компактный: и pip не зовётся (библиотеки на месте)")
+il = nsi.split("Function InstallLibs")[1].split("FunctionEnd")[0]
+ok('FileWrite $0 "${PYSTAMP}"' in il and il.index("Библиотеки готовы") < il.index("FileWrite"), "компактный: отпечаток пишется только после удачного pip")
+ok('-DONLINE=1 -DPYSTAMP="$PYSTAMP"' in sh, "сборка: компактному тоже передаётся отпечаток")
+ok("wheels" in line, "в отпечатке — и колёса компактного установщика")
+
 if shutil.which("makensis"):
     S = Path(tempfile.mkdtemp())
     (S / "python/Lib/site-packages/webview").mkdir(parents=True); (S / "app/ui").mkdir(parents=True)
@@ -54,7 +63,7 @@ if shutil.which("makensis"):
     shutil.copy(ROOT / "ui/stop_dewiar.py", S / "app/ui/")
     for n in ("dewiar.ico", "welcome.bmp", "header.bmp"):
         shutil.copy(ROOT / "packaging/windows" / n, S / n)
-    for extra in (["-DPYSTAMP=abc"], ["-DONLINE=1"]):
+    for extra in (["-DPYSTAMP=abc"], ["-DONLINE=1"], ["-DONLINE=1", "-DPYSTAMP=abc"]):
         r = subprocess.run(["makensis", "-V2", "-DVERSION=9.9.9", f"-DSTAGE={S}", f"-DOUT={S / 'o.exe'}", *extra,
                             str(ROOT / "packaging/windows/dewiar.nsi")], capture_output=True, text=True)
         ok(r.returncode == 0 and "warning" not in (r.stdout + r.stderr).lower(),

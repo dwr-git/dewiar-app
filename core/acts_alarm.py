@@ -124,7 +124,7 @@ class AlarmMixin:
             old = self.alarm
             if old:                                       # уже звенит другое — глушим его, оно станет «пропущенным»
                 old["done"].set()
-            a = {"item": item, "done": threading.Event(), "since": time.monotonic(), "result": ""}
+            a = {"item": item, "done": threading.Event(), "since": time.monotonic(), "result": "", "fired": time.time() * 1000}
             self.alarm = a
         from when import describe_repeat
         kind = item.get("kind") or "reminder"
@@ -185,6 +185,11 @@ class AlarmMixin:
                 break
             a["done"].wait(1.2 if n < 3 else 3.0)
             n += 1
+            # пока звенит — сверяться с телефоном чаще, чем раз в минуту: там могли уже нажать «Стоп» (01.12)
+            sy = getattr(self, "sync", None)
+            if sy is not None and time.monotonic() - a.get("nudge", a["since"]) >= 15:
+                a["nudge"] = time.monotonic()
+                sy.soon.set()
         with self._alarm_lock:
             if self.alarm is a:
                 self.alarm = None
@@ -233,8 +238,9 @@ class AlarmMixin:
                     self.turn = None
                     self.set_state("idle")
 
-    def alarm_finish(self, result="ack", minutes=0, rid=None):
-        """«Готово» или «Отложить на N минут» — кнопкой, голосом, из Telegram."""
+    def alarm_finish(self, result="ack", minutes=0, rid=None, remote=False):
+        """«Готово» или «Отложить на N минут» — кнопкой, голосом, из Telegram. remote — услышали на другом устройстве
+        (отметка из синхронизации): здесь просто замолкаем, отметку обратно не шлём."""
         with self._alarm_lock:
             a = self.alarm
             if a is None or (rid and a["item"]["id"] != rid):
@@ -244,6 +250,16 @@ class AlarmMixin:
         a["done"].set()
         self.cancel_turn()
         item = a["item"]
+        if not remote and item.get("kind") != "job":
+            # владелец 01.12: «на компе нажал „Сделано“, а телефон звенит, пока не разблокирую и не найду уведомление» —
+            # отметка «услышали» своим устройствам (sync_snap: reminder:ack-<id>), телефон замолкает сам
+            try:
+                self.reminders.ack(item["id"], push=False)
+                sy = getattr(self, "sync", None)
+                if sy is not None:
+                    sy.soon.set()
+            except Exception as e:  # noqa: BLE001
+                log.debug("отметка «услышали»: %s", e)
         out = {"id": item["id"], "result": result}
         if result == "snooze":
             from when import human
@@ -260,6 +276,18 @@ class AlarmMixin:
         if self.state == "listening" and self.turn is None:
             self.set_state("idle")
         return out
+
+    def reminder_acked(self, rid, at_ms):
+        """С другого устройства пришло «услышали» напоминание rid (в at_ms): звенит здесь оно же (сработало не позже,
+        чем там услышали) — замолкаем, окно закрывается. -> True, если замолкли."""
+        from tools_remind import Reminders as _R
+        a = self.alarm
+        if a is None or _R.ack_base(a["item"]["id"]) != _R.ack_base(rid) or int(at_ms or 0) < a.get("fired", 0) - 120000:
+            return False
+        if self.alarm_finish("ack", rid=a["item"]["id"], remote=True):
+            log.info("⏰ «%s» услышали на другом устройстве — здесь замолкаю", a["item"].get("text", ""))
+            return True
+        return False
 
     def _alarm_voice(self, text):
         """Пока звенит: «отложи на 10 минут» — отложить; «понял/хватит/спасибо» — выключить. True — фраза разобрана."""

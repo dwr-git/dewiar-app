@@ -207,6 +207,7 @@ public class AlarmActivity extends Activity {
     private void done() {
         stopSound();
         AlarmReceiver.stopped(this, id);
+        RemAck.send(this, id);                          // «Стоп», «Сделано», «Отложить» в окне — и на компьютере замолкает (01.12)
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(id.hashCode());
         finish();
     }

@@ -95,7 +95,7 @@ with sync_playwright() as p:
         t = pg.inner_text("#sc-view")
         ok("телескоп" in t and pg.is_visible("#sc-read") and pg.evaluate("calls.some(c => c[0] === 'insight_feed')"), f"«Радар»: сильная новость образом с заголовком и «Читать»: {t[:70]!r}")
         pg.evaluate("window.urls = []; window.pywebview.api = new Proxy({}, { get: (t, k) => k === 'open_url' ? (u) => { urls.push(u); return Promise.resolve(true); } : () => Promise.resolve(true) }); 0")
-        pg.click("#sc-view canvas:not(.sc-plasma)", position={"x": 60, "y": 60}); pg.wait_for_timeout(200)
+        pg.click("#sc-view canvas.sc-st", position={"x": 60, "y": 60}); pg.wait_for_timeout(200)
         ok(pg.evaluate("urls") == ["https://example.org/galaxy"], f"нажали на образ — статья в браузере: {pg.evaluate('urls')}")
         heads = []
         for _ in range(5):

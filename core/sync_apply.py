@@ -27,6 +27,13 @@ class ApplyMixin:
         kind, iid, d = it["kind"], it["id"], it.get("data") or {}
         deleted = it.get("deleted")
         if kind == "reminder":
+            if iid.startswith("ack-"):                     # «услышали» на другом устройстве (01.12): замолкнуть, не ставить
+                if not deleted and d.get("kind") == "ack" and callable(getattr(self.host, "reminder_acked", None)):
+                    try:
+                        self.host.reminder_acked(str(d.get("ack_of") or iid[4:]), int(d.get("acked") or 0))
+                    except Exception:  # noqa: BLE001
+                        log.debug("отметка «услышали»", exc_info=True)
+                return False
             if deleted:
                 self.host.reminders.remove(iid)
                 return

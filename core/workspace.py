@@ -424,7 +424,27 @@ class Workspace:
         """Путь внутри папки ассистента — и никуда больше. resolve() раскрывает «..» и ссылки до проверки,
         поэтому выйти наружу не помогает и символическая ссылка внутри папки."""
         root = self.ensure().resolve()
-        p = (root / str(rel or "").lstrip("/")).resolve()
+        raw = str(rel or "").strip()
+        if raw.startswith("file://"):                    # модель отдала адрес файла: file:///home/…/Dewiar/Память/…
+            from urllib.parse import unquote, urlparse
+            raw = unquote(urlparse(raw).path)
+        # владелец 01.12: модель прочла заметку по полному пути (/home/…/Dewiar/Память/Разговоры/…md) — путь шёл
+        # «внутрь» папки ассистента ещё раз (root/home/…/Dewiar/…) и «файла нет». Полный путь внутри папки — как есть;
+        # полный путь, где встречается имя папки ассистента (другой компьютер, другой дом) — его хвост внутри нашей
+        if raw.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", raw):
+            try:
+                ap = Path(raw).resolve()
+            except (OSError, ValueError):
+                ap = None
+            if ap is not None and (ap == root or root in ap.parents):
+                return ap
+            parts = Path(raw.replace("\\", "/")).parts
+            for i in range(len(parts) - 1, -1, -1):
+                if parts[i] == root.name and i + 1 < len(parts):
+                    cand = (root / Path(*parts[i + 1:])).resolve()
+                    if root in cand.parents and cand.exists():
+                        return cand
+        p = (root / raw.lstrip("/")).resolve()
         if p != root and root not in p.parents:
             raise WorkspaceError("этот путь вне папки ассистента")
         return p

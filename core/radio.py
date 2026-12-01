@@ -347,6 +347,7 @@ class Radio:
         # студия «Музыка» (27.10, владелец: «громкости, статуса проигранного, анимацию под музыку»): с какой секунды
         # играет файл (_ss — после перемотки и паузы), полосы спектра для анимации (bands, 0..1) — считает _pump
         self._ss, self.bands = 0.0, [0.0] * 8
+        self.fine, self._fref = [0.0] * 40, None                   # 40 полос — эквалайзеру «Образов» (sysmusic.fine)
 
     @property
     def playing(self):
@@ -381,6 +382,7 @@ class Radio:
         st = self.station or self.paused or {}
         return {"playing": self.sounding, "pos": self.pos, "dur": float(st.get("dur") or 0), "volume": round(self.volume, 2),
                 "bands": [round(b, 3) for b in self.bands] if self.sounding else [0.0] * 8,
+                "fine": list(self.fine) if self.sounding else [0.0] * 40,
                 "local": bool(st.get("_mine") or str(st.get("url", "")).startswith("file:") or os.path.exists(str(st.get("url", ""))))}
 
     def _probe_dur(self, station):
@@ -480,6 +482,8 @@ class Radio:
             self.last_at = time.monotonic()
             try:
                 self.bands = _bands(chunk, np)
+                self.fine, fp = _fine(chunk, np, self._fref)
+                self._fref = fp if self._fref is None else max(fp, self._fref - 0.1)
             except Exception:  # noqa: BLE001 — анимация необязательна
                 pass
             g = self.volume * self._duck
@@ -600,6 +604,15 @@ class Radio:
     def set_volume(self, v):
         self.volume = max(0.1, min(1.0, float(v)))      # не ниже 10%: тише на слух неотличимо от тишины
         return self.volume
+
+
+def _fine(chunk, np, ref=None):
+    """40 полос для эквалайзера «Образов» (как у звука компьютера — core/sysmusic.fine) из 0,1 с s16le."""
+    from sysmusic import fine
+    x = np.frombuffer(chunk[: len(chunk) // (2 * CH) * 2 * CH], dtype=np.int16).astype(np.float32) / 32768.0
+    if CH > 1:
+        x = x.reshape(-1, CH).mean(axis=1)
+    return fine(x, np, rate=RATE, ref=ref, top_hz=12000)
 
 
 def _bands(chunk, np):

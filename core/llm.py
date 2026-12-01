@@ -1310,6 +1310,11 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
             if env:                                      # №1215: сервис ответил «200», а внутри — своя ошибка; повторы не помогут
                 raise LLMError(f"сервис ответил: «{env}» — " + ("эту модель он так не обслуживает, выберите в «Мозге» другую"
                                if re.search(r"model|модел", env, re.I) else "проверьте ключ и модель в «Мозге»"))
+            if col.finish == "content_filter":
+                # №1245 (01.12): GigaChat на тему человека («СВО, контрразведка») отвечает finish_reason=content_filter —
+                # это отказ поставщика, а не сбой: три повтора давали те же три отказа. Сразу и словами человека
+                raise LLMError(f"модель «{model}» отказалась отвечать — сработал фильтр тем её поставщика (content_filter); "
+                               "такие вопросы задавайте другому мозгу, например облаку Dewiar")
             if _retry == 0 and (col.reasoning or col.finish in ("length", "max_tokens")):
                 log.info("Модель ушла в размышления — повторяю без них и с лимитом %d", max(4 * max_tokens, 4096))
                 yield from stream_events(dict(p, max_tokens=max(4 * max_tokens, 4096)), system, messages, cancel,

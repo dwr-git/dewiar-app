@@ -206,10 +206,11 @@
      Точки — настоящее: записи дневника (что Лира сделала), находки Радара, заявки с сайта, напоминания и дела. Наведите —
      что это, нажмите — откроется в студии. Думает — по кругу бежит свет, в центре вопрос и шаги. */
   const KIND = { diary: ["Дневник", "diary"], radar: ["Радар", "insight"], lead: ["Заявка с сайта", "clients"],
-                 remind: ["Напоминание", "reminders"], job: ["Дело по расписанию", "reminders"], plugin: ["Плагин", "skills"] };
+                 remind: ["Напоминание", "reminders"], job: ["Дело по расписанию", "reminders"], plugin: ["Плагин", "skills"],
+                 close: ["Близкие", "close"] };
   // находка Радара — сразу статья в «читалке» (владелец 17.11: «из Пульта открывается просто Радар, а не статья»)
   // событие плагина (26.11: Jira — кто завёл, перевёл, закрыл) — его страница; подпись — имя плагина
-  const goOf = (x) => x.k === "radar" && x.id ? "insight:" + x.id : x.k === "plugin" && x.go ? x.go : KIND[x.k][1];
+  const goOf = (x) => x.k === "radar" && x.id ? "insight:" + x.id : x.k === "plugin" && x.go ? x.go : x.k === "close" && x.pid ? "close:" + x.pid : KIND[x.k][1];
   const kindOf = (x) => x.k === "plugin" && x.src ? x.src : KIND[x.k][0];
   const H12 = 12 * 3600;
   const left = (ts) => { const m = Math.round((ts - Date.now() / 1000) / 60); if (m < 1) return "сейчас";

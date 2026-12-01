@@ -276,6 +276,12 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             # называй» в поручении не помогала: календарь отдавал модели «сделано: Обед…»). Календарь и список напоминаний
             # в этот ход отдают всё, кроме привычек; назвала всё же — переделать (quality.habit_said)
             turn.no_habits = bool(HABIT_TURN_RX.search(text.split("»", 1)[0] if raw else text.split("\n\n", 1)[0]))
+            # владелец 01.12, 21:01 (в который раз: «открыл вечером компьютер — опять сообщила, что завтра нужно взять карту на
+            # обед»): приветствие «С возвращением» и утренняя сводка — тоже без привычек. Данные их уже фильтровали, но модель
+            # узнавала привычку из «Скоро» (не фильтровалось) или из своих догадок; теперь назвала — фраза не звучит и ответ
+            # переделывается, как в итоге дня (quality.habit_said) — гарантия в программе, а не просьба в поручении
+            if raw and (str(shown or "").startswith("👋") or "[Утро с Лирой]" in text):
+                turn.no_habits = True
             turn.habit = None
             if turn.no_habits and hasattr(self, "_habit_pred"):
                 try:

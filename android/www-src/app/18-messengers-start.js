@@ -618,11 +618,20 @@ $("#typed").addEventListener("paste", (e) => {
   attached.push({ kind: "text", name: "Вставленный текст", text: txt.slice(0, ATT_TEXT), cut: txt.length > ATT_TEXT, pasted: true });
   renderAtts(); $("#typebox").classList.add("on");
 });
-$("#b-att").onclick = () => $("#att-file").click();
-$("#att-file").onchange = async (e) => {
+// 📎 — «Сфотографировать» или «Фото или файл», как в мессенджерах (владелец 01.12)
+const attMenu = (on) => { $("#att-menu").hidden = !on; $("#b-att").setAttribute("aria-expanded", String(!!on)); };
+$("#b-att").onclick = (e) => { e.stopPropagation(); attMenu($("#att-menu").hidden); };
+$("#att-menu").onclick = (e) => {
+  const b = e.target.closest("button[data-a]"); if (!b) return;
+  e.stopPropagation(); attMenu(false); $(b.dataset.a === "cam" ? "#att-cam" : "#att-file").click();
+};
+document.addEventListener("click", (e) => { if (!$("#att-menu").hidden && !e.target.closest("#att-menu")) attMenu(false); });
+const attTake = async (e) => {
   for (const f of Array.from(e.target.files || [])) await addAttach(f);
   e.target.value = ""; renderAtts(); $("#typebox").classList.add("on");
 };
+$("#att-file").onchange = attTake;
+$("#att-cam").onchange = attTake;
 const sendTyped = () => {
   const t = $("#typed").value.trim(); if (!t && !attached.length) return;
   fsMark("type");

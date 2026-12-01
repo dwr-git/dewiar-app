@@ -160,16 +160,24 @@ function clOpenFile(path) {
 }
 /* картинка — по расширению имени или пути (студия дописывает его при скачивании, 30.10) или по типу из письма */
 const clIsImg = (f) => !!f && (/\.(jpe?g|png|webp|gif)$/i.test(f.path || "") || /\.(jpe?g|png|webp|gif)$/i.test(f.name || "") || /^image\/(?:png|jpe?g|webp|gif)$/i.test(f.type || ""));
+/* видео — кадром-обложкой с ▶ (владелец 01.12: «в превью видео не видно, только ссылки»); кадра нет — файлом, как раньше */
+const clIsVid = (f) => !!f && (/\.(mp4|m4v|mov|webm|mkv|3gp|avi)$/i.test(f.path || f.name || "") || /^video\//i.test(f.type || ""));
 function clMsgs() {
   const box = $("#cl-msgs");
   box.innerHTML = CL.hist.map((m, i) => `<div class="cl-m ${m.out ? "out" : ""}${clRxList(m).length ? " rx" : ""}${clEmoOnly(m.t) ? " emo" : ""}" data-i="${i}">${m.who && !m.out ? `<b class="cl-gwho" style="color:${clColor(m.from || m.who)}">${clEsc(String(m.who).split(/\s+/)[0])}</b>` : ""}${m.t ? `<div class="tx">${clEmo(clEsc(m.t))}</div>` : ""}
       ${(m.f || []).map(f => clIsImg(f) && f.path ? `<button class="cl-ph" data-path="${clEsc(f.path)}" title="${clEsc(f.name)} — открыть"><img data-thumb="${clEsc(f.path)}" alt="${clEsc(f.name)}"></button>`
+        : clIsVid(f) && f.path ? `<button class="cl-ph vid" data-path="${clEsc(f.path)}" title="${clEsc(f.name)} — открыть"><img data-thumb="${clEsc(f.path)}" alt="${clEsc(f.name)}"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 7.2v9.6l7.6-4.8z"/></svg></i><small>${clEsc(f.name)} · ${clSize(f.size || 0)}</small></button>`
         : `<button class="cl-f" data-path="${clEsc(f.path || "")}" ${f.path ? "" : "disabled"}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5"/></svg><span>${clEsc(f.name)}</span><small>${f.error ? "не скачался" : f.path || m.out ? clSize(f.size || 0) : "скачиваю…"}</small></button>`).join("")}
       ${m.rem && m.rem.at ? `<span class="cl-grem">⏰ напомню всем: ${clEsc(new Date(m.rem.at).toLocaleString("ru-RU", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span>` : ""}
       <time>${clTime(m.ts)}${clTick(m)}${typeof grReadersPc === "function" ? grReadersPc(m) : ""}</time>${clRxList(m).length ? `<span class="cl-rx">${clEmo(clEsc(clRxList(m).join("")))}</span>` : ""}
       ${m.mid ? `<button class="cl-reb" title="Реакция" aria-label="Реакция"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14a4.2 4.2 0 0 0 7 0M9 9.6v.01M15 9.6v.01"/></svg></button>` : ""}</div>`).join("") || `<p class="hint" style="text-align:center;margin:30px 0">Напишите первое сообщение — или скажите помощнице: «Напиши ${clEsc((((CL.st || {}).people || []).find(x => x.pid === CL.cur) || {}).name || "")}, …»</p>`;
   $$("#cl-msgs img[data-thumb]").forEach(im => { const k = im.dataset.thumb;   // фото — картинкой (core close_thumb, кэш по пути)
-    (CL.thumbs[k] = CL.thumbs[k] || core.call("close_thumb", { path: k }).then(r => r.data || "").catch(() => "")).then(d => { if (d) im.src = d; else im.closest(".cl-ph").classList.add("bad"); }); });
+    (CL.thumbs[k] = CL.thumbs[k] || core.call("close_thumb", { path: k }).then(r => r.data || "").catch(() => "")).then(d => {
+      if (d) { im.src = d; return; }
+      const ph = im.closest(".cl-ph"); if (!ph) return;
+      if (!ph.classList.contains("vid")) { ph.classList.add("bad"); return; }
+      ph.classList.add("noposter");                                        // кадра нет (нет ffmpeg) — плитка с ▶ и именем
+    }); });
   $$("#cl-msgs .cl-f[data-path], #cl-msgs .cl-ph[data-path]").forEach(b => b.onclick = () => {
     clOpenFile(b.dataset.path);
   });

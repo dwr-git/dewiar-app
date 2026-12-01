@@ -207,11 +207,32 @@ class Radar:
 
     # ---------- модель ----------
     def _ask(self, system, user, max_tokens=700):
-        from llm import stream_chat
+        from llm import LLMError, stream_chat
         prof = self.e.s.active_llm()
         if not prof:
             raise RuntimeError("нет модели — подключите «Мозг»")
-        return "".join(stream_chat(dict(prof, max_tokens=max_tokens, disable_thinking=True), system, [{"role": "user", "content": user}]))
+        try:
+            return "".join(stream_chat(dict(prof, max_tokens=max_tokens, disable_thinking=True), system, [{"role": "user", "content": user}]))
+        except LLMError as e:
+            # №1245 (01.12): «в очереди висит несколько часов под сотню материалов, на трёх компьютерах» — их мозг (GigaChat)
+            # на разбор по теме «СВО, контрразведка» отвечал пустотой (фильтр поставщика). Пустой ответ — пробуем облако
+            # Dewiar, если оно подключено вторым мозгом; нет — ошибка как была (материал отметится, очередь пойдёт дальше)
+            alt = self._alt_profile(prof) if "без текста" in str(e) or "content_filter" in str(e) else None
+            if not alt:
+                raise
+            log.info("📡 Радар: «%s» ответил пустотой — разбираю облаком Dewiar", prof.get("name") or prof.get("model"))
+            return "".join(stream_chat(dict(alt, max_tokens=max_tokens, disable_thinking=True), system, [{"role": "user", "content": user}]))
+
+    def _alt_profile(self, prof):
+        """Облако Dewiar среди подключённых мозгов (не тот, что ответил пустотой) -> профиль или None."""
+        try:
+            profs = (self.e.s.get("llm", "profiles") or {})
+        except Exception:  # noqa: BLE001
+            return None
+        for p in profs.values():
+            if isinstance(p, dict) and p.get("cloud") and p.get("api_key") and p.get("base_url") != prof.get("base_url"):
+                return p
+        return None
 
     def used_today(self):
         day = datetime.now().strftime("%Y-%m-%d")
@@ -241,18 +262,27 @@ class Radar:
     def analyze(self, limit, paced=True):
         cap = self.paced() if paced else int(self.conf()["daily_max"])
         left = max(0, min(cap, int(self.conf()["daily_max"])) - self.used_today())
-        n = 0
+        n, empty = 0, 0
         for x in self.st.queue(min(limit, left), long_ok=self.night() or self.conf().get("day_long")):
             self.running = {"k": "analyze", "x": x["title"][:50]}
+            why = "модель не ответила по форме"
             try:
                 a = I.parse_analysis(self._ask(*I.analyze_prompt(self.conf()["mission"], x, self.lang())))
+                empty = 0
             except Exception as e:  # noqa: BLE001
                 log.info("📡 Радар: разбор не удался: %s", e)
-                if "модел" in str(e):
+                # №1245: «ответ без текста» содержит слово «модель» — и разбор останавливался на ПЕРВОМ же материале, не
+                # отметив его: следующий заход — снова он, и так часами («в очереди под сотню»). Останавливаемся только когда
+                # модели нет; пустой ответ — материал отмечен, идём дальше; три пустых подряд — на этот заход хватит
+                if "нет модели" in str(e):
                     break
-                a = None
-            self.st.set_analysis(x["id"], a, fail="" if a else "модель не ответила по форме")
+                a, why = None, ("фильтр тем поставщика модели" if "content_filter" in str(e) else "модель промолчала" if "без текста" in str(e)
+                               else "модель не ответила")
+                empty += 1
+            self.st.set_analysis(x["id"], a, fail="" if a else why)
             n += 1
+            if empty >= 3:
+                break
         if n:
             self._count(n)
         return n

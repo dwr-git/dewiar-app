@@ -82,9 +82,7 @@ InstallDirRegKey HKCU "${UNKEY}" "InstallLocation"
 !insertmacro MUI_LANGUAGE "Russian"
 
 Var IsUpdate
-!ifndef ONLINE
 Var PyKeep        ; №1226: обновление, а Python с библиотеками тот же — его не переписываем (см. PythonSame)
-!endif
 Var NoLaunch      ; /NOLAUNCH (№1196): запущены с правами администратора — новую версию запустит сторож Dewiar, без этих прав
 
 ; ---------- остановить запущенный Dewiar (только его pythonw/python, другие программы на Python не трогаем) ----------
@@ -131,7 +129,10 @@ Var NoLaunch      ; /NOLAUNCH (№1196): запущены с правами ад
 ; vcruntime, requirements-win.lock) и передаёт его сюда (-DPYSTAMP). Тихое обновление (/UPDATE), отпечаток тот же и
 ; главные файлы на месте — папку python не трогаем: ставится только app (секунды). Иначе, и при обычной
 ; установке или переустановке, — как раньше, целиком (она же чинит то, что мог убрать антивирус).
-!ifndef ONLINE
+; №1237 (01.12: «обновился — опять перезапускался минут 10, хотя вы писали, что исправили»): обновление из программы
+; ставит КОМПАКТНЫЙ установщик (-online), а пропуск был только в полном. Компактный распаковывал python и каждый раз
+; заново звал pip (библиотеки ~100 МБ — с медленной сетью это минуты). Теперь и он: отпечаток тот же — ни python, ни
+; pip; после удачного pip отпечаток записывается (InstallLibs), со следующего обновления — секунды.
 Function PythonSame
   StrCpy $PyKeep "0"
   StrCmp "${PYSTAMP}" "" done
@@ -149,7 +150,6 @@ Function PythonSame
   StrCpy $PyKeep "1"
   done:
 FunctionEnd
-!endif
 
 Function LaunchApp
   Exec '"${PYW}" -X utf8 "${APPPY}"'
@@ -170,6 +170,11 @@ Function InstallLibs
     Abort "Библиотеки не скачались — установка не завершена."
   ${EndIf}
   DetailPrint "Библиотеки готовы."
+  ${If} "${PYSTAMP}" != ""                        ; №1237: те же Python и библиотеки — следующее обновление их не тронет
+    FileOpen $0 "$INSTDIR\python\dewiar-python.stamp" w
+    FileWrite $0 "${PYSTAMP}"
+    FileClose $0
+  ${EndIf}
 FunctionEnd
 !endif
 
@@ -210,10 +215,18 @@ Section "Dewiar" SecMain
   !insertmacro STOP_DEWIAR
   ; старые файлы программы убираем целиком (настройки, модели и заметки лежат в других папках)
 !ifdef ONLINE
+  Call PythonSame
+  ${If} $PyKeep == "1"
+    DetailPrint "Python и библиотеки не изменились — обновляю только программу."
+  ${Else}
+    Delete "$INSTDIR\python\dewiar-python.stamp"   ; отпечаток — только после удачного pip (InstallLibs)
+  ${EndIf}
   RMDir /r "$INSTDIR\app"                         ; компактный: скачанные прошлой установкой библиотеки оставляем
   SetOutPath "$INSTDIR"
-  File /r "${STAGE}\python"
   File /r "${STAGE}\app"
+  ${If} $PyKeep != "1"
+    File /r "${STAGE}\python"
+  ${EndIf}
 !else
   Call PythonSame
   ${If} $PyKeep != "1"
@@ -230,7 +243,9 @@ Section "Dewiar" SecMain
 !endif
   File "${STAGE}\dewiar.ico"
 !ifdef ONLINE
-  Call InstallLibs
+  ${If} $PyKeep != "1"
+    Call InstallLibs
+  ${EndIf}
 !endif
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   Call SelfCheck

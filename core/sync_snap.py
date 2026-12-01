@@ -110,6 +110,14 @@ class SnapMixin:
             if r.get("who"):
                 d["who"] = str(r["who"])[:40]                    # кто ставил — лицо и имя в уведомлении телефона
             out["reminder:" + r["id"]] = d
+        # «услышали» напоминание (Готово/Стоп/Отложить, владелец 01.12): отметка своим устройствам — там замолкает и уходит
+        # из шторки. at=0 и без повтора — прежние версии такую запись пропускают («разовое и уже прошло»)
+        try:
+            acks = self.host.reminders.acks() if hasattr(self.host.reminders, "acks") else {}
+        except Exception:  # noqa: BLE001
+            acks = {}
+        for rid, ms in acks.items():
+            out["reminder:ack-" + rid] = {"text": "", "at": 0, "kind": "ack", "ack_of": rid, "acked": int(ms), "repeat": None, "paused": False}
         for m in list(self.host.money.items):
             d = {k: m.get(k) for k in ("date", "kind", "amount", "currency", "category", "note")}
             out["money:" + m["id"]] = d
