@@ -68,6 +68,22 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 and not __import__("conversation").is_new_conversation(lq[0]):   # «ещё раз» не стирает разговор второй раз
             log.info("🔁 «%s» — повторяю «%s»", text, lq[0])
             text = lq[0]
+        if not raw and not quiet and not images and "\n\nВложения:" not in text:    # «Мои слова» (№1217, core/mywords.py)
+            import mywords
+            mw = self.s.get("my_words") or []
+            tw, fw = mywords.teach(text), mywords.forget(text)
+            if tw:
+                self.s.update({"my_words": mywords.add(mw, *tw)})
+                self._say_quick(f"Запомнила: «{tw[0]}» — это «{tw[1]}». Скажете — сразу сделаю. Передумаете — «забудь «{tw[0]}»».", text, via)
+                return
+            if fw and any(w.get("say") == fw for w in mw):
+                self.s.update({"my_words": [w for w in mw if w.get("say") != fw]})
+                self._say_quick(f"Забыла «{fw}» — теперь как обычно.", text, via)
+                return
+            do = mywords.apply(text, mw)
+            if do:
+                log.info("🗝 «%s» — мои слова: «%s»", text, do)
+                text = do
         if not raw and not quiet and not images and self.alarm and not via and self._alarm_voice(text):
             return
         # Детский режим (kids.py): время и «спать» — до всего; вопрос — в отчёт родителю; вне правил — ещё и сигнал.

@@ -435,13 +435,16 @@ def analyze_prompt(mission, item, lang="ru"):
         "Ты — сильный отраслевой аналитик. Прочитай один материал и ответь ТОЛЬКО JSON:\n") + (
         '{"summary": "1–2 sentences: what happened, with key numbers", "why": "1 sentence: why it matters for THIS niche", '
         f'"type": one of {list(TYPES)}, "tags": ["2–4 short topic tags, lowercase"], '
-        '"entities": ["companies, products, people mentioned — as written"], "signal": 0–10}\n'
+        '"entities": ["companies, products, people mentioned — as written"], "signal": 0–10, '
+        '"when": "YYYY-MM-DD — when the described events happened, if the text says so; otherwise empty"}\n'
         + ("Signal: 9–10 — changes the picture for the niche (breach, ban, price shock, major release); 6–8 — notable for "
-           "practitioners; 3–5 — routine; 0–2 — noise or off-topic. Off-topic for the niche — signal ≤ 2. "
+           "practitioners; 3–5 — routine; 0–2 — noise or off-topic. Off-topic for the niche — signal ≤ 2. An item about events "
+           "of past years (an old article, history, an anniversary) is not fresh news: signal ≤ 2, and put that date in when. "
            f"Write summary and why in {lang_name(lang)}. Do not invent facts that are not in the text."
            if en else
            "Сигнал: 9–10 — меняет картину ниши (утечка, запрет, скачок цен, крупный выпуск); 6–8 — заметно для практиков; "
-           "3–5 — рутина; 0–2 — шум или не по теме. Не по теме ниши — сигнал ≤ 2. "
+           "3–5 — рутина; 0–2 — шум или не по теме. Не по теме ниши — сигнал ≤ 2. Материал о событиях прошлых лет "
+           "(старая статья, история, годовщина) — не свежая новость: сигнал ≤ 2, а в when — дата тех событий. "
            f"summary и why — на языке: {lang_name(lang)}. Не придумывай того, чего нет в тексте."))
     user = ((f"Niche (mission): {mission or 'not set — judge for a general professional reader'}\n" if en else
              f"Ниша (миссия): {mission or 'не задана — оценивай для профессионала вообще'}\n")
@@ -474,9 +477,18 @@ def parse_analysis(raw):
     tags = [re.sub(r"\s+", " ", str(t)).strip().lower().lstrip("#")[:32] for t in (d.get("tags") or []) if str(t).strip()][:4]
     ents = [re.sub(r"\s+", " ", str(t)).strip()[:40] for t in (d.get("entities") or []) if str(t).strip()][:6]
     typ = str(d.get("type") or "news").strip().lower()
-    return {"summary": str(d["summary"]).strip()[:500], "why": str(d.get("why") or "").strip()[:400],
-            "type": typ if typ in TYPES else "news", "tags": list(dict.fromkeys(tags)), "entities": list(dict.fromkeys(ents)),
-            "signal": round(sig, 1)}
+    out = {"summary": str(d["summary"]).strip()[:500], "why": str(d.get("why") or "").strip()[:400],
+           "type": typ if typ in TYPES else "news", "tags": list(dict.fromkeys(tags)), "entities": list(dict.fromkeys(ents)),
+           "signal": round(sig, 1)}
+    # №1218 (01.12, «выдача исторической статьи, где прямо указаны даты, за свежую текущую новость»): страница без даты
+    # получает дату «сегодня» — модель пишет, когда были события; старше 45 дней — не новость: сигнал ≤ 2, пометка old
+    try:
+        when = datetime.strptime(str(d.get("when") or "")[:10], "%Y-%m-%d").date()
+    except ValueError:
+        when = None
+    if when and when < datetime.now().date() - timedelta(days=45):
+        out.update(signal=min(out["signal"], 2.0), old=when.isoformat())
+    return out
 
 
 def brief_prompt(mission, items, tr, lang="ru"):
@@ -538,9 +550,9 @@ def evolve_prompt(mission, mind, items, lang="ru"):
               f'"new_hyps": [{{"text": "a checkable forecast about the FUTURE", "due": "YYYY-MM-DD between {today + timedelta(days=7)} and {today + timedelta(days=60)}"}}] (up to 3), '
               '"checks": [{"id": "hypothesis id", "state": "confirmed|refuted|open", "refs": ["ids"]}]} '
               + (f"Language: {lang_name(lang)}. No claim without refs. Theses describe the niche NOW (by material dates); a forecast is "
-                 f"only about what has not happened yet — never a date before today ({today})."
+                 f"only about what has not happened yet — never a date before today ({today}). A new hypothesis must not repeat an open one in other words."
                  if en else f"Язык: {lang_name(lang)}. Ни одного тезиса без ссылок. Тезисы — о нише СЕЙЧАС (по датам материалов); прогноз — "
-                 f"только о том, что ещё не случилось, и никогда не о дате раньше сегодняшней ({today})."))
+                 f"только о том, что ещё не случилось, и никогда не о дате раньше сегодняшней ({today}). Новая гипотеза не повторяет открытую другими словами."))
     user = (f"{today_line(lang)}\nNiche: {mission or '—'}\nCurrent theses:\n{th}\nOpen hypotheses:\n{hy}\n\nNew materials:\n{lines}" if en else
             f"{today_line(lang)}\nНиша: {mission or '—'}\nТекущие тезисы:\n{th}\nОткрытые гипотезы:\n{hy}\n\nНовые материалы:\n{lines}")
     return system, user
@@ -594,6 +606,8 @@ def apply_evolve(mind, raw, items):
         if isinstance(n, dict) and str(n.get("text") or "").strip():
             if not due_ok(n.get("due"), today):              # прогноз в прошлое (12.11) или без срока — не прогноз
                 continue
+            if _same_hyp(n["text"], [h["text"] for h in hyps if h.get("state") == "open"]):   # №1218: та же другими словами
+                continue
             hid = hashlib.md5(str(n["text"]).encode()).hexdigest()[:8]
             if hid not in by:
                 hyps.append({"id": hid, "text": str(n["text"]).strip()[:300], "due": str(n.get("due") or "")[:10], "state": "open",
@@ -605,6 +619,15 @@ def apply_evolve(mind, raw, items):
     m["diary"] = (list(m.get("diary") or []) + [{"v": v, "at": int(time.time()), "theses": len(th), "new_hyps": len(d.get("new_hyps") or []),
                                                   "closed": changed}])[-60:]
     return m
+
+
+def _same_hyp(text, others, thr=0.6):
+    """№1218 (01.12, «задваивание и затраивание в гипотезах»): модель каждую ночь выдвигает ту же гипотезу другими словами
+    («К 2027 году… будет принят закон…» / «До 2027-01-26… будет принят федеральный закон…»). Повтор — когда слова новой почти
+    целиком (≥ 60 % меньшей) есть в уже открытой; даты и годы не в счёт — они у повторов разные."""
+    st = lambda t: {w for w in _stems(t) if not w.isdigit()}
+    s = st(text)
+    return bool(s) and any(len(s & q) / max(1, min(len(s), len(q))) >= thr for q in map(st, others) if q)
 
 
 def due_ok(due, today=None):
@@ -630,6 +653,8 @@ def clean_hyps(mind):
         born = datetime.fromtimestamp(int(h.get("at") or 0)).date() if h.get("at") else None
         if h.get("state") == "open" and due and born and due <= born:
             continue
+        if h.get("state") == "open" and _same_hyp(h.get("text"), [k["text"] for k in keep if k.get("state") == "open"]):
+            continue                                       # №1218: повтор уже открытой — прочь (остаётся первая)
         keep.append(h)
     return dict(mind, hyps=keep), len(hs) - len(keep)
 

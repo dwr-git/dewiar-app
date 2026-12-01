@@ -248,6 +248,7 @@
   #yn button { flex: 1; padding: 7px 0; border-radius: 12px; border: 0; background: rgba(255,255,255,.1); color: var(--ink); font: inherit; cursor: pointer; }
   #yn button.yes { background: var(--brand); color: #fff; font-weight: 600; }
   #note { text-align: center; font-size: 12.5px; line-height: 1.4; color: var(--muted); padding: 0 6px; cursor: default; }
+  #note.keep { cursor: pointer; } #note.keep:hover { color: var(--ink, #fff); }   /* «Сообщения Лиры»: строка есть и в «Чате» */
   #note:empty, #cap.show ~ #note { display: none; }
   #note { white-space: pre-line; }
   /* первая загрузка: что готовится (status.loading) — полоска под строкой; доля неизвестна — бегущий отрезок */
@@ -1711,10 +1712,15 @@ function note(st) {
   const base = st.note ? st.note + (dl !== undefined && !ld ? ` ${Math.round(dl * 100)}%` : "") :
     st.meeting ? `🎧 Созвон${(st.meeting.apps || []).length ? " (" + st.meeting.apps.join(", ") + ")" : ""} — ` + (st.meeting.mode === "pause" ? "слушаю только по кнопке" : "откликаюсь только на главное имя") : "";   // какая программа — видно сразу (отзыв 17.10, OBS)
   $("note").textContent = [ld && st.note && /^(Загружаю|Скачиваю)/.test(st.note) ? "" : base, ldText].filter(Boolean).join("\n");
+  // строка Лиры сохраняется в «Чате» студии (core/notices.py) — нажать, чтобы открыть; подсказка — где искать потом
+  const kept = !!st.note && !ld && !waitNote && st.note.length >= 12 && !/…\s*$|\d+\s*%\s*$/.test(st.note);
+  $("note").classList.toggle("keep", kept);
+  if (kept && $("ask").style.display !== "block") $("note").title = "Это сообщение останется в «Чате» студии — нажмите, чтобы открыть";
   // созвон или компьютеру не хватает памяти (status.tight) — облик почти неподвижен, кадры редкие
   if (typeof entity !== "undefined") entity.calm = !!(st.meeting && st.meeting.mode === "pause") || !!st.tight;
 }
 
+$("note").addEventListener("click", (e) => { if (!$("note").classList.contains("keep")) return; e.stopPropagation(); const a = api(); if (a && a.open_settings) a.open_settings("chat"); });
 /* когда в карточке есть текст, поле ввода или вопрос «Да/Нет» — сфера становится меньше */
 new MutationObserver(() => {
   const b = $("cap").classList.contains("show") || $("yn").classList.contains("on") || $("ask").style.display === "block";

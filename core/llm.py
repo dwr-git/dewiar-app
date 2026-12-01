@@ -927,6 +927,39 @@ def _well_formed(o):
     return o
 
 
+
+def envelope_error(raw):
+    """№1215 (30.11, «произвольный провайдер… взаимодействия с моделью не происходит»): часть сервисов на ошибку отвечает
+    кодом 200 и своим конвертом — {"code": 422, "msg": "The model is not supported", "data": null} или {"error": {...}} без
+    choices. Мы считали это «пустым ответом» и повторяли до шести раз, а человек видел «ответ без текста». Теперь — их
+    собственные слова. -> текст ошибки или ""."""
+    t = str(raw or "").strip()
+    if not t.startswith("{"):
+        return ""
+    try:
+        d = json.loads(t.split("\n", 1)[0] if t.count("{") and not t.endswith("}") else t)
+    except ValueError:
+        try:
+            d = json.loads(t[:t.rfind("}") + 1])
+        except ValueError:
+            return ""
+    if not isinstance(d, dict) or d.get("choices") or d.get("message") and isinstance(d.get("message"), dict):
+        return ""
+    e = d.get("error")
+    if isinstance(e, dict):
+        msg = e.get("message") or e.get("msg") or ""
+    elif isinstance(e, str):
+        msg = e
+    else:
+        try:
+            code = int(d.get("code") or d.get("status") or 0)
+        except (TypeError, ValueError):
+            code = 0
+        msg = (d.get("msg") or d.get("message") or "") if code >= 400 else ""
+        if msg and code:
+            msg = f"{msg} (код {code})"
+    return str(msg or "").strip()[:200]
+
 def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
     """Поток событий: ("text", кусок) и в конце, если модель решила действовать,
     ("tools", [{"id", "name", "args"}]). cancel — threading.Event для мгновенной остановки. Ошибки — LLMError.
@@ -1266,6 +1299,10 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
         if not got_text and not (cancel is not None and cancel.is_set()):
             log.warning("Пустой ответ: модель %s, формат %s, причина %s, размышлений %d симв., начало ответа: %r",
                         model, col.fmt or "?", col.finish or "?", col.reasoning, col.raw_head[:300])
+            env = envelope_error(col.raw_head)
+            if env:                                      # №1215: сервис ответил «200», а внутри — своя ошибка; повторы не помогут
+                raise LLMError(f"сервис ответил: «{env}» — " + ("эту модель он так не обслуживает, выберите в «Мозге» другую"
+                               if re.search(r"model|модел", env, re.I) else "проверьте ключ и модель в «Мозге»"))
             if _retry == 0 and (col.reasoning or col.finish in ("length", "max_tokens")):
                 log.info("Модель ушла в размышления — повторяю без них и с лимитом %d", max(4 * max_tokens, 4096))
                 yield from stream_events(dict(p, max_tokens=max(4 * max_tokens, 4096)), system, messages, cancel,

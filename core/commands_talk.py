@@ -128,6 +128,9 @@ class TalkCommands:
             return "listening"
         if cmd == "chat_list":                            # «Чат» студии: лента переписки, старые сверху; before — подгрузить раньше
             return self.chatlog.page(a.get("before"), int(a.get("limit") or 80), str(a.get("q") or ""))
+        if cmd == "notices_list":                        # «Сообщения Лиры» (core/notices.py): строки под обликом — в «Чат»
+            import notices
+            return notices.since(a.get("since") or 0)
         if cmd == "chat_clear":
             self.chatlog.clear()
             return True

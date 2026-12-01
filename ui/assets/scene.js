@@ -105,7 +105,7 @@
       /* выбор сценария: стеклянная «таблетка» над сценой и список под ней */
       ".sc-pick{position:absolute;z-index:4;top:12px;left:12px;font-family:var(--font,'Manrope',system-ui,sans-serif)}" +
       ".sc-pick>button{display:flex;align-items:center;gap:8px;border:0;cursor:pointer;color:#fff;font:600 13.5px/1 inherit;font-family:inherit;" +
-        "padding:9px 12px 9px 10px;border-radius:999px;background:rgba(255,255,255,.13);-webkit-backdrop-filter:blur(14px) saturate(1.3);" +
+        "box-sizing:border-box;height:35px;padding:0 12px 0 10px;border-radius:999px;background:rgba(255,255,255,.13);-webkit-backdrop-filter:blur(14px) saturate(1.3);" +
         "backdrop-filter:blur(14px) saturate(1.3);box-shadow:0 6px 22px -10px rgba(0,0,0,.55);transition:background .2s}" +
       ".sc-pick>button:hover{background:rgba(255,255,255,.2)}.sc-pick svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}" +
       ".sc-pick>button .ch{width:12px;height:12px;opacity:.7;transition:transform .2s}.sc-pick.open>button .ch{transform:rotate(180deg)}" +
@@ -120,7 +120,7 @@
       ".sc-menu b{display:block;font:650 13.5px/1.2 inherit;font-family:inherit}.sc-menu small{display:block;font-size:11.5px;line-height:1.3;opacity:.62;margin-top:2px}" +
       ".sc-menu hr{border:0;height:1px;background:rgba(255,255,255,.08);margin:5px 8px}" +
       ".sc-pick button:focus-visible{outline:none;box-shadow:0 0 0 2px rgba(255,255,255,.45)}" +
-      ".sc-pick{display:flex;gap:6px;align-items:flex-start}.sc-pick>.inf{width:35px;height:35px;padding:0;justify-content:center}.sc-pick>.inf svg{width:18px;height:18px;transition:filter .25s,transform .25s}" +
+      ".sc-pick{display:flex;gap:6px;align-items:flex-start}.sc-pick>.inf{width:35px;padding:0;justify-content:center}.sc-pick>.inf svg{width:18px;height:18px;transition:filter .25s,transform .25s}" +
       ".sc-pick>.inf:hover svg,.sc-pick.how>.inf svg{filter:drop-shadow(0 0 6px rgba(255,236,170,.9));transform:translateY(-1px)}.sc-pick.how>.inf{color:#fff6d8}" +
       ".sc-pick.how>.inf{background:rgba(255,255,255,.26)}" +
       ".sc-how{position:absolute;top:calc(100% + 8px);left:0;width:min(300px,calc(100vw - 48px));padding:14px 15px 13px;border-radius:18px;color:#fff;" +

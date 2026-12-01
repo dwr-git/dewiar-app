@@ -80,7 +80,49 @@ function lookQuick(t) {
   const cur = lookOf(p), auto = lookIsAuto(p);
   return { say: auto ? `Хорошо, образ буду выбирать сама — каждый час новый. Сейчас — «${lookName(p, cur)}».` : !cur ? "Вернула обычный образ." : `Готово — образ «${lookName(p, cur)}».` };
 }
+/* «Мои слова» (№1217, 01.12: «Сказал Лире: запомни, когда я говорю „Включи музыку“, это значит надо запустить Namida.
+   „Хорошо, запомнила“. Тут же проверяю — запускает радио… И так всегда»). «Запомнила» уходило в память модели, а «включи
+   музыку» ловит быстрая команда раньше модели. Теперь — своё слово до всех быстрых команд: S.my_words [{say, do}], до 40;
+   «забудь «…»» — как было. Близнец — core/mywords.py, правила те же. */
+const MW_INF = Object.fromEntries(/запустить|запусти|открыть|открой|включить|включи|выключить|выключи|поставить|поставь|позвонить|позвони|показать|покажи|найти|найди|сделать|сделай|напомнить|напомни|написать|напиши|отправить|отправь|сказать|скажи|рассказать|расскажи|прочитать|прочитай|закрыть|закрой|остановить|останови|сыграть|сыграй|играть|играй|проиграть|проиграй/.source.split("|").reduce((a, w, i, l) => (i % 2 ? a : a.concat([[w, l[i + 1]]])), []));   // пары «запустить|запусти» — данные, не фразы
+const MW_TEACH = /^(?:[а-яa-z-]+,\s*)?(?:запомни(?:те)?|учти|знай|давай договоримся|договоримся)?\s*[,:]?\s*(?:что\s+|:\s*)?(?:когда|если)\s+я\s+(?:говорю|скажу|пишу|напишу|прошу)\s+(.+)$/i;
+const MW_FORGET = /^(?:[а-яa-z-]+,\s*)?(?:забудь|удали|отмени|убери)\s+(?:что\s+)?(?:когда\s+я\s+говорю\s+|слова?\s+|команду\s+)?["«„“](.+?)["»“”]\s*$/i;
+function mwNorm(t) {
+  t = String(t || "").toLowerCase().replace(/ё/g, "\u0435").replace(/["«»„“”]/g, "").trim().replace(/[.!?,;:]+$/, "");
+  return t.replace(/^пожалуйста\s+/, "").replace(/\s+пожалуйста$/, "").replace(/\s+/g, " ").trim();
+}
+function mwTeach(text) {
+  const t = String(text || "").replace(/\s+/g, " ").trim(), m = t.match(MW_TEACH);
+  if (!m) return null;
+  const rest = m[1].trim(), q = rest.match(/^["«„“](.+?)["»“”]\s*(.*)$/);
+  let say, after;
+  if (q) { say = q[1]; after = q[2]; }
+  else { const s = rest.search(/\s*(?:,|—|–|\s-\s|\s(?:это\s+)?(?:значит|означает)\s|\sто\s)/); if (s < 0) return null; say = rest.slice(0, s); after = rest.slice(s); }
+  let a = after.replace(/^[\s,:—–-]+/, "").replace(/^(?:то\s+)?(?:это\s+)?(?:значит|означает)\s*[,:]?\s*/i, "").replace(/^(?:то|тогда)\s+/i, "")
+    .replace(/^(?:тебе\s+)?(?:надо|нужно|следует|ты\s+должна|должна|нужно\s+чтобы\s+ты|чтобы\s+ты)\s+/i, "").replace(/[.!]+$/, "").trim();
+  const w = a.split(" "); if (MW_INF[w[0].toLowerCase()]) a = [MW_INF[w[0].toLowerCase()], ...w.slice(1)].join(" ");
+  say = mwNorm(say);
+  if (!say || !a || say.split(" ").length > 7 || mwNorm(a) === say) return null;
+  const taught = /^(?:[а-яa-z-]+,\s*)?(?:запомни|учти|знай|давай договоримся|договоримся)/i.test(t);
+  if (!taught && !/^[а-яё-]+(?:и|й|ь|те)(?:сь|ся)?(?:\s|$)/.test(a.toLowerCase())) return null;
+  return { say, do: a };
+}
+function myWordsDo(text) {
+  const n = mwNorm(String(text || "").replace(/^[а-яa-z-]+,\s*/i, "")), n2 = mwNorm(text);
+  const w = (S.my_words || []).find(x => x && x.say && (x.say === n || x.say === n2));
+  return w ? w.do : "";
+}
+function myWordsQuick(text) {
+  const tw = mwTeach(text);
+  if (tw) { S.my_words = [...(S.my_words || []).filter(x => x.say !== tw.say), tw].slice(-40); saveS();
+    return { say: `Запомнила: «${tw.say}» — это «${tw.do}». Скажете — сразу сделаю. Передумаете — «забудь «${tw.say}»».` }; }
+  const m = String(text || "").replace(/\s+/g, " ").trim().match(MW_FORGET), f = m ? mwNorm(m[1]) : "";
+  if (f && (S.my_words || []).some(x => x.say === f)) { S.my_words = S.my_words.filter(x => x.say !== f); saveS(); return { say: `Забыла «${f}» — теперь как обычно.` }; }
+  return null;
+}
+
 async function quick(text) {
+  { const mw = myWordsQuick(text); if (mw) return mw; }
   { const bq = await bugQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (bq) return bq; }
   // «Лира, позвони…», «Лира открой сканер» — имя персонажа в начале не мешает быстрым ответам
   const t = text.toLowerCase().replace(/ё/g, "е").replace(/[.!?,]+$/g, "").replace(/\s+/g, " ").trim()

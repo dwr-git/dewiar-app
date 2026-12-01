@@ -3,7 +3,14 @@
    по дням, старые сверху; «Показать раньше» подгружает предыдущие. Новые реплики приходят событием chat; пока модель
    отвечает — живой пузырь из событий answer. Внизу — поле: написать текстом (то же, что сказать, — команда say).
    Пузыри — те же, что в «Близких» (.cl-m), чтобы переписка везде выглядела одинаково. */
-const CH = { items: [], more: false, loaded: false, live: null, busy: false, view: {}, info: new Set(), editing: "", regen: "", threads: [], tid: "" };
+const CH = { items: [], more: false, loaded: false, live: null, busy: false, view: {}, info: new Set(), editing: "", regen: "", threads: [], tid: "", notes: [] };
+/* «Сообщения Лиры» (владелец 01.12: «мало памяти и такого рода сообщения… появилось на виджете и исчезло; идёт в
+   переписку посмотреть, а там нет»): строки под обликом (core/notices.py) — в ленте по времени, тихой серой строкой.
+   Модели они не уходят; в беседе-ветке не показываются (они общие, а не про беседу). */
+function chatNoteHtml(n) {
+  const t = new Date((n.last || n.ts) * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  return `<div class="ch-sys" data-note="${escH(n.id)}"><i aria-hidden="true">${chIco("info")}</i><span>${escH(n.text)}</span><time>${t}${n.n > 1 ? ` · ${n.n} раза` : ""}</time></div>`;
+}
 function chatWho(pid) { return (personas || []).find(p => p.id === pid) || null; }
 function chatDay(ts) {
   const d = new Date(ts * 1000), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
@@ -138,12 +145,19 @@ function chatRender(keep) {
   let ia = -1; CH.items.forEach((x, i) => { if (x.role === "assistant" && i > iu && !x.via) ia = i; });
   if (iu < 0) ia = -1;
   const regenLive = CH.live && CH.regen && CH.items.some(x => x.id === CH.regen);
+  const from = CH.more && CH.items.length ? CH.items[0].ts : 0;
+  const notes = CH.tid ? [] : CH.notes.filter(n => n.ts >= from).sort((a, b) => a.ts - b.ts);
+  let k = 0;
+  const notesUpTo = (ts) => { while (k < notes.length && notes[k].ts <= ts) { const n = notes[k++], d = chatDay(n.ts);
+    if (d !== day) { html += `<div class="ch-day"><span>${escH(d)}</span></div>`; day = d; } html += chatNoteHtml(n); lastWho = null; } };
   CH.items.forEach((x, i) => {
+    notesUpTo(x.ts);
     const d = chatDay(x.ts);
     if (d !== day) { html += `<div class="ch-day"><span>${escH(d)}</span></div>`; day = d; lastWho = null; }
     html += chatBubble(x, lastWho, i === ia, i === iu && !CH.live);
     if (x.role === "assistant") lastWho = x.who || "";
   });
+  notesUpTo(Infinity);
   if (regenLive) { /* живой пузырь уже на месте прежнего ответа */ }
   else if (CH.live && lastWho === active) html += chatLiveHtml();
   else if (CH.live) {
@@ -173,6 +187,7 @@ async function loadChat() {
     const r = await core.call("chat_list", { limit: 80 });
     CH.items = r.items || []; CH.more = !!r.more; CH.loaded = true; CH.view = {}; CH.editing = ""; CH.regen = "";
   } catch (e) { $("#ch-res").textContent = e.message; }
+  { const n = await core.call("notices_list", {}).catch(() => []); CH.notes = Array.isArray(n) ? n : []; }
   chatRender();
   chatThreadsLoad();
 }
@@ -183,6 +198,12 @@ async function chatOlder() {
   CH.items = (r.items || []).concat(CH.items); CH.more = !!r.more;
   chatRender("older");
 }
+core.on("notice", e => {
+  const n = e.item; if (!n || !CH.loaded) return;
+  const i = CH.notes.findIndex(y => y.id === n.id);
+  if (i >= 0) CH.notes[i] = n; else CH.notes.push(n);
+  if ($("#p-chat").classList.contains("cur")) chatRender("stay");
+});
 core.on("chat", e => {
   const x = e.item; if (!x || !CH.loaded) return;
   const i = CH.items.findIndex(y => y.id === x.id);

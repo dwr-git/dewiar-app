@@ -64,6 +64,9 @@ with sync_playwright() as p:
         ok(pg.evaluate("!!document.querySelector('#sc-view canvas')") and pg.evaluate("calls.some(c => c[0] === 'mm_vis')"),
            "частицы на холсте, пульс — по спектру из ядра")
         if SHOT: pg.screenshot(path=SHOT + "/pad-music.png")
+        # владелец 01.12: «лампочка равна кнопке „во весь экран“, а список режимов выше — сделать по высоте как иконка»
+        hh = pg.evaluate("['.sc-pick>button:first-child', '.sc-pick>.inf', '#sc-full'].map(s => Math.round(document.querySelector('#sc-view ' + s).getBoundingClientRect().height))")
+        ok(len(set(hh)) == 1, f"список режимов, лампочка и «во весь экран» — одной высоты: {hh}")
         mode(pg, "guess"); pg.wait_for_timeout(900)
         ok(pg.is_visible("#sc-ans") and "Что это?" in pg.inner_text("#sc-view"), "«Угадайка»: «Что это?», кнопки «Ответ» и «Дальше»")
         pg.click("#sc-ans"); pg.wait_for_timeout(500)

@@ -101,6 +101,9 @@ html.mac-seam nav { padding-top: 46px; } html.mac-seam main { padding-top: 46px;
 section { display: none; max-width: 1040px; }
 section.cur { display: block; }
 section.wide { max-width: none; }                 /* календарь, задачи, папка, память — во всю ширину окна */
+/* №1219: на широком окне (QHD, 4K, UltraWide) страница не жмётся влево с пустой половиной справа — встаёт посередине;
+   «Главная» — шире (больше значков в ряд). Мельче или крупнее всё — «Оформление» → «Масштаб интерфейса» (Ctrl + / Ctrl −). */
+@media (min-width: 1500px) { main > section:not(.wide), #hm-body { margin-inline: auto; } }
 /* Dewiar.pro: всё о сервисе на одной странице */
 nav .ndot { display: none; width: 7px; height: 7px; border-radius: 50%; background: #FFB86B; margin-left: auto; box-shadow: 0 0 10px #FFB86B; }
 nav .ndot.on { display: inline-block; }
@@ -1456,6 +1459,11 @@ html.st-light .ch-tm i::after { box-shadow: 0 1px 3px rgba(20,30,60,.35); }
 .ch-chat .cl-empty b { font-size: 16px; } .ch-chat .cl-empty span { color: var(--muted); font-size: 13.5px; max-width: 380px; }
 .ch-day { align-self: center; margin: 10px 0 4px; font-size: 12px; color: var(--muted); }
 .ch-day span { padding: 3px 12px; border-radius: 999px; background: rgba(255,255,255,.06); }
+/* «Сообщения Лиры» — строки под обликом в ленте: тихо, по центру, без пузыря (владелец 01.12) */
+.ch-sys { align-self: center; display: flex; align-items: flex-start; gap: 8px; max-width: min(620px, 92%); margin: 6px 0; padding: 7px 12px 7px 10px;
+  border-radius: 14px; background: rgba(255,255,255,.045); color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.ch-sys i { flex: none; display: grid; margin-top: 1px; } .ch-sys i svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.ch-sys span { min-width: 0; overflow-wrap: anywhere; } .ch-sys time { flex: none; color: var(--dim); font-size: 11.5px; margin-left: 4px; white-space: nowrap; }
 .ch-who { display: flex; align-items: center; gap: 7px; margin: 6px 0 -2px 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .ch-who i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .ch-via { font-size: 11px; color: var(--dim); }
@@ -1829,6 +1837,7 @@ html.st-light .chip.shd.on small { opacity: .8 !important; }
 
 /* ---------- «Главная» (home.js; 24.10) ---------- */
 #hm-body { display: flex; flex-direction: column; gap: 24px; max-width: 1180px; }
+@media (min-width: 1900px) { #hm-body { max-width: 1400px; } }   /* №1219: широкое окно — больше значков в ряд */
 .hm-hi h1 { font-size: 30px; margin: 0; } .hm-hi p { color: var(--muted); margin-top: 6px; font-size: 14.5px; }
 .hm-today { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
 .hm-card { display: flex; flex-direction: column; gap: 4px; min-height: 96px; padding: 16px 18px; border: 0; border-radius: 20px; text-align: left;

@@ -1042,6 +1042,14 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         «целый день висит, что Лира не распознала длинную фразу… ни закрыть, ни стереть»."""
         self.status["note"] = val = self._g(text)
         self.emit("status", status=self.status)
+        if val:                                            # «Сообщения Лиры» (владелец 01.12): полезное — и в «Чат» студии
+            try:
+                import notices
+                it = notices.keep(val)
+                if it:
+                    self.emit("notice", item=it)
+            except Exception:  # noqa: BLE001
+                log.debug("журнал сообщений", exc_info=True)
         if ttl and val:
             def clear():
                 if self.status.get("note") == val:

@@ -79,6 +79,11 @@ def hint(query, where=""):
     # фраза в кавычках про ЕГО приложение приложила раздел руководства, и модель сбилась с разговора. Цитата с пробелами —
     # не название раздела: при выборе раздела её не читаем
     query = QUOTE_LONG.sub(" ", str(query or ""))
+    if NEWS_ASK.search(query):                         # идея №466: «что нового в обновлении?» — из «Что нового»
+        nw = news(query)
+        if nw:
+            return ("Спрашивают о новом в самом приложении — вот «Что нового» (отвечай по нему своими словами, коротко, с тем, "
+                    "как попробовать; не выдумывай того, чего тут нет):\n" + nw)
     if not (HINT_GATE.search(query) or HINT_QUOTED.search(query)):
         return ""
     q = [_stem(w) for w in _words(query) if len(w) > 2 and w not in STOP]
@@ -141,8 +146,44 @@ def text(s):
     return "\n".join(p for p in parts if p)
 
 
+NEWS_ASK = re.compile(r"что\s+(?:нового|изменилось|добавили|появилось)\s+(?:в\s+|у\s+)?(?:последн\w+\s+|нов\w+\s+|этом\s+)?"
+                      r"(?:обновлени|верси|приложени|тебя|тебе|dewiar|девиар|лир)|(?:в|из|после)\s+(?:последн\w+\s+|нов\w+\s+|этом\s+)?"
+                      r"обновлени|в\s+верси[ияю]\s*\d|что\s+(?:за|это)\s+(?:нов\w+\s+)?(?:функци|опци|настройк)", re.I)
+NEWS_RX = re.compile(r"обновлени|нов(?:ая|ое|ые|ого|ых)\s+(?:верси|функци|возможност|в\s+верси)|что\s+(?:нового|изменилось|добавили|появилось)|"
+                     r"верси[июя]\s*\d|в\s+\d+\.\d+", re.I)
+
+
+def news(query, n=3):
+    """Идея №466 (30.11, «Лира не знает об обновлениях… описание слишком коротко, спрашиваю у Лиры — она тоже не знает»):
+    «что нового?», «что в обновлении?», «что за „новая тема каждый день“?» — из того же «Что нового» (data/whatsnew.json),
+    что видит человек: пункты, похожие на вопрос, а на общий вопрос — последние выпуски. -> текст или ""."""
+    try:
+        rel = json.loads((DATA_DIR / "whatsnew.json").read_text(encoding="utf-8"))[:40]
+    except (OSError, ValueError):
+        return ""
+    q = [_stem(w) for w in _words(query) if len(w) > 2 and w not in STOP and not w.isdigit()
+         and not re.match(r"(?:нов|обнов|верс|измен|добав|появ|функц|опци|настрой|случ|прил|тебя|тебе|лир)", w)]   # слова самого вопроса «что нового» — не тема
+    v = re.search(r"\d+\.\d+(?:\.\d+)?", str(query or ""))
+    picked = []
+    for r in rel:
+        for it in r.get("items") or []:
+            words = _words(f"{it.get('title', '')} {it.get('text', '')}")
+            hit = sum(any(x.startswith(w) for x in words) for w in q)
+            if (v and str(r.get("pc", "")).startswith(v.group(0))) or hit >= max(2, (len(q) + 1) // 2):
+                picked.append((hit, r, it))
+    if picked:
+        picked = sorted(picked, key=lambda x: -x[0])[:5]
+    elif NEWS_RX.search(str(query or "")):
+        picked = [(0, r, it) for r in rel[:n] for it in (r.get("items") or [])[:4]]
+    return "\n".join(f"- {r.get('pc', '')}{' · телефон ' + r['phone'] if r.get('phone') else ''} ({r.get('date', '')}): {it.get('title', '')} — "
+                     f"{it.get('text', '')}{' Как попробовать: ' + r['try'] if r.get('try') and it is (r.get('items') or [None])[0] else ''}"
+                     for _, r, it in picked)
+
+
 def answer(query, where=""):
     found = search(query, where)
-    if not found:
+    nw = news(query)
+    if not found and not nw:
         return f"В руководстве такого нет. Не выдумывай кнопки и меню: скажи честно и предложи посмотреть руководство — {URL}"
-    return "\n\n".join(text(s) for s in found) + "\n\nОтветь своими словами, коротко, с точными названиями разделов и кнопок; ссылку назови, если просят подробнее."
+    return ("\n\n".join(text(s) for s in found) + (("\n\n" if found else "") + "ЧТО НОВОГО (из «Что нового» в студии):\n" + nw if nw else "")
+            + "\n\nОтветь своими словами, коротко, с точными названиями разделов и кнопок; ссылку назови, если просят подробнее.")
