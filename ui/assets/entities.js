@@ -1405,7 +1405,11 @@
       if (this.still && this.state === "idle" && now > this._stillAt) {
         // 12.11: замирать, только если ПОСЛЕДНИЙ нарисованный кадр уже был с фото (оно могло догрузиться между кадрами —
         // тогда кадр замирал пустым, а _stillReady уже говорил «готово»: второй портрет оставался пустым кругом)
-        if (this._stillReady() && this._paintedReady) return 400;
+        // владелец 01.12 (студия → «Оформление»: «голова Лиры вытянутая по вертикали»): кадр замирал на холсте ещё
+        // стандартного размера 300×150 — образец растягивался в квадрат. Замираем, только если холст уже своего размера
+        const c0 = this.canvas, d0 = window.devicePixelRatio || 1;
+        const sized = c0.clientWidth > 0 && c0.width === Math.round(c0.clientWidth * d0) && c0.height === Math.round(c0.clientHeight * d0);
+        if (this._stillReady() && this._paintedReady && sized) return 400;
         this._stillAt = now + 250;
       }
       const cv = this.canvas, dpr = window.devicePixelRatio || 1;

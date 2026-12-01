@@ -852,6 +852,7 @@ run "установка на любой Linux: Arch, Fedora, openSUSE, ALT, Void
 run "слушание после имени и продолжение разговора" $PY "$T/wake_listen_test.py"
 run "экзамен 13.10: заметки, близкие, правдивые советы" $PY "$T/exam1013_test.py"
 run "телефон: заметки, фото и файлы" $PY "$T/android_notes_test.py"
+run "телефон: «на экране», «в Сделанном» без действия — не сделано (№1232, №1233)" $PY "$T/phone_claim1233_test.py"
 run "студия: заметки и поиск" $PY "$T/studio_notes_test.py"
 run "короткие фразы: спасибо, ослышанное имя" $PY "$T/voice_short_test.py"
 run "№543: эхо из колонок не перебивает ответ, ответ договаривается" $PY "$T/echo_barge543_test.py"

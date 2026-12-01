@@ -436,8 +436,44 @@ class MyMusicMixin:
             self.emit("radio", **self.radio.status())
             return dict(self.mine_status(), vis=self._mm_vis())
         if cmd == "mm_vis":                              # плеер студии: ход трека, громкость, спектр (раз в ~0,1 с)
-            return self._mm_vis()
+            v = self._mm_vis()
+            # «Образы» → «Музыка» (ext): свой плеер молчит — спектр того, что играет на компьютере (core/sysmusic.py)
+            if a.get("ext") and not (self.radio.station or self.radio.paused):
+                return self._sysmusic().vis() or v
+            return v
+        if cmd == "mm_np":                               # «Образы»: что играет — свой плеер или чужой (название, играет ли)
+            own = self.radio.station or self.radio.paused
+            if own:
+                t = self.dj.current() if self._mine_playing() else None
+                from mymusic import art_url
+                return {"title": (t or {}).get("title") or own.get("name", ""), "artist": (t or {}).get("artist", ""),
+                        "player": "", "status": "Playing" if self.radio.station else "Paused", "own": True,
+                        "art": art_url(own.get("art")) if t else "",
+                        "can": ["previous", "play_pause", "next"] if t else ["play_pause", "next"]}
+            return dict(self._sysmusic().now(), own=False)
+        if cmd == "mm_key":                              # «Образы»: ⏮ ⏯ ⏭ — своему плееру, а если он молчит — открытому плееру
+            act = str(a.get("act") or "")
+            if act not in ("previous", "play_pause", "next"):
+                raise ValueError("неизвестная кнопка")
+            if self.radio.station or self.radio.paused:
+                m = {"previous": "prev", "next": "next"}.get(act) or ("pause" if self.radio.station else "play")
+                self.mine_command("mm_ctl", {"act": m})
+                return self.mine_command("mm_np", {})
+            from tools_media import t_media
+            hook = getattr(getattr(self, "toolbox", None), "hooks", {}).get("music_pref")
+            try:
+                said = t_media({"action": act}, {"radio": None, "music_pref": hook})
+            except Exception as e:  # noqa: BLE001 — нет плеера: скажем на сцене, а не упадём
+                return dict(self._sysmusic().now(), own=False, error=str(e))
+            return dict(self._sysmusic().now(), own=False, said=said)
         raise ValueError(f"неизвестная команда {cmd}")
+
+    def _sysmusic(self):
+        sm = getattr(self, "_sysm", None)
+        if sm is None:
+            from sysmusic import SysMusic
+            sm = self._sysm = SysMusic()
+        return sm
 
     def _mm_vis(self):
         vis = getattr(self.radio, "vis", None)

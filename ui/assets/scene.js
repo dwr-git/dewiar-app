@@ -26,7 +26,7 @@
   const LABEL = { music: "Музыка", dream: "Сны", radar: "Радар", calm: "Покой", breath: "Дыхание", guess: "Угадайка", mine: "Своя картинка" };
   // список сценариев (владелец 30.11, 22:36: «выпадающим списком… выше Музыка, Радар, а сомнительное — ниже… мило и красиво»)
   const HINT = { music: "частицы танцуют под то, что играет", radar: "главное из «Радара» — нажмите, чтобы прочитать",
-    dream: "каждый раз новая картина, не повторяется", calm: "космос, море, лес — медленно", breath: "луна растёт на вдохе, тает на выдохе",
+    dream: "маленькие истории: встречи и превращения", calm: "пейзажи: звёзды, море, горы — тихо", breath: "луна растёт на вдохе, тает на выдохе",
     guess: "образ проступает — угадайте", mine: "ваш логотип или фото — из частиц" };
   const ICON = {
     music: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
@@ -38,10 +38,10 @@
     mine: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>' };
   // «Как это работает» (владелец 30.11, 22:37: «возле „Во весь экран“ — информация, как работает… чтобы было легко понять»)
   const HOW = {
-    music: ["Включите музыку или радио — частицы дышат в такт, а на сильной доле образ разлетается и собирается в новый.", "Музыку — «Лира, включи радио» или раздел «Музыка»."],
+    music: ["Включите музыку в любом плеере на компьютере или радио Лиры — частицы дышат в такт, а на сильной доле образ разлетается и собирается в новый. Внизу — плеер: ⏮ ⏯ ⏭, название трека и подрежимы: образы, обложка трека, космос, плазма.", "Лира слышит только громкость звука компьютера по частотам — ничего не записывает и никуда не отправляет."],
     radar: ["Самое важное, что «Радар» нашёл за последние дни: каждая новость — образом по смыслу, с заголовком и источником. Между ними — растущая тема надписью из частиц и погода (город — как в «Утре с Лирой»).", "Нажмите на образ или «Читать» — статья откроется в браузере."],
     dream: ["Картины, которые не повторяются: встречи с маленькой историей (кот и луна), образ в своём мире, стайки и превращения — гусеница → кокон → бабочка.", "Меняются сами; «Дальше» — новая сразу."],
-    calm: ["Космос, море, лес, небо — один спокойный образ за другим. Хорошо фоном для работы или отдыха.", "Во весь экран — как заставка."],
+    calm: ["Пейзажи без сюжета: звёздное небо, северное сияние, море, снегопад, горы и водопады — один медленно сменяет другой. Хорошо фоном для работы или отдыха.", "Во весь экран — как заставка. Истории с героями — в «Снах»."],
     breath: ["Дыхание 4–6: луна растёт на вдохе (4 счёта) и тает на выдохе (6 счётов) — шесть вдохов в минуту успокаивают за пару минут.", "Просто дышите вместе с луной."],
     guess: ["Образ медленно проступает из тумана — назовите вслух, что это. Игра для детей и компании.", "«Ответ» — название, «Дальше» — следующий; не угадали — подскажу сама."],
     mine: ["Ваш логотип или фото собирается из частиц и медленно покачивается — своя заставка. Для кафе и офиса — логотип на экране в зале.", "Выберите картинку или вставьте её (Ctrl+V); сменить — «Другая». Картинка остаётся только на этом компьютере."] };
@@ -50,8 +50,10 @@
   const SETS = {
     music: ["headphones", "piano", "violin", "trumpet", "speaker", "microphone", "galaxy", "nebula", "saturn", "comet", "aurora", "stars",
       "jellyfish", "whale", "butterfly", "firefly", "fire", "wave", "waterfall", "sakura", "rainbow", "hummingbird", "dolphin"],
-    calm: ["stars", "aurora", "fullmoon", "galaxy", "nebula", "earth", "saturn", "sea", "waterfall", "lake", "forest", "sakura", "mountain",
-      "island", "jellyfish", "whale", "swan", "butterfly", "firefly", "snowfall", "rainbow", "flower", "dandelion", "deer", "owl"],
+    // «Покой» — пейзажи без героев (владелец 01.12: «„Сны“ и „Покой“ не очень понятно чем отличаются, одни и те же картинки»)
+    space: ["stars", "galaxy", "nebula", "saturn", "comet", "aurora", "earth", "fullmoon", "astronaut", "rocket", "ufo", "telescope"],
+    calm: ["stars", "aurora", "sea", "snowfall", "river", "fullmoon", "galaxy", "nebula", "earth",
+      "mountain", "waterfall", "lake", "forest", "island"],
     guess: ["cat", "dog", "horse", "elephant", "giraffe", "lion", "bear", "rabbit", "fox", "owl", "penguin", "dolphin", "whale", "turtle",
       "butterfly", "snail", "octopus", "crab", "eagle", "panda", "kangaroo", "camel", "dinosaur", "piano", "violin", "trumpet", "headphones",
       "saturn", "rocket", "bicycle", "car", "train", "plane", "ship", "house", "castle", "lighthouse", "tree", "cactus", "mushroom",
@@ -121,6 +123,8 @@
       ".sc-menu hr{border:0;height:1px;background:rgba(255,255,255,.08);margin:5px 8px}" +
       ".sc-pick button:focus-visible{outline:none;box-shadow:0 0 0 2px rgba(255,255,255,.45)}" +
       ".sc-pick{display:flex;gap:6px;align-items:flex-start}.sc-pick>.inf{width:35px;padding:0;justify-content:center}.sc-pick>.inf svg{width:18px;height:18px;transition:filter .25s,transform .25s}" +
+      ".sc-pick>.ln{align-self:center;max-width:min(330px,38vw);padding-left:4px;color:#fff;font-size:12.5px;line-height:1.3;opacity:.74;" +
+        "white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 10px rgba(0,0,0,.45);pointer-events:none}.sc-pick>.ln[hidden]{display:none}" +
       ".sc-pick>.inf:hover svg,.sc-pick.how>.inf svg{filter:drop-shadow(0 0 6px rgba(255,236,170,.9));transform:translateY(-1px)}.sc-pick.how>.inf{color:#fff6d8}" +
       ".sc-pick.how>.inf{background:rgba(255,255,255,.26)}" +
       ".sc-how{position:absolute;top:calc(100% + 8px);left:0;width:min(300px,calc(100vw - 48px));padding:14px 15px 13px;border-radius:18px;color:#fff;" +
@@ -134,7 +138,27 @@
         "font:650 14.5px/1 var(--font,'Manrope',system-ui,sans-serif);padding:14px 20px;border-radius:999px;background:rgba(255,255,255,.15);" +
         "-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 14px 36px -14px rgba(0,0,0,.6);transition:background .2s,transform .2s}" +
       ".sc-mine:hover{background:rgba(255,255,255,.24)}.sc-mine svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}" +
-      ".sc-mine.small{left:auto;top:auto;right:14px;bottom:14px;transform:none;padding:9px 14px;font-size:13px}.sc-mine[hidden]{display:none}";
+      ".sc-mine.small{left:auto;top:auto;right:14px;bottom:14px;transform:none;padding:9px 14px;font-size:13px}.sc-mine[hidden]{display:none}" +
+      /* «Музыка»: капсула плеера внизу — ⏮ ⏯ ⏭ и что играет (свой плеер Лиры или любой на компьютере), прячется вместе с курсором */
+      ".sc-np{position:absolute;z-index:4;left:50%;bottom:18px;display:flex;align-items:center;gap:2px;box-sizing:border-box;height:48px;" +
+        "padding:0 6px;max-width:calc(100% - 28px);border-radius:999px;color:#fff;font-family:var(--font,'Manrope',system-ui,sans-serif);" +
+        "background:rgba(255,255,255,.13);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);" +
+        "box-shadow:0 12px 34px -14px rgba(0,0,0,.6);opacity:0;transform:translate(-50%,8px);pointer-events:none;transition:opacity .45s ease,transform .45s ease}" +
+      ".sc-np.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}.sc-np.on.idle{opacity:0;transform:translate(-50%,8px);pointer-events:none}" +
+      ".sc-np button{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:inherit;display:grid;place-items:center;" +
+        "cursor:pointer;transition:background .2s,transform .15s}.sc-np button:hover{background:rgba(255,255,255,.14)}.sc-np button:active{transform:scale(.92)}" +
+      ".sc-np button:focus-visible{outline:none;box-shadow:0 0 0 2px rgba(255,255,255,.45)}.sc-np button[hidden]{display:none}" +
+      ".sc-np .pp{width:40px;height:40px;background:rgba(255,255,255,.17)}.sc-np .pp:hover{background:rgba(255,255,255,.26)}" +
+      ".sc-np svg{width:17px;height:17px;fill:currentColor;stroke:currentColor;stroke-width:1.1;stroke-linejoin:round}.sc-np .pp svg{width:18px;height:18px}" +
+      ".sc-np .tt{display:flex;flex-direction:column;justify-content:center;min-width:0;max-width:min(280px,42vw);padding:0 14px 0 8px}" +
+      ".sc-np .tt[hidden]{display:none}.sc-np .tt b{font-size:13px;font-weight:650;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".sc-np .tt small{font-size:11.5px;line-height:1.3;opacity:.66;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".sc-np i.sep{flex:none;width:1px;height:22px;margin:0 6px;background:rgba(255,255,255,.18)}" +
+      ".sc-np .sub{width:32px;height:32px;opacity:.62}.sc-np .sub:hover{opacity:1}.sc-np .sub[aria-pressed=true]{opacity:1;background:rgba(255,255,255,.2)}" +
+      ".sc-np .sub svg{fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}" +
+      ".sc-plasma{position:absolute;inset:-8%;width:116%;height:116%;display:block;pointer-events:none;filter:blur(28px) saturate(1.25);" +
+        "opacity:0;transition:opacity 1.4s ease}.sc-plasma.on{opacity:.72}" +
+      ".sc-host.np .sc-say{bottom:calc(9% + 54px)}";
     document.head.appendChild(st);
   }
 
@@ -148,6 +172,98 @@
     host.append(cv, say);
     let stage = null, dead = false, mode = MODES.includes(opt.mode) ? opt.mode : "music", cur = "", t0 = 0, last = 0, timer = 0, vis = null,
       lvl = 0, avg = 0, playing = false, revealed = false, phase = "", recent = [], chain = null, news = null, ni = 0, item = null, hold = 14, pickBtn = null, file = null;
+    /* ---------- капсула плеера («Музыка») ---------- */
+    const NP_SVG = { previous: '<path d="M6.5 6v12"/><path d="M18 6.5v11L9.5 12z"/>', next: '<path d="M17.5 6v12"/><path d="M6 6.5v11l8.5-5.5z"/>',
+      play: '<path d="M8.5 6v12l9.5-6z"/>', pause: '<path d="M7.5 6h3v12h-3zM13.5 6h3v12h-3z"/>' };
+    const NP_LBL = { previous: "Предыдущий трек", next: "Следующий трек", play: "Играть", pause: "Пауза" };
+    const np = document.createElement("div"); np.className = "sc-np"; np.setAttribute("role", "group"); np.setAttribute("aria-label", "Плеер");
+    // подрежимы «Музыки» (владелец 01.12: «частицы в виде звёзд и вселенных… образов обложек… плазмы — подрежимы») —
+    // в той же капсуле, справа: образы (как было), обложка трека из частиц, космос; плазма — фон под любым из них
+    const SUB = { img: ["Образы", '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'],
+      cover: ["Обложка трека из частиц", '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r=".6"/>'],
+      space: ["Космос", '<circle cx="12" cy="12" r="3.4"/><path d="M3.5 14.5c2.6 2.2 14.4-1.6 17-6.5M17.5 4.5l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5zM5.5 5.5v.01"/>'],
+      plasma: ["Плазма — цветной фон, дышит басом", '<path d="M4 15c1.8-4.5 4.6-6.8 8-6.8s6.2 2.3 8 6.8"/><path d="M6.5 18.5c1.4-2.4 3.2-3.6 5.5-3.6s4.1 1.2 5.5 3.6" opacity=".6"/>'] };
+    const keyGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
+    const keySet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+    let msub = keyGet("dw.scene.msub", "img"), plasmaOn = keyGet("dw.scene.plasma", "") === "1", coverShown = "";
+    if (!SUB[msub] || msub === "plasma") msub = "img";
+    np.innerHTML = ["previous", "play_pause", "next"].map(k => `<button type="button" data-k="${k}"${k === "play_pause" ? ' class="pp"' : ""}></button>`).join("") +
+      '<span class="tt" hidden><b></b><small></small></span><i class="sep" aria-hidden="true"></i>' +
+      ["img", "cover", "space", "plasma"].map(k => `<button type="button" class="sub" data-s="${k}" title="${SUB[k][0]}" aria-label="${SUB[k][0]}" aria-pressed="false">` +
+        `<svg viewBox="0 0 24 24" aria-hidden="true">${SUB[k][1]}</svg></button>`).join("");
+    host.append(np);
+    let npd = null, npAt = 0, npIdle = 0, npBusy = false;
+    // плеер сам сказал, играет ли (MPRIS, свой плеер) — верим ему; не сказал (Windows) — по звуку компьютера
+    const npPlaying = () => npd && npd.status ? npd.status === "Playing" : !!(vis && vis.playing);
+    function npPaint() {
+      const on = mode === "music" && !!npd && (npd.can || []).length > 0, was = np.classList.contains("on");
+      np.classList.toggle("on", on); host.classList.toggle("np", on);
+      if (on && !was) npWake();                                     // появилась — видна несколько секунд
+      if (!on) return;
+      np.querySelectorAll("button[data-k]").forEach(b => {
+        const k = b.dataset.k === "play_pause" ? (npPlaying() ? "pause" : "play") : b.dataset.k;
+        b.hidden = !(npd.can || []).includes(b.dataset.k);
+        if (b.dataset.i !== k) { b.dataset.i = k; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${NP_SVG[k]}</svg>`; b.title = NP_LBL[k]; b.setAttribute("aria-label", NP_LBL[k]); }
+      });
+      np.querySelectorAll(".sub").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s === "plasma" ? plasmaOn : b.dataset.s === msub)));
+      const tt = np.querySelector(".tt"); tt.hidden = !npd.title;
+      tt.firstChild.textContent = npd.title || ""; tt.lastChild.textContent = [npd.artist, npd.player].filter(Boolean).join(" · ");
+      if (!npPlaying()) np.classList.remove("idle");                 // тишина — кнопка «Играть» видна, не прячем
+    }
+    function npWake() {
+      np.classList.remove("idle"); clearTimeout(npIdle);
+      npIdle = setTimeout(() => { if (npPlaying() && !np.matches(":hover") && !np.querySelector(":focus-visible")) np.classList.add("idle"); else if (np.matches(":hover")) npWake(); }, 3200);
+    }
+    async function npFetch() {
+      if (mode !== "music" || document.hidden || !root.core || !core.call || performance.now() - npAt < 2500) return;
+      npAt = performance.now();
+      try { npd = await core.call("mm_np"); } catch (e) { npd = null; }
+      if (!dead) npPaint();
+    }
+    np.onclick = async (e) => {
+      e.stopPropagation(); const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.s) { subPick(b.dataset.s); return; }
+      if (npBusy) return;
+      npBusy = true; npWake();
+      try { const r = await core.call("mm_key", { act: b.dataset.k }); if (r) { npd = r; if (r.error) text(r.error, ""); } }
+      catch (x) { text(String(x && x.message || x), ""); }
+      npBusy = false; npAt = performance.now() - 1700; npPaint();
+    };
+    host.addEventListener("pointermove", npWake);
+    function subPick(k) {
+      npWake();
+      if (k === "plasma") { plasmaOn = !plasmaOn; keySet("dw.scene.plasma", plasmaOn ? "1" : ""); }
+      else if (k !== msub) {
+        msub = k; keySet("dw.scene.msub", k); coverShown = "";
+        if (stage && mode === "music") { if (k === "cover" && npd && npd.art) cover(); else show(pick(avail(k === "space" ? "space" : "music"), cur), "burst"); }
+      }
+      npPaint(); plasmaPaint();
+    }
+    /* обложка трека из частиц: новая — разлёт и сборка; нет обложки (плеер её не отдаёт) — образы, как обычно */
+    function cover() {
+      const art = npd && npd.art; if (!art || art === coverShown || !root.Morph || !root.Morph.fromImage) return;
+      coverShown = art;
+      root.Morph.fromImage(art, { max: 260, holo: false }).then(sh => {
+        if (dead || mode !== "music" || msub !== "cover" || coverShown !== art) return;
+        last = performance.now(); cur = "cover"; stage.camera(null);
+        stage.show(sh, { transition: "burst" }); stage.setZoom(fit() * 0.92);
+      }, () => { coverShown = ""; });
+    }
+    /* плазма: несколько больших мягких пятен под частицами, плывут и дышат басом (как фон у музыкальных плееров) */
+    const pl = document.createElement("canvas"); pl.className = "sc-plasma"; pl.width = 96; pl.height = 60; pl.setAttribute("aria-hidden", "true");
+    host.insertBefore(pl, host.firstChild);
+    const PL = [["110,40,235", .62, .13, 0], ["220,40,150", .5, .17, 2.1], ["30,100,235", .55, .11, 4.2], ["0,170,220", .38, .19, 1.3], ["130,60,230", .45, .09, 3.3]];
+    function plasmaPaint() { pl.classList.toggle("on", mode === "music" && plasmaOn); }
+    function plasmaTick(t, lv) {
+      if (!(mode === "music" && plasmaOn)) return;
+      const g = pl.getContext("2d"), W = pl.width, H = pl.height; g.clearRect(0, 0, W, H); g.globalCompositeOperation = "screen";
+      PL.forEach(([c, a, sp, ph], i) => {
+        const x = W * (0.5 + 0.38 * Math.sin(t * sp + ph)), y = H * (0.5 + 0.34 * Math.cos(t * sp * 1.3 + ph * 1.7));
+        const r = W * (0.27 + 0.08 * Math.sin(t * 0.4 + i)) * (1 + lv * 0.55);
+        const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${c},${a})`); gr.addColorStop(1, `rgba(${c},0)`);
+        g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      });
+    }
     const st = (x) => { if (opt.onState) try { opt.onState(Object.assign({ mode, playing, revealed, name: cur && byId(cur) ? byId(cur).name : "" }, x || {})); } catch (e) {} };
     const byId = (id) => (root.HOLO_LIB || []).find(a => a.id === id);
     function sky() {
@@ -179,6 +295,7 @@
     function enter(m) {
       mode = MODES.includes(m) ? m : "music"; revealed = false; phase = ""; t0 = performance.now(); sky(); text("");
       if (pickBtn) pickBtn.hidden = mode !== "mine";
+      coverShown = ""; npPaint(); plasmaPaint();
       if (!stage) return;
       stage.setLevel(0); stage.setZoom(fit());
       if (mode === "breath") { show("fullmoon", "rise"); stage.camera({ yaw: 0, pitch: 0, zoom: 1, spin: 0 }); }   // луна — лицом к нам
@@ -191,7 +308,7 @@
     }
 
     /* ---------- «Сны»: картина из библиотеки, каждый раз новая ---------- */
-    const pool = () => (root.HOLO_LIB || []).filter(a => a.shape && !a.env && !DREAM_NO.test(a.id) && !DREAM_CATS.test(a.cat || ""));
+    const pool = () => (root.HOLO_LIB || []).filter(a => a.shape && !a.env && !DREAM_NO.test(a.id) && !DREAM_CATS.test(a.cat || "") && !SETS.calm.includes(a.id));
     const fresh = (ids) => { const l = ids.filter(id => byId(id) && !recent.includes(id)); return l.length ? l : ids.filter(id => byId(id)); };
     const remember = (...ids) => { recent = recent.concat(ids).slice(-70); };
     const rnd = (a, b) => a + Math.random() * (b - a);
@@ -331,7 +448,8 @@
       pickBtn.classList.toggle("small", has);
       pickBtn.innerHTML = `${svg("mine")}<span>${has ? "Другая" : "Выбрать картинку"}</span>`;
     }
-    const stored = () => { try { return localStorage.getItem(MINE_KEY) || ""; } catch (e) { return ""; } };
+    let mineMem = "", mineShape = null;                     // хранилище не дало записать (большая картинка, окно без него) — помним здесь
+    const stored = () => { try { return localStorage.getItem(MINE_KEY) || mineMem; } catch (e) { return mineMem; } };
     // картинку уменьшаем до 600 px (PNG — прозрачный фон логотипа сохраняется) и запоминаем на этом компьютере
     function take(blob) {
       if (!blob || !/^image\//.test(blob.type || "")) return;
@@ -340,8 +458,9 @@
         const k = Math.min(1, 600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
         c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-        const data = c.toDataURL("image/png");
-        try { localStorage.setItem(MINE_KEY, data); } catch (e) { }
+        let data = c.toDataURL("image/png"); mineMem = data;
+        try { localStorage.setItem(MINE_KEY, data); }
+        catch (e) { try { data = c.toDataURL("image/jpeg", 0.86); mineMem = data; localStorage.setItem(MINE_KEY, data); } catch (e2) { } }
         if (!dead && mode === "mine") mine(data);
       };
       img.onerror = () => { URL.revokeObjectURL(url); text("Эта картинка не открылась", "попробуйте PNG или JPG"); };
@@ -354,8 +473,9 @@
       try {
         const sh = await root.Morph.fromImage(data, { max: 300, holo: false });
         if (dead || mode !== "mine") return;
-        last = performance.now(); cur = "mine";
-        stage.camera({ yaw: 0, pitch: 0, zoom: 1, spin: 0 });
+        last = performance.now(); cur = "mine"; mineShape = sh;
+        // владелец 01.12: «выбирается, но с ней потом ничего не происходит» — без своей камеры движок сам покачивает снимок
+        stage.camera(null);
         stage.show(sh, { transition: "rise" }); stage.setZoom(fit() * 0.95);
       } catch (e) { text("Эта картинка не открылась", "попробуйте PNG или JPG"); }
       mineUi();
@@ -386,7 +506,8 @@
     async function poll() {
       if (dead) return;
       if (mode === "music" && !document.hidden && root.core && core.call) {
-        try { vis = await core.call("mm_vis"); } catch (e) { vis = null; }
+        try { vis = await core.call("mm_vis", { ext: 1 }); } catch (e) { vis = null; }
+        npFetch();
       }
       if (!dead) setTimeout(poll, 140);
     }
@@ -399,13 +520,19 @@
         const e = b ? Math.min(1, (b[0] || 0) * 0.45 + (b[1] || 0) * 0.35 + (b[2] || 0) * 0.2) : 0;
         lvl += (e - lvl) * (e > lvl ? 0.5 : 0.15); avg += (e - avg) * 0.02;
         stage.setLevel(Math.min(1, lvl * 1.1));
-        if (was !== playing) { text(playing ? "" : "Включите музыку — частицы будут танцевать в такт", playing ? "" : "«Лира, включи радио» или раздел «Музыка»"); st(); }
-        // смена образа: раз в ~18 с, а на сильной доле после тихого места — сразу, разлётом
-        if (playing && since > 7 && e > 0.55 && e > avg * 1.9) show(pick(avail("music"), cur), "burst");
-        else if (since > (playing ? 18 : 26)) show(pick(avail("music"), cur), playing ? "swirl" : "soft");
+        if (was !== playing) { text(playing ? "" : "Включите музыку — частицы будут танцевать в такт", playing ? "" : npd ? "в любом плеере на компьютере или «Лира, включи радио»" : "«Лира, включи радио» или раздел «Музыка»"); st(); npPaint(); if (playing) npWake(); }
+        plasmaTick(t, lvl);
+        if (msub === "cover" && npd && npd.art) cover();          // обложка держится, пока играет трек; новый трек — новая
+        else {
+          if (msub === "cover" && coverShown) coverShown = "";
+          const set = avail(msub === "space" ? "space" : "music");
+          // смена образа: раз в ~18 с, а на сильной доле после тихого места — сразу, разлётом
+          if (playing && since > 7 && e > 0.55 && e > avg * 1.9) show(pick(set, cur), "burst");
+          else if (since > (playing ? 18 : 26)) show(pick(set, cur), playing ? "swirl" : "soft");
+        }
       } else if (mode === "calm") {
         stage.setLevel(0.06 + 0.04 * Math.sin(t * 0.7));
-        if (since > 16) show(pick(avail("calm"), cur), ["soft", "sweep"][Math.floor(Math.random() * 2)]);
+        if (since > 22) show(pick(avail("calm"), cur), ["soft", "sweep"][Math.floor(Math.random() * 2)]);
       } else if (mode === "breath") {
         const per = BREATH_IN + BREATH_OUT, k = t % per, inh = k < BREATH_IN;
         const f = inh ? k / BREATH_IN : 1 - (k - BREATH_IN) / BREATH_OUT, ease = 0.5 - 0.5 * Math.cos(Math.PI * f);
@@ -416,7 +543,8 @@
         stage.setLevel(0.07 + 0.05 * Math.sin(t * 0.5));
         if (since > hold) dream();
       } else if (mode === "mine") {
-        stage.setLevel(0.05 + 0.03 * Math.sin(t * 0.6));
+        stage.setLevel(0.06 + 0.05 * Math.sin(t * 0.6));
+        if (mineShape && since > 32) { last = performance.now(); stage.show(mineShape, { transition: pick(["swirl", "sweep", "burst"]) }); }
       } else if (mode === "radar") {
         stage.setLevel(0.05);
         if (news && since > hold) radarNext();
@@ -430,7 +558,7 @@
       const phone = /Android|iPhone|iPad/i.test(navigator.userAgent || ""), big = Math.min(host.clientWidth, host.clientHeight) > 600;
       stage = new root.Morph.Stage(cv, { count: opt.full ? (phone ? 60000 : 120000) : big ? 80000 : 42000, fps: phone ? 30 : 45, glow: 1,
         autoRotate: 0.35, interactive: false, touch: false, zoom: false, bg: [0, 0, 0] });
-    } catch (e) { cv.remove(); say.remove(); host.classList.remove("sc-host"); return null; }
+    } catch (e) { cv.remove(); say.remove(); np.remove(); pl.remove(); host.classList.remove("sc-host"); return null; }
     enter(mode); poll();
     timer = setInterval(tick, 50);
     return {
@@ -442,7 +570,7 @@
       stop() {
         if (dead) return; dead = true; clearInterval(timer);
         try { const gl = stage.gl, lose = gl && gl.getExtension("WEBGL_lose_context"); stage.destroy(); if (lose) lose.loseContext(); } catch (e) {}
-        cv.remove(); say.remove(); host.classList.remove("sc-host");
+        cv.remove(); say.remove(); np.remove(); pl.remove(); clearTimeout(npIdle); host.classList.remove("sc-host", "np"); host.removeEventListener("pointermove", npWake);
         document.removeEventListener("paste", onPaste); if (pickBtn) { pickBtn.remove(); file.remove(); }
       },
       get alive() { return !dead; },
@@ -461,11 +589,16 @@
     box.innerHTML = `<button type="button" aria-haspopup="menu" aria-expanded="false"><span class="ic"></span><span class="tx"></span>` +
       `<svg class="ch" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>` +
       `<button type="button" class="inf" aria-expanded="false" title="Как это работает" aria-label="Как это работает"><svg viewBox="0 0 24 24"><path d="M9.2 17.5h5.6M10 20.5h4M12 3.5a6 6 0 0 0-3.6 10.8c.6.5.8 1.1.8 1.8v.4h5.6v-.4c0-.7.3-1.3.8-1.8A6 6 0 0 0 12 3.5z"/><path d="M12 7.2v.01M9.7 9.4c.2-1.1 1.1-1.9 2.3-1.9" opacity=".7"/></svg></button><div class="sc-how" role="note"></div>` +
+      `<span class="ln" aria-hidden="true"></span>` +
       `<div class="sc-menu" role="menu">` +
       MODES.map((m, i) => (i === 3 ? "<hr>" : "") + `<button type="button" role="menuitemradio" data-m="${m}"><i>${svg(m)}</i><span><b>${LABEL[m]}</b><small>${HINT[m]}</small></span></button>`).join("") + `</div>`;
     const top = box.firstElementChild;
-    const inf = box.querySelector(".inf"), how = box.querySelector(".sc-how");
-    const paint = () => { top.querySelector(".ic").innerHTML = svg(cur); top.querySelector(".tx").textContent = LABEL[cur];
+    const inf = box.querySelector(".inf"), how = box.querySelector(".sc-how"), ln = box.querySelector(".ln");
+    // одна строка у лампочки — что это за режим (владелец 01.12: «„Сны“, „Покой“ — не очень понятно, чем отличаются»);
+    // в узком окне её нет — там хватает списка и лампочки
+    const fitLn = () => { ln.hidden = host.clientWidth < 560; };
+    if (root.ResizeObserver) new ResizeObserver(fitLn).observe(host);
+    const paint = () => { top.querySelector(".ic").innerHTML = svg(cur); top.querySelector(".tx").textContent = LABEL[cur]; ln.textContent = HINT[cur] || ""; fitLn();
       const h = HOW[cur] || ["", ""];
       how.innerHTML = `<h4>${svg(cur)}${LABEL[cur]}</h4><p></p><p class="k"></p><p class="f">${o.full ? "Esc или двойной щелчок — назад" : "⤢ — во весь экран, как заставка; Esc — назад"}</p>`;
       how.children[1].textContent = h[0]; how.children[2].textContent = h[1];

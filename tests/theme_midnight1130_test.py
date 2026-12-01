@@ -32,7 +32,7 @@ ok(':not(.st-vivid) .nt-fc.on { color: #1f2640; }' in th, "студия на т�
 # владелец 30.11: «первым рядом — 5 дизайнов: Небесный, Полночь, Фирменная, Туманность, Сияние — они самые главные»
 sk = (ROOT / "ui/assets/skins.js").read_text(encoding="utf-8")
 first = re.findall(r'\{ id: "(\w+)", name: "[^"]+", group: "([^"]+)"', sk)
-ok([i for i, _ in first[:5]] == ["neusky", "vision", "brand", "nebula", "aurora"] and {g for _, g in first[:5]} == {"Главные"}
-   and all(g != "Главные" for _, g in first[5:]), f"в «Оформлении» первым рядом — пять главных тем: {first[:6]}")
+ok([i for i, _ in first[:6]] == ["neusky", "vision", "brand", "neon", "nebula", "aurora"] and {g for _, g in first[:6]} == {"Главные"}
+   and all(g != "Главные" for _, g in first[6:]), f"в «Оформлении» первым рядом — главные темы, «Неон» сразу после «Фирменной» (01.12): {first[:7]}")
 print("ИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

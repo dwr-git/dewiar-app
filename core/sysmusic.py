@@ -1,0 +1,258 @@
+"""«Музыка из любого плеера» в «Образах» (владелец 01.12, 14:46–14:51: «я слушаю музыку в приложении… визуализация
+наверное не видит этого?»; «если мы сможем слышать музыку извне, было бы удобно и элементы управления музыкой стильно
+добавить… пауза, играть, следующий трек, предыдущий… на Убунте и Виндовс, а по-хорошему и на Мак»).
+
+Два куска, оба — только пока открыт режим «Музыка» (сцена спрашивает раз в ~0,14 с; перестала — через IDLE секунд всё
+закрывается само, микрофон и звук никто не держит):
+  • vis()  — полосы спектра того, что звучит на компьютере (audio_io.LoopbackCapture: Linux — монитор вывода по
+    умолчанию PulseAudio/PipeWire, Windows — WASAPI loopback). Только громкость по частотам: звук не записывается, не
+    распознаётся и никуда не уходит. Громкость системы разная — полосы нормируются сами (опора — недавний пик);
+  • now()  — что играет и кнопки: Linux — MPRIS (название, исполнитель, плеер, играет/пауза); Windows — медиа-клавиши
+    (название Windows сторонним программам без отдельной библиотеки не отдаёт — кнопки без названия); Mac — «Музыка»
+    и Spotify через AppleScript (кнопки; название — только если плеер уже открыт), звук компьютера на Mac без
+    отдельного драйвера не услышать — частицы там танцуют только под плеер Лиры.
+Свой плеер Лиры («Музыка», радио) главнее: играет он — его спектр и его кнопки (engine_mymusic.mm_vis)."""
+
+import logging
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+
+log = logging.getLogger("dewiar.sysmusic")
+
+IDLE = 4.0            # сцена не спрашивала столько секунд — закрываем звук компьютера
+RETRY = 60.0          # звук компьютера не открылся — не пробуем чаще
+QUIET = 0.0035        # ниже этой громкости (≈ −49 дБ) — тишина: «ничего не играет»
+WIN = os.name == "nt"
+MAC = os.uname().sysname == "Darwin" if hasattr(os, "uname") else False
+
+
+def bands(x, np, rate=16000, ref=None):
+    """Восемь полос спектра (≈60 Гц … 7,5 кГц, по логарифму) из отсчётов float -1..1 -> (полосы 0..1, пик в дБ).
+    ref — опорный пик (дБ): громкость системы бывает любой, полосы считаем от него, а не от «полной шкалы»."""
+    if x.size < 256:
+        return [0.0] * 8, -120.0
+    x = x[-2048:] * np.hanning(min(2048, x.size))
+    sp = np.abs(np.fft.rfft(x))
+    f = np.fft.rfftfreq(x.size, 1.0 / rate)
+    edges = [int(np.searchsorted(f, hz)) for hz in np.geomspace(60, 7500, 9)]
+    db = []
+    for a, b in zip(edges[:-1], edges[1:]):
+        e = float(sp[a:max(b, a + 1)].mean()) if b > a else 0.0
+        db.append(20 * np.log10(e + 1e-6))
+    peak = max(db)
+    top = max(peak, ref if ref is not None else peak)
+    return [float(max(0.0, min(1.0, (d - (top - 42)) / 46))) for d in db], peak
+
+
+class SysMusic:
+    def __init__(self, capture=None):
+        self._capture = capture          # фабрика LoopbackCapture (проверки подставляют свою)
+        self._lock = threading.Lock()
+        self._thread = None
+        self._asked = 0.0
+        self._fail_at = 0.0
+        self.error = ""
+        self.bands = [0.0] * 8
+        self.level = 0.0
+        self.playing = False
+        self._ref = None
+
+    # ---------- звук компьютера ----------
+
+    def available(self):
+        return not MAC
+
+    def vis(self):
+        """Полосы того, что звучит на компьютере -> {"playing", "bands", "src": "system"} или None (на этой системе нельзя
+        или звук не открылся — тогда сцена ждёт плеер Лиры, как раньше)."""
+        if not self.available():
+            return None
+        now = time.monotonic()
+        with self._lock:
+            self._asked = now
+            if self._thread is None and now - self._fail_at > RETRY:
+                self._thread = threading.Thread(target=self._run, name="sysmusic", daemon=True)
+                self._thread.start()
+            if self._thread is None:
+                return None
+        return {"playing": self.playing, "bands": [round(b, 3) for b in self.bands] if self.playing else [0.0] * 8,
+                "src": "system"}
+
+    def _open(self):
+        if self._capture:
+            return self._capture()
+        from audio_io import LoopbackCapture
+        return LoopbackCapture()
+
+    def _run(self):
+        import numpy as np
+        cap = None
+        try:
+            cap = self._open()
+            what = cap.open()
+            log.info("🎵 Образы слушают %s — только громкость по частотам, ничего не записывается", what)
+            buf = np.zeros(0, dtype=np.float32)
+            quiet_since, n = time.monotonic(), 0
+            while time.monotonic() - self._asked < IDLE:
+                chunk = cap.read()
+                if not chunk:
+                    time.sleep(0.03)
+                    continue
+                x = np.frombuffer(chunk, dtype=np.int16).astype(np.float32) / 32768.0
+                buf = np.concatenate([buf, x])[-4096:]
+                n += x.size
+                if n < 1600:                   # ~10 раз в секунду
+                    continue
+                n = 0
+                rms = float(np.sqrt(np.mean(buf[-1600:] ** 2)))
+                self.level = rms
+                b, peak = bands(buf, np, ref=self._ref)
+                # опора — недавний пик: громкая песня не «зашкаливает», тихая не пропадает; спадает ~1 дБ в секунду
+                self._ref = peak if self._ref is None else max(peak, self._ref - 0.1)
+                if rms >= QUIET:
+                    quiet_since = time.monotonic()
+                    self.playing = True
+                elif time.monotonic() - quiet_since > 1.5:   # пауза между песнями — не «выключили»
+                    self.playing = False
+                self.bands = b
+        except Exception as e:  # noqa: BLE001 — нет монитора вывода, нет soundcard, устройство заняли
+            self.error = str(e)[:200]
+            self._fail_at = time.monotonic()
+            log.info("🎵 Звук компьютера для «Образов» не открылся: %s", self.error)
+        finally:
+            if cap is not None:
+                try:
+                    cap.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            self.playing, self.bands, self._ref = False, [0.0] * 8, None
+            with self._lock:
+                self._thread = None
+
+    # ---------- что играет и кнопки ----------
+
+    def now(self, env=None):
+        """Что играет в чужом плеере -> {"title", "artist", "player", "status", "can": [...]} ; пустые поля — не знаем."""
+        out = {"title": "", "artist": "", "player": "", "status": "", "can": ["previous", "play_pause", "next"]}
+        if WIN or os.environ.get("DEWIAR_DRY_TOOLS"):
+            return out
+        if MAC:
+            return out
+        if not shutil.which("gdbus"):
+            return out
+        try:
+            from tools_media import _mpris_players, desktop_env
+            env = env or desktop_env()
+            players = _mpris_players(env)
+            best = None
+            for pl in players:
+                meta = mpris_meta(env, pl)
+                if meta and (best is None or meta["status"] == "Playing" and best["status"] != "Playing"):
+                    best = meta
+            if best:
+                out.update(best)
+                out["art"] = art_data(out.pop("art_src", ""))
+        except Exception:  # noqa: BLE001
+            log.debug("MPRIS: что играет", exc_info=True)
+        return out
+
+
+def _gdbus_get(env, player, iface, prop):
+    try:
+        return subprocess.run(["gdbus", "call", "--session", "--dest", player, "--object-path", "/org/mpris/MediaPlayer2",
+                               "--method", "org.freedesktop.DBus.Properties.Get", iface, prop],
+                              capture_output=True, text=True, env=env, timeout=2).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def parse_meta(meta_out, status_out="", ident_out=""):
+    """Ответы gdbus (Metadata, PlaybackStatus, Identity) -> {"title", "artist", "player", "status"}."""
+    def s(rx):                                       # gdbus печатает юникод как есть, экранирует только кавычки и «\\»
+        m = re.search(rx, meta_out or "")
+        return re.sub(r"\\(.)", r"\1", m.group(1)) if m else ""
+    title = s(r"'xesam:title': <'((?:[^'\\]|\\.)*)'>") or s(r"'xesam:title': <\"((?:[^\"\\]|\\.)*)\">")
+    artist = s(r"'xesam:artist': <\['((?:[^'\\]|\\.)*)'") or s(r"'xesam:artist': <\[\"((?:[^\"\\]|\\.)*)\"")
+    st = re.search(r"(Playing|Paused|Stopped)", status_out or "")
+    who = re.search(r"<'([^']*)'>", ident_out or "")
+    return {"title": title.strip(), "artist": artist.strip(), "player": who.group(1) if who else "",
+            "status": st.group(1) if st else "", "art_src": s(r"'mpris:artUrl': <'((?:[^'\\]|\\.)*)'>")}
+
+
+_ART = {}                 # адрес обложки -> data:URL (последние несколько)
+_ART_LOCK = threading.Lock()
+
+
+_ART_BUSY = set()
+
+
+def art_data(src, wait=False):
+    """Обложка из MPRIS (mpris:artUrl: file://… или https://…) -> небольшой data:URL или "". Скачанное — в
+    STATE_DIR/covers (по адресу), уменьшает mymusic.art_url; не дольше 4 с и не больше 4 МБ."""
+    src = str(src or "").strip()
+    if not src:
+        return ""
+    with _ART_LOCK:
+        if src in _ART:
+            return _ART[src]
+    from mymusic import art_url
+    path = ""
+    if src.startswith("file://"):
+        from urllib.parse import unquote, urlparse
+        path = unquote(urlparse(src).path)
+    elif src.startswith("https://") and not wait:
+        # скачать — в фоне (ответ сцене не ждёт сеть); следующий опрос (через 2,5 с) получит готовую
+        with _ART_LOCK:
+            if src in _ART_BUSY:
+                return ""
+            _ART_BUSY.add(src)
+
+        def get():
+            try:
+                art_data(src, wait=True)
+            finally:
+                with _ART_LOCK:
+                    _ART_BUSY.discard(src)
+        threading.Thread(target=get, name="cover", daemon=True).start()
+        return ""
+    elif src.startswith("https://"):
+        import hashlib
+        import urllib.request
+        from settings import STATE_DIR
+        d = STATE_DIR / "covers"
+        path = str(d / (hashlib.sha1(src.encode()).hexdigest()[:20] + ".img"))
+        if not os.path.exists(path):
+            try:
+                d.mkdir(parents=True, exist_ok=True)
+                with urllib.request.urlopen(urllib.request.Request(src, headers={"User-Agent": "Dewiar"}), timeout=4) as r:
+                    body = r.read(4 * 1024 * 1024 + 1)
+                if len(body) > 4 * 1024 * 1024:
+                    return ""
+                with open(path, "wb") as f:
+                    f.write(body)
+                old = sorted(d.glob("*.img"), key=lambda p: p.stat().st_mtime)[:-40]     # хранить последние 40
+                for p in old:
+                    p.unlink(missing_ok=True)
+            except Exception as e:  # noqa: BLE001
+                log.debug("обложка %s: %s", src[:80], e)
+                with _ART_LOCK:
+                    _ART[src] = ""                     # не скачалась — без обложки, не пробуем каждые 2,5 с
+                return ""
+    url = art_url(path) if path else ""
+    with _ART_LOCK:
+        if len(_ART) > 30:
+            _ART.clear()
+        _ART[src] = url
+    return url
+
+
+def mpris_meta(env, player):
+    meta = _gdbus_get(env, player, "org.mpris.MediaPlayer2.Player", "Metadata")
+    if not meta:
+        return None
+    return parse_meta(meta, _gdbus_get(env, player, "org.mpris.MediaPlayer2.Player", "PlaybackStatus"),
+                      _gdbus_get(env, player, "org.mpris.MediaPlayer2", "Identity"))
