@@ -124,7 +124,7 @@ function itemRow(it, withDate) {
   if (it.closed) el.classList.add("closed");
   $(".t span", el).textContent = it.type === "money" ? (it.title || it.category) : it.title || "";
   $(".t small", el).textContent = (withDate ? parseD(withDate).toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) + " · " : "") + sub;
-  if (it.type === "money") el.insertAdjacentHTML("beforeend", `<span class="amt ${it.kind === "income" ? "inc" : "exp"}">${it.kind === "income" ? "+" : "−"}${escH(fmtMoney(it.amount, it.currency))}</span>`);
+  if (it.type === "money") el.insertAdjacentHTML("beforeend", `<span class="amt ${it.kind === "income" ? "inc" : "exp"}">${it.kind === "income" ? "+" : "−"}${escH(fmtMoney(it.amount, it.currency))}${it.in_base != null ? `<small class="amt-base">≈ ${escH(fmtMoney(it.in_base, it.base))}</small>` : ""}</span>`);
   if (it.type === "reminder" && !it.done && it.id) {             // 28.10: из календаря — сменить время, текст, выключить
     el.classList.add("rem"); el.title = "Изменить";
     el.onclick = (ev) => { if (ev.target.closest(".remed, .x")) return; remEdit(el, it); };
@@ -349,9 +349,12 @@ async function loadMoney() {
   const main = sm.by_currency.find(c => c.currency === (calData && calData.currency)) || sm.by_currency[0] || { currency: (calData && calData.currency) || "BYN", income: 0, expense: 0, balance: 0, expense_cats: [] };
   const others = sm.by_currency.filter(c => c !== main);
   const extra = (k) => others.filter(c => c[k]).map(c => fmtMoney(c[k], c.currency)).join(" · ");
+  // другие валюты — уже внутри итога, по курсу на день записи (core/rates.py, 1.1.21): какие — строкой под суммой
+  const conv = (k) => { const l = (main.converted || []).filter(c => c.kind === k);
+    return l.length ? `<small>${main.approx ? "примерно: " : ""}с ${l.map(c => fmtMoney(c.sum, c.currency)).join(" · ")} по курсу</small>` : ""; };
   $("#mo-cards").innerHTML =
-    `<div class="mocard inc"><span>Доходы</span><b>${fmtMoney(main.income, main.currency)}</b>${extra("income") ? `<small>и ${extra("income")}</small>` : ""}</div>` +
-    `<div class="mocard exp"><span>Расходы</span><b>${fmtMoney(main.expense, main.currency)}</b>${extra("expense") ? `<small>и ${extra("expense")}</small>` : ""}</div>` +
+    `<div class="mocard inc"><span>Доходы</span><b>${fmtMoney(main.income, main.currency)}</b>${conv("income")}${extra("income") ? `<small>и ${extra("income")}</small>` : ""}</div>` +
+    `<div class="mocard exp"><span>Расходы</span><b>${fmtMoney(main.expense, main.currency)}</b>${conv("expense")}${extra("expense") ? `<small>и ${extra("expense")}</small>` : ""}</div>` +
     `<div class="mocard"><span>Остаток</span><b>${fmtMoney(main.balance, main.currency)}</b><small>${sm.count} ${plural(sm.count, "запись", "записи", "записей")}</small></div>`;
   const cats = main.expense_cats || [], mx = Math.max(1, ...cats.map(c => c.sum));
   $("#mo-cats").innerHTML = cats.length ? cats.map((c, i) => `<div class="mocat"><div><b>${escH(c.name)}</b><span>${fmtMoney(c.sum, main.currency)} · ${Math.round(100 * c.sum / Math.max(1, main.expense))}%</span></div>
@@ -369,7 +372,7 @@ async function loadMoney() {
   } else svg.style.display = "none";
   const box = $("#mo-list"); box.innerHTML = "";
   if (!list.length) box.innerHTML = `<p class="hint">Операций нет.</p>`;
-  list.slice(0, 200).forEach(x => box.appendChild(itemRow({ type: "money", id: x.id, kind: x.kind, amount: x.amount, currency: x.currency, title: x.note, category: x.category }, x.date)));
+  list.slice(0, 200).forEach(x => box.appendChild(itemRow({ type: "money", id: x.id, kind: x.kind, amount: x.amount, currency: x.currency, in_base: x.in_base, base: x.base, title: x.note, category: x.category }, x.date)));
   moCats();
   if (!$("#mo-date").value) $("#mo-date").value = isoD(new Date());
 }

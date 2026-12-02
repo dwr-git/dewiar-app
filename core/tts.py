@@ -608,7 +608,21 @@ if a.get("check"):
 if not ru:
     print("none"); sys.exit(3)
 want = "female" if a.get("gender") == "female" else "male"
-sp.Voice = next((v for v in ru if v[1] == want), ru[0])[0]
+# №1260: голос по полу и по номеру персонажа — разным героиням разные голоса системы (Ирина, Светлана…); один голос
+# бывает и в SAPI, и в OneCore — считаем по имени один раз
+seen, same = set(), []
+for v in ru:
+    try:
+        nm = str(v[0].GetDescription())
+    except Exception:
+        nm = str(len(seen))
+    if nm in seen:
+        continue
+    seen.add(nm)
+    if v[1] == want:
+        same.append(v)
+same = same or ru
+sp.Voice = same[int(a.get("slot") or 0) % len(same)][0]
 sp.Rate = int(a.get("rate") or 0)
 fmt = comtypes.client.CreateObject("SAPI.SpAudioFormat"); fmt.Type = 22
 ms = comtypes.client.CreateObject("SAPI.SpMemoryStream"); ms.Format = fmt
@@ -632,7 +646,9 @@ def _sapi_run(args, timeout):
 
 
 class SapiTTS:
-    """Windows: встроенные голоса системы (SAPI 5 и голоса OneCore — «Ирина», «Павел» в русской Windows).
+    """Windows: встроенные голоса системы (SAPI 5 и голоса OneCore — «Ирина», «Павел» в русской Windows). №1260 (02.12):
+    «в настройках персонажа голос изменить нельзя — на всех персонажах один голос»: брали первый голос нужного пола.
+    Теперь — по номеру персонажа (_slot, как у Vosk): героиням по очереди разные женские голоса системы, героям — мужские.
     Аварийный вариант, как eSpeak в Linux: без скачивания. Берём только русские голоса (язык 0x419). Всё общение
     с COM — в отдельном процессе (SAPI_PY)."""
     name = "Голос Windows"
@@ -657,7 +673,10 @@ class SapiTTS:
     def synth(self, text, voice_cfg, speed=1.0):
         import base64
         from speechnorm import speech_norm
-        args = {"text": speech_norm(text, latin=False) or text, "gender": voice_cfg.get("_gender") or "",
+        n = voice_cfg.get("_slot")
+        if not isinstance(n, int):
+            n = sum(ord(c) for c in str(voice_cfg.get("_pid", "")))
+        args = {"text": speech_norm(text, latin=False) or text, "gender": voice_cfg.get("_gender") or "", "slot": n,
                 "rate": max(-10, min(10, round((float(speed) - 1.0) * 10)))}
         r = _sapi_run(args, 60)
         if r.returncode != 0 or not (r.stdout or "").strip():

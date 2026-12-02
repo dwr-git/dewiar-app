@@ -161,6 +161,35 @@ async function handsTool(name, a) {
 /* Калькулятор модели (как tools.calc_eval на компьютере): числа, + - * / % ( ), 17% → 0.17, round abs min max sqrt,
    даты days_until / days_between / weekday / date_add. Свой разбор — без eval. */
 // Бюджет, лимит, «заложим 70 тысяч» — план, а не трата (как core/tools.py is_plan)
+// №1257 (02.12): «купил трубочку с кремом» — модель записала в «Красоту». Категорию по словам человека (как money.py на
+// компьютере) ставит программа, если названная моделью словами человека не подтверждается.
+const EXPENSE_CATS = [
+  ["Продукты", /продукт|магазин|еда|еду|хлеб|молок|овощ|фрукт|мяс|рыб|сыр|яйц|гипермаркет|евроопт|соседи|гиппо|корзин|трубочк|пирожн|пирож|торт|эклер|булоч|булк|выпечк|конфет|шоколад|сладост|мороженое|печень|вафл|круассан|пончик|йогурт|творог|кефир|колбас|сосиск|макарон|круп|сок(?![а-яё\w])|вод[уы] питьев|чипс/],
+  ["Кафе и рестораны", /кофе|кафе|ресторан|обед|ужин|завтрак|пицц|суши|бургер|шаурм|доставк\w* еды|бар(?![а-яё\w])|пиво/],
+  ["Транспорт", /такси|бензин|топлив|заправк|проезд|автобус|метро|маршрутк|парковк|поезд|билет на поезд|самолет|авиа|машин|шиномонтаж|ремонт машин/],
+  ["Дом и связь", /коммуналк|квартир|аренд|интернет|связ|телефон|мобильн|электричеств|газ(?![а-яё\w])|вод[аеу](?![а-яё\w])|свет(?![а-яё\w])|жкх|ремонт/],
+  ["Здоровье", /аптек|лекарств|врач|клиник|анализ|стоматолог|зуб|таблетк|витамин/],
+  ["Одежда", /одежд|обув|куртк|джинс|кроссовк|футболк|плать|рубашк/],
+  ["Развлечения", /кино|концерт|театр|подписк|игр[ауы]|netflix|spotify|музе|боулинг|отдых|отпуск|путешеств|отел/],
+  ["Подарки", /подар|цвет[ыо]|букет/],
+  ["Техника", /телефон новый|ноутбук|компьютер|наушник|техник|гаджет|видеокарт|монитор|телевизор|холодильник|пылесос|стиральн|микроволнов/],
+  ["Учёба", /курс[ыа]?(?![а-яё\w])|книг|учеб|обучен|репетитор|школ/],
+  ["Красота и спорт", /спортзал|фитнес|абонемент|парикмахер|стрижк|салон|маникюр|бассейн/],
+  ["Дети", /детск|ребенк|ребёнк|садик|игрушк|памперс/],
+  ["Животные", /корм|ветеринар|кошк|кот[ау]?(?![а-яё\w])|собак/]
+];
+function sureCat(text) { const t = String(text || "").toLowerCase().replace(/ё/g, "\u0435"); const c = EXPENSE_CATS.find(([, rx]) => rx.test(t)); return c ? c[0] : ""; }
+function moneyCat(a, said) {
+  const cat = String(a.category || "").trim();
+  if (a.kind === "income") return cat || "Доход";
+  const low = `${said} ${a.note || ""}`.toLowerCase().replace(/ё/g, "\u0435"), sure = sureCat(low);
+  if (!sure) return cat || "Разное";
+  const own = EXPENSE_CATS.find(([n]) => n.toLowerCase().startsWith(cat.toLowerCase().slice(0, 5)) && cat.length > 2);
+  if (cat && cat.toLowerCase() === sure.toLowerCase()) return cat;
+  if (cat && !own) return cat;                                   // своя категория человека («Хобби») — не трогаем
+  if (own && own[1].test(low)) return cat;                      // «шоколад в подарок» — «Подарки» подтверждается словами
+  return sure;
+}
 function isPlanMoney(t) {
   return /(?:^|[^а-яё])(?:бюджет|лимит)[а-яё]*\s+(?:на|для)(?![а-яё])|^\s*(?:бюджет|лимит|план)|заложи|запланир|планиру|(?:увелич|уменьш|повыш|сниж)[а-яё]*\s+(?:с|до)\s+\d/i.test(t || "")
     && !/из бюджета|потрат|купил|оплат|заплат|получил|пришл|зарплат/i.test(t || "");
@@ -414,7 +443,9 @@ async function runTool(name, a) {
     case "cancel_reminder": {
       const l = JSON.parse(D.alarms() || "[]"), q = String(a.id || "").toLowerCase();
       // пустой запрос совпал бы с первым же напоминанием — ищем по словам, только если они есть
-      const x = l.find(i => i.id === a.id) || (q.trim() ? l.find(i => i.title.toLowerCase().includes(q.trim())) : null);
+      // №1253 (02.12): list_reminders дал «a1796…qipd: завтра в 06:41 — Будильник», а отмена дважды ответила «такого нет» —
+      // модель передаёт id с хвостом строки или с «id »: ищем id внутри сказанного
+      const x = l.find(i => i.id === a.id) || (q.trim() ? l.find(i => String(i.id).length > 5 && q.includes(String(i.id).toLowerCase())) || l.find(i => i.title.toLowerCase().includes(q.trim())) : null);
       if (!x) return "Такого напоминания нет.";
       alarmCancelAll(x.id); syncSoon(); return `Отменено: ${x.title}.`;
     }
@@ -573,7 +604,7 @@ async function runTool(name, a) {
     case "money_add": {
       if (isPlanMoney(`${a.category || ""} ${a.note || ""}`)) return "Не записано: это план (бюджет, лимит), а не трата или доход. Запомни его как факт (remember), например «Бюджет на мебель — 65 тысяч рублей».";
       const m = money(); const x = { id: uid("m"), date: isoLocal(new Date()).slice(0, 10), kind: a.kind === "income" ? "income" : "expense", amount: +a.amount || 0,
-        currency: (a.currency || CUR).toUpperCase(), category: a.category || (a.kind === "income" ? "Доход" : "Разное"), note: a.note || "" };
+        currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "" };
       if (!x.amount) return "Ошибка: нет суммы."; m.push(x); saveMoney(m);
       try { famShareSpend(x); } catch (e) { plog("warn", "семья: " + e.message); }   // общий бюджет: расход — семье
       return `Записано: ${x.kind === "income" ? "+" : "−"}${x.amount} ${x.currency}, ${x.category}.`;

@@ -140,6 +140,7 @@ function fontApply() {
   const z = f > 1.02 ? Math.min(f, FONT_MAX) : 1;
   document.documentElement.style.zoom = z > 1 ? String(z) : "";
   document.documentElement.style.setProperty("--vz", String(z));   // app.css: высоты листов в vh делятся на него
+  if (typeof tabApply === "function") tabApply(true);              // планшет: место считается с увеличением (№1259)
 }
 fontApply();
 let appPaused = false;

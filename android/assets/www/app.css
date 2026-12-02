@@ -2091,7 +2091,7 @@ body.light #rem-health .rmst.bad i { background: rgba(154, 91, 0, .12); color: #
 
 /* ---------- планшет (tablet.js, телефон 0.9.32; отчёты 657, 658): меню разделов слева, разделы — панелью справа ----------
    body.tab — широкий экран (от 760×560), body.tab-wide — от 1100 px (панель рядом с разговором), body.pane — открыт раздел. */
-:root { --railw: 232px; --panew: min(560px, 44vw); }
+:root { --railw: 232px; --panew: min(560px, calc(44vw / var(--vzt, 1))); }   /* vw — с учётом увеличения шрифта (№1259) */
 #rail, .shx { display: none; }
 body.tab #rail { display: flex; flex-direction: column; gap: 4px; position: fixed; z-index: 12; left: 0; top: 0; bottom: 0; width: var(--railw);
   padding: 16px 12px calc(14px + var(--safe-b)); overflow-y: auto; overscroll-behavior: contain;
@@ -2127,7 +2127,7 @@ body.neu .rl-i.on { background: var(--glass); box-shadow: var(--press); }
 body.tab #top { left: var(--railw); }
 body.tab #b-apps { display: none; }
 body.tab #stage { left: var(--railw); }
-body.tab #bar { left: var(--railw); padding-left: max(18px, calc((100vw - var(--railw)) / 2 - 380px)); padding-right: max(18px, calc((100vw - var(--railw)) / 2 - 380px)); }
+body.tab #bar { left: var(--railw); padding-left: max(18px, calc((100vw / var(--vzt, 1) - var(--railw)) / 2 - 380px)); padding-right: max(18px, calc((100vw / var(--vzt, 1) - var(--railw)) / 2 - 380px)); }
 body.tab #dim { display: none; }
 
 /* раздел — панелью справа во всю высоту, с крестиком; планшет поуже — поверх разговора */
@@ -2136,7 +2136,7 @@ body.tab .sheet, body.tab .sheet.tall { top: 12px; bottom: 12px; right: 12px; le
   transform: translateX(calc(100% + 30px)); box-shadow: -24px 0 60px rgba(0,0,0,.35); }
 body.tab .sheet.on { transform: none; }
 body.tab .sheet:not(.on) { box-shadow: none; visibility: hidden; transition: transform .3s cubic-bezier(.2,.8,.2,1), visibility 0s .3s; }
-body.tab:not(.tab-wide) .sheet, body.tab:not(.tab-wide) .sheet.tall { width: calc(100vw - var(--railw) - 24px); }
+body.tab:not(.tab-wide) .sheet, body.tab:not(.tab-wide) .sheet.tall { width: calc(100vw / var(--vzt, 1) - var(--railw) - 24px); }
 body.tab .sheet .grab { display: none; }
 body.tab .shx { display: grid; place-items: center; position: sticky; top: 0; float: right; z-index: 2; width: 38px; height: 38px; margin: 0 -6px 0 10px;
   border: 0; border-radius: 50%; background: var(--frost); color: var(--ink); cursor: pointer; }
@@ -2158,7 +2158,7 @@ body.tab-wide.pane #stage #orbwrap { width: min(28vw, 30vh, 260px); }
    ограничить максимальную шириной, привести к порядку»). Полоса «облик слева, ответ справа» считала ширину от окна, а не
    от области правее меню: на мониторе 1900 точек ответу оставалось 270. Теперь всё — одной полосой до 1040 точек по центру
    области разговора: верхние кнопки, облик с ответом и поле ввода с кнопками; ответ — во всю свою колонку. */
-:root { --bandw: 1040px; --bandpad: max(24px, calc((100vw - var(--railw) - var(--bandw)) / 2)); }
+:root { --bandw: 1040px; --bandpad: max(24px, calc((100vw / var(--vzt, 1) - var(--railw) - var(--bandw)) / 2)); }
 @media (orientation: landscape) and (min-width: 700px) {
   body.tab #stage { padding: 0 var(--bandpad); grid-template-columns: minmax(200px, 340px) minmax(0, 1fr); column-gap: 48px; }
   body.tab #stage.quiet { grid-template-columns: minmax(0, 1fr) 0px; column-gap: 0; }
@@ -2170,7 +2170,7 @@ body.tab-wide.pane #stage #orbwrap { width: min(28vw, 30vh, 260px); }
   body.tab #top { padding-left: calc(var(--bandpad) - 12px); padding-right: calc(var(--bandpad) - 12px); }
 }
 /* раздел открыт рядом: разговор — колонкой до 680 точек по центру оставшегося места, поле ввода — той же ширины */
-body.tab-wide.pane { --bandpad: max(18px, calc((100vw - var(--railw) - var(--panew) - 24px - 760px) / 2)); }
+body.tab-wide.pane { --bandpad: max(18px, calc((100vw / var(--vzt, 1) - var(--railw) - var(--panew) - 24px - 760px) / 2)); }
 body.tab-wide.pane #stage #talk { max-width: 720px; margin: 0 auto; padding: 18px 22px 26px; }
 body.tab-wide.pane #bar { padding-left: var(--bandpad); padding-right: var(--bandpad); }
 body.tab-wide.pane #top { right: calc(var(--panew) + 24px); padding-left: 12px; padding-right: 12px; }

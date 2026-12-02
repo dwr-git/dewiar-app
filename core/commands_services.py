@@ -264,7 +264,7 @@ class ServicesCommands:
                     now = datetime.now()
                     return self.calendar_month(int(a.get("year") or now.year), int(a.get("month") or now.month))
                 if cmd == "money_list":
-                    return m.list(a.get("from"), a.get("to"))
+                    return m.list_view(a.get("from"), a.get("to"))
                 if cmd == "money_summary":
                     return m.summary(a.get("from"), a.get("to"))
                 if cmd == "money_add":

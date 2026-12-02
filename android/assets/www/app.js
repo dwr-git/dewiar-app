@@ -139,6 +139,7 @@ function fontApply() {
   const z = f > 1.02 ? Math.min(f, FONT_MAX) : 1;
   document.documentElement.style.zoom = z > 1 ? String(z) : "";
   document.documentElement.style.setProperty("--vz", String(z));   // app.css: высоты листов в vh делятся на него
+  if (typeof tabApply === "function") tabApply(true);              // планшет: место считается с увеличением (№1259)
 }
 fontApply();
 let appPaused = false;
@@ -229,6 +230,8 @@ const radio = (() => {
   N.on("sound_end", () => $$(".snd.play").forEach(x => x.classList.remove("play")));     // проба звука напоминаний доиграла
   N.on("radio", e => {
     st = { state: e.state, name: e.name || "", error: e.error || "", by: e.by || "" };
+    // №1253 (02.12, Samsung, Магадан): «не играет никакое радио» — в отчёте ни следа: отказ станции — в журнал
+    if (st.state === "error") plog("warn", `📻 ${st.name}: ${st.error}`);
     if (st.state === "paused" && st.by === "focus") focusAt = Date.now();
     waiters.splice(0).forEach(f => f(st));
     render();
@@ -575,6 +578,26 @@ plog("INFO", `— запуск приложения ${new Date().toLocaleDateStr
 addEventListener("pagehide", () => plogSave(true));
 document.addEventListener("visibilitychange", () => { if (document.hidden && plogT) plogSave(true); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) plogSave(true); });
+/* №1258 (02.12, OnePlus: «постоянно зависает… при нажатии „Обновить“ и при переходе между вкладками»): сторож Stall.java
+   замечает, что главный поток или страница не отвечают дольше 3 с, и оставляет запись; здесь — в журнал, с последним
+   нажатием человека перед этим (что было нажато — по тексту кнопки, без содержимого полей). */
+let lastTap = { t: 0, what: "" };
+try { lastTap = JSON.parse(localStorage.getItem("dw_tap") || "null") || lastTap; } catch (e) { }
+document.addEventListener("click", (e) => {
+  const el = e.target && e.target.closest ? e.target.closest("button, a, [data-app], [data-t], [onclick], .tab, .chip") : null;
+  if (!el) return;
+  const what = (el.getAttribute("aria-label") || el.dataset.app || el.textContent || el.id || el.tagName).replace(/\s+/g, " ").trim().slice(0, 40);
+  lastTap = { t: Date.now(), what }; try { localStorage.setItem("dw_tap", JSON.stringify(lastTap)); } catch (x) { }
+}, true);
+function stallNote() {
+  let st = null; try { st = D.pref ? JSON.parse(D.pref("stall_last") || "null") : null; } catch (e) { }
+  if (!st || !st.at) return;
+  try { D.setPref("stall_last", ""); } catch (e) { }
+  const tap = lastTap.t && lastTap.t <= st.at + 1000 && st.at - lastTap.t < 20000 ? `, за ${Math.max(0, Math.round((st.at - lastTap.t) / 1000))} с до этого нажали «${lastTap.what}»` : "";
+  plog("warn", `⏳ интерфейс не отвечал ${Math.round(st.ms / 1000)} с (${st.kind === "main" ? "Android" : "страница"}) в ${new Date(st.at).toTimeString().slice(0, 8)}${tap}${st.still ? "; окно закрыли, не дождавшись" : ""}`);
+}
+setTimeout(stallNote, 1500);
+N.on("resume", () => setTimeout(stallNote, 500));
 for (const [lv, fn] of [["INFO", "log"], ["WARNING", "warn"], ["ERROR", "error"]]) {
   const orig = (console[fn] || console.log).bind(console);
   console[fn] = (...a) => { try { plog(lv, ...a); } catch (e) { } orig(...a); };
@@ -3662,8 +3685,11 @@ function parseWhen(t, now = new Date(), again = false) {
   let dset = null;
   if (wdays) { t = wdays.t; dset = wdays.days; repeat = repNorm(dset); hasDay = true;
     if (repeat === "weekly") { const d = (dset[0] + 1) % 7; day = new Date(now); day.setDate(now.getDate() + ((d - now.getDay() + 7) % 7)); dset = null; } }
-  if (/послезавтра/.test(t)) { day.setDate(day.getDate() + 2); hasDay = true; }
-  else if (/завтра/.test(t)) { day.setDate(day.getDate() + 1); hasDay = true; }
+  // №1253 (02.12, 00:12: «разбуди завтра в 6:41» — встало на послезавтрашнее утро): до 4 утра «завтра» — наступающий день,
+  // после сна, то есть сегодняшняя дата (как core/when.py)
+  const night = now.getHours() < 4 ? 1 : 0;
+  if (/послезавтра/.test(t)) { day.setDate(day.getDate() + 2 - night); hasDay = true; }
+  else if (/завтра/.test(t)) { day.setDate(day.getDate() + 1 - night); hasDay = true; }
   for (const [k, v] of Object.entries(DOW)) {
     if (wdays) break;                                   // дни повтора уже из фразы («пн-чт», «кроме пятницы»)
     // «в следующий понедельник», «в ближайшую пятницу», «в эту среду», «на понедельник» (19.11, №897: «в следующий понедельник
@@ -3720,7 +3746,7 @@ function dayHalf(w, now = new Date()) {
 }
 const whenText = (d) => { const now = new Date(), tm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const dd = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
-  return dd === 0 ? "сегодня в " + tm : dd === 1 ? "завтра в " + tm : dd === 2 ? "послезавтра в " + tm : `${d.getDate()} ${MON[d.getMonth()]} в ${tm}`; };
+  return dd === 0 ? (now.getHours() < 4 && d.getHours() < 12 && d > now ? "утром в " : "сегодня в ") + tm : dd === 1 ? "завтра в " + tm : dd === 2 ? "послезавтра в " + tm : `${d.getDate()} ${MON[d.getMonth()]} в ${tm}`; };
 /* №563: сколько осталось — часами и минутами: «1 ч 27 мин», а не «87 мин» (как when.span на компьютере) */
 const spanRu = (mins) => { const t = Math.max(0, Math.round(mins)), h = Math.floor(t / 60), m = t % 60; return [h ? h + " ч" : "", m || !h ? m + " мин" : ""].filter(Boolean).join(" "); };
 const REP_RU = { daily: "каждый день", weekdays: "по будням", weekly: "каждую неделю" };
@@ -4302,7 +4328,8 @@ async function quick(text) {
       return { say: `Таймер на ${m[1]} ${m[2]}.` };                  // отсчёт — сразу под обликом (#tmrs), без карточки
     }
   }
-  if ((m = t.match(/^(?:поставь |заведи )?(?:будильник|разбуди меня)(.*)$/))) {
+  // №1253: «разбуди завтра в 6:41» (без «меня») из «Записать» уходило в «Идеи»
+  if ((m = t.match(/^(?:поставь |заведи )?(?:будильник|разбуди(?: меня| нас)?(?= |$))(.*)$/))) {
     const w = parseWhen(" в " + m[1].replace(/^\s*(на|в)\s+/, "").trim() + " ") || parseWhen(m[1]);
     if (w) { const x = addAlarm("Будильник", w.at, "alarm", w.repeat); return { say: `Будильник ${repRu(w.repeat) ? repRu(w.repeat) + ", " : ""}${whenText(w.at)}.`, card: alarmCard(x) }; }
   }
@@ -5026,6 +5053,35 @@ async function handsTool(name, a) {
 /* Калькулятор модели (как tools.calc_eval на компьютере): числа, + - * / % ( ), 17% → 0.17, round abs min max sqrt,
    даты days_until / days_between / weekday / date_add. Свой разбор — без eval. */
 // Бюджет, лимит, «заложим 70 тысяч» — план, а не трата (как core/tools.py is_plan)
+// №1257 (02.12): «купил трубочку с кремом» — модель записала в «Красоту». Категорию по словам человека (как money.py на
+// компьютере) ставит программа, если названная моделью словами человека не подтверждается.
+const EXPENSE_CATS = [
+  ["Продукты", /продукт|магазин|еда|еду|хлеб|молок|овощ|фрукт|мяс|рыб|сыр|яйц|гипермаркет|евроопт|соседи|гиппо|корзин|трубочк|пирожн|пирож|торт|эклер|булоч|булк|выпечк|конфет|шоколад|сладост|мороженое|печень|вафл|круассан|пончик|йогурт|творог|кефир|колбас|сосиск|макарон|круп|сок(?![а-яё\w])|вод[уы] питьев|чипс/],
+  ["Кафе и рестораны", /кофе|кафе|ресторан|обед|ужин|завтрак|пицц|суши|бургер|шаурм|доставк\w* еды|бар(?![а-яё\w])|пиво/],
+  ["Транспорт", /такси|бензин|топлив|заправк|проезд|автобус|метро|маршрутк|парковк|поезд|билет на поезд|самолет|авиа|машин|шиномонтаж|ремонт машин/],
+  ["Дом и связь", /коммуналк|квартир|аренд|интернет|связ|телефон|мобильн|электричеств|газ(?![а-яё\w])|вод[аеу](?![а-яё\w])|свет(?![а-яё\w])|жкх|ремонт/],
+  ["Здоровье", /аптек|лекарств|врач|клиник|анализ|стоматолог|зуб|таблетк|витамин/],
+  ["Одежда", /одежд|обув|куртк|джинс|кроссовк|футболк|плать|рубашк/],
+  ["Развлечения", /кино|концерт|театр|подписк|игр[ауы]|netflix|spotify|музе|боулинг|отдых|отпуск|путешеств|отел/],
+  ["Подарки", /подар|цвет[ыо]|букет/],
+  ["Техника", /телефон новый|ноутбук|компьютер|наушник|техник|гаджет|видеокарт|монитор|телевизор|холодильник|пылесос|стиральн|микроволнов/],
+  ["Учёба", /курс[ыа]?(?![а-яё\w])|книг|учеб|обучен|репетитор|школ/],
+  ["Красота и спорт", /спортзал|фитнес|абонемент|парикмахер|стрижк|салон|маникюр|бассейн/],
+  ["Дети", /детск|ребенк|ребёнк|садик|игрушк|памперс/],
+  ["Животные", /корм|ветеринар|кошк|кот[ау]?(?![а-яё\w])|собак/]
+];
+function sureCat(text) { const t = String(text || "").toLowerCase().replace(/ё/g, "\u0435"); const c = EXPENSE_CATS.find(([, rx]) => rx.test(t)); return c ? c[0] : ""; }
+function moneyCat(a, said) {
+  const cat = String(a.category || "").trim();
+  if (a.kind === "income") return cat || "Доход";
+  const low = `${said} ${a.note || ""}`.toLowerCase().replace(/ё/g, "\u0435"), sure = sureCat(low);
+  if (!sure) return cat || "Разное";
+  const own = EXPENSE_CATS.find(([n]) => n.toLowerCase().startsWith(cat.toLowerCase().slice(0, 5)) && cat.length > 2);
+  if (cat && cat.toLowerCase() === sure.toLowerCase()) return cat;
+  if (cat && !own) return cat;                                   // своя категория человека («Хобби») — не трогаем
+  if (own && own[1].test(low)) return cat;                      // «шоколад в подарок» — «Подарки» подтверждается словами
+  return sure;
+}
 function isPlanMoney(t) {
   return /(?:^|[^а-яё])(?:бюджет|лимит)[а-яё]*\s+(?:на|для)(?![а-яё])|^\s*(?:бюджет|лимит|план)|заложи|запланир|планиру|(?:увелич|уменьш|повыш|сниж)[а-яё]*\s+(?:с|до)\s+\d/i.test(t || "")
     && !/из бюджета|потрат|купил|оплат|заплат|получил|пришл|зарплат/i.test(t || "");
@@ -5279,7 +5335,9 @@ async function runTool(name, a) {
     case "cancel_reminder": {
       const l = JSON.parse(D.alarms() || "[]"), q = String(a.id || "").toLowerCase();
       // пустой запрос совпал бы с первым же напоминанием — ищем по словам, только если они есть
-      const x = l.find(i => i.id === a.id) || (q.trim() ? l.find(i => i.title.toLowerCase().includes(q.trim())) : null);
+      // №1253 (02.12): list_reminders дал «a1796…qipd: завтра в 06:41 — Будильник», а отмена дважды ответила «такого нет» —
+      // модель передаёт id с хвостом строки или с «id »: ищем id внутри сказанного
+      const x = l.find(i => i.id === a.id) || (q.trim() ? l.find(i => String(i.id).length > 5 && q.includes(String(i.id).toLowerCase())) || l.find(i => i.title.toLowerCase().includes(q.trim())) : null);
       if (!x) return "Такого напоминания нет.";
       alarmCancelAll(x.id); syncSoon(); return `Отменено: ${x.title}.`;
     }
@@ -5438,7 +5496,7 @@ async function runTool(name, a) {
     case "money_add": {
       if (isPlanMoney(`${a.category || ""} ${a.note || ""}`)) return "Не записано: это план (бюджет, лимит), а не трата или доход. Запомни его как факт (remember), например «Бюджет на мебель — 65 тысяч рублей».";
       const m = money(); const x = { id: uid("m"), date: isoLocal(new Date()).slice(0, 10), kind: a.kind === "income" ? "income" : "expense", amount: +a.amount || 0,
-        currency: (a.currency || CUR).toUpperCase(), category: a.category || (a.kind === "income" ? "Доход" : "Разное"), note: a.note || "" };
+        currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "" };
       if (!x.amount) return "Ошибка: нет суммы."; m.push(x); saveMoney(m);
       try { famShareSpend(x); } catch (e) { plog("warn", "семья: " + e.message); }   // общий бюджет: расход — семье
       return `Записано: ${x.kind === "income" ? "+" : "−"}${x.amount} ${x.currency}, ${x.category}.`;

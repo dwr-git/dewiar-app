@@ -195,6 +195,24 @@ def never_started_note(started, prods):
     return out
 
 
+def blocked_note(ui_log, core_log, prods):
+    """№1255 (02.12): «не запускается» — процессы работают, библиотеки в порядке, а журнал окна забит WinError 10053/10054
+    («программа на вашем компьютере разорвала подключение»): окно не получает свои файлы от самой Лиры, а ядро не достаёт
+    до dewiar.pro (10060). Так режет сетевой фильтр антивируса (тут — Dr.Web). ИТОГ говорит это сам."""
+    cut = sum(1 for x in ui_log if "10053" in x or "10054" in x)
+    if cut < 3:
+        return ""
+    av = next((p for p in prods or () if p.get("on") and p.get("kind") in AV_WHERE), None)
+    who = f"сетевой фильтр {AV_NAME[av['kind']]}" if av else "антивирус или сетевой фильтр"
+    out = (f" Окно не получает свои файлы: {who} рвёт соединения Лиры внутри компьютера ({cut} раз в журнале окна)"
+           " — добавьте папку программы в исключения")
+    if av:
+        out += f" ({AV_WHERE[av['kind']]})"
+        if av["kind"] == "drweb":
+            out += ", а в «SpIDer Gate» (проверка интернет-трафика) — исключите python.exe и pythonw.exe из папки программы"
+    return out + ", и перезапустите Dewiar."
+
+
 def works_in_core(mod, core_log):
     """Библиотека «не загрузилась» у диагностики, а в журнале ядра видно, что она работает (№464) -> пояснение или ""."""
     proof = {"onnx_asr": "GigaAM готов", "vosk_tts": "Vosk TTS готов", "vosk": "Имена (мгновенно)"}.get(mod)
@@ -317,7 +335,8 @@ def main():
     started = any((LOCAL / "logs" / n).is_file() and (LOCAL / "logs" / n).stat().st_size > 0 for n in ("core.log", "ui.log"))
     first = never_started_note(started, prods)
     libs = ("не загружаются: " + ", ".join(bad)) if bad else "библиотеки в порядке"
-    L.insert(2, "ИТОГ: " + (first + " " + libs[0].upper() + libs[1:] if first else libs) + av_note + net_note(core_log))
+    blk = blocked_note(tail(LOCAL / "logs" / "ui.log", 400), core_log, prods)
+    L.insert(2, "ИТОГ: " + (first + " " + libs[0].upper() + libs[1:] if first else libs) + av_note + (blk or net_note(core_log)))
     text = SECRET.sub(lambda m: m.group(1) + "***", "\n".join(L))
     out = desktop() / f"Dewiar — диагностика {dt.datetime.now():%Y-%m-%d %H-%M}.txt"
     out.write_text(text, encoding="utf-8-sig")                 # с BOM: старый Блокнот иначе читает как ANSI

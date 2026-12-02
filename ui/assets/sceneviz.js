@@ -72,6 +72,9 @@
   /* 02.12 (владелец, Ubuntu: «плазма — чёрный экран»): smoothstep с перевёрнутыми краями по стандарту GLSL не определён
      (у Mesa — NaN, весь кадр чёрный), а хэш в mediump переполнялся (fp16 до 65504 → inf → NaN). Края — по порядку,
      хэш — малыми числами, точность — highp, где есть */
+  // Плазма, 02.12 (владелец: «уступает Яндексу… мигание звёзд раздражает… у Яндекса и смена яркости, и размера, и
+  // плавание»): не шумовая текстура, а пять мягких светящихся капель цветов трека — сливаются, плавают по орбитам, каждая
+  // дышит своей полосой звука; всё облако чуть плывёт и меняет яркость с громкостью. Звёзд нет.
   const FSP = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -83,32 +86,34 @@ float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
             mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*n3(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s;}
+float blob(vec2 p,vec2 c,float r){vec2 d=p-c;return exp(-dot(d,d)/(r*r));}
 void main(){
- vec2 uv=(gl_FragCoord.xy-.5*uR)/min(uR.x,uR.y);uv.y-=.04;
- float t=uT*.11;
- vec3 p=vec3(uv*1.35,t);
- vec2 q=vec2(fbm(p),fbm(p+vec3(5.2,1.3,2.8)));
- vec2 r=vec2(fbm(p+vec3(2.2*q,0.)+vec3(1.7,9.2,t*.6)),fbm(p+vec3(2.2*q,0.)+vec3(8.3,2.8,-t*.5)));
- float f=fbm(p+vec3(2.6*r,t*.3));
- float a=atan(uv.y,uv.x);
- float d=length(uv*vec2(.92,1.05));
- float R=.235+.075*uB+.15*(f-.45)+.03*sin(a*3.+t*5.)+.025*sin(a*5.-t*3.7);
- float body=1.-smoothstep(R-.07,R+.10,d);
- float halo=exp(-max(d-R,0.)*6.)*.42;
- vec3 c=mix(uC0,uC1,smoothstep(.36,.64,f));
- c=mix(c,uC2,smoothstep(.45,.85,length(q)*.9));
- c=mix(c,uC3,smoothstep(.62,.95,r.x)*.55);
- float vein=pow(max(0.,1.-abs(f-.52)*3.2),5.)*(.35+uM*.9);
- float core=exp(-d*d*14.)*(.10+uB*.3);
- vec3 col=c*(body*(.30+.85*f*f*1.6)+halo*.6)+vein*body*mix(c,vec3(1.),.45)*.5+core*mix(c,vec3(1.),.3);
- vec3 bg=mix(uC0*.10,uC2*.12,clamp(uv.y+.55,0.,1.))+uC1*.05*fbm(vec3(uv*2.,t*.5));
- col=bg*(1.-body)+col;
- vec2 sc=gl_FragCoord.xy/7.,g=floor(sc),l=fract(sc)-.5;float s=h3(vec3(g,7.));
- vec2 o=vec2(h3(vec3(g,3.)),h3(vec3(g,5.)))-.5;l-=o*.55;
- if(s>.985){float tw=.5+.5*sin(uT*(1.2+s*30.)+s*90.);col+=vec3(.9,.92,1.)*(1.-smoothstep(.0,.32,length(l)))*tw*(.35+uH*.7)*(1.-body*.8);}
- col*=.9+.15*uE;
- col=1.-exp(-col*1.35);
- float lu=dot(col,vec3(.3,.55,.15));col=clamp(mix(vec3(lu),col,1.45),0.,1.);
+ vec2 uv=(gl_FragCoord.xy-.5*uR)/min(uR.x,uR.y);uv.y-=.03;
+ float t=uT;
+ vec2 w=vec2(n3(vec3(uv*1.6,t*.09)),n3(vec3(uv*1.6+7.3,t*.08)))-.5;
+ vec2 p=uv+w*(.10+.06*uM);
+ vec2 o=.055*vec2(sin(t*.21),cos(t*.17));
+ float S=(.84+.16*uE+.04*sin(t*.6))*(.92+.16*uB);
+ float F=0.;vec3 C=vec3(0.);
+ vec3 cs[5];cs[0]=uC0;cs[1]=uC1;cs[2]=uC2;cs[3]=uC3;cs[4]=mix(uC1,uC2,.5);
+ float lv[5];lv[0]=uB;lv[1]=uM;lv[2]=uH;lv[3]=uE;lv[4]=(uB+uH)*.5;
+ for(int i=0;i<5;i++){
+  float fi=float(i),ph=fi*1.2566;
+  float orb=(.12+.04*fi)*S;
+  vec2 c=o+orb*vec2(cos(t*(.11+.023*fi)+ph),sin(t*(.13+.019*fi)+ph*1.3));
+  float r=(.15-.012*fi)*S*(1.+.4*lv[i]);
+  float k=blob(p,c,r);
+  F+=k;C+=cs[i]*k;
+ }
+ vec3 col=C/max(F,1e-3);
+ float body=smoothstep(.18,1.05,F);
+ float glow=1.-exp(-F*.9);
+ vec3 lit=col*(body*(.5+.5*uE+.12*sin(t*.4))+glow*.32);
+ lit+=mix(col,vec3(1.),.4)*pow(clamp(F-1.,0.,2.)*.5,2.)*(.18+.4*uB);
+ vec3 bg=mix(uC0*.07,uC2*.09,clamp(uv.y+.6,0.,1.))*(1.-body*.6);
+ col=bg+lit;
+ col=1.-exp(-col*1.25);
+ float lu=dot(col,vec3(.3,.55,.15));col=clamp(mix(vec3(lu),col,1.5),0.,1.);
  gl_FragColor=vec4(col,1.);
 }`;
   function Plasma(cv) {

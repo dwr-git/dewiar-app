@@ -87,10 +87,21 @@ function tabSheets() {
   }
   if (k !== tabCur) { tabCur = k; if (tabOn()) tabRender(); }
 }
+/* №1259, №485 (02.12, складной Samsung и планшет лёжа): меню наезжало на «Настройки», а разговор сжимался в столбик по
+   букве. Две причины: (1) системный «Размер шрифта» — приложение увеличено (zoom на html, №813), а медиазапросы и 100vw
+   считают ширину без него: экран 770 точек «планшет», а места на деле как у 670; (2) лёжа на узком планшете облик и
+   разговор ставились рядом даже там, где разговору оставалось 100 точек. Теперь ширина — с учётом увеличения, и лёжа
+   раскладка планшета — только от 1000 точек (места хватает на облик и разговор рядом); уже — как телефон лёжа. */
+function tabZoom() { return (parseFloat(document.documentElement.style.zoom) || 1) * (document.body.classList.contains("senior") ? 1.12 : 1); }
+function tabFits() {
+  const z = tabZoom(), w = innerWidth / z, h = innerHeight / z;
+  return { on: w >= 760 && h >= 560 && (w <= h || w >= 1000), wide: w >= 1100 };
+}
 function tabApply() {
-  const on = TAB_MQ.matches;
+  const f = tabFits(), on = f.on;
+  if (on === tabOn() && (on && f.wide) === document.body.classList.contains("tab-wide") && arguments.length) return;
   document.body.classList.toggle("tab", on);
-  document.body.classList.toggle("tab-wide", on && TAB_WIDE.matches);
+  document.body.classList.toggle("tab-wide", on && f.wide);
   if (on) { tabSig = ""; tabRender(); }
   tabSheets();
 }
@@ -107,6 +118,7 @@ function tabApply() {
   ["#b-close", "#b-apps"].forEach(id => { const b = $(id); if (b) mb.observe(b, { attributes: true, attributeFilter: ["class", "hidden"] }); });
   (TAB_MQ.addEventListener ? TAB_MQ.addEventListener("change", tabApply) : TAB_MQ.addListener(tabApply));
   (TAB_WIDE.addEventListener ? TAB_WIDE.addEventListener("change", tabApply) : TAB_WIDE.addListener(tabApply));
+  let rt = 0; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => tabApply(true), 150); });   // поворот, окно, шрифт
   tabApply();
 })();
 

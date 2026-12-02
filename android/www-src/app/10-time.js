@@ -47,8 +47,11 @@ function parseWhen(t, now = new Date(), again = false) {
   let dset = null;
   if (wdays) { t = wdays.t; dset = wdays.days; repeat = repNorm(dset); hasDay = true;
     if (repeat === "weekly") { const d = (dset[0] + 1) % 7; day = new Date(now); day.setDate(now.getDate() + ((d - now.getDay() + 7) % 7)); dset = null; } }
-  if (/послезавтра/.test(t)) { day.setDate(day.getDate() + 2); hasDay = true; }
-  else if (/завтра/.test(t)) { day.setDate(day.getDate() + 1); hasDay = true; }
+  // №1253 (02.12, 00:12: «разбуди завтра в 6:41» — встало на послезавтрашнее утро): до 4 утра «завтра» — наступающий день,
+  // после сна, то есть сегодняшняя дата (как core/when.py)
+  const night = now.getHours() < 4 ? 1 : 0;
+  if (/послезавтра/.test(t)) { day.setDate(day.getDate() + 2 - night); hasDay = true; }
+  else if (/завтра/.test(t)) { day.setDate(day.getDate() + 1 - night); hasDay = true; }
   for (const [k, v] of Object.entries(DOW)) {
     if (wdays) break;                                   // дни повтора уже из фразы («пн-чт», «кроме пятницы»)
     // «в следующий понедельник», «в ближайшую пятницу», «в эту среду», «на понедельник» (19.11, №897: «в следующий понедельник
@@ -105,7 +108,7 @@ function dayHalf(w, now = new Date()) {
 }
 const whenText = (d) => { const now = new Date(), tm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const dd = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
-  return dd === 0 ? "сегодня в " + tm : dd === 1 ? "завтра в " + tm : dd === 2 ? "послезавтра в " + tm : `${d.getDate()} ${MON[d.getMonth()]} в ${tm}`; };
+  return dd === 0 ? (now.getHours() < 4 && d.getHours() < 12 && d > now ? "утром в " : "сегодня в ") + tm : dd === 1 ? "завтра в " + tm : dd === 2 ? "послезавтра в " + tm : `${d.getDate()} ${MON[d.getMonth()]} в ${tm}`; };
 /* №563: сколько осталось — часами и минутами: «1 ч 27 мин», а не «87 мин» (как when.span на компьютере) */
 const spanRu = (mins) => { const t = Math.max(0, Math.round(mins)), h = Math.floor(t / 60), m = t % 60; return [h ? h + " ч" : "", m || !h ? m + " мин" : ""].filter(Boolean).join(" "); };
 const REP_RU = { daily: "каждый день", weekdays: "по будням", weekly: "каждую неделю" };

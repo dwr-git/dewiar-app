@@ -102,7 +102,10 @@ def region_currency(default="RUB"):
 RUB_WORD = r"руб\w*|р\b"              # просто «рубли» не задают валюту: берётся валюта по умолчанию (настройки или пояс)
 
 EXPENSE_CATS = [
-    ("Продукты", r"продукт|магазин|еда|еду|хлеб|молок|овощ|фрукт|мяс|рыб|сыр|яйц|гипермаркет|евроопт|соседи|гиппо|корзин"),
+    # №1257 (02.12): «купил трубочку с кремом» — модель записала в «Красоту»: сладкое и выпечка — тоже еда
+    ("Продукты", r"продукт|магазин|еда|еду|хлеб|молок|овощ|фрукт|мяс|рыб|сыр|яйц|гипермаркет|евроопт|соседи|гиппо|корзин|"
+                 r"трубочк|пирожн|пирож|торт|эклер|булоч|булк|выпечк|конфет|шоколад|сладост|мороженое|печень|вафл|круассан|пончик|"
+                 r"йогурт|творог|кефир|колбас|сосиск|макарон|круп|сок\b|вод[уы] питьев|чипс"),
     ("Кафе и рестораны", r"кофе|кафе|ресторан|обед|ужин|завтрак|пицц|суши|бургер|шаурм|доставк\w* еды|бар\b|пиво"),
     ("Транспорт", r"такси|бензин|топлив|заправк|проезд|автобус|метро|маршрутк|парковк|поезд|билет на поезд|самолет|авиа|машин|шиномонтаж|ремонт машин"),
     ("Дом и связь", r"коммуналк|квартир|аренд|интернет|связ|телефон|мобильн|электричеств|газ\b|вод[аеу]\b|свет\b|жкх|ремонт"),
@@ -240,6 +243,13 @@ def _currency(text, default):
         if re.search(rx, t):
             return code
     return default
+
+
+def sure_category(text, kind="expense"):
+    """Категория по словам человека, если она однозначна (ключевые слова), иначе "" (№1257: модель назвала «Красоту»
+    трубочке с кремом — слова человека главнее её догадки)."""
+    c = _category(text or "", kind)
+    return "" if c == "Другое" else c
 
 
 def _category(text, kind):
@@ -433,6 +443,7 @@ class Money:
         self.items = self._load()
         self.on_add = None                                # новая запись -> (семейный бюджет, engine.py)
         self.on_delete = None                             # запись удалена (в т. ч. «отмени последнюю трату») -> семье
+        self.rates = None                                 # курсы (rates.Rates) — пересчёт других валют в итогах (1.1.21)
 
     def _load(self):
         try:
@@ -571,30 +582,70 @@ class Money:
                 break
         return out
 
+    def _in_base(self, x, base):
+        """Запись в валюте человека: (валюта, сумма, пересчитана ли, курс точный ли). Курса нет — как есть."""
+        c = x["currency"]
+        if c == base or not getattr(self, "rates", None):
+            return c, x["amount"], False, True
+        r, exact = self.rates.rate(c, base, x.get("date") or "")
+        if r is None:
+            return c, x["amount"], False, True
+        return base, round(x["amount"] * r, 2), True, exact
+
+    def list_view(self, start=None, end=None):
+        """Записи для студии: у записи в другой валюте — ещё in_base (сумма в валюте человека) и approx."""
+        base, out = self.currency(), []
+        if getattr(self, "rates", None):
+            self.rates.fresh()
+        for x in self.list(start, end):
+            y = dict(x)
+            c, v, conv, exact = self._in_base(x, base)
+            if conv:
+                y.update(in_base=v, base=base, approx=not exact)
+            out.append(y)
+        return out
+
     def summary(self, start=None, end=None):
-        """Итоги за период: по каждой валюте — доходы, расходы, остаток и категории; days — по дням, только для
-        первой валюты по алфавиту (валюты не складываем)."""
+        """Итоги за период: по каждой валюте — доходы, расходы, остаток и категории; days — по дням для первой.
+        С 1.1.21 (владелец 02.12: «рубли и доллары будут нормально считаться?») траты в других валютах пересчитаны в
+        валюту человека по курсу на день траты (rates.py) и входят в её итоги и категории; в её записи — converted
+        (что пересчитано: валюта, вид, исходная сумма, сумма в валюте человека) и approx (курс не на тот день). Курса
+        нет — валюта отдельной записью, как раньше. Валюта человека — первой."""
         items = self.list(start, end)
-        tot, cats = {}, {}
+        base = self.currency()
+        if getattr(self, "rates", None):
+            self.rates.fresh()
+        tot, cats, conv, approx, rows = {}, {}, {}, False, []
         for x in items:
-            k = (x["kind"], x["currency"])
-            tot[k] = tot.get(k, 0) + x["amount"]
-            ck = (x["kind"], x["currency"], x["category"])
-            cats[ck] = cats.get(ck, 0) + x["amount"]
-        curs = sorted({c for _, c in tot}) or [self.currency()]
+            c, v, was, exact = self._in_base(x, base)
+            rows.append((x, c, v))
+            if was:
+                e = conv.setdefault((x["kind"], x["currency"]), [0, 0])
+                e[0] += x["amount"]; e[1] += v
+                approx = approx or not exact
+            k = (x["kind"], c)
+            tot[k] = tot.get(k, 0) + v
+            ck = (x["kind"], c, x["category"])
+            cats[ck] = cats.get(ck, 0) + v
+        curs = sorted({c for _, c in tot}, key=lambda c: (c != base, c)) or [base]
         by_cur = []
         for c in curs:
             inc, exp = round(tot.get(("income", c), 0), 2), round(tot.get(("expense", c), 0), 2)
-            by_cur.append({"currency": c, "income": inc, "expense": exp, "balance": round(inc - exp, 2),
-                           "expense_cats": sorted([{"name": n, "sum": round(v, 2)} for (k, cc, n), v in cats.items()
-                                                   if k == "expense" and cc == c], key=lambda x: -x["sum"]),
-                           "income_cats": sorted([{"name": n, "sum": round(v, 2)} for (k, cc, n), v in cats.items()
-                                                  if k == "income" and cc == c], key=lambda x: -x["sum"])})
+            one = {"currency": c, "income": inc, "expense": exp, "balance": round(inc - exp, 2),
+                   "expense_cats": sorted([{"name": n, "sum": round(v, 2)} for (k, cc, n), v in cats.items()
+                                           if k == "expense" and cc == c], key=lambda x: -x["sum"]),
+                   "income_cats": sorted([{"name": n, "sum": round(v, 2)} for (k, cc, n), v in cats.items()
+                                          if k == "income" and cc == c], key=lambda x: -x["sum"])}
+            if c == base and conv:
+                one["converted"] = [{"currency": cc, "kind": k, "sum": round(a, 2), "in_base": round(b, 2)}
+                                    for (k, cc), (a, b) in sorted(conv.items())]
+                one["approx"] = approx
+            by_cur.append(one)
         days = {}
-        for x in items:
-            if x["currency"] == curs[0]:
+        for x, c, v in rows:
+            if c == curs[0]:
                 d = days.setdefault(x["date"], {"income": 0, "expense": 0})
-                d[x["kind"]] = round(d[x["kind"]] + x["amount"], 2)
+                d[x["kind"]] = round(d[x["kind"]] + v, 2)
         return {"from": str(start or ""), "to": str(end or ""), "count": len(items), "by_currency": by_cur, "days": days}
 
     def answer(self, q):
@@ -615,7 +666,11 @@ class Money:
                 continue
             if q["kind"] in ("expense", "both") and c["expense"]:
                 top = ", ".join(f"{x['name'].lower()} {fmt(x['sum'], c['currency'])}" for x in c["expense_cats"][:3])
-                parts.append(f"расходы {fmt(c['expense'], c['currency'])}" + (f" (больше всего: {top})" if top else ""))
+                cv = [x for x in c.get("converted") or [] if x["kind"] == "expense"]
+                cvs = (f"{'примерно, ' if c.get('approx') else ''}с пересчётом "
+                       + ", ".join(fmt(x["sum"], x["currency"]) for x in cv) + " по курсу") if cv else ""
+                parts.append(f"расходы {fmt(c['expense'], c['currency'])}" + (f" (больше всего: {top})" if top else "")
+                             + (f" — {cvs}" if cvs else ""))
             if q["kind"] in ("income", "both") and c["income"]:
                 parts.append(f"доходы {fmt(c['income'], c['currency'])}")
             if q["kind"] == "both":

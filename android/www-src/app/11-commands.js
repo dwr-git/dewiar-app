@@ -240,7 +240,8 @@ async function quick(text) {
       return { say: `Таймер на ${m[1]} ${m[2]}.` };                  // отсчёт — сразу под обликом (#tmrs), без карточки
     }
   }
-  if ((m = t.match(/^(?:поставь |заведи )?(?:будильник|разбуди меня)(.*)$/))) {
+  // №1253: «разбуди завтра в 6:41» (без «меня») из «Записать» уходило в «Идеи»
+  if ((m = t.match(/^(?:поставь |заведи )?(?:будильник|разбуди(?: меня| нас)?(?= |$))(.*)$/))) {
     const w = parseWhen(" в " + m[1].replace(/^\s*(на|в)\s+/, "").trim() + " ") || parseWhen(m[1]);
     if (w) { const x = addAlarm("Будильник", w.at, "alarm", w.repeat); return { say: `Будильник ${repRu(w.repeat) ? repRu(w.repeat) + ", " : ""}${whenText(w.at)}.`, card: alarmCard(x) }; }
   }

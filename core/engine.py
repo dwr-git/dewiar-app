@@ -292,6 +292,8 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         from money import Money
         from settings import CONFIG_DIR as _CFG
         self.money = Money(_CFG / "money.json", self.workspace, self._default_currency)
+        from rates import Rates
+        self.money.rates = Rates(_CFG / "rates.json")       # другие валюты — в итогах по курсу на день траты
         self.toolbox.hooks["money"] = self.money
         from care import Care
         self.care = Care(STATE_DIR / "care.json")        # «Заботливая память»: прошло важное — спросить, как прошло (care.py)
@@ -998,6 +1000,20 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
             return i18n.resolve(self.s.get("ui", "lang"))
         except Exception:  # noqa: BLE001
             return "ru"
+
+    def _fast_confirm(self, ask, calls, results, said=""):
+        """Итог простого действия без второго круга модели (core/fast_confirm.py) — по-русски и в роде персонажа; программа
+        на другом языке — "" (скажет модель)."""
+        try:
+            import i18n
+            if i18n.resolve(self.s.get("ui", "lang")) != i18n.SOURCE:
+                return ""
+            from fast_confirm import confirm
+            out = confirm(ask, calls, results, said)
+            return self._g(out) if out else ""
+        except Exception:  # noqa: BLE001 — не вышло — как раньше, модель
+            log.debug("fast_confirm", exc_info=True)
+            return ""
 
     def _g(self, text):
         """«Выключил музыку» → «Выключила музыку» у Лиры, Эвы и других героинь (только речь самого ассистента); программа

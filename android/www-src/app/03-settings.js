@@ -136,6 +136,26 @@ plog("INFO", `— запуск приложения ${new Date().toLocaleDateStr
 addEventListener("pagehide", () => plogSave(true));
 document.addEventListener("visibilitychange", () => { if (document.hidden && plogT) plogSave(true); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) plogSave(true); });
+/* №1258 (02.12, OnePlus: «постоянно зависает… при нажатии „Обновить“ и при переходе между вкладками»): сторож Stall.java
+   замечает, что главный поток или страница не отвечают дольше 3 с, и оставляет запись; здесь — в журнал, с последним
+   нажатием человека перед этим (что было нажато — по тексту кнопки, без содержимого полей). */
+let lastTap = { t: 0, what: "" };
+try { lastTap = JSON.parse(localStorage.getItem("dw_tap") || "null") || lastTap; } catch (e) { }
+document.addEventListener("click", (e) => {
+  const el = e.target && e.target.closest ? e.target.closest("button, a, [data-app], [data-t], [onclick], .tab, .chip") : null;
+  if (!el) return;
+  const what = (el.getAttribute("aria-label") || el.dataset.app || el.textContent || el.id || el.tagName).replace(/\s+/g, " ").trim().slice(0, 40);
+  lastTap = { t: Date.now(), what }; try { localStorage.setItem("dw_tap", JSON.stringify(lastTap)); } catch (x) { }
+}, true);
+function stallNote() {
+  let st = null; try { st = D.pref ? JSON.parse(D.pref("stall_last") || "null") : null; } catch (e) { }
+  if (!st || !st.at) return;
+  try { D.setPref("stall_last", ""); } catch (e) { }
+  const tap = lastTap.t && lastTap.t <= st.at + 1000 && st.at - lastTap.t < 20000 ? `, за ${Math.max(0, Math.round((st.at - lastTap.t) / 1000))} с до этого нажали «${lastTap.what}»` : "";
+  plog("warn", `⏳ интерфейс не отвечал ${Math.round(st.ms / 1000)} с (${st.kind === "main" ? "Android" : "страница"}) в ${new Date(st.at).toTimeString().slice(0, 8)}${tap}${st.still ? "; окно закрыли, не дождавшись" : ""}`);
+}
+setTimeout(stallNote, 1500);
+N.on("resume", () => setTimeout(stallNote, 500));
 for (const [lv, fn] of [["INFO", "log"], ["WARNING", "warn"], ["ERROR", "error"]]) {
   const orig = (console[fn] || console.log).bind(console);
   console[fn] = (...a) => { try { plog(lv, ...a); } catch (e) { } orig(...a); };

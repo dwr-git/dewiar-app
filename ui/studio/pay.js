@@ -44,10 +44,14 @@ async function pyMoLoad() {
       typeof calData !== "undefined" && calData ? Promise.resolve(calData) : core.call("calendar_month", {}).catch(() => null)]);
     const cur = (cal && cal.currency) || (sm.by_currency[0] && sm.by_currency[0].currency) || "";
     const main = sm.by_currency.find(c => c.currency === cur) || sm.by_currency[0] || { currency: cur, income: 0, expense: 0, expense_cats: [] };
-    PY.mo = { main, cur: main.currency || cur, list: list.filter(x => x.currency === (main.currency || cur)), others: sm.by_currency.filter(c => c !== main && c.expense) };
+    PY.mo = { main, cur: main.currency || cur, list: list.filter(x => pyIn(x, main.currency || cur)), others: sm.by_currency.filter(c => c !== main && c.expense) };
   } catch (e) { PY.mo = null; }
 }
 const pyCash = (n, cur) => (typeof fmtMoney === "function" && cur ? fmtMoney(n, cur) : pyMoney(n));
+// другая валюта (1.1.21, владелец 02.12: «рубли и доллары будут нормально считаться?») — в итогах по курсу на день траты:
+// core пересчитал (money.list_view → in_base), здесь запись своей валюты или пересчитанная в неё
+const pyIn = (x, cur) => x.currency === cur || (x.in_base != null && x.base === cur);
+const pyAmt = (x) => (x.in_base != null ? x.in_base : x.amount);
 function pyMoBlock() {
   const mo = PY.mo; if (!mo) return "";
   const m = mo.main, now = new Date(), cats = m.expense_cats || [], top = cats.slice(0, 6), rest = cats.slice(6).reduce((a, c) => a + c.sum, 0);
@@ -57,11 +61,11 @@ function pyMoBlock() {
       <em>${pyCash(c.sum, mo.cur)}</em><span class="py-mo-bar"><i style="width:${Math.max(3, 100 * c.sum / mx)}%; --c: var(--ser-${i % 8 + 1})"></i></span></li>`).join("")
     : `<li class="py-mo-none">Трат за ${PY_MONF[now.getMonth()].toLowerCase()} пока нет — скажите Лире «купил продукты за 25» или запишите здесь.</li>`;
   const opsHtml = ops.map(x => `<li class="${x.kind === "income" ? "in" : ""}"><span><b>${escH(x.note || x.category || (x.kind === "income" ? "Доход" : "Трата"))}</b>
-      <small>${pyDay(x.date)}${x.note && x.category ? " · " + escH(x.category) : ""}</small></span><em>${x.kind === "income" ? "+" : "−"}${pyCash(x.amount, mo.cur)}</em></li>`).join("");
+      <small>${pyDay(x.date)}${x.note && x.category ? " · " + escH(x.category) : ""}</small></span><em>${x.kind === "income" ? "+" : "−"}${pyCash(x.amount, x.currency)}${x.in_base != null ? `<small>≈ ${pyCash(x.in_base, mo.cur)}</small>` : ""}</em></li>`).join("");
   const more = mo.list.length > PY_MO_N ? mo.list.length - PY_MO_N : 0;
   return `<div class="py-mo glass" role="region" aria-label="Траты за месяц">
     <div class="py-mo-h"><div><h3>Траты</h3><span>${PY_MONF[now.getMonth()]} · всё, что продиктовали и записали</span></div>
-      <div class="py-mo-tot"><b>${pyCash(m.expense, mo.cur)}</b>${m.income ? `<small>доходы +${pyCash(m.income, mo.cur)}</small>` : ""}${mo.others.length ? `<small>и ${mo.others.map(c => pyCash(c.expense, c.currency)).join(" · ")}</small>` : ""}</div></div>
+      <div class="py-mo-tot"><b>${pyCash(m.expense, mo.cur)}</b>${m.income ? `<small>доходы +${pyCash(m.income, mo.cur)}</small>` : ""}${(m.converted || []).some(c => c.kind === "expense") ? `<small>${m.approx ? "примерно: " : ""}с ${m.converted.filter(c => c.kind === "expense").map(c => pyCash(c.sum, c.currency)).join(" · ")} по курсу</small>` : ""}${mo.others.length ? `<small>и ${mo.others.map(c => pyCash(c.expense, c.currency)).join(" · ")}</small>` : ""}</div></div>
     <div class="py-mo-grid"><div><ul class="py-mo-cats">${catsHtml}</ul>${pyMoDays(mo, now)}</div>
       <div class="py-mo-ops">${ops.length ? `<ul>${opsHtml}</ul>` : ""}
         <button class="linkbtn py-mo-all" type="button" data-goto="calendar" data-ct="money">${more ? `Ещё ${more} — все траты и доходы` : "Все траты и доходы, любой период"} →</button></div></div>
@@ -74,7 +78,7 @@ function pyMoBlock() {
 function pyMoDays(mo, now) {
   if (!mo.list.some(x => x.kind === "expense")) return "";
   const nd = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(), by = Array(nd).fill(0);
-  mo.list.forEach(x => { if (x.kind === "expense") by[+x.date.slice(8, 10) - 1] += x.amount; });
+  mo.list.forEach(x => { if (x.kind === "expense") by[+x.date.slice(8, 10) - 1] += pyAmt(x); });
   const mx = Math.max(1, ...by), W = 600, H = 64, w = W / nd, today = now.getDate();
   const bars = by.map((v, i) => { const h = v ? Math.max(4, (H - 6) * v / mx) : 2;
     return `<rect x="${i * w + 2}" y="${H - h}" width="${Math.max(2, w - 4)}" height="${h}" rx="2.5" class="${v ? (i + 1 === today ? "now" : "on") : i + 1 > today ? "ahead" : ""}"><title>${i + 1} ${PY_MON[now.getMonth()]}: ${v ? "−" + pyMoney(Math.round(v * 100) / 100) : "без трат"}</title></rect>`; }).join("");
@@ -166,9 +170,9 @@ function pyYear(box) {
 }
 // под таблицей года — траты по месяцам (валюта — та же, что у «Трат» месяца) и итог «платежи + траты»
 function pyYearSpend(tot) {
-  const cur = PY.mo && PY.mo.cur, L = (PY.yspend || []).filter(x => x.kind === "expense" && (!cur || x.currency === cur));
+  const cur = PY.mo && PY.mo.cur, L = (PY.yspend || []).filter(x => x.kind === "expense" && (!cur || pyIn(x, cur)));
   if (!L.length) return "";
-  const sp = Array(12).fill(0); L.forEach(x => { sp[+x.date.slice(5, 7) - 1] += x.amount; });
+  const sp = Array(12).fill(0); L.forEach(x => { sp[+x.date.slice(5, 7) - 1] += pyAmt(x); });
   const all = sp.map((v, i) => v + tot[i]), S = (a) => a.reduce((x, y) => x + y, 0);
   return `<tr class="py-ysp"><th scope="row">Траты</th>${sp.map(v => `<td>${v ? pyMoney(Math.round(v)) : ""}</td>`).join("")}<td class="py-tot">${pyMoney(Math.round(S(sp)))}</td></tr>
     <tr class="py-yall"><th scope="row">Платежи и траты</th>${all.map(v => `<td>${v ? pyMoney(Math.round(v)) : ""}</td>`).join("")}<td class="py-tot">${pyMoney(Math.round(S(all)))}</td></tr>`;

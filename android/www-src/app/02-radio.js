@@ -83,6 +83,8 @@ const radio = (() => {
   N.on("sound_end", () => $$(".snd.play").forEach(x => x.classList.remove("play")));     // проба звука напоминаний доиграла
   N.on("radio", e => {
     st = { state: e.state, name: e.name || "", error: e.error || "", by: e.by || "" };
+    // №1253 (02.12, Samsung, Магадан): «не играет никакое радио» — в отчёте ни следа: отказ станции — в журнал
+    if (st.state === "error") plog("warn", `📻 ${st.name}: ${st.error}`);
     if (st.state === "paused" && st.by === "focus") focusAt = Date.now();
     waiters.splice(0).forEach(f => f(st));
     render();

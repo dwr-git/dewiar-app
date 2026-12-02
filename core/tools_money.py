@@ -30,8 +30,24 @@ def t_money_add(a, ctx):
     # «рубли»: RUB — только если человек сказал «российских» (или RUB)
     if str(cur or "").upper() == "RUB" and m.currency() == "BYN" and not re.search(r"российск|\brub\b", str((ctx.get("turn_text") or (lambda: ""))() or ""), re.I):
         cur = None
+    # №1257: слова человека однозначно называют категорию («трубочка с кремом» — еда), а модель сказала другое («Красота») —
+    # верим словам; свою категорию человека («Мебель») не трогаем: только когда названная моделью — из общего списка
+    cat = a.get("category") or ""
     try:
-        it = m.add(a.get("kind") or "expense", a.get("amount") or 0, cur, a.get("category") or "",
+        from money import sure_category, canon_category, EXPENSE_CATS, INCOME_CATS
+        kind_ = a.get("kind") or "expense"
+        said = f"{(ctx.get('turn_text') or (lambda: ''))() or ''} {a.get('note') or ''}"
+        sure = sure_category(said, kind_)
+        known = dict(EXPENSE_CATS if kind_ == "expense" else INCOME_CATS)
+        cc = canon_category(cat, kind_) if cat else ""
+        low = said.lower().replace("ё", "е")
+        # и названная моделью сама подтверждается словами («шоколад в подарок» — «Подарки») — оставляем её
+        if sure and cc != sure and (not cc or (cc in known and not re.search(known[cc], low))):
+            cat = sure
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        it = m.add(a.get("kind") or "expense", a.get("amount") or 0, cur, cat,
                    a.get("note") or "", a.get("date") or None)
     except (TypeError, ValueError) as e:
         raise ToolError(str(e)) from e

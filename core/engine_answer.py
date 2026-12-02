@@ -1307,6 +1307,20 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 if any(c.get("name") == "start_task" and not str(r).startswith(("Ошибка", "Инструмент")) for c, r in zip(calls, results)):
                     specs = []                          # задача запущена — делает она; в разговоре только сказать, что взялся
                     log.info("🧵 Задача запущена — в разговоре дальше без действий")
+                # 02.12 «Лира тормознутая»: простое действие сделано — итог говорит программа по его настоящему результату,
+                # без второго круга модели (ответ с действием — 15,3 с против 5,6 с без него). Переключатель llm.fast_confirm
+                if step == 0 and not turn.cancel.is_set() and self.s.get("llm", "fast_confirm") is not False and not getattr(turn, "raw", False):
+                    fc = self._fast_confirm(ask0, calls, results, step_text)
+                    if fc:
+                        if not turn.full.strip():
+                            turn.t_first = time.monotonic() - t_start
+                            if getattr(self, "lat", None) is not None:
+                                self.lat.mark("tok")
+                        turn.full = (turn.full.rstrip() + " " if turn.full.strip() else "") + fc
+                        sentences.put(fc)
+                        turn.fast_confirm = True
+                        log.info("⚡ Действие сделано — итог сказала программа, без второго круга модели: %s", fc)
+                        break
                 msgs = msgs + tool_turn_messages(prof, step_text, calls, results)
                 if turn.full.strip() and not turn.full.endswith(" "):
                     turn.full += " "

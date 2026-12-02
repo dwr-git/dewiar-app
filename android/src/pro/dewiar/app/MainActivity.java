@@ -334,11 +334,13 @@ public class MainActivity extends Activity implements Net.Sink {
         CloseLive.visible = true;                            // на экране — сообщения и звонки показывает само приложение
         AlarmReceiver.reopen(this);                          // звенит напоминание, а окна не видно — сразу окно со «Стоп»
         if (pageReady) event("resume", new JSONObject());
+        Stall.start(this);                                   // №1258: сторож зависаний, пока окно на экране
     }
 
     @Override protected void onPause() {
         super.onPause();
         CloseLive.visible = false;
+        Stall.stop();
         if (pageReady) event("pause", new JSONObject());
     }
 
