@@ -1,6 +1,6 @@
 {
  "android/assets/www/album.js": 0,
- "android/assets/www/app.js": 1391,
+ "android/assets/www/app.js": 1387,
  "android/assets/www/blog.js": 0,
  "android/assets/www/boss.js": 25,
  "android/assets/www/clients.js": 0,
@@ -29,6 +29,8 @@
  "ui/assets/qrcode.js": 0,
  "ui/assets/refnet.js": 1,
  "ui/assets/rich.js": 0,
+ "ui/assets/scene.js": 0,
+ "ui/assets/sceneviz.js": 0,
  "ui/assets/secretpage.js": 0,
  "ui/assets/skins.js": 0,
  "ui/assets/zoom.js": 0,
@@ -37,6 +39,7 @@
  "ui/hud.html": 0,
  "ui/pad.html": 0,
  "ui/prompter.html": 1,
+ "ui/scene.html": 0,
  "ui/settings.html": 0,
  "ui/snip.html": 0,
  "ui/studio/art.js": 0,
@@ -108,5 +111,6 @@
  "ui/studio/vault.js": 1,
  "ui/studio/watch.js": 0,
  "ui/studio/welcome.js": 0,
- "ui/studio/writing.js": 0
+ "ui/studio/writing.js": 0,
+ "ui/studio/xray.js": 0
 }

@@ -5,7 +5,7 @@
 
    SceneViz.create(host) -> { view(v), data(vis), next(), style, styleName, art(url, key), pal(), destroy() }
      view: null | "eq" | "plasma". Эквалайзер — чёткий 2D-холст (тонкие столбики со скруглением, пики, отражение, искры
-     на сильной доле), шесть видов сменяют друг друга сами раз в ~25 с; плазма — WebGL: светящееся облако без формы,
+     на сильной доле), шестнадцать видов сменяют друг друга сами раз в ~25 с; плазма — WebGL: светящееся облако без формы,
      переливается цветами трека (обложка или свой набор по названию), бас его раздувает, середина — гонит течение.
    SceneViz.cosmos(pal) -> {spec, cam, name} — природная форма из частиц, каждый раз новая (галактика, туманность,
      странный аттрактор, шёлк Клиффорда, кольцевая туманность, вспышка, подсолнух); spec — для
@@ -150,7 +150,14 @@ void main(){
 
   /* ---------- эквалайзер (2D): шесть видов (владелец 01.12, 22:29 — образцы: светящиеся волны с огоньками, шёлковая
      лента из точек, светодиоды зелёный → жёлтый → красный, радужная полоса с искрами, столбики, кольцо) ---------- */
-  const STYLES = { bars: "столбики", spectrum: "радуга", ring: "кольцо", waves: "волны", silk: "шёлк", led: "огоньки" }, SK = Object.keys(STYLES);
+  // 02.12 (владелец про «волны»: «очень красивые, прямо глаз радуется… ещё разных, лучшее, что есть в мире, — радует за счёт
+  // разнообразия и приятных цветов»): ещё пять — дюны из света, горы-гребни (как обложка Joy Division), мандала,
+  // ленты (как у Siri) и сфера из точек
+  const STYLES = { bars: "столбики", spectrum: "радуга", ring: "кольцо", waves: "волны", silk: "шёлк", led: "огоньки",
+    dunes: "дюны", ridge: "горы", mandala: "мандала", ribbons: "ленты", orb: "сфера",
+    // 02.12, 13:59 («а в другом стиле? фигурами, частицами… методики визуализации»): поток частиц, тоннель, ретро-закат,
+    // спирограф, салют
+    flow: "поток", tunnel: "тоннель", retro: "ретро", spiro: "спирограф", fireworks: "салют" }, SK = Object.keys(STYLES);
   const N = 40;                                       // полос спектра (ядро отдаёт fine — 40; старое — 8, растягиваем)
   const LED = [[150, 235, 60], [255, 205, 50], [255, 72, 48]];
 
@@ -162,6 +169,9 @@ void main(){
     let plasma = null; try { plasma = Plasma(pz); } catch (e) { plasma = null; }
     const g = cv.getContext("2d");
     const raw = new Float32Array(N), sm = new Float32Array(N), pk = new Float32Array(N), pv = new Float32Array(N), hist = [];
+    const ridgeH = []; let ridgeAt = 0;
+    const flowP = [], tunnelR = [], fw = []; let fwBeat = 0, fwAt = 0;                  // «горы»: спектр раз в 70 мс, 28 гребней (новый — внизу, впереди)
+    const ORB = []; for (let i = 0, n = 1100; i < n; i++) { const y = 1 - (i + 0.5) / n * 2, r = Math.sqrt(1 - y * y), th = i * 2.399963; ORB.push([Math.cos(th) * r, y, Math.sin(th) * r]); }
     let view = null, style = "bars", prev = "", fadeAt = 0, styleAt = performance.now(), playing = false, raf = 0, dead = false, t0 = performance.now(),
       bass = 0, mid = 0, high = 0, energy = 0, avgE = 0.2, beatAt = 0, offAt = 0, manualAt = 0, T = 0;
     const sparks = [], bokeh = [];
@@ -189,6 +199,8 @@ void main(){
         if (sm[i] >= pk[i]) { pk[i] = sm[i]; pv[i] = 0; } else { pv[i] += 0.0009 * k; pk[i] = Math.max(sm[i], pk[i] - pv[i] * k); }
       }
       hist.unshift(Float32Array.from(sm)); if (hist.length > 14) hist.pop();
+      const nowR = performance.now();
+      if (nowR - ridgeAt > 70) { ridgeAt = nowR; ridgeH.unshift({ v: Float32Array.from(sm), s: Math.random() * 100 }); if (ridgeH.length > 28) ridgeH.pop(); }
       let b = 0, m = 0, h = 0; for (let i = 0; i < 8; i++) b += sm[i]; for (let i = 8; i < 24; i++) m += sm[i]; for (let i = 24; i < N; i++) h += sm[i];
       bass += (b / 8 - bass) * 0.25 * k; mid += (m / 16 - mid) * 0.2 * k; high += (h / (N - 24) - high) * 0.2 * k;
       energy = bass * 0.5 + mid * 0.35 + high * 0.15; avgE += (energy - avgE) * 0.01 * k;
@@ -231,8 +243,9 @@ void main(){
     function backdrop(W, H) {
       const c0 = pal.now[0], c2 = pal.now[2], bg = g.createRadialGradient(W / 2, H * 0.5, 0, W / 2, H * 0.5, Math.max(W, H) * 0.75);
       bg.addColorStop(0, `rgb(${c0.map(v => Math.round(6 + v * 0.11)).join(",")})`); bg.addColorStop(0.55, `rgb(${c2.map(v => Math.round(4 + v * 0.05)).join(",")})`); bg.addColorStop(1, "rgb(3,4,9)");
-      g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.fillStyle = bg; g.fillRect(0, 0, W, H); bgFill = bg;
     }
+    let bgFill = "rgb(4,5,11)";
 
     /* виды: каждый рисует себя с прозрачностью a и отдаёт «кончики» — откуда летят искры */
     const S = {
@@ -344,6 +357,219 @@ void main(){
         }
       }
     };
+
+    Object.assign(S, {
+      // дюны из света: три мягких слоя цветов трека — высота от спектра, светлая кромка и лучи, плывут
+      dunes(W, H, a) {
+        const n = 150, x0 = W * 0.02, x1 = W * 0.98, base = H * 0.76, mh = H * 0.5;
+        g.globalCompositeOperation = "lighter"; tips = [];
+        for (let layer = 0; layer < 3; layer++) {
+          const ci = [0, 2, 1][layer], ph = layer * 1.9, top = [];
+          for (let i = 0; i <= n; i++) {
+            const f = i / n, v = (val(Math.abs(f * 2 - 1) * 0.9) * 2 + val(Math.abs(f * 2 - 1) * 0.9 + 0.04) + val(Math.max(0, Math.abs(f * 2 - 1) * 0.9 - 0.04))) / 4;
+            const env = Math.pow(Math.sin(Math.PI * f), 0.6), x = x0 + (x1 - x0) * f + Math.sin(f * 5 + T * 0.45 + ph) * W * 0.02;
+            top.push([x, base - layer * H * 0.04 - env * mh * (0.12 + v * 0.85) * (0.75 + 0.25 * Math.sin(f * 8 + T * 0.6 + ph))]);
+          }
+          const hi = Math.min(...top.map(p => p[1])), gr = g.createLinearGradient(0, hi, 0, base);
+          gr.addColorStop(0, pal.rgb(ci, 0, 0)); gr.addColorStop(0.35, pal.rgb((ci + 1) % 4, 0.5, 0.35)); gr.addColorStop(0.85, pal.rgb(ci, 0.28, 0.1)); gr.addColorStop(1, pal.rgb(ci, 0, 0));
+          g.globalAlpha = a * (0.55 - layer * 0.12); g.fillStyle = gr;
+          g.beginPath(); g.moveTo(top[0][0], base); for (const [x, y] of top) g.lineTo(x, y); g.lineTo(top[n][0], base); g.closePath(); g.fill();
+          g.strokeStyle = gr; g.lineWidth = 1.2; g.globalAlpha = a * (0.22 - layer * 0.05); g.beginPath();   // лучи занавеса
+          for (let i = 0; i <= n; i += 2) { const [x, y] = top[i], d = (base - y) * (0.5 + 0.5 * Math.sin(i * 1.7 + T * 1.3 + ph)); g.moveTo(x, y); g.lineTo(x + Math.sin(T * 0.3 + i) * 3, y + d); }
+          g.stroke();
+          g.globalAlpha = a * 0.5; g.strokeStyle = pal.rgb((ci + 1) % 4, 1, 0.5); g.lineWidth = 1; g.beginPath();      // светлая кромка
+          top.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
+          if (!layer) for (let i = 10; i < n - 10; i += 8) tips.push({ x: top[i][0], y: top[i][1], dx: 0, dy: -0.6 });
+        }
+        drawBokeh(W, H, a * 0.45, H * 0.42, H * 0.2);
+      },
+      // горы: гребни спектра один за другим, новый — впереди; ближние заслоняют дальние (как обложка Unknown Pleasures)
+      ridge(W, H, a) {
+        const rows = ridgeH.length; if (!rows) return;
+        const x0 = W * 0.2, x1 = W * 0.8, n = 90, gap = H * 0.024, amp = H * 0.17, y0 = H * 0.5 - (28 * gap) / 2 + amp * 0.55;
+        g.lineJoin = "round"; tips = [];
+        for (let r = rows - 1; r >= 0; r--) {
+          const row = ridgeH[r], y = y0 + (27 - r) * gap, pts = [];
+          for (let i = 0; i <= n; i++) {
+            const f = i / n, env = Math.exp(-Math.pow((f - 0.5) / 0.2, 2)), v = lerpA(row.v, Math.abs(f * 2 - 1) * 0.92);
+            const wob = 0.6 + 0.4 * Math.sin(f * 37 + row.s) * Math.sin(f * 13 + row.s * 1.7);
+            pts.push([x0 + (x1 - x0) * f, y - amp * env * (0.05 + v * wob) - H * 0.004 * Math.sin(f * 50 + row.s)]);
+          }
+          g.globalCompositeOperation = "source-over"; g.globalAlpha = a; g.fillStyle = bgFill;
+          g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i <= n; i++) g.lineTo(pts[i][0], pts[i][1]); g.lineTo(x1, y + gap * 2); g.lineTo(x0, y + gap * 2); g.closePath(); g.fill();
+          const depth = 1 - r / 28, gr = g.createLinearGradient(x0, 0, x1, 0);
+          gr.addColorStop(0, pal.rgb(r % 4, 1, 0.3)); gr.addColorStop(0.5, pal.rgb((r + 1) % 4, 1, 0.55)); gr.addColorStop(1, pal.rgb((r + 2) % 4, 1, 0.3));
+          g.globalCompositeOperation = "lighter"; g.globalAlpha = a * (0.25 + 0.75 * depth); g.strokeStyle = gr; g.lineWidth = r ? 1.2 : 1.8;
+          g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i <= n; i++) g.lineTo(pts[i][0], pts[i][1]); g.stroke();
+          if (!r) for (let i = 30; i <= 60; i += 3) tips.push({ x: pts[i][0], y: pts[i][1], dx: 0, dy: -0.9 });
+        }
+      },
+      // мандала: спектр, отражённый восемь раз по кругу; несколько колец из недавнего прошлого вращаются навстречу
+      mandala(W, H, a) {
+        const cx = W / 2, cy = H * 0.47, m = Math.min(W, H), R0 = m * 0.07 * (1 + bass * 0.3), L = m * 0.3, sym = 8, n = 40;
+        g.globalCompositeOperation = "lighter"; tips = [];
+        const core = g.createRadialGradient(cx, cy, 0, cx, cy, R0 * 2.4); core.addColorStop(0, pal.rgb(3, 0.55 + bass * 0.4, 0.5)); core.addColorStop(1, pal.rgb(0, 0, 0));
+        g.globalAlpha = a; g.fillStyle = core; g.fillRect(cx - R0 * 2.4, cy - R0 * 2.4, R0 * 4.8, R0 * 4.8);
+        for (let k = 0; k < 5; k++) {
+          const src = hist[Math.min(hist.length - 1, k * 3)] || sm, ci = k % 4, rot = T * 0.09 * (k % 2 ? -1 : 1) + k * 0.4;
+          g.beginPath();
+          for (let i = 0; i <= sym * n; i++) {
+            const seg = (i % n) / n, mir = Math.floor(i / n) % 2 ? 1 - seg : seg, v = lerpA(src, mir * 0.9);
+            const an = rot + i / (sym * n) * TAU, r = R0 + k * m * 0.028 + v * L * (1 - k * 0.13), x = cx + Math.cos(an) * r, y = cy + Math.sin(an) * r;
+            if (i) g.lineTo(x, y); else g.moveTo(x, y);
+            if (!k && i % 20 === 10) tips.push({ x, y, dx: Math.cos(an) * 1.2, dy: Math.sin(an) * 1.2 });
+          }
+          g.closePath();
+          g.globalAlpha = a * 0.05; g.fillStyle = pal.rgb(ci, 1, 0.1); g.fill();
+          g.globalAlpha = a * (0.62 - k * 0.09); g.strokeStyle = pal.rgb(ci, 1, 0.35); g.lineWidth = 1.4; g.shadowColor = pal.rgb(ci, 0.8, 0.2); g.shadowBlur = 10; g.stroke(); g.shadowBlur = 0;
+        }
+      },
+      // ленты: пять полупрозрачных цветных волн, как у Siri, — каждая дышит своей полосой звука
+      ribbons(W, H, a) {
+        const cy = H * 0.48, x0 = W * 0.06, x1 = W * 0.94, n = 120, lv = [bass, mid, high, (bass + mid) / 2, (mid + high) / 2];
+        g.globalCompositeOperation = "lighter"; tips = [];
+        for (let k = 0; k < 5; k++) {
+          const ci = k % 4, A = H * 0.27 * (0.1 + lv[k] * 1.15), fr = 1.1 + k * 0.33, sp = 0.8 + k * 0.21, ph = k * 1.3, up = [];
+          for (let i = 0; i <= n; i++) { const f = i / n, env = Math.pow(Math.sin(Math.PI * f), 2); up.push([x0 + (x1 - x0) * f, A * env * Math.sin(f * fr * TAU + T * sp + ph)]); }
+          const gr = g.createLinearGradient(x0, 0, x1, 0);
+          gr.addColorStop(0, pal.rgb(ci, 0, 0)); gr.addColorStop(0.5, pal.rgb(ci, 1, 0.25)); gr.addColorStop(1, pal.rgb(ci, 0, 0));
+          g.beginPath(); g.moveTo(x0, cy); for (const [x, y] of up) g.lineTo(x, cy - y); for (let i = n; i >= 0; i--) g.lineTo(up[i][0], cy + up[i][1] * 0.45);
+          g.closePath(); g.globalAlpha = a * 0.32; g.fillStyle = gr; g.fill();
+          g.beginPath(); up.forEach(([x, y], i) => (i ? g.lineTo(x, cy - y) : g.moveTo(x, cy - y)));
+          g.globalAlpha = a * 0.8; g.strokeStyle = gr; g.lineWidth = 1.5; g.shadowColor = pal.rgb(ci, 0.9, 0.3); g.shadowBlur = 12; g.stroke(); g.shadowBlur = 0;
+          if (k < 2) for (let i = 30; i <= 90; i += 10) tips.push({ x: up[i][0], y: cy - up[i][1], dx: 0, dy: -0.8 });
+        }
+        g.globalAlpha = a * 0.35; g.strokeStyle = pal.rgb(3, 1, 0.6); g.lineWidth = 1; g.beginPath(); g.moveTo(x0, cy); g.lineTo(x1, cy); g.stroke();
+      },
+      // сфера из точек: медленно вращается, точки отходят от центра там, где звучит их полоса (экватор — бас, полюса — верха)
+      orb(W, H, a) {
+        const cx = W / 2, cy = H * 0.47, R = Math.min(W, H) * 0.24 * (1 + bass * 0.08), ry = T * 0.25, rx = 0.45 + Math.sin(T * 0.13) * 0.2;
+        const cY = Math.cos(ry), sY = Math.sin(ry), cX = Math.cos(rx), sX = Math.sin(rx), bins = [[], [], [], [], [], [], [], []];
+        tips = [];
+        for (const [px, py, pz] of ORB) {
+          const v = val(Math.abs(py) * 0.92), r = 1 + v * 0.38;
+          let x = px * r, y = py * r, z = pz * r; const x2 = x * cY + z * sY, z2 = -x * sY + z * cY, y2 = y * cX - z2 * sX, z3 = y * sX + z2 * cX;
+          const pers = 2.6 / (2.6 + z3), sx = cx + x2 * R * pers, sy = cy + y2 * R * pers, ci = Math.min(3, Math.floor((py + 1) * 2));
+          bins[ci + (z3 < 0 ? 0 : 4)].push(sx, sy, (0.8 + v * 1.4) * pers);
+          if (z3 < -0.6 && v > 0.35 && Math.random() < 0.04) tips.push({ x: sx, y: sy, dx: (sx - cx) / R, dy: (sy - cy) / R });
+        }
+        const glow = g.createRadialGradient(cx, cy, 0, cx, cy, R * 1.5); glow.addColorStop(0, pal.rgb(1, 0.18 + energy * 0.25, 0.2)); glow.addColorStop(1, pal.rgb(0, 0, 0));
+        g.globalCompositeOperation = "lighter"; g.globalAlpha = a; g.fillStyle = glow; g.fillRect(cx - R * 1.5, cy - R * 1.5, R * 3, R * 3);
+        for (let b = 7; b >= 0; b--) {                     // сначала дальняя сторона (тусклее), потом ближняя
+          const L = bins[b]; if (!L.length) continue;
+          g.globalAlpha = a * (b >= 4 ? 0.42 : 0.95); g.fillStyle = pal.rgb(b % 4, 1, b >= 4 ? 0.15 : 0.45); g.beginPath();
+          for (let i = 0; i < L.length; i += 3) { g.moveTo(L[i] + L[i + 2], L[i + 1]); g.arc(L[i], L[i + 1], L[i + 2], 0, TAU); }
+          g.fill();
+        }
+      }
+    });
+
+    Object.assign(S, {
+      // поток: тысяча частиц плывёт по невидимому течению (поле завитков), под громкую музыку — быстрее; хвосты — цветом трека
+      flow(W, H, a) {
+        while (flowP.length < 700) flowP.push({ x: Math.random() * W, y: Math.random() * H, t: [], c: Math.floor(Math.random() * 4), life: Math.random() * 400 });
+        const sp = 1.2 + energy * 3.6, sc = 0.0042, tt = T * 0.15;
+        g.globalCompositeOperation = "lighter"; g.lineCap = "round"; g.lineWidth = 1.2; tips = [];
+        const bins = [[], [], [], []];
+        for (const p of flowP) {
+          const an = (Math.sin(p.x * sc + tt) + Math.sin(p.y * sc * 1.3 - tt * 1.2) + Math.sin((p.x + p.y) * sc * 0.7 + tt * 0.6)) * 1.6
+            + val(clamp(p.x / W, 0, 1)) * 1.4;
+          p.t.push(p.x, p.y); if (p.t.length > 44) p.t.splice(0, 2);
+          p.x += Math.cos(an) * sp; p.y += Math.sin(an) * sp; p.life -= 1;
+          if (p.x < -10 || p.x > W + 10 || p.y < -10 || p.y > H + 10 || p.life < 0) { p.x = Math.random() * W; p.y = Math.random() * H; p.t = []; p.life = 200 + Math.random() * 300; continue; }
+          bins[p.c].push(p);
+        }
+        bins.forEach((L, ci) => {
+          g.globalAlpha = a * 0.5; g.strokeStyle = pal.rgb(ci, 1, 0.4); g.shadowColor = pal.rgb(ci, 0.8, 0.2); g.shadowBlur = 6; g.beginPath();
+          for (const p of L) { const t = p.t; if (t.length < 4) continue; g.moveTo(t[0], t[1]); for (let i = 2; i < t.length; i += 2) g.lineTo(t[i], t[i + 1]); g.lineTo(p.x, p.y); }
+          g.stroke(); g.shadowBlur = 0;
+        });
+        for (let i = 0; i < 30; i++) { const p = flowP[i * 29 % flowP.length]; tips.push({ x: p.x, y: p.y, dx: 0, dy: -0.5 }); }
+      },
+      // тоннель: кольца летят навстречу, каждое — спектр по кругу; бас разгоняет полёт
+      tunnel(W, H, a) {
+        const cx = W / 2 + Math.sin(T * 0.3) * W * 0.03, cy = H * 0.47 + Math.cos(T * 0.23) * H * 0.03, m = Math.max(W, H), n = 64;
+        while (tunnelR.length < 22) tunnelR.push({ z: tunnelR.length ? tunnelR[tunnelR.length - 1].z + 0.12 : 0.15, c: tunnelR.length % 4, v: Float32Array.from(sm), r: Math.random() * TAU });
+        for (const r of tunnelR) r.z -= (0.004 + bass * 0.02) * 1.0;
+        while (tunnelR.length && tunnelR[0].z < 0.08) { const o = tunnelR.shift(); o.z = tunnelR[tunnelR.length - 1].z + 0.12; o.v = Float32Array.from(sm); o.r = Math.random() * TAU; tunnelR.push(o); }
+        g.globalCompositeOperation = "lighter"; tips = [];
+        for (let k = tunnelR.length - 1; k >= 0; k--) {
+          const r = tunnelR[k], R = m * 0.06 / r.z, al = clamp((2.7 - r.z) / 2.4, 0, 1) * clamp((r.z - 0.08) * 6, 0, 1);
+          if (al <= 0.01) continue;
+          g.beginPath();
+          for (let i = 0; i <= n; i++) {
+            const t = i / n, f = Math.min(t, 1 - t) * 2, v = lerpA(r.v, f * 0.9), an = r.r + t * TAU + T * 0.1, rr = R * (1 + v * 0.35);
+            const x = cx + Math.cos(an) * rr, y = cy + Math.sin(an) * rr; if (i) g.lineTo(x, y); else g.moveTo(x, y);
+          }
+          g.globalAlpha = a * al * 0.8; g.strokeStyle = pal.rgb(r.c, 1, 0.35); g.lineWidth = 1 + 2 / r.z * 0.25; g.shadowColor = pal.rgb(r.c, 0.8, 0.2); g.shadowBlur = 8; g.stroke(); g.shadowBlur = 0;
+          if (k === 4) for (let i = 0; i < 8; i++) { const an = r.r + i / 8 * TAU; tips.push({ x: cx + Math.cos(an) * R, y: cy + Math.sin(an) * R, dx: Math.cos(an), dy: Math.sin(an) }); }
+        }
+        const core = g.createRadialGradient(cx, cy, 0, cx, cy, m * 0.08); core.addColorStop(0, pal.rgb(3, 0.5 + energy * 0.4, 0.5)); core.addColorStop(1, pal.rgb(0, 0, 0));
+        g.globalAlpha = a; g.fillStyle = core; g.fillRect(cx - m * 0.08, cy - m * 0.08, m * 0.16, m * 0.16);
+      },
+      // ретро: закат восьмидесятых — полосатое солнце, горы из спектра на горизонте и неоновая сетка, бегущая навстречу
+      retro(W, H, a) {
+        const hz = H * 0.58, cx = W / 2, sr = Math.min(W, H) * 0.22;
+        g.globalCompositeOperation = "lighter"; tips = [];
+        const sun = g.createLinearGradient(0, hz - sr, 0, hz); sun.addColorStop(0, pal.rgb(2, 1, 0.25)); sun.addColorStop(0.55, pal.rgb(1, 1, 0.1)); sun.addColorStop(1, pal.rgb(0, 1, 0));
+        g.save(); g.beginPath(); g.rect(0, 0, W, hz); g.clip();
+        g.globalAlpha = a * 0.95; g.fillStyle = sun; g.shadowColor = pal.rgb(1, 0.9, 0.2); g.shadowBlur = 40; g.beginPath(); g.arc(cx, hz - sr * 0.05, sr * (1 + bass * 0.05), 0, TAU); g.fill(); g.shadowBlur = 0;
+        g.globalCompositeOperation = "source-over"; g.fillStyle = bgFill;                            // прорези солнца
+        for (let i = 0; i < 7; i++) { const y = hz - sr * 0.5 + i * sr * 0.085 + (T * 8 % (sr * 0.085)), h = 1.5 + i * 1.3; g.fillRect(cx - sr * 1.1, y, sr * 2.2, h); }
+        g.restore();
+        g.globalCompositeOperation = "source-over"; g.globalAlpha = a; g.fillStyle = "rgb(6,6,16)"; g.beginPath(); g.moveTo(0, hz);      // горы
+        for (let i = 0; i <= 80; i++) { const f = i / 80, v = val(Math.abs(f * 2 - 1) * 0.9), y = hz - (0.02 + v * 0.16 + 0.03 * Math.sin(f * 23)) * H * (0.4 + Math.abs(f - 0.5) * 1.2); g.lineTo(f * W, y); if (i % 6 === 0) tips.push({ x: f * W, y, dx: 0, dy: -0.5 }); }
+        g.lineTo(W, hz); g.closePath(); g.fill();
+        g.globalCompositeOperation = "lighter"; g.globalAlpha = a * 0.7; g.strokeStyle = pal.rgb(0, 1, 0.3); g.lineWidth = 1.2; g.stroke();
+        const fl = g.createLinearGradient(0, hz, 0, H); fl.addColorStop(0, pal.rgb(0, 0.25, 0.1)); fl.addColorStop(1, pal.rgb(0, 0, 0));
+        g.globalAlpha = a; g.fillStyle = fl; g.fillRect(0, hz, W, H - hz);
+        g.strokeStyle = pal.rgb(0, 1, 0.35); g.lineWidth = 1.1; g.shadowColor = pal.rgb(0, 0.9, 0.2); g.shadowBlur = 6; g.beginPath();
+        const off = (T * (0.5 + energy * 1.5)) % 1;
+        for (let i = 0; i < 16; i++) { const z = (i + 1 - off) / 16, y = hz + (H - hz) * Math.pow(z, 2.2); g.moveTo(0, y); g.lineTo(W, y); }
+        for (let i = -14; i <= 14; i++) { g.moveTo(cx + i * W * 0.015, hz); g.lineTo(cx + i * W * 0.16, H); }
+        g.globalAlpha = a * 0.6; g.stroke(); g.shadowBlur = 0;
+      },
+      // спирограф: три кривые-розетки, их зубцы и размах — от баса, середины и верхов; медленно вращаются и перетекают
+      spiro(W, H, a) {
+        const cx = W / 2, cy = H * 0.47, M = Math.min(W, H) * 0.36, n = 720, lv = [bass, mid, high];
+        g.globalCompositeOperation = "lighter"; g.lineJoin = "round"; tips = [];
+        for (let k = 0; k < 3; k++) {
+          const R = 1, r = [0.31, 0.43, 0.27][k] + Math.sin(T * 0.05 + k) * 0.03, d = 0.55 + lv[k] * 0.6, rot = T * (0.07 + k * 0.03) * (k % 2 ? -1 : 1);
+          const sc = M / (R - r + d) * (0.8 + k * 0.08);
+          g.beginPath();
+          for (let i = 0; i <= n; i++) {
+            const t = i / n * TAU * 11, x = (R - r) * Math.cos(t) + d * Math.cos((R - r) / r * t), y = (R - r) * Math.sin(t) - d * Math.sin((R - r) / r * t);
+            const px = cx + (x * Math.cos(rot) - y * Math.sin(rot)) * sc, py = cy + (x * Math.sin(rot) + y * Math.cos(rot)) * sc;
+            if (i) g.lineTo(px, py); else g.moveTo(px, py);
+            if (!k && i % 60 === 0) tips.push({ x: px, y: py, dx: (px - cx) / M, dy: (py - cy) / M });
+          }
+          g.globalAlpha = a * (0.42 - k * 0.08); g.strokeStyle = pal.rgb(k + 1, 1, 0.35); g.lineWidth = 1; g.shadowColor = pal.rgb(k + 1, 0.7, 0.2); g.shadowBlur = 6; g.stroke(); g.shadowBlur = 0;
+        }
+      },
+      // салют: на сильной доле — залп; искры с хвостами, падают и гаснут; высокие — мелкие вспышки
+      fireworks(W, H, a, dt) {
+        const now = performance.now();
+        const boom = (x, y, n, ci, big) => { for (let i = 0; i < n && fw.length < 1600; i++) { const an = Math.random() * TAU, sp = (big ? 4.2 : 2.6) * (0.5 + Math.random() * 0.6);
+          fw.push({ x, y, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp, life: 1, dec: 0.006 + Math.random() * 0.008, c: ci, t: [] }); } };
+        if (playing && beatAt !== fwBeat) { fwBeat = beatAt; boom(W * (0.2 + Math.random() * 0.6), H * (0.2 + Math.random() * 0.35), 70 + Math.round(bass * 90), Math.floor(Math.random() * 4), true); }
+        if (playing && now - fwAt > 900 - energy * 600) { fwAt = now; boom(W * (0.1 + Math.random() * 0.8), H * (0.15 + Math.random() * 0.45), 24 + Math.round(mid * 40), Math.floor(Math.random() * 4), false); }
+        g.globalCompositeOperation = "lighter"; g.lineCap = "round"; tips = [];
+        const bins = [[], [], [], []];
+        for (let i = fw.length - 1; i >= 0; i--) {
+          const p = fw[i]; p.t.push(p.x, p.y); if (p.t.length > 18) p.t.splice(0, 2);
+          p.x += p.vx; p.y += p.vy; p.vx *= 0.975; p.vy = p.vy * 0.975 + 0.03; p.life -= p.dec;
+          if (p.life <= 0) { fw.splice(i, 1); continue; }
+          bins[p.c].push(p);
+        }
+        bins.forEach((L, ci) => {
+          for (const hi of [0, 1]) {
+            g.globalAlpha = a * (hi ? 1 : 0.55); g.strokeStyle = pal.rgb(ci, 1, hi ? 0.6 : 0.35); g.lineWidth = hi ? 2 : 2.8; g.shadowColor = pal.rgb(ci, 0.9, 0.3); g.shadowBlur = 8; g.beginPath();
+            for (const p of L) { if ((p.life > 0.5) !== !!hi) continue; const t = p.t; if (t.length < 4) continue; g.moveTo(t[0], t[1]); for (let k = 2; k < t.length; k += 2) g.lineTo(t[k], t[k + 1]); g.lineTo(p.x, p.y); }
+            g.stroke(); g.shadowBlur = 0;
+          }
+        });
+      }
+    });
 
     let last = performance.now();
     function frame() {

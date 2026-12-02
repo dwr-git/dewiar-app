@@ -128,11 +128,13 @@ with sync_playwright() as p:
         ok(px > 40, f"эквалайзер рисуется по спектру (ярких точек: {px})")
         ok(any(c[0] == "mm_vis" for c in pg.evaluate("calls")), "спектр — из ядра (mm_vis)")
         names = []
-        for i in range(7):
+        ALL = ["столбики", "радуга", "кольцо", "волны", "шёлк", "огоньки", "дюны", "горы", "мандала", "ленты", "сфера", "поток", "тоннель",
+               "ретро", "спирограф", "салют"]                        # 02.12: шестнадцать видов
+        for i in range(len(ALL) + 1):
             lbl = pg.get_attribute('#sc-view .sc-np [data-s="eq"]', "aria-label"); names.append(lbl.split(": ")[1].split(" (")[0])
             if SHOT and i < 6: wake(pg); pg.wait_for_timeout(1500); pg.screenshot(path=SHOT + f"/eq-{i}.png")
             sub(pg, "eq"); pg.wait_for_timeout(500)
-        ok(names[:6] == ["столбики", "радуга", "кольцо", "волны", "шёлк", "огоньки"] and names[6] == "столбики", f"шесть видов по кругу: {names}")
+        ok(names[:len(ALL)] == ALL and names[len(ALL)] == "столбики", f"шестнадцать видов по кругу: {names}")
         ok("(ещё раз — " in pg.get_attribute('#sc-view .sc-np [data-s="eq"]', "aria-label"), "подпись — что будет дальше")
         sub(pg, "auto"); pg.wait_for_timeout(1500)
         ok(pg.get_attribute('#sc-view .sc-np [data-s="auto"]', "aria-pressed") == "true", "«Сама» включилась снова")

@@ -41,7 +41,9 @@ try:
 except Exception:  # noqa: BLE001
     d = {}
     print(r.stderr[-800:])
-ok(d.get("styles") == ["bars", "spectrum", "ring", "waves", "silk", "led"], f"эквалайзер — шесть видов: {d.get('styles')}")
+ok(d.get("styles") == ["bars", "spectrum", "ring", "waves", "silk", "led", "dunes", "ridge", "mandala", "ribbons", "orb",
+                       "flow", "tunnel", "retro", "spiro", "fireworks"],
+   f"эквалайзер — шестнадцать видов (02.12: «ещё разных… фигурами, частицами»): {d.get('styles')}")
 K = d.get("kinds") or {}
 ok(len(K) == 7 and all(v["bad"] == 0 and v["type"] == "field" for v in K.values()), f"«Космос»: 7 природных форм, все точки конечные, цвета 0…1: { {k: v['bad'] for k, v in K.items()} }")
 ok(all(min(v["ext"]) > 0.3 for v in K.values()), "формы не вырождены в точку")
