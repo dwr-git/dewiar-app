@@ -345,10 +345,18 @@ class Workspace:
         r = self.root
         for f in FOLDERS:
             (r / f).mkdir(parents=True, exist_ok=True)
-        if not (r / "README.md").exists():
-            (r / "README.md").write_text(README, encoding="utf-8")
-        if not (r / MEMORY).exists():
-            (r / MEMORY).write_text(MEMORY_HEAD, encoding="utf-8")
+        # пакет 02.12 («Синхронизация — PermissionError: … Documents\\Dewiar\\README.md»): «Контролируемый доступ к
+        # папкам» Защитника не даёт писать в «Документы» — синхронизация падала целиком из-за подсказки README. Подсказка
+        # не обязательна: не записалась — работаем дальше (сами заметки и память при этом сообщат об ошибке как раньше)
+        for name, text in (("README.md", README), (MEMORY, MEMORY_HEAD)):
+            if not (r / name).exists():
+                try:
+                    (r / name).write_text(text, encoding="utf-8")
+                except OSError as e:
+                    if not getattr(self, "_ensure_warned", False):
+                        self._ensure_warned = True
+                        log.warning("Папка ассистента: не записать %s (%s) — проверьте «Контролируемый доступ к папкам» "
+                                    "в Защитнике Windows или выберите другую папку в студии", name, e)
         return r
 
     @staticmethod

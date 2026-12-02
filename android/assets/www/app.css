@@ -511,6 +511,19 @@ details.brainalt[open] > summary { margin-bottom: 10px; } details.brainalt[open]
   #mic { width: 64px; height: 64px; } #mic svg { width: 26px; height: 26px; }
   #stage { bottom: calc(96px + var(--safe-b)); top: 56px; }
 }
+/* Отзыв под видео 02.12 (Galaxy Fold 6: «как читать, что пишет Лира, и отвечать текстом? крупные элементы съедают место»):
+   стоя с клавиатурой облик занимал полэкрана, а ответ уходил под поле. Пока пишем — облик маленький, место — ответу */
+@media (orientation: portrait) and (max-height: 760px) {
+  body.typing #orbwrap { width: min(15vh, 104px); margin-top: 0; }
+  body.typing #stage { top: 56px; }
+}
+/* №1275 (02.12, складной телефон лёжа с клавиатурой: «всё наезжает на всё»): клавиатура оставляет 120–360 точек — шапка,
+   облик и разговор ложились на поле ввода. Пока клавиатура открыта — только поле и кнопки; закрыли — всё на месте. */
+@media (orientation: landscape) and (max-height: 360px) {
+  body.typing #top, body.typing #stage, body.typing #tmrs { display: none !important; }
+  body.typing #bar { padding-top: 6px; padding-bottom: calc(8px + var(--safe-b)); }
+  body.typing #typebox { margin-bottom: 6px; } body.typing #typebox textarea { min-height: 42px; max-height: 34vh; max-height: 34dvh; }
+}
 /* «Сообщить о проблеме» («Ещё»): снимок экрана, мои жалобы с ответами, помощники проекта */
 .bugsnap { margin: 0 0 10px; }
 .bugsnap img { display: block; width: 46%; max-height: 220px; object-fit: cover; object-position: top; border-radius: 12px; margin-bottom: 6px; box-shadow: 0 6px 20px -10px #000; }
@@ -586,6 +599,7 @@ body.typing #stage { bottom: calc(var(--barh, 140px) + 6px); }     /* --barh —
 @media (orientation: landscape) and (min-width: 600px) {
   #stage.long #orbwrap { width: min(36vw, 50vh, 400px); }       /* лёжа ответ и так справа — облик не уменьшаем */
   body.typing #stage { bottom: calc(var(--barh, 130px) + 4px); }
+  body.typing #talk { max-height: calc(100vh - var(--barh, 130px) - 60px); max-height: calc(100dvh - var(--barh, 130px) - 60px); }   /* №1275: и разговор — над полем */
 }
 
 /* ---------- светлые темы (body.light — skins.js light): тёмный текст, светлое стекло, кнопки — глубокий чернильный ----------

@@ -360,7 +360,7 @@ async function ntDelete() {
   const d = NT.doc;
   if (d && (d.meta || {}).locked) return ntLockedNudge();     // замок: не спрашиваем «удалить?» — подсказываем, где открыть
   if (!d || !await ask(`Удалить заметку «${d.title}»${d.att.length ? " вместе с вложениями" : ""}? Она уйдёт в корзину — оттуда её можно вернуть.`)) return;
-  try { await core.call("ws_delete", { path: NT.cur }); NT.cur = ""; NT.doc = null; $("#nt-view").innerHTML = ""; ntLoad(); } catch (e) { toast(e.message); }
+  try { await core.call("ws_delete", { path: NT.cur }); ntCloseTile(); ntLoad(); } catch (e) { toast(e.message); }   // №1269: плитками — закрыть и окно поверх, а не оставить пустым
 }
 async function ntNew() {
   await ntFlush();

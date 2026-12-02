@@ -471,7 +471,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && sy
     try { window.history.replaceState(null, "", location.pathname); } catch (e) { }   // history здесь — переписка; адресная строка — window.history
     S.workPending = m[1]; S.webWork = true; saveS();
   } } catch (e) { plog("warn", "работа по ссылке: " + e.message); } })();
-setTimeout(() => { clLoad(); clBadge(); wkBadge(); if (S.closePending && syncCred()) clAcceptLink(S.closePending);
+setTimeout(() => { clLoad(); clBadge(); if (typeof wkBadge === "function") wkBadge();   // веб: старый app.js из кэша без work.js (пакет 02.12)
+ if (S.closePending && syncCred()) clAcceptLink(S.closePending);
   if (S.workPending && (syncCred() || S.webWork)) wkLink("?work=" + S.workPending);
   else if (S.webWork && wkHas()) openWork("");                   // пришли ради работы — сразу «Работа»
   bsBoot(); clPoll(); clSchedule(); noteAttSoon(9000); }, 4000);

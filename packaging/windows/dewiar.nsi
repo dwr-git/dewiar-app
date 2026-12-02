@@ -83,7 +83,20 @@ InstallDirRegKey HKCU "${UNKEY}" "InstallLocation"
 
 Var IsUpdate
 Var PyKeep        ; №1226: обновление, а Python с библиотеками тот же — его не переписываем (см. PythonSame)
+Var StepT0      ; №1270: шаги тихого обновления по времени — update-steps.txt, ядро кладёт их в журнал и пульс
+Var StepTxt
+Var StepNow
 Var NoLaunch      ; /NOLAUNCH (№1196): запущены с правами администратора — новую версию запустит сторож Dewiar, без этих прав
+
+; №1270 (02.12, Windows 10: «опять перезапуск при обновлении занял минут 5»): от «Останавливаюсь» до запуска новой
+; версии — 4 минуты, а из чего они, не видно. Отмечаем шаги (мс от начала): stop — Dewiar остановлен, app — программа
+; заменена, py — Python и библиотеки (если трогали), done — перед запуском новой версии; keep=1 — Python не трогали.
+!macro STEP NAME
+  System::Call 'kernel32::GetTickCount()i .s'
+  Pop $StepNow
+  IntOp $StepNow $StepNow - $StepT0
+  StrCpy $StepTxt "$StepTxt ${NAME}=$StepNow"
+!macroend
 
 ; ---------- остановить запущенный Dewiar (только его pythonw/python, другие программы на Python не трогаем) ----------
 !macro KILL_PIDFILE FILE
@@ -209,10 +222,14 @@ FunctionEnd
 
 Section "Dewiar" SecMain
   SectionIn RO
+  System::Call 'kernel32::GetTickCount()i .s'
+  Pop $StepT0
+  StrCpy $StepTxt ""
 !ifdef ONLINE
   AddSize 420000                                  ; библиотеки, которые скачаются при установке (~420 МБ на диске)
 !endif
   !insertmacro STOP_DEWIAR
+  !insertmacro STEP "stop"
   ; старые файлы программы убираем целиком (настройки, модели и заметки лежат в других папках)
 !ifdef ONLINE
   Call PythonSame
@@ -242,9 +259,11 @@ Section "Dewiar" SecMain
   ${EndIf}
 !endif
   File "${STAGE}\dewiar.ico"
+  !insertmacro STEP "app"
 !ifdef ONLINE
   ${If} $PyKeep != "1"
     Call InstallLibs
+    !insertmacro STEP "py"
   ${EndIf}
 !endif
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -280,9 +299,11 @@ Section "Dewiar" SecMain
   WriteRegStr HKCU "${UNKEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "${UNKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNKEY}" "NoRepair" 1
-  ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
-  IntFmt $0 "0x%08X" $0
-  WriteRegDWORD HKCU "${UNKEY}" "EstimatedSize" "$0"
+  ${If} $IsUpdate != "1"                          ; №1270: обход всей папки (десятки тысяч файлов Python, каждый смотрит
+    ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2        ; антивирус) — только при установке; при обновлении размер почти тот же
+    IntFmt $0 "0x%08X" $0
+    WriteRegDWORD HKCU "${UNKEY}" "EstimatedSize" "$0"
+  ${EndIf}
 
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
@@ -303,6 +324,15 @@ Section "-Завершение"
     Delete "$DESKTOP\Dewiar.lnk"
   ${EndIf}
   Delete "$LOCALAPPDATA\Dewiar\update.run"       ; метка «идёт установка» для сторожа обновления (ui/app.py relaunch_script)
+  ${If} $IsUpdate == "1"                          ; №1270: шаги — ядро прочтёт после запуска (updater._check_pending)
+    !insertmacro STEP "done"
+    ClearErrors
+    FileOpen $R6 "$LOCALAPPDATA\Dewiar\update-steps.txt" w
+    ${IfNot} ${Errors}
+      FileWrite $R6 "v=${VERSION} keep=$PyKeep$StepTxt"
+      FileClose $R6
+    ${EndIf}
+  ${EndIf}
   ${If} $IsUpdate == "1"
   ${AndIf} $NoLaunch != "1"
     Call LaunchApp                              ; обновили из виджета — запускаемся новой версией

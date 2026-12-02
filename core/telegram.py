@@ -27,6 +27,14 @@ from settings import CONFIG_DIR
 log = logging.getLogger("dewiar.telegram")
 PATH = CONFIG_DIR / "telegram.json"
 DEFAULT_API = "https://api.telegram.org"
+def _ver():
+    try:
+        from version import VERSION
+        return VERSION
+    except Exception:  # noqa: BLE001
+        return "0"
+
+
 SHARED_URL = "https://dewiar.pro/dwrapp/tg.php"     # общий бот Dewiar на сайте (без аккаунта — по ключу компьютера)
 LIMIT = 4000                       # Telegram принимает до 4096 символов в сообщении
 MAX_FILE = 20 * 1024 * 1024        # Bot API отдаёт ботам файлы до 20 МБ
@@ -157,7 +165,8 @@ class Telegram:
         return f"{self._api()}/bot{'0' if self.shared() else self.data.get('token')}/{method}"
 
     def _hdr(self):
-        return {"Authorization": "Bearer " + self.data.get("token", "")} if self.shared() else {}
+        # «Экран» сервера помечал эти запросы как «бот» (python-httpx) — называемся, как остальная программа
+        return {"Authorization": "Bearer " + self.data.get("token", ""), "User-Agent": "Dewiar-PC/" + _ver() + " telegram"} if self.shared() else {}
 
     def _hdr_dev(self):
         """Заголовки с прежним ключом компьютера (X-Dewiar-Dev) — когда сервер должен знать, что он прикреплён к аккаунту."""
@@ -653,6 +662,7 @@ class Telegram:
         """Поток приёма. Ошибки сети — повтор с паузой 3→60 с; негодный токен — пауза 5 минут (сам он не исправится).
         Смещение сохраняется до обработки: сообщение, на котором обработка падает, не придёт повторно по кругу."""
         wait = 3
+        self._busy_at = time.monotonic()                     # только запустились — первые 2 минуты спрашиваем часто
         while not self._stop.is_set():
             import egress
             if egress.local_only():                          # стоп-кран: бот на паузе (без ошибок в журнале)
@@ -668,7 +678,7 @@ class Telegram:
                 if rare:
                     self._stop.wait(self.CONFLICT_RARE)     # №512: бот отвечает с другого компьютера — не перебиваем его
                 elif not ups and self._php():
-                    self._stop.wait(2.0)             # PHP-шлюз не умеет ждать — спрашиваем раз в 2 секунды
+                    self._stop.wait(self._idle_wait())   # PHP-шлюз не умеет ждать — спрашиваем сами, реже, когда тихо
             except TelegramError as e:
                 if self._stop.is_set():
                     break
@@ -683,6 +693,8 @@ class Telegram:
                 self._stop.wait(300 if fatal else wait)
                 wait = min(wait * 2, 60)
                 continue
+            if ups:
+                self._busy_at = time.monotonic()
             for u in ups or []:
                 with self._lock:
                     self.data["offset"] = u["update_id"] + 1
@@ -691,6 +703,14 @@ class Telegram:
                     self._handle(u)
                 except Exception:  # noqa: BLE001 — одно странное сообщение не должно ронять приём
                     log.exception("Telegram: сообщение %s", u.get("update_id"))
+
+    def _idle_wait(self):
+        """Пауза между вопросами к PHP-шлюзу общего бота. Владелец 02.12 (сводка «Экрана» сервера: сотни адресов по
+        15–20 запросов tg.php в минуту): каждый компьютер с общим ботом спрашивал сайт раз в 2 с круглые сутки — это почти
+        вся нагрузка сайта. Переписка идёт — как раньше, раз в 2 с; тихо 2 минуты — раз в 5 с; 10 минут — раз в 10 с
+        (первое сообщение после тишины дойдёт до компьютера не позже чем через 10 с)."""
+        idle = time.monotonic() - getattr(self, "_busy_at", 0.0)
+        return 2.0 if idle < 120 else 5.0 if idle < 600 else 10.0
 
     def _get_updates(self):
         """getUpdates -> список событий. Long polling 25 с (Telegram и server/tg); PHP-шлюз отвечает сразу (timeout 0).

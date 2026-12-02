@@ -116,6 +116,8 @@ async def run():
     events.clear()
     await call("say", text="Включи музыку")
     R["ask"] = await wait_for(lambda e: e["type"] == "answer" and e.get("done") and "Какую музыку" in e.get("text", ""), 15)
+    # 02.12 (владелец): спросила «какую?» — и слушает ответ без имени («ваша очередь»), а не ждёт имя заново
+    R["ask_listen"] = await wait_for(lambda e: e["type"] == "state" and e.get("state") == "listening", 15)
     await call("say", text="рок")
     await asyncio.sleep(2.5)
     R["rock"] = (await call("radio_status"))["data"]
@@ -127,6 +129,13 @@ async def run():
     await call("say", text="Выключи музыку")
     await asyncio.sleep(1)
     R["off"] = (await call("radio_status"))["data"]
+    await call("radio_stop"); await call("say", text="Включи музыку"); await asyncio.sleep(1.5)
+    events.clear()
+    await call("say", text="Включи музыку")                  # 02.12: спросила — а человек повторил просьбу: играть, не спрашивать снова
+    R["again"] = not await wait_for(lambda e: e["type"] == "answer" and e.get("done") and "Какую музыку" in e.get("text", ""), 3)
+    await asyncio.sleep(1.5)
+    R["again_st"] = (await call("radio_status"))["data"]
+    await call("radio_stop")
     await call("say", text="Включи свет в спальне")
     await asyncio.sleep(1.5)
     R["light"] = (await call("radio_status"))["data"]
@@ -146,6 +155,8 @@ finally:
     core.terminate(); mock.terminate(); core.wait(); mock.wait(); srv.shutdown()
 ok(R.get("answer") and R["playing"]["playing"] and R["playing"]["station"] == "Test Jazz FM", f"«включи радио джаз» — из своего списка, мёртвая станция пропущена: играет {R.get('playing', {}).get('station')}")
 ok(R.get("ask") and R["rock"]["playing"] and R["rock"]["station"] == "Test Rock", "«включи музыку» — спросил жанр; «рок» — играет рок")
+ok(R.get("ask_listen"), "спросила «какую музыку?» — сразу слушает ответ без имени (02.12)")
+ok(R.get("again") and R["again_st"]["playing"], f"«включи музыку» второй раз после вопроса — играет, а не спрашивает снова: {R.get('again_st', {}).get('station')}")
 ok(R["next"]["playing"] and R["next"]["station"] == "Test Jazz FM" and R.get("radio_ev"), f"«дальше» — другая станция ({R['next']['station']}), виджет узнал")
 ok(not R["off"]["playing"] and not R["off"]["paused"], "«выключи музыку» — выключено")
 ok(not R["light"]["playing"], "«включи свет в спальне» — это не музыка")

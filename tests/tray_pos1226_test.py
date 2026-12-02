@@ -72,7 +72,7 @@ api.to_tray(quiet=True); api.from_tray()
 ok((POS["x"], POS["y"]) == (300, 200), f"перетащили, спрятали, вернули — где спрятали: {(POS['x'], POS['y'])}")
 api._hide_now(); api.in_tray = True; api.show()       # показалась на имя из трея
 ok((POS["x"], POS["y"]) == (300, 200), "показалась на имя — там же")
-ok(not logs, f"место в пределах экрана — в ui.log ничего: {logs}")
+ok(not any("за краем" in x for x in logs) and any("на месте из настроек 1588,449" in x for x in logs), f"место в пределах экрана — в ui.log «на месте из настроек» (№1270), без «за краем»: {logs}")
 
 POS.update(x=0, y=0, vis=False)
 api.start_hud("card", 3200, 1500)                     # место со второго монитора, которого нет

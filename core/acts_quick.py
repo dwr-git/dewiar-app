@@ -466,12 +466,21 @@ class QuickMixin:
                                                              "who": self.s.get("persona"), **({"acts": list(acts)} if acts else {})}]
             self._conv_after()
 
+        # 02.12, 20:22 (владелец: «„Лира, включи музыку“ — спрашивает какую, отвечаю — не слушает; снова прошу — снова
+        # спрашивает»): быстрый ответ-вопрос («Какую музыку включить?») закрывал разговор — ответ без имени не слышали.
+        # Спросили — ждём ответ, как после вопроса модели (engine_answer: «ваша очередь»), не меньше 8 с
+        ask_back = bool(re.search(r"\?(?:\s|$)", msg)) and not getattr(self, "muted", False) and not getattr(self, "_mic_pause", 0)
+
         def run():
             self._speak_worker(turn, q)
+            wait = ask_back and not turn.cancel.is_set() and time.monotonic() >= getattr(self, "_echo_until", 0.0)
             with self._turn_lock:
                 if self.turn is turn:
                     self.turn = None
-                    self.set_state("idle")
+                    if wait:
+                        self.follow_up_until = time.monotonic() + max(8.0, float(self.s.get("audio", "follow_up_seconds") or 0))
+                        self._invited_until = self.follow_up_until + 30
+                    self.set_state("listening" if wait else "idle")
             if then and not turn.cancel.is_set():
                 then()
         threading.Thread(target=run, daemon=True).start()

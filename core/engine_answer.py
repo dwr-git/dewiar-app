@@ -1647,6 +1647,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             if not turn.via:
                 self._pause_ok()                           # голосом и без обрыва — добавка к паузе понемногу тает
         follow = 0.0 if turn.via or time.monotonic() < self._echo_until else float(self.s.get("audio", "follow_up_seconds") or 0)
+        # владелец 02.12, 20:25: «если Лира спрашивает — она должна слушать ответ, а не отключаться, иначе это выглядит как
+        # издевательство». Ответ с вопросом — ждём не меньше 8 с, даже если «сколько ждать» выставлено меньше
+        asked_back = bool(re.search(r"\?(?:\s|$)", turn.full or "")) and not turn.via and time.monotonic() >= self._echo_until
+        if asked_back:
+            follow = max(follow, 8.0)
         if getattr(self, "muted", False) or getattr(self, "_mic_pause", 0) or getattr(turn, "typed", False):
             follow = 0.0                                   # микрофон выключен или вопрос набран — «ваша очередь» не открываем
         if getattr(self, "_tray_at", 0) >= getattr(turn, "t0", time.monotonic()):
@@ -1654,6 +1659,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             # возвращала виджет на экран (20.10, 22:41: «4 раза просил спрятаться — исчезала и появлялась»)
             follow = 0.0
         self.follow_up_until = time.monotonic() + follow
+        if asked_back and follow > 0:
+            self._invited_until = self.follow_up_until + 30     # ответ на её вопрос — мне, даже длинный (как после имени)
         opened = False
         with self._turn_lock:
             if self.turn is turn:

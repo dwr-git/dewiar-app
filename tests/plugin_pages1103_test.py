@@ -491,6 +491,17 @@ with sync_playwright() as pw:
     ok(got.get("keys") == "company,folder", f"мост: только свои настройки плагина (без ключей облака): {got.get('keys')}")
     ok("не разрешил" in got.get("ask", "") and "без нажатия" not in st.evaluate("asked"), f"отказался — фраза не ушла: {got.get('ask')}")
     ok(not [c for c in st.evaluate("calls") if c[0] == "plugin_run" and c[1]["tool"] == "tenders_scan" and c[1]["id"] == "recruiter"], "чужое действие до ядра даже не дошло")
+    # №1279 (02.12): страница плагина спросила данные, пока его программа запускается (список действий ещё пуст), —
+    # «cafe_page — не действие этого плагина». Пустой список — решает ядро: своё действие проходит, чужое — нет
+    st.evaluate("() => { window._plpT = PLP.page.tools; PLP.page.tools = []; delete PLP.known.recruiter; }")
+    got2 = frame.evaluate("""(async () => { const out = {};
+        try { await dewiar.run('recruit_board', {}); out.own = 'ok'; } catch (e) { out.own = e.message; }
+        try { const r = await dewiar.run('tenders_scan', {}); out.foreign = r && r.ok ? 'прошло' : (r && r.error) || 'нет'; } catch (e) { out.foreign = e.message; }
+        return out; })()""")
+    st.evaluate("() => { PLP.page.tools = window._plpT; }")
+    ok(got2.get("own") == "ok", f"программа плагина ещё запускается — своё действие страницы ждёт её, а не отказывает (№1279): {got2.get('own')}")
+    ok(got2.get("foreign") != "прошло" and "действия" in got2.get("foreign", ""),
+       f"…а чужое всё равно не выполняется — ядро ищет только у этого плагина: {got2.get('foreign')}")
     frame.evaluate("location.href = 'about:blank#x'"); st.wait_for_timeout(500)
     ok(st.evaluate("PLP.frameLoads") >= 2, "фрейм сменил страницу — мост выключен")
     # «Художник» — вкладка «Рисунки»; «Кухня» — без своего кода: «Попросить Лиру»

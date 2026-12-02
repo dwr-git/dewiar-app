@@ -54,7 +54,7 @@ try:
         pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.add_init_script("window.pywebview = { api: new Proxy({}, { get: () => () => Promise.resolve(true) }) };")
         pg.goto((ROOT / "ui/hud.html").as_uri() + f"?token={tok}&port={PORT}&mode=card"); pg.wait_for_timeout(2500)
-        pg.evaluate("() => { window.turns = []; core.on('turn', e => turns.push(e.seconds)); core.call('say', { text: 'Как дела?' }); }")
+        pg.evaluate("() => { window.turns = []; core.on('turn', e => turns.push(e.seconds)); core.call('say', { text: 'Привет.' }); }")
         seen = None
         for _ in range(60):
             pg.wait_for_timeout(200)

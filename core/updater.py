@@ -223,6 +223,12 @@ def vtuple(v):
     return tuple(int(x) for x in re.findall(r"\d+", str(v or "0")))
 
 
+def _dur(sec):
+    """Секунды по-человечески: «8 с», «3 мин 40 с»."""
+    sec = int(round(sec))
+    return f"{sec} с" if sec < 60 else f"{sec // 60} мин" + (f" {sec % 60} с" if sec % 60 else "")
+
+
 class Updater:
     """Проверка и скачивание новой версии программы (STATE_DIR/updates) и адреса моделей со своего сайта.
     Последний полученный latest.json хранится в updates/manifest.json — модели можно найти и без сети."""
@@ -239,6 +245,7 @@ class Updater:
         self._fetched = False
         self._lock = threading.Lock()
         self.failed = None              # {"version", "path"} — нажали «обновить», а после перезапуска версия прежняя
+        self.took = None                # №1270: секунд от «Обновить» до запуска новой версии (в пульс — health_lag "upd")
         self.dl = None                  # идёт скачивание: {"version", "pct", "from", "manual"} — для подписи «Скачиваю … — 45 %»
         self._dl_lock = threading.Lock()
         self._dl_thread = None
@@ -268,11 +275,33 @@ class Updater:
         if not m or time.time() - float(d.get("ts") or 0) > 7 * 86400:
             return
         if vtuple(m.group(1)) <= vtuple(self.version):
-            log.info("Обновление до %s встало", m.group(1))
+            self.took = took = max(0.0, time.time() - float(d.get("ts") or 0))
+            log.info("Обновление до %s встало за %s%s", m.group(1), _dur(took), self._steps_text())
             return
         exe = self.dir / Path(str(d["file"])).name
         log.warning("Обновление до %s не установилось — запущена %s", m.group(1), self.version)
         self.failed = {"version": m.group(1), "path": str(exe) if exe.is_file() else ""}
+
+    def _steps_text(self):
+        """№1270 (02.12: «опять перезапуск при обновлении занял минут 5»): установщик Windows пишет шаги по времени
+        (update-steps.txt: «v=1.1.25 keep=1 stop=2100 app=41000 done=52000», мс от начала) -> «: остановка 2 с, …»."""
+        f = self.dir.parent / "update-steps.txt"
+        try:
+            t = f.read_text(encoding="utf-8", errors="replace")[:300]
+            f.unlink()
+        except OSError:
+            return ""
+        kv = dict(x.split("=", 1) for x in t.split() if "=" in x)
+        ms = {k: int(v) for k, v in kv.items() if v.isdigit() and k in ("stop", "app", "py", "done")}
+        if not ms:
+            return ""
+        prev, out = 0, []
+        for k, nm in (("stop", "остановка"), ("app", "программа"), ("py", "Python и библиотеки"), ("done", "ярлыки и запуск")):
+            if k in ms:
+                out.append(f"{nm} {_dur((ms[k] - prev) / 1000)}")
+                prev = ms[k]
+        keep = " (Python не трогали)" if kv.get("keep") == "1" else " (Python ставился заново)"
+        return " — установщик: " + ", ".join(out) + keep
 
     @property
     def url(self):

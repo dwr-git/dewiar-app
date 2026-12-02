@@ -125,6 +125,17 @@ def keep_above_guard():
     return True
 
 
+def file_type(kind):
+    """«Описание (*.ext;*.ext2)» — так, чтобы pywebview его принял: в описании он пускает только буквы, цифры и пробелы.
+    Отчёт 1270 (02.12): «Файл «Генерация… _ AI Empire.m4a» (*.m4a) is not a valid file filter» — окно выбора файла не
+    открывалось вовсе, «Расшифровка» перетащенного файла молчала. Лишнее из описания убираем, нет шаблона — без фильтра."""
+    m = re.fullmatch(r"\s*(.*?)\s*\((\*(?:\.(?:\w+|\*))*(?:;\*\.\w+)*)\)\s*", str(kind or ""))
+    if not m:
+        return ""
+    desc = " ".join(re.sub(r"[^\w ]+", " ", m.group(1)).split())[:60].strip() or "Файлы"
+    return f"{desc} ({m.group(2)})"
+
+
 def relaunch_script(installer_pid, wait_s=10):
     """Сторож обновления (cmd): дождаться конца установщика, подождать wait_s и, если Dewiar так и не запущен заново
     (номер в ui.pid не сменился), запустить его. Установщик сам запускает новую версию (NSIS LaunchApp), но у тестировщика
@@ -1359,6 +1370,8 @@ class Api:
             got = self._place(mode, cx, cy)
             if [int(cx), int(cy)] != [int(v) for v in got]:  # №1226: в отчёте видно, почему виджет встал не туда
                 _ui_log(f"виджет: место из настроек {int(cx)},{int(cy)} — за краем экрана, поставлен в {got[0]},{got[1]}")
+            else:                                             # №1270: и когда встал, куда сказано, — видно, откуда место
+                _ui_log(f"виджет: на месте из настроек {int(cx)},{int(cy)}")
             self._activate()
             self._win_shape_keeper()
             return
@@ -1884,6 +1897,7 @@ class Api:
         """Выбор файла (например, резервной копии): kind — «Описание (*.ext)». Начинаем с папки резервных копий."""
         import webview
         k = getattr(getattr(webview, "FileDialog", None), "OPEN", None) or webview.OPEN_DIALOG
+        kind = file_type(kind)
         types = (kind, "Все файлы (*.*)") if kind else ("Все файлы (*.*)",)
         try:
             from backup import default_dir
@@ -2017,6 +2031,7 @@ class Api:
         except Exception:  # noqa: BLE001
             here = None
         admin = bool(here and (here / "app" / "ui" / "app.py").is_file() and not winshell.can_write(here))
+        self._remember_pos()                     # №1270: «положение Лиры не сохранила» — установщик гасит окна без «Выхода»
         CORE_EXPECTED[0] = time.time() + 600                 # ядро останавливает обновление — сторож не поднимает
         if admin:
             from settings import STATE_DIR
@@ -2070,6 +2085,7 @@ class Api:
         allowed = STATE_DIR.resolve() / "updates"
         if not WIN or allowed not in p.parents or p.suffix.lower() != ".exe" or not p.is_file():
             return {"ok": False, "error": "это не скачанное обновление Dewiar"}
+        self._remember_pos()                                 # №1270: установщик закроет окна — место виджета сохраним сейчас
         CORE_EXPECTED[0] = time.time() + 600                 # установщик остановит ядро — сторож не поднимает
         try:
             here = Path(winshell.pythonw()).resolve().parent.parent

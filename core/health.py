@@ -267,6 +267,9 @@ class HealthMixin:
         self._h_start = {"ts": int(time.time()), "first": (self.s.get("ui", "intro") or "") == "", "v": VERSION, "upd": upd,
                          "auto": _boot_launch()}
         self._h_marks = {}
+        took = getattr(getattr(self, "updater", None), "took", None)
+        if took:                                         # №1270: обновление Windows — от «Обновить» до запуска новой версии
+            self.health_lag("upd", took)
         if self.wav_input and not os.environ.get("DEWIAR_PULSE_URL"):
             return                                       # прогон по wav-файлу — не пульс человека
         threading.Thread(target=self._cpu_watch, name="health-cpu", daemon=True).start()

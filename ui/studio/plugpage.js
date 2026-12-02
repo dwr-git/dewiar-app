@@ -575,7 +575,10 @@ window.addEventListener("message", async (e) => {
     if (d.op === "run") {
       const tool = String(a.tool || "");
       const names = PLP.page.tools.length ? PLP.page.tools.map(t => t.name) : (PLP.known[pid] || []);
-      if (!names.includes(tool)) throw new Error(`«${tool}» — не действие этого плагина`);
+      // №1279 (02.12, «Кафе и ресторан» сразу после включения: «cafe_page — не действие этого плагина»): страница плагина
+      // спрашивает данные, пока его программа ещё запускается, — список действий пуст. Пуст — не отказываем: ядро само ждёт
+      // сервер и пускает только к действиям этого плагина (plugin_call); отказ — только если список есть, а действия в нём нет
+      if (names.length && !names.includes(tool)) throw new Error(`«${tool}» — не действие этого плагина`);
       return reply(true, plpFrameData(await core.call("plugin_run", { id: pid, tool, args: (a.args && typeof a.args === "object") ? a.args : {} })));
     }
     const p = (PLP.cat.find(x => x.id === pid)) || PLP.page.plugin;
