@@ -88,6 +88,9 @@ class Latency:
                 rec["pre"] = c["i_pre"]
             if "i_php" in c:
                 rec["php"] = c["i_php"]
+            for k in ("srd", "spr", "sup"):              # №512: шаги внутри сайта (X-Dewiar-Read / Pre / Up)
+                if "i_" + k in c:
+                    rec[k] = c["i_" + k]
             if how:
                 rec["how"] = how
             if 0 <= rec["total"] < 120:

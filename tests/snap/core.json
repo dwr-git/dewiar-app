@@ -407,6 +407,7 @@
   "rest_end",
   "rest_state",
   "rest_toggle",
+  "sapi_voices",
   "say",
   "scene_weather",
   "screenshot_attach",

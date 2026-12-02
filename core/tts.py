@@ -605,6 +605,22 @@ for tk in out:
         continue
 if a.get("check"):
     print("ok" if ru else "none"); sys.exit(0)
+
+
+def nm_of(tk):
+    try:
+        return str(tk.GetDescription())
+    except Exception:
+        return ""
+
+
+if a.get("list"):                    # №1264: русские голоса системы — выбрать персонажу в студии
+    seen, lst = set(), []
+    for tk, g in ru:
+        n = nm_of(tk)
+        if n and n not in seen:
+            seen.add(n); lst.append({"name": n, "gender": g})
+    print(json.dumps(lst, ensure_ascii=True)); sys.exit(0)
 if not ru:
     print("none"); sys.exit(3)
 want = "female" if a.get("gender") == "female" else "male"
@@ -622,7 +638,8 @@ for v in ru:
     if v[1] == want:
         same.append(v)
 same = same or ru
-sp.Voice = same[int(a.get("slot") or 0) % len(same)][0]
+pick = [v for v in ru if a.get("name") and nm_of(v[0]) == a.get("name")]     # №1264: выбран в карточке персонажа
+sp.Voice = pick[0][0] if pick else same[int(a.get("slot") or 0) % len(same)][0]
 sp.Rate = int(a.get("rate") or 0)
 fmt = comtypes.client.CreateObject("SAPI.SpAudioFormat"); fmt.Type = 22
 ms = comtypes.client.CreateObject("SAPI.SpMemoryStream"); ms.Format = fmt
@@ -643,6 +660,25 @@ def _sapi_run(args, timeout):
                           timeout=timeout, encoding="utf-8", errors="replace",
                           env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1"),
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+
+
+_SAPI_LIST = None
+
+
+def sapi_voices():
+    """№1264 (02.12): «выбор голоса Windows в персонаже» — русские голоса системы [{name, gender}] (один раз за сеанс;
+    не Windows или голосов нет — [])."""
+    global _SAPI_LIST
+    if os.name != "nt":
+        return []
+    if _SAPI_LIST is None:
+        try:
+            r = _sapi_run({"list": True}, 20)
+            _SAPI_LIST = [v for v in json.loads((r.stdout or "").strip() or "[]") if isinstance(v, dict) and v.get("name")]
+        except Exception as e:  # noqa: BLE001
+            log.info("Список голосов Windows: %s", e)
+            return []
+    return _SAPI_LIST
 
 
 class SapiTTS:
@@ -677,6 +713,7 @@ class SapiTTS:
         if not isinstance(n, int):
             n = sum(ord(c) for c in str(voice_cfg.get("_pid", "")))
         args = {"text": speech_norm(text, latin=False) or text, "gender": voice_cfg.get("_gender") or "", "slot": n,
+                "name": str(voice_cfg.get("sapi") or ""),
                 "rate": max(-10, min(10, round((float(speed) - 1.0) * 10)))}
         r = _sapi_run(args, 60)
         if r.returncode != 0 or not (r.stdout or "").strip():

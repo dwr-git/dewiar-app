@@ -110,6 +110,14 @@ class TasksMixin:
         """Задача с телефона (или другого устройства) — в «Задачи» этого компьютера. -> задача или None.
         print — «распечатай» с телефона (идея №492): не задача для модели, а печать файла из «Облака Лиры» (_print_job)."""
         h = self.host
+        try:                                                 # №507: сколько шла с телефона (ts — миллисекунды телефона)
+            lag = time.time() - float(d.get("ts") or 0) / 1000
+            if 0 <= lag < 30 * 86400 and d.get("ts"):
+                log.info("🔄 С телефона дошло за %s", f"{lag:.0f} с" if lag < 120 else f"{lag / 60:.0f} мин")
+                if hasattr(h, "health_lag"):
+                    h.health_lag("task", lag)
+        except (TypeError, ValueError):
+            pass
         if isinstance(d.get("print"), dict) and d["print"].get("id"):
             import threading
             threading.Thread(target=self._print_job, args=(d, iid or str(d.get("ts") or time.time())), name="print", daemon=True).start()

@@ -375,6 +375,16 @@ class HealthMixin:
         if what == "turns" and hasattr(self, "first_mark"):
             self.first_mark("answer")
 
+    def health_lag(self, kind, sec):
+        """Идея №507 (02.12): «задача с телефона доходит до компьютера за десятки минут, а иногда часы» — сначала мерим:
+        сколько секунд от «поручила на телефоне» до «компьютер взял» (task — задачи и печать). Только числа, до 40 за пульс."""
+        if self._health_lock is None:
+            return
+        with self._health_lock:
+            v = self._h.setdefault("lag", {}).setdefault(str(kind)[:12], [])
+            if len(v) < 40:
+                v.append(round(max(0.0, float(sec)), 1))
+
     def qual_note(self, rec):
         """Шаг 4 плана «Качество» (21.11): качество ответа модели по «где думает» — ходов, сколько поправили проверки ответа
         («✋»: сказала, что сделала, а нет; пообещала; выдумала…), сколько вышли пустыми. Из рентгена хода (xray.on_finish).
@@ -552,7 +562,8 @@ class HealthMixin:
                 "problems": [{"sig": k, "text": mask_personal(v["text"]), "n": v["n"]} for k, v in (h.get("problems") or {}).items()],
                 "lat": self._lat_summary(), "uses": self._uses(), "pcache": h.get("pcache") or {}, "first": h.get("first") or {},
                 "misses": {k[5:]: v for k, v in h.items() if k.startswith("miss_") and isinstance(v, int)},   # «Ум Лиры», шаг 3: замер
-                "qual": h.get("qual") or {}}                     # «Качество», шаг 4: по «где думает» [ходов, поправлено, пусто]
+                "qual": h.get("qual") or {},                     # «Качество», шаг 4: по «где думает» [ходов, поправлено, пусто]
+                "lag": h.get("lag") or {}}                       # №507: секунды от телефона до компьютера (health_lag)
 
     def _lat_how(self):
         """Чем думает ассистент — для разбивки задержки голоса (dewiar, local, cloud…)."""
@@ -598,6 +609,9 @@ class HealthMixin:
         ed = [x for x in xs if x.get("how") == "dewiar" and "hdr" in x and "php" in x]
         if ed:
             out["edge"] = [len(ed), _med([max(0.0, x["hdr"] - x["php"]) for x in ed]), _med([x["php"] for x in ed])]
+            st = [x for x in ed if "srd" in x and "sup" in x]   # №512: из чего «внутри PHP» — чтение, подготовка, модель
+            if st:
+                out["edge"] += [len(st), _med([x["srd"] for x in st]), _med([x.get("spr", 0) for x in st]), _med([x["sup"] for x in st])]
         cl = [x for x in xs if x.get("how") == "dewiar" and x.get("kb")]
         if cl:                                           # 1.0.94: сколько запросов ушло «только новым»
             out["pre"] = [sum(1 for x in cl if x.get("pre") in ("use", "part")), len(cl)]   # 1.1.3: «part» — дослали 1–2 новых куска
@@ -642,6 +656,12 @@ class HealthMixin:
                     q[kind] = [max(0, int(q[kind][i]) - int(v[i])) for i in range(3)]
                     if not q[kind][0]:
                         del q[kind]
+            lg = self._h.get("lag") or {}
+            for kind, v in (body.get("lag") or {}).items():            # задержки доставки — убрать отправленные
+                if kind in lg:
+                    lg[kind] = lg[kind][len(v):]
+                    if not lg[kind]:
+                        del lg[kind]
             self._h["starts"] = (self._h.get("starts") or [])[len(body["starts"]):]
             st = getattr(self, "_h_start", None) or {}
             if body.get("first") and time.time() - st.get("ts", 0) > 600:

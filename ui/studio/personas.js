@@ -161,6 +161,7 @@ function openEditor(p) {
   $("#e-fx").innerHTML = S_fx.map(f => `<option value="${f.id}">${f.name} — ${f.description}</option>`).join(""); $("#e-fx").value = ed.voice.fx || "clear";
   $("#e-vosk").innerHTML = `<option value="auto">Автоматически по полу</option>` + vkSpeakers.map(v => `<option value="${v.id}">Голос ${v.id + 1} — ${v.gender === "male" ? "мужской" : "женский"}</option>`).join("") + `<option value="piper">Всегда Piper (как раньше)</option>`;
   $("#e-vosk").value = ed.voice.prefer === "piper" ? "piper" : (Number.isInteger(ed.voice.vosk) ? String(ed.voice.vosk) : "auto");
+  sapiFill();
   voiceHint();
   $("#e-del").textContent = p && p.builtin ? "Сбросить к заводскому" : "Удалить"; $("#e-del").style.display = p ? "" : "none";
   $("#e-res").textContent = "";
@@ -386,7 +387,7 @@ function voiceHint() {
     : eng === "elevenlabs" ? "Сейчас звучит ElevenLabs; Piper — запасной."
     : eng === "off" ? "Голос выключен — студия → «Голос»."
     // GitHub №31: при eSpeak / голосе Windows подсказка говорила «звучит Piper»
-    : eng === "espeak" ? `Сейчас звучит ${typeof IS_WIN !== "undefined" && IS_WIN ? "голос Windows" : "eSpeak"} — запасной голос без скачивания. Голоса Piper и Vosk зазвучат, если выбрать их в студии → «Голос».`
+    : eng === "espeak" ? `Сейчас звучит ${typeof IS_WIN !== "undefined" && IS_WIN ? "голос Windows" + ($("#e-sapi").value ? ` «${sapiNm($("#e-sapi").value)}»` : "") : "eSpeak"} — запасной голос без скачивания. Голоса Piper и Vosk зазвучат, если выбрать их в студии → «Голос».`
     : eng === "vosk" && $("#e-vosk").value !== "piper" ? `Сейчас звучит Vosk TTS (${$("#e-vosk").selectedOptions[0] ? $("#e-vosk").selectedOptions[0].textContent.toLowerCase() : "по полу"}). Выберите голос Piper — персонаж заговорит им.`
     : `Сейчас звучит Piper — «${pn}».`;
 }
@@ -395,6 +396,19 @@ $("#e-piper").onchange = () => {
   voiceHint();
 };
 $("#e-vosk").onchange = voiceHint;
+/* №1264 (02.12): «в персонаже — выбор голоса Windows» — русские голоса системы («Ирина», «Павел», «Светлана»…); «автоматически» —
+   по полу и номеру персонажа, как раньше (№1260). Только на Windows и когда голоса есть; сохраняется в voice.sapi (имя голоса) */
+let sapiList = null;
+const sapiNm = (n) => String(n).replace(/^Microsoft\s+/i, "").replace(/\s+Desktop\b/i, "").replace(/\s+-\s+.*$/, "");
+function sapiFill() {
+  const win = typeof IS_WIN !== "undefined" && IS_WIN, f = $("#e-sapi-f"); if (!f || !ed) return;
+  if (win && sapiList === null) { sapiList = []; core.call("sapi_voices").then(r => { sapiList = (r && r.voices) || []; if (ed) sapiFill(); }).catch(() => {}); }
+  const cur = (ed.voice && ed.voice.sapi) || "", L = sapiList || [];
+  $("#e-sapi").innerHTML = `<option value="">Автоматически по полу</option>` + L.map(v => `<option value="${escH(v.name)}">${escH(sapiNm(v.name))}${v.gender === "male" ? " — мужской" : v.gender === "female" ? " — женский" : ""}</option>`).join("")
+    + (cur && !L.some(v => v.name === cur) ? `<option value="${escH(cur)}">${escH(sapiNm(cur))}</option>` : "");
+  $("#e-sapi").value = cur; f.hidden = !(win && L.length);
+}
+$("#e-sapi").onchange = voiceHint;
 $("#e-remote").oninput = voiceHint; $("#e-gender").addEventListener("change", voiceHint);
 $("#e-cancel").onclick = closeEditor;
 $("#e-save").onclick = async () => {
@@ -403,7 +417,8 @@ $("#e-save").onclick = async () => {
   const body = { id: ed.id, name, gender: $("#e-gender").value, wake: wake.length ? wake : [name.toLowerCase()], tagline: $("#e-tag").value.trim(),
     character: $("#e-char").value.trim() || `Тебя зовут ${name}. Ты дружелюбный голосовой помощник.`, style: ed.style, color: ed.color,
     voice: Object.assign({ piper: $("#e-piper").value || ed.voice.piper, length_scale: +(2 - $("#e-len").value).toFixed(2), remote: $("#e-remote").value.trim(), fx: $("#e-fx").value },
-      $("#e-vosk").value === "piper" ? { prefer: "piper" } : /^\d+$/.test($("#e-vosk").value) ? { vosk: +$("#e-vosk").value } : {}) };
+      $("#e-vosk").value === "piper" ? { prefer: "piper" } : /^\d+$/.test($("#e-vosk").value) ? { vosk: +$("#e-vosk").value } : {},
+      { sapi: $("#e-sapi-f").hidden ? (ed.voice.sapi || "") : $("#e-sapi").value }) };
   body.knowledge = ed.knowledge || [];
   if (ed.avatar_data) body.avatar_data = ed.avatar_data; else if (ed.style !== "photo") body.avatar = "";
   try {
@@ -418,7 +433,8 @@ $("#e-teach").onclick = () => { if (ed && ed.id) { const id = ed.id; closeEditor
 $("#e-listen").onclick = () => {
   if (!(ed && ed.id)) return toast("Сначала сохраните персонажа");
   const v = $("#e-vosk").value, voice = Object.assign(v === "piper" ? { prefer: "piper" } : /^\d+$/.test(v) ? { vosk: +v, prefer: "" } : { prefer: "" },
-    { piper: $("#e-piper").value || ed.voice.piper, length_scale: +(2 - $("#e-len").value).toFixed(2), remote: $("#e-remote").value.trim() });   // слушаем выбранное, а не сохранённое (и голос сервера — GitHub №31)
+    { piper: $("#e-piper").value || ed.voice.piper, length_scale: +(2 - $("#e-len").value).toFixed(2), remote: $("#e-remote").value.trim(),
+      sapi: $("#e-sapi-f").hidden ? (ed.voice.sapi || "") : $("#e-sapi").value });   // слушаем выбранное, а не сохранённое (и голос сервера — GitHub №31)
   core.call("voice_test", { persona: ed.id, fx: $("#e-fx").value, voice }).catch(e => toast(e.message));
 };
 $("#e-del").onclick = async () => {

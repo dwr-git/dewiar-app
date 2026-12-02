@@ -859,17 +859,19 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     if quiet:
                         log.warning("Модель замолчала после действий (%s) — попрошу ответить по сделанному", e)
                         events = iter(())
-                    elif "content_filter" in str(e) and kbt and not getattr(turn, "cf_retry", False) and not turn.cancel.is_set():
+                    elif "content_filter" in str(e) and (kbt or len(last_ask(msgs)) < len(msgs)) and not getattr(turn, "cf_retry", False) \
+                            and not turn.cancel.is_set():
                         # №1262 (02.12, GigaChat, «чей Крым»): в вопрос ушли отрывки из папок человека («MCU/…SVO Output.csv»),
                         # к вопросу не относящиеся, — и фильтр тем поставщика мог сработать на них. Один повтор без отрывков;
-                        # отказ и тогда — честно: это фильтр поставщика на сам вопрос
+                        # отказ и тогда — честно: это фильтр поставщика на сам вопрос. №1266: и без прошлой переписки —
+                        # фильтр срабатывал и на неё (тот же вопрос в новой беседе — ответ есть)
                         turn.cf_retry = True
-                        log.warning("Фильтр тем поставщика отказал (%s) — повторяю без отрывков из папок", e)
-                        msgs = strip_text(msgs, kbt)
+                        log.warning("Фильтр тем поставщика отказал (%s) — повторяю без отрывков из папок и прошлой переписки", e)
+                        msgs = last_ask(strip_text(msgs, kbt) if kbt else msgs)
                         try:
                             events = _first_then_stream(stream_events(prof, system, msgs, cancel=turn.cancel, tools=specs or None))
                         except LLMError as e4:
-                            raise LLMError(f"{e4} Отрывки из ваших папок я тоже убирала — фильтр срабатывает на сам вопрос.") from e4
+                            raise LLMError(f"{e4} Отрывки из ваших папок и прошлую переписку я тоже убирала — фильтр срабатывает на сам вопрос.") from e4
                     elif fb:                                # облако не ответило / заряд кончился — отвечает запасной мозг
                         prof = fb
                         events = _first_then_stream(stream_events(prof, system, msgs, cancel=turn.cancel, tools=specs or None))
@@ -961,6 +963,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                 self.lat.info("pre", wi["pre"])
                             if wi.get("php") is not None:      # 30.11: сколько сайт был внутри PHP до заголовков
                                 self.lat.info("php", wi["php"])
+                            for k_ in ("srd", "spr", "sup"):   # №512: чтение запроса, подготовка, модель до первого байта
+                                if wi.get(k_) is not None:
+                                    self.lat.info(k_, wi[k_])
                     if turn.cancel.is_set():
                         break
                     if kind == "tools":

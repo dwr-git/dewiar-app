@@ -66,6 +66,9 @@ class TasksCommands:
                 self.ensure_vosk_tts()
             return {"ready": self.vosk_tts.ready, "loading": self._vosk_loading, "error": self.vosk_tts.error,
                     "speakers": self.vosk_tts.speakers}
+        if cmd == "sapi_voices":                      # №1264: голоса Windows — выбрать персонажу (карточка персонажа)
+            from tts import sapi_voices
+            return {"voices": sapi_voices()}
         if cmd == "intro_start":                      # «Познакомиться» — знакомство голосом заново
             return self.intro_start()
         if cmd == "intro_stop":

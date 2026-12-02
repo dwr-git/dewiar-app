@@ -1202,6 +1202,9 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
                 try:                                             # 30.11: сколько из этого сайт был внутри PHP (power.php chat_once)
                     if r.headers.get("x-dewiar-php") is not None:
                         st.setdefault("php", round(int(r.headers.get("x-dewiar-php")) / 1000, 2))
+                    for h_, k_ in (("x-dewiar-read", "srd"), ("x-dewiar-pre", "spr"), ("x-dewiar-up", "sup")):   # №512: из чего «внутри PHP»
+                        if r.headers.get(h_) is not None:
+                            st.setdefault(k_, round(int(r.headers.get(h_)) / 1000, 2))
                 except (TypeError, ValueError):
                     pass
             for line in _stream_lines(r, col):

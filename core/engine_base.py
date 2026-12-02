@@ -505,6 +505,14 @@ def strip_text(msgs, piece):
     return out
 
 
+def last_ask(msgs):
+    """№1266 (02.12): фильтр тем поставщика срабатывал и на прошлую переписку («чей Крым», ядерные удары — в той же
+    беседе), а не только на отрывки папок. Для повтора — только последняя просьба (и то, что после неё: действия и их
+    итоги); служебные system — на месте."""
+    i = max((k for k, m in enumerate(msgs) if m.get("role") == "user"), default=0)
+    return [m for m in msgs[:i] if m.get("role") == "system"] + list(msgs[i:])
+
+
 def _first_then_stream(gen):
     """Дождаться первого события потока (ошибка сервера всплывёт здесь, до первого слова), дальше — потоком."""
     import itertools
