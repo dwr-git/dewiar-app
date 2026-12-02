@@ -90,7 +90,8 @@ const mmFmt = (t) => { t = Math.max(0, Math.floor(t || 0)); return `${Math.floor
 function mmVisTake(v) {
   if (!v) return;
   Object.assign(MMV, { pos: +v.pos || 0, dur: +v.dur || 0, at: performance.now(), playing: !!v.playing, bands: v.bands || MMV.bands, local: !!v.local });
-  if (!MMV.drag && typeof v.volume === "number" && $("#mm-vol")) { MMV.vol = v.volume; $("#mm-vol").value = Math.round(v.volume * 100); $("#mm-volv").textContent = Math.round(v.volume * 100) + "%"; }
+  if (!MMV.drag && typeof v.volume === "number" && $("#mm-vol")) { MMV.vol = v.volume; $("#mm-vol").value = Math.round(v.volume * 100); $("#mm-volv").textContent = Math.round(v.volume * 100) + "%";
+    $(".mm-vol").classList.toggle("muted", Math.round(v.volume * 100) === 0); }
   mmTime();
 }
 function mmTime() {
@@ -166,9 +167,17 @@ if ($("#p-music")) {
   $("#mm-next").onclick = () => mmData && mmData.live && !mmData.now ? rsStep(1) : core.call("mm_ctl", { act: "next" }).then(mmRefresh).catch(e => toast(e.message));
   $("#mm-prev").onclick = () => mmData && mmData.live && !mmData.now ? rsStep(-1) : core.call("mm_ctl", { act: "prev" }).then(mmRefresh).catch(e => toast(e.message));
   if ($("#mm-vol")) {
-  $("#mm-vol").oninput = () => { MMV.drag = true; $("#mm-volv").textContent = $("#mm-vol").value + "%"; };
-  $("#mm-vol").onchange = () => core.call("mm_ctl", { act: "vol", v: +$("#mm-vol").value / 100 }).then(r => { MMV.drag = false; if (r && r.vis) mmVisTake(r.vis); })
-    .catch(e => { MMV.drag = false; toast(e.message); });
+  // №489 (02.12): громкость меняется сразу, пока ведёте ползунок (не только когда отпустили); значок динамика — «без звука»
+  let mmVolT = 0, mmVolBack = 0.8;
+  const mmVolSend = (now) => { clearTimeout(mmVolT); mmVolT = setTimeout(() => core.call("mm_ctl", { act: "vol", v: +$("#mm-vol").value / 100 })
+    .then(r => { if (now) MMV.drag = false; if (r && r.vis) mmVisTake(r.vis); }).catch(e => { MMV.drag = false; toast(e.message); }), now ? 0 : 90); };
+  const mmVolShow = () => { const v = +$("#mm-vol").value; $("#mm-volv").textContent = v + "%"; $(".mm-vol").classList.toggle("muted", v === 0);
+    const b = $("#mm-mute"); b.title = v === 0 ? "Включить звук" : "Без звука"; b.setAttribute("aria-label", b.title); };
+  $("#mm-vol").oninput = () => { MMV.drag = true; mmVolShow(); mmVolSend(false); };
+  $("#mm-vol").onchange = () => mmVolSend(true);
+  $("#mm-mute").onclick = () => { const i = $("#mm-vol"), v = +i.value;
+    if (v > 0) { mmVolBack = v / 100; i.value = "0"; } else i.value = String(Math.round((mmVolBack || 0.5) * 100));
+    MMV.drag = true; mmVolShow(); mmVolSend(true); };
   $("#mm-bar").onclick = (e) => { if (!MMV.dur || !MMV.local) return; const r = $("#mm-bar i").getBoundingClientRect();
     const t = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * MMV.dur;
     Object.assign(MMV, { pos: t, at: performance.now() }); mmTime();

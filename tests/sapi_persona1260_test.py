@@ -57,4 +57,5 @@ ok(voice("male", 0) == voice("male", 1) == "Microsoft Pavel", "герои — м
 src = (ROOT / "core/tts.py").read_text(encoding="utf-8")
 syn = src[src.find("class SapiTTS"):src.find("class MacSayTTS")]
 ok('"slot": n' in syn and '_slot' in syn, "номер персонажа уходит в SAPI (как у Vosk: _slot, иначе по имени)")
+ok("«Речь» → «Управление голосами» → «Добавить голоса»" in syn, "№1265: путь к русскому голосу — как в Windows 11 («Управление голосами»), не только Windows 10")
 sys.exit(1 if fails else 0)

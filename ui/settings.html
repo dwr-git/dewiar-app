@@ -908,8 +908,8 @@
             <button id="mm-pp" class="big" title="Играть" aria-label="Играть или пауза"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="ic-play" d="M8 5.6v12.8a.9.9 0 0 0 1.4.8l10-6.4a.9.9 0 0 0 0-1.6l-10-6.4A.9.9 0 0 0 8 5.6z"/><path class="ic-pause" d="M8.5 5.5v13M15.5 5.5v13"/></svg></button>
             <button id="mm-next" title="Следующий трек" aria-label="Следующий трек"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14"/><path d="M5 6.2v11.6a.8.8 0 0 0 1.2.7l8.2-5.8a.8.8 0 0 0 0-1.4L6.2 5.5A.8.8 0 0 0 5 6.2z"/></svg></button>
             <button id="mm-heart" class="heart" title="В любимое" aria-label="В любимое" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></svg></button>
-            <label class="mm-vol" title="Громкость музыки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w1" d="M15.5 9a4 4 0 0 1 0 6"/><path class="w2" d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
-              <input type="range" id="mm-vol" min="10" max="100" step="5" value="80" aria-label="Громкость музыки"><span id="mm-volv">80%</span></label>
+            <div class="mm-vol" title="Громкость музыки"><button type="button" id="mm-mute" class="mm-mute" aria-label="Без звука" title="Без звука"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="w1" d="M15.5 9a4 4 0 0 1 0 6"/><path class="w2" d="M18 6.5a7.5 7.5 0 0 1 0 11"/><path class="mx" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+              <input type="range" id="mm-vol" min="0" max="100" step="5" value="80" aria-label="Громкость музыки"><span id="mm-volv">80%</span></div>
           </div>
         </div>
       </div>

@@ -107,6 +107,10 @@ with sync_playwright() as p:
     pg.add_init_script("window.pywebview = { api: new Proxy({}, { get: () => () => Promise.resolve(true) }) };")
     for s in (CORE, HW, LIVE, PATCH):
         pg.add_init_script(s)
+    # трек идёт: позиция растёт; window.__stream — поток (позиция стоит), как «Моя волна» в Яндекс Музыке (02.12)
+    pg.add_init_script("""(() => { const t0 = performance.now(); const w = () => { if (!window.core || !core.connected || !window.calls || core.call._pw) return setTimeout(w, 20);
+      const o = core.call, f = async (c, a) => { const r = await o(c, a); return c === "mm_np" && r && typeof r === "object"
+        ? Object.assign({}, r, { pos: window.__stream ? 0 : 61 + (performance.now() - t0) / 1000 }) : r; }; f._pw = 1; core.call = f; }; w(); })();""")
     pg.add_init_script("try { localStorage.clear(); } catch (e) {}")
     pg.goto((ROOT / "ui/pad.html").as_uri() + "?skin=brand&cfg=" + up.quote(json.dumps({"side": "left", "gap": 14, "clips": []}))); pg.wait_for_timeout(900)
     pg.click("#sc-tab"); pg.wait_for_timeout(3000)
@@ -128,13 +132,13 @@ with sync_playwright() as p:
         ok(px > 40, f"эквалайзер рисуется по спектру (ярких точек: {px})")
         ok(any(c[0] == "mm_vis" for c in pg.evaluate("calls")), "спектр — из ядра (mm_vis)")
         names = []
-        ALL = ["столбики", "радуга", "кольцо", "волны", "шёлк", "огоньки", "дюны", "горы", "мандала", "ленты", "сфера", "поток", "тоннель",
-               "ретро", "спирограф", "салют"]                        # 02.12: шестнадцать видов
+        ALL = ["столбики", "радуга", "кольцо", "волны", "шёлк", "огоньки", "дюны", "мандала", "ленты", "сфера", "поток", "тоннель",
+               "ретро", "спирограф", "салют"]                        # 02.12: пятнадцать видов («горы» убраны)
         for i in range(len(ALL) + 1):
             lbl = pg.get_attribute('#sc-view .sc-np [data-s="eq"]', "aria-label"); names.append(lbl.split(": ")[1].split(" (")[0])
             if SHOT and i < 6: wake(pg); pg.wait_for_timeout(1500); pg.screenshot(path=SHOT + f"/eq-{i}.png")
             sub(pg, "eq"); pg.wait_for_timeout(500)
-        ok(names[:len(ALL)] == ALL and names[len(ALL)] == "столбики", f"шестнадцать видов по кругу: {names}")
+        ok(names[:len(ALL)] == ALL and names[len(ALL)] == "столбики", f"пятнадцать видов по кругу: {names}")
         ok("(ещё раз — " in pg.get_attribute('#sc-view .sc-np [data-s="eq"]', "aria-label"), "подпись — что будет дальше")
         sub(pg, "auto"); pg.wait_for_timeout(1500)
         ok(pg.get_attribute('#sc-view .sc-np [data-s="auto"]', "aria-pressed") == "true", "«Сама» включилась снова")
@@ -148,6 +152,11 @@ with sync_playwright() as p:
         wake(pg)
         ok(pg.evaluate("!document.querySelector('#sc-view .sc-np .vol').hidden"), "громкость видна (плеер её сказал)")
         ok(pg.evaluate("document.querySelector('#sc-view .sc-np').classList.contains('seek')"), "полоса хода видна (трек перематывается)")
+        pg.evaluate("window.__stream = true; NP = Object.assign({}, NP, { title: 'Моя волна' })"); pg.wait_for_timeout(11000); wake(pg); pg.wait_for_timeout(600)
+        ok(not pg.evaluate("document.querySelector('#sc-view .sc-np').classList.contains('seek')"), "поток (позиция не идёт) — полосы хода нет")
+        pg.evaluate("window.__stream = false; NP = Object.assign({}, NP, { title: 'Your Eyes' })"); pg.wait_for_timeout(3500); wake(pg); pg.wait_for_timeout(300)
+        bar = pg.evaluate("(() => { const n = document.querySelector('#sc-view .sc-np').getBoundingClientRect(), b = document.querySelector('#sc-view .sc-np .bar').getBoundingClientRect(); return [n.bottom, b.top, b.bottom]; })()")
+        ok(bar[1] >= bar[0] - 1, f"полоса — под капсулой, не впритык к кнопкам (02.12): капсула до {bar[0]:.0f}, полоса {bar[1]:.0f}–{bar[2]:.0f}")
         pg.evaluate("const i = document.querySelector('#sc-view .sc-np .vol input'); i.value = '0.25'; i.dispatchEvent(new Event('input', { bubbles: true })); 0")
         pg.wait_for_timeout(400)
         ok(pg.evaluate("calls.some(c => c[0] === 'mm_key' && c[1].act === 'vol' && Math.abs(c[1].v - 0.25) < 1e-6)"), "ползунок — громкость в ядро")

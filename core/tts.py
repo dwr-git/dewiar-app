@@ -663,7 +663,7 @@ class SapiTTS:
                 r = _sapi_run({"check": True}, 20)
                 SapiTTS._ok = (r.stdout or "").strip() == "ok"
                 if not SapiTTS._ok:
-                    log.warning("В Windows нет русского голоса: «Параметры» → «Время и язык» → «Речь» → «Добавить голоса»"
+                    log.warning("В Windows нет русского голоса: «Параметры» → «Время и язык» → «Речь» → «Управление голосами» → «Добавить голоса» (в Windows 10 — «Речь» → «Добавить голоса»)"
                                 + (f" ({(r.stderr or '').strip()[-160:]})" if r.returncode not in (0, 3) else ""))
             except Exception as e:  # noqa: BLE001
                 log.info("Голоса Windows недоступны: %s", e)

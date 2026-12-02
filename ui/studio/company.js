@@ -108,7 +108,9 @@ function coTeam(force) {
   const seats = co.seats || [], inv = co.invites || [];
   const max = Math.max(0.0001, ...seats.map(s => +s.spent_month || 0), ...seats.map(s => +s.lim || +co.lim_default || 0));
   const left = +co.left || 0, full = Math.max(left, left + seats.reduce((a, s) => a + (+s.spent_month || 0), 0));
-  box.innerHTML = coSteps(co, team) + coPulse(co, team) + `<div class="co-head">
+  // 02.12 (владелец: «нажатие на „Как это работает“ ничего не меняет… поручения найти не могу»): вкладки управляют и этой
+  // карточкой — запуск и пульс на «Доске» (сразу над поручениями), баланс и места — на «Сотрудниках» (team.js: p-team[data-tab])
+  box.innerHTML = `<div class="co-ov">${coSteps(co, team) + coPulse(co, team)}</div><div class="co-staff"><div class="co-head">
       <div class="co-t"><b>Компания «${coEsc(co.name)}»</b><span>Один баланс на всю компанию: каждый просто пользуется Лирой, ответы списываются отсюда сами. Ниже — сколько потратил каждый; разговоров сотрудников здесь не видно.</span></div>
       <div class="co-left"><b>${coNum(left)}</b><span>тал. на балансе</span><i class="co-bar"><i style="width:${Math.max(left > 0 ? 2 : 0, Math.min(100, left / full * 100))}%"></i></i>
         ${coBonus(co) ? `<small>${coEsc(coBonus(co).trim())}</small>` : ""}
@@ -124,7 +126,7 @@ function coTeam(force) {
       <label class="co-dl">Лимит на человека в месяц <input type="text" id="co-dlim" inputmode="decimal" placeholder="без лимита" value="${+co.lim_default ? coNum(co.lim_default) : ""}"> тал.</label>
       <label class="co-dl" title="Заявка с сайта или из Telegram-бота станет поручением: связаться с клиентом в ближайшие 2 часа">Заявки клиентов — поручать
         <select id="co-leads"><option value="">никому, только в «Клиенты»</option>${mem.map(m => `<option value="${coEsc(m.id)}"${m.id === team.leads_to ? " selected" : ""}>${coEsc(m.name)}</option>`).join("")}</select></label></div>
-    <div class="co-new" id="co-new" hidden></div>`;
+    <div class="co-new" id="co-new" hidden></div></div>`;
   $("#co-inv").onclick = coInvite;
   $("#co-fund").onclick = coFund;
   if ($("#co-back")) $("#co-back").onclick = coBack;

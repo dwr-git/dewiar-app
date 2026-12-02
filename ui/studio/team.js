@@ -33,6 +33,7 @@ function tmRender() {
   $("#tm-tabs").hidden = !on; $("#tm-new").hidden = !on || !d.members.length;
   ["board", "people", "how"].forEach(t => { const w = $(t === "board" ? "#tm-boardwrap" : t === "people" ? "#tm-peoplewrap" : "#tm-howwrap"); w.hidden = !on || TM_TAB !== t; });
   $$("#tm-tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === TM_TAB));
+  const pt = $("#p-team"); if (on) pt.dataset.tab = TM_TAB; else delete pt.dataset.tab;    // карточка компании — по вкладкам (studio.css)
   const coName = (typeof COMP !== "undefined" && COMP.c && COMP.c.name) || d.company;      // название компании в облаке — главнее
   $("#tm-h").textContent = on && coName ? `Компания «${coName}»` : "Компания";   // 30.11: «Поручения» → «Компания» (company.js coLaunch)
   const now = new Date(), joined = d.members.filter(m => m.joined).length;

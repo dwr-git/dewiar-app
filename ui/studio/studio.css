@@ -2468,6 +2468,10 @@ html.st-light .brainpick .bp.on { background: color-mix(in srgb, var(--accent) 1
 .mm-vol svg path:first-child { fill: currentColor; }
 .mm-vol input { width: 120px; accent-color: #fff; }
 .mm-vol span { width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+/* №489 (02.12): значок динамика — кнопка «без звука»; без звука — волны гаснут, крестик */
+.mm-mute { display: grid; place-items: center; width: 30px; height: 30px; margin: 0 -4px 0 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
+.mm-mute:hover { background: rgba(255,255,255,.12); } .mm-mute:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.mm-mute .mx { display: none; } .mm-vol.muted .mm-mute .mx { display: inline; } .mm-vol.muted .mm-mute .w1, .mm-vol.muted .mm-mute .w2 { display: none; }
 .mm-time { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; font-weight: 700; color: #CFD2FF; font-variant-numeric: tabular-nums; }
 .mm-bar { flex: 1; height: 18px; border: 0; padding: 0; background: none; cursor: pointer; display: flex; align-items: center; }
 .mm-bar:disabled { cursor: default; }
@@ -5349,6 +5353,11 @@ html.st-light .ch-chip, html.st-light .ch-chip i { background: color-mix(in srgb
 /* «Компания» (30.11, по макету, утверждён владельцем): экран запуска и кольцо хода. Выбранное и следующий шаг — оттенком
    и тенью (приподнят), без обводок — так хочет владелец */
 body.co-empty #p-team :is(#tm-tabs, #tm-setup, #tm-new, #tm-boardwrap, #tm-peoplewrap, #tm-howwrap) { display: none !important; }
+/* 02.12: вкладки «Компании» переключают и карточку компании — иначе «Доска» и «Как это работает» менялись далеко внизу,
+   под балансом и местами, и казалось, что кнопки не работают: запуск и пульс — на «Доске», баланс и места — на «Сотрудниках» */
+#tm-co .co-ov, #tm-co .co-staff { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+#p-team[data-tab]:not([data-tab="board"]) #tm-co .co-ov, #p-team[data-tab]:not([data-tab="people"]) #tm-co .co-staff,
+#p-team[data-tab="how"] #tm-co, #p-team[data-tab]:not([data-tab="how"]) #co-biz { display: none !important; }
 .cz-launch { display: flex; flex-direction: column; gap: 18px; }
 .cz-hero { display: flex; gap: 24px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .cz-hero-t { flex: 1 1 360px; min-width: 0; }

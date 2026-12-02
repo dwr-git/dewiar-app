@@ -72,6 +72,37 @@ def fine(x, np, rate=16000, ref=None, n=FINE, top_hz=None):
     return [round(float(max(0.0, min(1.0, (d - (top - 40)) / 42))), 3) for d in out], peak
 
 
+class Beat:
+    """Удар баса для «Музыки» (02.12, владелец: «динамичная музыка с глубокими басами… визуально не чувствуется»): энергия
+    40–160 Гц в коротком окне (≈50 мс) против своей средней за ~1 с. Удар — резкий подъём над средней; beat — счётчик ударов
+    (сцена узнаёт новый по смене числа, как бы часто ни спрашивала), kick — сила последнего 0…1, гаснет за ~0,2 с."""
+
+    def __init__(self):
+        self.avg = self.prev = None
+        self.at, self.beat, self.kick = 0.0, 0, 0.0
+
+    def feed(self, x, np, rate, now=None):
+        if x.size < 256:
+            return
+        now = time.monotonic() if now is None else now
+        w = x[-min(x.size, 2048 if rate > 30000 else 1024):]
+        sp = np.abs(np.fft.rfft(w * np.hanning(w.size))) ** 2
+        f = np.fft.rfftfreq(w.size, 1.0 / rate)
+        e = 10 * float(np.log10(float(sp[(f >= 40) & (f <= 160)].sum()) + 1e-9))
+        loud = e > 10 * float(np.log10(float(sp.sum()) + 1e-9)) - 12       # бас — заметная часть звука, а не дрожь шума
+        if self.avg is None:
+            self.avg = self.prev = e
+        over, rise = e - self.avg, e - self.prev
+        self.prev = e
+        self.avg += (e - self.avg) * 0.06
+        self.kick *= 0.5
+        if loud and over > 3.0 and rise > 2.0 and now - self.at > 0.2:
+            self.at, self.beat, self.kick = now, self.beat + 1, min(1.0, (over - 1.5) / 7.5)
+
+    def out(self, playing):
+        return {"beat": self.beat, "kick": round(self.kick, 2) if playing else 0.0}
+
+
 class SysMusic:
     def __init__(self, capture=None):
         self._capture = capture          # фабрика LoopbackCapture (проверки подставляют свою)
@@ -83,6 +114,7 @@ class SysMusic:
         self.bands = [0.0] * 8
         self.fine = [0.0] * FINE
         self._fref = None
+        self._beat = Beat()
         self.level = 0.0
         self.playing = False
         self._ref = None
@@ -109,7 +141,7 @@ class SysMusic:
             if self._thread is None:
                 return None
         return {"playing": self.playing, "bands": [round(b, 3) for b in self.bands] if self.playing else [0.0] * 8,
-                "fine": list(self.fine) if self.playing else [0.0] * FINE, "src": "system"}
+                "fine": list(self.fine) if self.playing else [0.0] * FINE, "src": "system", **self._beat.out(self.playing)}
 
     def _open(self):
         if self._capture:
@@ -149,6 +181,7 @@ class SysMusic:
                     self.playing = False
                 self.bands = b
                 self.fine, fp = fine(buf, np, ref=self._fref)
+                self._beat.feed(buf, np, 16000)
                 self._fref = fp if self._fref is None else max(fp, self._fref - 0.05)
         except Exception as e:  # noqa: BLE001 — нет монитора вывода, нет soundcard, устройство заняли
             self.error = str(e)[:200]

@@ -490,6 +490,21 @@ CALL_RX = re.compile(r"^\s*(?:а\s+|ну\s+|слушай,?\s+)?(?:позови(?
                      r"\s+([\wё-]+)[\s,.!?:;—-]*(.*)$", re.I | re.S)
 
 
+def strip_text(msgs, piece):
+    """Сообщения без куска текста (справки из папок, №1262): в строках и в частях {"type": "text"}."""
+    def cut(t):
+        return t.replace(piece, "").replace("\n\n\n\n", "\n\n") if isinstance(t, str) else t
+    out = []
+    for m in msgs:
+        c = m.get("content")
+        if isinstance(c, list):
+            c = [dict(x, text=cut(x.get("text"))) if isinstance(x, dict) and x.get("type") == "text" else x for x in c]
+        else:
+            c = cut(c)
+        out.append(dict(m, content=c))
+    return out
+
+
 def _first_then_stream(gen):
     """Дождаться первого события потока (ошибка сервера всплывёт здесь, до первого слова), дальше — потоком."""
     import itertools

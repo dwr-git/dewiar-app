@@ -52,7 +52,7 @@
     // есть красивые — птицы, деревья, а есть фигня невнятная»; рояль, микрофон, наушники и «пустые звёзды» — убраны)
     music: ["swan", "dove", "hummingbird", "flamingo", "heron", "parrot", "swallow", "butterfly", "dragonfly", "jellyfish", "whale", "dolphin",
       "seahorse", "deer", "sakura", "tree", "appletree", "autumntree", "birch", "palm", "flower", "rose", "sunflower", "tulip", "feather",
-      "galaxy", "nebula", "saturn", "comet", "rainbow", "wave"],
+      "galaxy", "nebula", "saturn", "comet", "rainbow"],   // «волна» убрана (02.12: «странная, часто мелькает»)
     // «Покой» — пейзажи без героев (владелец 01.12: «„Сны“ и „Покой“ не очень понятно чем отличаются, одни и те же картинки»)
     space: ["galaxy", "nebula", "saturn", "comet", "aurora", "earth", "fullmoon", "astronaut", "rocket", "ufo", "telescope"],
     calm: ["aurora", "sea", "snowfall", "river", "fullmoon", "galaxy", "nebula", "earth",
@@ -166,7 +166,7 @@
       ".sc-host.np .sc-say{bottom:calc(9% + 54px)}" +
       ".sc-host.drop::before{content:'';position:absolute;inset:10px;z-index:6;border:2px dashed rgba(255,255,255,.55);border-radius:22px;pointer-events:none;background:rgba(255,255,255,.06)}" +
       /* ход трека — тонкая линия по низу капсулы (нажать — перемотать), громкость — ползунок раскрывается у динамика */
-      ".sc-np .bar{position:absolute;left:26px;right:26px;bottom:0;height:11px;cursor:pointer;display:none}.sc-np.seek .bar{display:block}" +
+      ".sc-np .bar{position:absolute;left:30px;right:30px;bottom:-15px;height:11px;cursor:pointer;display:none}.sc-np.seek .bar{display:block}.sc-np.seek{bottom:30px}" +
       ".sc-np .bar::before,.sc-np .bar i{content:'';position:absolute;left:0;bottom:3px;height:2px;border-radius:2px;transition:height .15s,bottom .15s}" +
       ".sc-np .bar::before{right:0;background:rgba(255,255,255,.16)}.sc-np .bar i{width:calc(var(--p,0) * 100%);background:rgba(255,255,255,.8)}" +
       ".sc-np .bar:hover::before,.sc-np .bar:hover i{height:4px;bottom:2px}" +
@@ -196,7 +196,7 @@
     const cv = document.createElement("canvas"), say = document.createElement("div");
     cv.setAttribute("aria-hidden", "true"); say.className = "sc-say"; say.setAttribute("aria-live", "polite");
     host.append(cv, say);
-    let stage = null, dead = false, mode = MODES.includes(opt.mode) ? opt.mode : "music", cur = "", t0 = 0, last = 0, timer = 0, vis = null,
+    let stage = null, dead = false, mode = MODES.includes(opt.mode) ? opt.mode : "music", cur = "", t0 = 0, last = 0, timer = 0, vis = null, beatN = null,
       lvl = 0, avg = 0, uz = 1, zb = 1, playing = false, revealed = false, phase = "", recent = [], chain = null, news = null, ni = 0, item = null, hold = 14, pickBtn = null, file = null;
     /* ---------- капсула плеера («Музыка») ---------- */
     const NP_SVG = { previous: '<path d="M6.5 6v12"/><path d="M18 6.5v11L9.5 12z"/>', next: '<path d="M17.5 6v12"/><path d="M6 6.5v11l8.5-5.5z"/>',
@@ -242,8 +242,18 @@
       if (volBtn.dataset.i !== k) { volBtn.dataset.i = k; volBtn.innerHTML = VOL_SVG(cur); }
       volBtn.title = volBtn.ariaLabel = cur <= 0.001 ? "Включить звук" : "Без звука"; volBtn.setAttribute("aria-label", volBtn.title);
     }
+    /* 02.12, 15:05 (владелец: «статус композиции в Яндекс Музыке всегда на начале — это поток… для потоков не показывать»):
+       плеер называет длину, но позиция не идёт — это поток (радио, «Моя волна»): полосу не показываем. Позиция сдвинулась
+       хоть раз за трек — полоса есть. Полоса — отдельной тонкой линией под капсулой, не впритык к кнопкам. */
+    let posKey = "", posFirst = null, posMoved = false, posSeenAt = 0;
+    function posTrack() {
+      const k = npd ? (npd.title || "") + "|" + (npd.artist || "") + "|" + (npd.dur || 0) : "";
+      if (k !== posKey) { posKey = k; posFirst = npd ? npd.pos : null; posMoved = false; posSeenAt = performance.now(); return; }
+      if (npd && npd.pos != null && posFirst != null && Math.abs(npd.pos - posFirst) > 1.5) posMoved = true;
+    }
+    const isStream = () => npPlaying() && !posMoved && performance.now() - posSeenAt > 7000;
     function barPaint() {
-      const on = !!(npd && npd.seek && npd.dur > 1); np.classList.toggle("seek", on);
+      const on = !!(npd && npd.seek && npd.dur > 1) && !isStream(); np.classList.toggle("seek", on);
       if (on) bar.style.setProperty("--p", String(npPos() / npd.dur));
     }
     let volT = 0;
@@ -298,7 +308,7 @@
       if (mode !== "music" || document.hidden || !root.core || !core.call || performance.now() - npAt < 2500) return;
       npAt = performance.now();
       try { npd = await core.call("mm_np"); } catch (e) { npd = null; }
-      npGot = performance.now();
+      npGot = performance.now(); posTrack();
       if (dead) return;
       npPaint();
       // новый трек — название крупно на несколько секунд (владелец 01.12: «буквы названия… из пикселей?» — частицами
@@ -641,7 +651,7 @@
         try { vis = await core.call("mm_vis", { ext: 1 }); } catch (e) { vis = null; }
         npFetch();
       }
-      if (!dead) setTimeout(poll, mode === "music" && host.classList.contains("vz") ? 70 : 140);   // эквалайзеру — чаще
+      if (!dead) setTimeout(poll, mode === "music" ? 70 : 140);   // «Музыке» — чаще: удар баса должен совпасть со звуком
     }
     function tick() {
       if (dead || !stage) return;
@@ -651,7 +661,10 @@
         const was = playing; playing = !!b;
         const e = b ? Math.min(1, (b[0] || 0) * 0.45 + (b[1] || 0) * 0.35 + (b[2] || 0) * 0.2) : 0;
         lvl += (e - lvl) * (e > lvl ? 0.5 : 0.15); avg += (e - avg) * 0.02;
-        stage.setLevel(Math.min(1, lvl * (msub === "space" ? 0.7 : 1.1)));
+        // 02.12 (владелец: «картинки пикселями почти не синхронизированы… басы визуально не чувствуются»): ровный фон громкости —
+        // тише, а на каждый удар баса из ядра (vis.beat — счётчик) частицы разом вздрагивают наружу и вспыхивают
+        stage.setLevel(Math.min(1, lvl * (msub === "space" ? 0.45 : 0.6)));
+        if (b && typeof vis.beat === "number") { if (beatN !== null && vis.beat !== beatN) stage.kick(Math.min(1, 0.6 + 0.4 * (+vis.kick || 0))); beatN = vis.beat; }
         barPaint();
         if (was !== playing) { text(playing ? "" : "Включите музыку — частицы будут танцевать в такт", playing ? "" : npd ? "в любом плеере на компьютере или «Лира, включи радио»" : "«Лира, включи радио» или раздел «Музыка»"); st(); npPaint(); if (playing) npWake(); }
         if (viz) { viz.data(vis); if (npd) viz.track(npd.art || "", npd.title || ""); }

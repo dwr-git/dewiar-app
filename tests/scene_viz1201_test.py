@@ -41,9 +41,12 @@ try:
 except Exception:  # noqa: BLE001
     d = {}
     print(r.stderr[-800:])
-ok(d.get("styles") == ["bars", "spectrum", "ring", "waves", "silk", "led", "dunes", "ridge", "mandala", "ribbons", "orb",
+ok(d.get("styles") == ["bars", "spectrum", "ring", "waves", "silk", "led", "dunes", "mandala", "ribbons", "orb",
                        "flow", "tunnel", "retro", "spiro", "fireworks"],
-   f"эквалайзер — шестнадцать видов (02.12: «ещё разных… фигурами, частицами»): {d.get('styles')}")
+   f"эквалайзер — пятнадцать видов (02.12: «ещё разных… фигурами, частицами»; «горы» убраны — «странный квадрат из кривых полосок»): {d.get('styles')}")
+vz = (ROOT / "ui/assets/sceneviz.js").read_text(encoding="utf-8")
+ok('NO_AUTO = new Set(["led"])' in vz and "!NO_AUTO.has(k)" in vz, "«огоньки» — только кнопкой, «Сама» их не выбирает (02.12: «быстро надоедает»)")
+ok("function ringCore" in vz and "pal.cover" in vz, "«кольцо»: в середине — обложка пластинкой, без неё — внутренний спектр и орбиты (02.12: «пустовато»)")
 K = d.get("kinds") or {}
 ok(len(K) == 7 and all(v["bad"] == 0 and v["type"] == "field" for v in K.values()), f"«Космос»: 7 природных форм, все точки конечные, цвета 0…1: { {k: v['bad'] for k, v in K.items()} }")
 ok(all(min(v["ext"]) > 0.3 for v in K.values()), "формы не вырождены в точку")
@@ -72,6 +75,12 @@ sj = (ROOT / "ui/assets/scene.js").read_text(encoding="utf-8")
 music = json.loads("[" + re.search(r"music: \[([^\]]*)\]", sj.split("const SETS")[1]).group(1) + "]")
 ok(not {"headphones", "piano", "microphone", "speaker", "trumpet", "stars", "fire", "waterfall"} & set(music)
    and {"swan", "hummingbird", "butterfly", "sakura", "galaxy"} <= set(music), f"«Музыка» — птицы, деревья, цветы, небо (без невнятных): {len(music)}")
+ok("wave" not in music, "«волны» в «Музыке» нет (02.12: «странная и непонятная, часто мелькает»)")
+hb = next(x for x in json.loads((ROOT / "data/holo/library.json").read_text(encoding="utf-8")) if x["id"] == "hummingbird")
+ok(not [q for q in hb["shape"]["parts"] if q["type"] == "tube"], "колибри — клюв одно целое с головой, без отдельной «палочки» (02.12)")
+ok("shadowBlur =" not in vz and "setLineDash([1.2" not in vz and "function glowStroke" in vz,
+   "эквалайзеры без размытия тени и пунктира (02.12: «подтормаживает, у меня мощный компьютер»): свечение — вторым широким следом")
+ok("qOf[style]" in vz and "frameMs > 28" in vz, "кадр стабильно долгий — вид рисуется реже по пикселям (слабая видеокарта)")
 ok('keyGet("dw.scene.autoOn", "1") === "1"' in sj, "«Сама» — по умолчанию включена")
 ok("wxShow(w)" in sj.split("function autoNext")[1].split("function view")[0], "«Сама» иногда показывает погоду")
 ok("cosmo(" in sj and "VZ.cosmos(" in sj, "«Космос» — генераторы, а не одни и те же картинки")

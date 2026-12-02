@@ -348,6 +348,8 @@ class Radio:
         # играет файл (_ss — после перемотки и паузы), полосы спектра для анимации (bands, 0..1) — считает _pump
         self._ss, self.bands = 0.0, [0.0] * 8
         self.fine, self._fref = [0.0] * 40, None                   # 40 полос — эквалайзеру «Образов» (sysmusic.fine)
+        from sysmusic import Beat
+        self._beat = Beat()                                        # удар баса — «Музыке» (sysmusic.Beat)
 
     @property
     def playing(self):
@@ -383,6 +385,7 @@ class Radio:
         return {"playing": self.sounding, "pos": self.pos, "dur": float(st.get("dur") or 0), "volume": round(self.volume, 2),
                 "bands": [round(b, 3) for b in self.bands] if self.sounding else [0.0] * 8,
                 "fine": list(self.fine) if self.sounding else [0.0] * 40,
+                **self._beat.out(self.sounding),
                 "local": bool(st.get("_mine") or str(st.get("url", "")).startswith("file:") or os.path.exists(str(st.get("url", ""))))}
 
     def _probe_dur(self, station):
@@ -483,6 +486,8 @@ class Radio:
             try:
                 self.bands = _bands(chunk, np)
                 self.fine, fp = _fine(chunk, np, self._fref)
+                xm = _mono(chunk, np)                              # 0,1 с — двумя окнами по 50 мс: удар не теряется
+                self._beat.feed(xm[: xm.size // 2], np, RATE); self._beat.feed(xm, np, RATE)
                 self._fref = fp if self._fref is None else max(fp, self._fref - 0.1)
             except Exception:  # noqa: BLE001 — анимация необязательна
                 pass
@@ -602,8 +607,14 @@ class Radio:
         self._duck = 0.25 if on is True else 1.0 if on is False else max(0.0, min(1.0, float(on)))
 
     def set_volume(self, v):
-        self.volume = max(0.1, min(1.0, float(v)))      # не ниже 10%: тише на слух неотличимо от тишины
+        # не ниже 10%: тише на слух неотличимо от тишины; ровно 0 — «без звука» (№489: значок динамика в «Музыке»)
+        self.volume = 0.0 if float(v) <= 0.001 else max(0.1, min(1.0, float(v)))
         return self.volume
+
+
+def _mono(chunk, np):
+    x = np.frombuffer(chunk[: len(chunk) // (2 * CH) * 2 * CH], dtype=np.int16).astype(np.float32) / 32768.0
+    return x.reshape(-1, CH).mean(axis=1) if CH > 1 else x
 
 
 def _fine(chunk, np, ref=None):

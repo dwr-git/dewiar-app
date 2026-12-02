@@ -627,6 +627,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             kb = self._persona_knowledge(text, turn)
             if kb:
                 ctx.append(kb.strip())
+                turn.kb_text = kb.strip()                   # №1262: фильтр поставщика отказал — повтор без отрывков папок
             mailed = self._mail_prefetch(text, turn) if specs and not images else ""
             if mailed:
                 ctx.append(mailed)
@@ -854,9 +855,21 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     fb = self._cloud_fallback(prof, e) if step == 0 and not turn.full and not turn.cancel.is_set() else None
                     if not fb and step == 0 and not turn.full and not turn.cancel.is_set():
                         fb = self._own_fallback(prof, e)    # своя модель выключена — мозг Dewiar (если человек согласился)
+                    kbt = getattr(turn, "kb_text", "")
                     if quiet:
                         log.warning("Модель замолчала после действий (%s) — попрошу ответить по сделанному", e)
                         events = iter(())
+                    elif "content_filter" in str(e) and kbt and not getattr(turn, "cf_retry", False) and not turn.cancel.is_set():
+                        # №1262 (02.12, GigaChat, «чей Крым»): в вопрос ушли отрывки из папок человека («MCU/…SVO Output.csv»),
+                        # к вопросу не относящиеся, — и фильтр тем поставщика мог сработать на них. Один повтор без отрывков;
+                        # отказ и тогда — честно: это фильтр поставщика на сам вопрос
+                        turn.cf_retry = True
+                        log.warning("Фильтр тем поставщика отказал (%s) — повторяю без отрывков из папок", e)
+                        msgs = strip_text(msgs, kbt)
+                        try:
+                            events = _first_then_stream(stream_events(prof, system, msgs, cancel=turn.cancel, tools=specs or None))
+                        except LLMError as e4:
+                            raise LLMError(f"{e4} Отрывки из ваших папок я тоже убирала — фильтр срабатывает на сам вопрос.") from e4
                     elif fb:                                # облако не ответило / заряд кончился — отвечает запасной мозг
                         prof = fb
                         events = _first_then_stream(stream_events(prof, system, msgs, cancel=turn.cancel, tools=specs or None))
