@@ -5208,7 +5208,7 @@ html.st-light .ch-chip, html.st-light .ch-chip i { background: color-mix(in srgb
   cursor: pointer; transition: transform .15s, background .15s, box-shadow .15s; --k: #8a8fa3; }
 .ld-f:hover { transform: translateY(-2px); background: color-mix(in srgb, var(--k) 9%, var(--glass2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k) 30%, transparent); }
 .ld-f:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.ld-f.k-pdf { --k: #e5484d; } .ld-f.k-doc { --k: #3e7bfa; } .ld-f.k-sheet { --k: #2fa36b; } .ld-f.k-slides { --k: #f08c2e; } .ld-f.k-image { --k: #a35cf0; }
+.ld-f.k-pdf { --k: #e5484d; } .ld-f.k-doc { --k: #3e7bfa; } .ld-f.k-sheet { --k: #2fa36b; } .ld-f.k-slides { --k: #f08c2e; } .ld-f.k-image { --k: #a35cf0; } .ld-f.k-archive { --k: #8d6e4f; }
 .ld-k { align-self: flex-start; padding: 3px 7px; border-radius: 7px; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; color: #fff; background: var(--k); }
 .ld-f b { font-size: 13.5px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .ld-f small { font-size: 11.5px; color: var(--muted); }

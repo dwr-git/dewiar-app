@@ -589,15 +589,16 @@ async function docText(f) {
 async function addAttach(f) {
   if (attached.length >= ATT_MAX) { toast(`Не больше ${ATT_MAX} вложений за раз`); return; }
   try {
-    if (/^image\//.test(f.type)) attached.push({ kind: "image", name: f.name || "фото", url: await shrinkImage(f) });
+    // file — сам исходный файл (идея №492: «распечатай» — на компьютер печатается оригинал, а не уменьшенная копия)
+    if (/^image\//.test(f.type)) attached.push({ kind: "image", name: f.name || "фото", url: await shrinkImage(f), file: f });
     else if (/^text\/|json|csv|xml|markdown/.test(f.type) || /\.(txt|md|csv|json|log|xml|html?)$/i.test(f.name || "")) {
-      const t = await f.text(); attached.push({ kind: "text", name: f.name || "файл", text: t.slice(0, ATT_TEXT), cut: t.length > ATT_TEXT });
+      const t = await f.text(); attached.push({ kind: "text", name: f.name || "файл", text: t.slice(0, ATT_TEXT), cut: t.length > ATT_TEXT, file: f });
     } else if (DOC_RX.test(f.name || "") || /pdf|officedocument|opendocument/.test(f.type)) {
       if (f.size > 25e6) { toast("Файл больше 25 МБ — пришлите часть или нужные страницы фото"); return; }
       toast("Читаю «" + (f.name || "документ") + "»…", 1500);
       const t = await docText(f);
       if (!t.trim()) { toast("В документе нет текста — пришлите фото нужной страницы"); return; }
-      attached.push({ kind: "text", name: f.name || "документ", text: t.slice(0, ATT_TEXT), cut: t.length > ATT_TEXT });
+      attached.push({ kind: "text", name: f.name || "документ", text: t.slice(0, ATT_TEXT), cut: t.length > ATT_TEXT, file: f });
     } else toast(/msword|ms-excel|ms-powerpoint/.test(f.type) || /\.(doc|xls|ppt)$/i.test(f.name || "") ? "Старый формат Office — сохраните как .docx, .xlsx или .pptx (или пришлите фото страницы)" : "Такой файл не открыть — подойдут фото, тексты, PDF, Word и Excel");
   } catch (e) { toast("Не получилось открыть: " + e.message); }
 }

@@ -110,7 +110,7 @@ _FAMILY = (
     (r"постав|напомню|ставлю|назначил|перенес|перенёс", {"set_reminder", "schedule_job", "change_reminder", "team_assign"}),
     (r"отметил", {"mark_done", "done_report"}),
     (r"отправил|отправляю|написал|переслал|передал|предложил", {"close_send", "send_email", "send_telegram", "suggest_idea", "team_message",
-     "channel_post", "mailing", "tell_task"}),
+     "channel_post", "mailing", "tell_task", "print_file"}),
     (r"включил|включаю|запустил|запускаю|поставила\s+музык", {"play_music", "play_radio", "play_youtube", "yandex_music", "open_app", "open_url",
      "tv", "smart_home", "media_control", "start_task", "watch", "lab_run"}),
     (r"открыл|открываю", {"open_url", "open_app", "open_path", "show_page", "site_show"}),
@@ -118,6 +118,7 @@ _FAMILY = (
     (r"добавил", {"money_add", "remember", "save_note", "update_note", "suggest_idea", "set_reminder", "client_note", "plugin_enable"}),
     (r"создал", {"save_note", "lab_write", "site_create", "plugin_create", "create_skill", "write_file", "start_task"}),
     (r"позвонил|звоню|набрал", {"close_call"}),
+    (r"распечатал|отправил[аи]?\s+на\s+(?:печать|принтер)|напечатал", {"print_file"}),
 )
 
 

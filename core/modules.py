@@ -97,8 +97,8 @@ PACKS = [
     {"id": "close", "title": "Близкие: звонки и сообщения", "tools": ("close_call", "close_read", "close_send"),
      "words": r"позвони|звон|набери|близк|сообщени|видеосвяз|напиши|что пиш|мам|пап|жен[аеуы]|муж[уае]?\b|сын|доч|брат|сестр|"
               r"бабушк|дедушк|семь|родн"},
-    {"id": "docs", "title": "Документы и файлы", "tools": ("doc_find", "doc_replace", "ocr", "archive_open", "delete_files", "read_file"),
-     "words": r"документ|файл|\bpdf\b|docx|ворд|word|excel|эксел|таблиц|архив|\bzip\b|скан|распознай|\bocr\b|удали|папк|договор|"
+    {"id": "docs", "title": "Документы и файлы", "tools": ("doc_find", "doc_replace", "ocr", "archive_open", "delete_files", "read_file", "print_file"),
+     "words": r"печат|принтер|документ|файл|\bpdf\b|docx|ворд|word|excel|эксел|таблиц|архив|\bzip\b|скан|распознай|\bocr\b|удали|папк|договор|"
               r"замени|прочитай|открой|вложени|приложил|прикрепил"},
     {"id": "pc", "title": "Компьютер: экран, камера, система", "tools": ("tv", "power", "look_at_screen", "look_through_camera",
      "save_screenshot", "system_status", "run_command", "open_path", "watch"),   # widget — ядро: «спрячься» с опечаткой — тоже

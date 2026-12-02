@@ -4,11 +4,11 @@
    Сверху — облако и шкала места, ниже — свои устройства, зона «перетащите сюда» и плитки файлов. Плитки — все файлы
    «Моих файлов»: из облака и те, что пока только здесь (облако выключено, файл больше 25 МБ, отправляется). */
 const LDV = { st: null, adding: [] };
-const LDV_K = { pdf: "PDF", doc: "DOC", sheet: "XLS", slides: "PPT", image: "IMG", text: "TXT" };
-const LDV_EXT = /\.(pdf|docx|odt|xlsx|pptx|txt|md|csv|html?|jpe?g|png|webp)$/i;
+const LDV_K = { pdf: "PDF", doc: "DOC", sheet: "XLS", slides: "PPT", image: "IMG", text: "TXT", archive: "ZIP" };
+const LDV_EXT = /\.(pdf|docx|odt|xlsx|pptx|txt|md|csv|html?|jpe?g|png|webp|zip|7z|rar|tar|gz|tgz)$/i;
 const cldMB = (b) => !b ? "0 МБ" : b >= 1048576 ? (b / 1048576).toFixed(b >= 10485760 ? 0 : 1).replace(".", ",") + " МБ" : Math.max(1, Math.round(b / 1024)) + " КБ";
 const cldKind = (n) => { const e = (String(n).split(".").pop() || "").toLowerCase();
-  return e === "pdf" ? "pdf" : /^(docx|odt)$/.test(e) ? "doc" : /^(xlsx|csv)$/.test(e) ? "sheet" : e === "pptx" ? "slides" : /^(jpe?g|png|webp)$/.test(e) ? "image" : "text"; };
+  return e === "pdf" ? "pdf" : /^(docx|odt)$/.test(e) ? "doc" : /^(xlsx|csv)$/.test(e) ? "sheet" : e === "pptx" ? "slides" : /^(jpe?g|png|webp)$/.test(e) ? "image" : /^(zip|7z|rar|tar|gz|tgz)$/.test(e) ? "archive" : "text"; };
 const LDV_DEV = {
   pc: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
   phone: '<svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
@@ -107,14 +107,14 @@ async function cldAdd(files, paths, types) {
   }
   for (const p of paths || []) {
     const n = p.split(/[\\/]/).pop();
-    if (!LDV_EXT.test(n)) { toast(`«${n}» — такие файлы облако не берёт: PDF, Word, Excel, PowerPoint, текст и картинки`, 5000); continue; }
+    if (!LDV_EXT.test(n)) { toast(`«${n}» — такие файлы облако не берёт: PDF, Word, Excel, PowerPoint, текст, картинки и архивы`, 5000); continue; }
     LDV.adding.push(n); cldGrid();
     try { const r = await core.call("drive_add_path", { path: p }); if (typeof renderKn === "function" && r && r.files) renderKn(r.files); }
     catch (e) { toast(`${n}: ${e.message}`, 5000); }
     LDV.adding = LDV.adding.filter(x => x !== n);
   }
   for (const f of files || []) {
-    if (!LDV_EXT.test(f.name)) { toast(`«${f.name}» — такие файлы облако не берёт: PDF, Word, Excel, PowerPoint, текст и картинки`, 5000); continue; }
+    if (!LDV_EXT.test(f.name)) { toast(`«${f.name}» — такие файлы облако не берёт: PDF, Word, Excel, PowerPoint, текст, картинки и архивы`, 5000); continue; }
     if (f.size > 25 * 1048576) { toast(`«${f.name}» больше 25 МБ — в облако такой не поместится`, 5000); continue; }
     LDV.adding.push(f.name); cldGrid();
     try {

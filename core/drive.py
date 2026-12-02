@@ -28,12 +28,18 @@ log = logging.getLogger("dewiar.drive")
 FILE_MAX = 25 * 1024 * 1024
 PART = 2 * 1024 * 1024
 EXTS = {".pdf", ".docx", ".doc", ".odt", ".xlsx", ".pptx", ".txt", ".md", ".csv", ".html", ".htm", ".jpg", ".jpeg", ".png", ".webp"}
+# владелец 02.12: «в облачной флешке не хватает архивов — пусть даже просто для скачивания»: лежат и ходят по устройствам,
+# Лира их не читает (в «Моих файлах» они — просто файлы)
+ARCHIVES = {".zip", ".7z", ".rar", ".tar", ".gz", ".tgz"}
+EXTS |= ARCHIVES
 EVERY = 300                      # обычный обмен — раз в 5 минут
 
 
 def kind_of(name):
-    """Вид файла для плитки: pdf, doc, sheet, slides, text, image."""
+    """Вид файла для плитки: pdf, doc, sheet, slides, text, image, archive."""
     e = Path(name).suffix.lower()
+    if e in ARCHIVES:
+        return "archive"
     return {".pdf": "pdf", ".docx": "doc", ".doc": "doc", ".odt": "doc", ".xlsx": "sheet", ".csv": "sheet", ".pptx": "slides",
             ".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image"}.get(e, "text")
 

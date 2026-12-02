@@ -6,8 +6,8 @@
   const el = (s) => document.querySelector(s);
   const esc = (t) => String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const A = () => (window.pywebview && window.pywebview.api) || null;
-  const K = { pdf: "PDF", doc: "DOC", sheet: "XLS", slides: "PPT", image: "IMG", text: "TXT" };
-  const EXT = /\.(pdf|docx|odt|xlsx|pptx|txt|md|csv|html?|jpe?g|png|webp)$/i;
+  const K = { pdf: "PDF", doc: "DOC", sheet: "XLS", slides: "PPT", image: "IMG", text: "TXT", archive: "ZIP" };
+  const EXT = /\.(pdf|docx|odt|xlsx|pptx|txt|md|csv|html?|jpe?g|png|webp|zip|7z|rar|tar|gz|tgz)$/i;
   const mb = (b) => !b ? "0 МБ" : b >= 1048576 ? (b / 1048576).toFixed(b >= 10485760 ? 0 : 1).replace(".", ",") + " МБ" : Math.max(1, Math.round(b / 1024)) + " КБ";
   const CL = { active: false, st: null, msg: "", ask: null };
 
@@ -31,9 +31,9 @@
       <span class="cl-used" id="cl-used"><b id="cl-used-n"></b><small id="cl-used-q"></small></span></div>
     <div class="cl-off" id="cl-off" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
       <p id="cl-off-t"></p><button type="button" class="cl-btn" id="cl-on">Включить</button></div>
-    <label class="cl-drop" id="cl-drop" tabindex="0"><input type="file" id="cl-file" multiple hidden accept=".pdf,.docx,.odt,.xlsx,.pptx,.txt,.md,.csv,.html,.jpg,.jpeg,.png,.webp">
+    <label class="cl-drop" id="cl-drop" tabindex="0"><input type="file" id="cl-file" multiple hidden accept=".pdf,.docx,.odt,.xlsx,.pptx,.txt,.md,.csv,.html,.jpg,.jpeg,.png,.webp,.zip,.7z,.rar,.tar,.gz,.tgz">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V6m-4 4 4-4 4 4M5 15v2a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-2"/></svg>
-      <b id="cl-say">Перетащите файл сюда</b><small>или нажмите, чтобы выбрать, или Ctrl+V · PDF, Word, Excel, PowerPoint, текст, картинки до 25 МБ</small>
+      <b id="cl-say">Перетащите файл сюда</b><small>или нажмите, чтобы выбрать, или Ctrl+V · PDF, Word, Excel, PowerPoint, текст, картинки, архивы до 25 МБ</small>
       <em class="cl-why">Инструкция, договор, фото — откроются на всех ваших устройствах, а Лира ответит по ним</em></label>
     <div class="cl-grid" id="cl-grid"></div>
     <button type="button" class="cl-more" id="cl-more">Всё облако — в студии</button>`;

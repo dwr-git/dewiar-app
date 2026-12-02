@@ -670,6 +670,7 @@
   "launch",
   "log",
   "mail_table_make",
+  "mcp_outside_hint",
   "md_html",
   "media_players",
   "media_playing",
@@ -739,6 +740,7 @@
   "t_plugin_create",
   "t_plugin_enable",
   "t_power",
+  "t_print_file",
   "t_read_email",
   "t_read_emails",
   "t_read_file",
@@ -893,6 +895,7 @@
    "play_radio",
    "play_youtube",
    "power",
+   "print_file",
    "save_screenshot",
    "set_volume",
    "widget",
@@ -2351,6 +2354,26 @@
    },
    "rest": [],
    "title": "Питание компьютера"
+  },
+  "print_file": {
+   "description": "Распечатать файл на принтере компьютера (принтер по умолчанию, без настроек): вложение (путь из «Вложения» — «Входящие/…»), файл из папки ассистента или путь; path пусто — последнее вложение. Только когда человек просит распечатать. Говори «распечатала» только по результату.",
+   "fn": "t_print_file",
+   "level": "safe",
+   "parameters": {
+    "properties": {
+     "copies": {
+      "description": "сколько копий, по умолчанию 1",
+      "type": "number"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "rest": [],
+   "title": "Печать на принтере"
   },
   "read_email": {
    "description": "Прочитать одно письмо целиком по номеру из read_emails.",

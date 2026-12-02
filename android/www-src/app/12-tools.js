@@ -315,6 +315,11 @@ function toolSpecs() {
   if (S.sync.on && syncChan() && pcSeen()) t.push({ name: "start_task", description: "Передать большую задачу компьютеру пользователя: исследование с отчётом, документ, презентация, работа с файлами или кодом. title — коротко, goal — что сделать и какой нужен результат, подробно. Ход и итог появятся в «Мой день» → «Сделанное»."
       + devComputersText() + " on — на каком компьютере, если назвали («на рабочем»); пусто — любой свободный. Тот не на связи — спроси пользователя и вызови снова с if_off: wait (сделать, когда включится) или cloud (сейчас в облаке).",
     parameters: O({ title: STR, goal: STR, on: STR, if_off: { type: "string", enum: ["", "wait", "cloud"] } }, ["goal"]) });
+  // идея №492 (владелец 02.12: «прикрепил Лире PDF, написал „распечатай“ — она отдала документ на печать через мой компьютер»)
+  if (S.sync.on && syncChan() && pcSeen()) t.push({ name: "print_file", description: "Распечатать прикреплённый файл (PDF, документ, фото) на принтере компьютера пользователя: "
+      + "файл уходит компьютеру шифром, он печатает на своём принтере и присылает итог. Только когда просят распечатать; файл должен быть прикреплён скрепкой."
+      + devComputersText() + " on — на каком компьютере, если назвали; copies — сколько копий.",
+    parameters: O({ on: STR, copies: { type: "number" } }) });
   if ((S.home.token || haOn()) && !D.web) t.push({ name: "smart_home", description: "Умный дом (Яндекс и Home Assistant): action list (устройства, сценарии и показания датчиков — температура, влажность)|on|off|brightness|brighter|dimmer|temperature|scenario; target — устройство и/или комната словами («свет в спальне», «весь свет», «кондиционер»), value — число.",
     parameters: O({ action: { type: "string", enum: ["list", "on", "off", "brightness", "brighter", "dimmer", "temperature", "scenario"] }, target: STR, value: NUM }, ["action"]) });
   t.push(...wkTools());                                  // «Работа»: поручения руководителя (work.js), если есть работа
@@ -684,6 +689,7 @@ async function runTool(name, a) {
       return (pcOnline() ? `Спросила компьютер «${pcs[0].name}» — он ищет в своих папках; ответ придёт через минуту в «Мой день» → «Сделанное», пришлю уведомление.`
         : `Компьютер «${pcs[0].name}» сейчас не на связи — вопрос дождётся, когда он включится; ответ придёт в «Сделанное».`) + " Ответа ЕЩЁ НЕТ — скажи об этом одной фразой.";
     }
+    case "print_file": return await printOnPc(a);
     case "start_task": {
       if (a.on) { try { const r = devTaskOn(a); if (r) return r; } catch (e) { return "Ошибка: " + e.message; } }   // «на рабочем компьютере…» (devices.js)
       try { taskToPc(a.title || String(a.goal || "").slice(0, 60), a.goal || a.title || ""); } catch (e) { return "Не получилось: " + e.message; }
@@ -868,6 +874,29 @@ function picView(src, title, page, thumb) {
   v.querySelector("#pv-src").onclick = () => { if (page) D.openUrl(page); };
   v.classList.add("on");
 }
+/* «Распечатай» с телефона (идея №492): прикреплённый файл -> «Облако Лиры» шифром -> задача печати компьютеру (taskreq с
+   print: {id, name, copies}). Компьютер забирает файл, печатает на принтере по умолчанию, убирает файл из облака и
+   присылает итог задачей «Печать: …» (уведомление и «Мой день» → «Сделанное»). */
+async function printOnPc(a) {
+  const now = Date.now(), cand = turnAtt.filter(x => x && x.file).concat(now - lastFiles.at < 30 * 60e3 ? lastFiles.list : []);
+  const f = cand[0];
+  if (!f) return "Ошибка: файла нет — попроси прикрепить его скрепкой (PDF, документ или фото) и сказать «распечатай».";
+  const k = e2eKey();
+  if (!k) return "Ошибка: печать с телефона идёт через «Облако Лиры», а оно хранит файлы только шифром — попроси включить шифрование синхронизации (Настройки → Устройства). Не говори, что отправила.";
+  const comps = (typeof devComputers === "function" ? devComputers() : []).filter(c => !c.cloud).sort((x, y) => (y.on - x.on) || (y.seen - x.seen));
+  const pc = a.on && typeof devFindComputer === "function" ? devFindComputer(a.on) : comps[0];
+  if (!pc) return "Ошибка: компьютер с Dewiar не найден — печатает компьютер, к которому подключён принтер. Скажи об этом честно.";
+  if (f.file.size > 25e6) return "Ошибка: файл больше 25 МБ — так не передать. Скажи об этом честно.";
+  let id;
+  try { id = await drvPut(f.file, k); } catch (e) { return `Ошибка: файл не ушёл (${e.message}). Скажи честно, что не отправила.`; }
+  const name = f.file.name || f.name || "файл", copies = Math.max(1, Math.min(20, +a.copies || 1));
+  try { taskToPc("Печать: " + name, `Распечатать «${name}» с телефона`, pc.id, { print: { id, name, copies } }); }
+  catch (e) { return "Ошибка: " + e.message + ". Скажи честно, что не отправила."; }
+  plog("info", `🖨 «${name}» → компьютер «${pc.name}»${copies > 1 ? ", копий " + copies : ""}`);
+  return (pc.on ? `Файл «${name}» отправлен компьютеру «${pc.name}» — он распечатает его на своём принтере в течение минуты и пришлёт итог.`
+    : `Компьютер «${pc.name}» сейчас не на связи — «${name}» распечатается, когда он включится; итог придёт уведомлением.`)
+    + " Напечатанного ЕЩЁ НЕТ — скажи одной фразой, что отправила на компьютер; не говори «распечатала».";
+}
 async function webSearch(q) {
   q = String(q || "").trim();
   if (!q) return "Ошибка: пустой запрос — напиши, что искать.";
@@ -883,6 +912,9 @@ async function webSearch(q) {
       out.push(`${stripHtml(m[2])}\n${stripHtml(m[3])}\n${u}`);
     }
     if (!out.length && /anomaly|captcha/i.test(r.body || "")) throw new Error("поисковик просит капчу");
+    // №493 (02.12): «на любой запрос — ничего не нашлось»: пустая страница поисковика (сменил вёрстку или тихо не пускает) —
+    // не ответ «пусто», а повод спросить сервер Dewiar (там запасные поисковики)
+    if (!out.length) { plog("info", `🔎 поисковик вернул пустую страницу (${String(r.body || "").length} знаков) — ищу через сервер Dewiar`); throw new Error("пустая страница поисковика"); }
   } catch (e) {
     try { out = ((await dewiarWeb("search", q)).results || []).slice(0, 6).map(x => `${x.title}\n${x.snippet}\n${x.url}`); }
     catch (e2) { return `Ошибка: поиск недоступен (${e.message}; через сервер Dewiar: ${e2.message}).`; }

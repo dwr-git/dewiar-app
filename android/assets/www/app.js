@@ -3261,6 +3261,7 @@ async function ask(text, opts = {}) {
   // GitHub №20 (25.10): снимок камеры оставался обычным вложением — без «Сохранить»; теперь — та же карточка снимка
   if (pics.length) { if (opts.camShot) { showCard(photoCard(pics[0].url)); cardSticky = Date.now() + 180000; }
     else { showCard(`<div class="attshow">${pics.map(a => `<img src="${a.url}" alt="">`).join("")}</div>`); cardSticky = Date.now() + 60000; } }
+  if (att.some(a => a && a.file)) lastFiles = { at: Date.now(), list: att.filter(a => a && a.file) };   // «распечатай» следующей фразой
   turnAtt = att; turnAsk = opts.hidden ? "" : text;    // hidden — просьба приложения (сканер, сводка): без проверки
   if (!opts.hidden) prefSet("act_at", String(Math.round(Date.now() / 1000)));   // 1.0.36: другим устройствам — когда говорили здесь
   const cap = !opts.hidden && captureAt && Date.now() - captureAt < 120000; captureAt = 0;     // сказано после «Записать»
@@ -5207,6 +5208,11 @@ function toolSpecs() {
   if (S.sync.on && syncChan() && pcSeen()) t.push({ name: "start_task", description: "Передать большую задачу компьютеру пользователя: исследование с отчётом, документ, презентация, работа с файлами или кодом. title — коротко, goal — что сделать и какой нужен результат, подробно. Ход и итог появятся в «Мой день» → «Сделанное»."
       + devComputersText() + " on — на каком компьютере, если назвали («на рабочем»); пусто — любой свободный. Тот не на связи — спроси пользователя и вызови снова с if_off: wait (сделать, когда включится) или cloud (сейчас в облаке).",
     parameters: O({ title: STR, goal: STR, on: STR, if_off: { type: "string", enum: ["", "wait", "cloud"] } }, ["goal"]) });
+  // идея №492 (владелец 02.12: «прикрепил Лире PDF, написал „распечатай“ — она отдала документ на печать через мой компьютер»)
+  if (S.sync.on && syncChan() && pcSeen()) t.push({ name: "print_file", description: "Распечатать прикреплённый файл (PDF, документ, фото) на принтере компьютера пользователя: "
+      + "файл уходит компьютеру шифром, он печатает на своём принтере и присылает итог. Только когда просят распечатать; файл должен быть прикреплён скрепкой."
+      + devComputersText() + " on — на каком компьютере, если назвали; copies — сколько копий.",
+    parameters: O({ on: STR, copies: { type: "number" } }) });
   if ((S.home.token || haOn()) && !D.web) t.push({ name: "smart_home", description: "Умный дом (Яндекс и Home Assistant): action list (устройства, сценарии и показания датчиков — температура, влажность)|on|off|brightness|brighter|dimmer|temperature|scenario; target — устройство и/или комната словами («свет в спальне», «весь свет», «кондиционер»), value — число.",
     parameters: O({ action: { type: "string", enum: ["list", "on", "off", "brightness", "brighter", "dimmer", "temperature", "scenario"] }, target: STR, value: NUM }, ["action"]) });
   t.push(...wkTools());                                  // «Работа»: поручения руководителя (work.js), если есть работа
@@ -5576,6 +5582,7 @@ async function runTool(name, a) {
       return (pcOnline() ? `Спросила компьютер «${pcs[0].name}» — он ищет в своих папках; ответ придёт через минуту в «Мой день» → «Сделанное», пришлю уведомление.`
         : `Компьютер «${pcs[0].name}» сейчас не на связи — вопрос дождётся, когда он включится; ответ придёт в «Сделанное».`) + " Ответа ЕЩЁ НЕТ — скажи об этом одной фразой.";
     }
+    case "print_file": return await printOnPc(a);
     case "start_task": {
       if (a.on) { try { const r = devTaskOn(a); if (r) return r; } catch (e) { return "Ошибка: " + e.message; } }   // «на рабочем компьютере…» (devices.js)
       try { taskToPc(a.title || String(a.goal || "").slice(0, 60), a.goal || a.title || ""); } catch (e) { return "Не получилось: " + e.message; }
@@ -5760,6 +5767,29 @@ function picView(src, title, page, thumb) {
   v.querySelector("#pv-src").onclick = () => { if (page) D.openUrl(page); };
   v.classList.add("on");
 }
+/* «Распечатай» с телефона (идея №492): прикреплённый файл -> «Облако Лиры» шифром -> задача печати компьютеру (taskreq с
+   print: {id, name, copies}). Компьютер забирает файл, печатает на принтере по умолчанию, убирает файл из облака и
+   присылает итог задачей «Печать: …» (уведомление и «Мой день» → «Сделанное»). */
+async function printOnPc(a) {
+  const now = Date.now(), cand = turnAtt.filter(x => x && x.file).concat(now - lastFiles.at < 30 * 60e3 ? lastFiles.list : []);
+  const f = cand[0];
+  if (!f) return "Ошибка: файла нет — попроси прикрепить его скрепкой (PDF, документ или фото) и сказать «распечатай».";
+  const k = e2eKey();
+  if (!k) return "Ошибка: печать с телефона идёт через «Облако Лиры», а оно хранит файлы только шифром — попроси включить шифрование синхронизации (Настройки → Устройства). Не говори, что отправила.";
+  const comps = (typeof devComputers === "function" ? devComputers() : []).filter(c => !c.cloud).sort((x, y) => (y.on - x.on) || (y.seen - x.seen));
+  const pc = a.on && typeof devFindComputer === "function" ? devFindComputer(a.on) : comps[0];
+  if (!pc) return "Ошибка: компьютер с Dewiar не найден — печатает компьютер, к которому подключён принтер. Скажи об этом честно.";
+  if (f.file.size > 25e6) return "Ошибка: файл больше 25 МБ — так не передать. Скажи об этом честно.";
+  let id;
+  try { id = await drvPut(f.file, k); } catch (e) { return `Ошибка: файл не ушёл (${e.message}). Скажи честно, что не отправила.`; }
+  const name = f.file.name || f.name || "файл", copies = Math.max(1, Math.min(20, +a.copies || 1));
+  try { taskToPc("Печать: " + name, `Распечатать «${name}» с телефона`, pc.id, { print: { id, name, copies } }); }
+  catch (e) { return "Ошибка: " + e.message + ". Скажи честно, что не отправила."; }
+  plog("info", `🖨 «${name}» → компьютер «${pc.name}»${copies > 1 ? ", копий " + copies : ""}`);
+  return (pc.on ? `Файл «${name}» отправлен компьютеру «${pc.name}» — он распечатает его на своём принтере в течение минуты и пришлёт итог.`
+    : `Компьютер «${pc.name}» сейчас не на связи — «${name}» распечатается, когда он включится; итог придёт уведомлением.`)
+    + " Напечатанного ЕЩЁ НЕТ — скажи одной фразой, что отправила на компьютер; не говори «распечатала».";
+}
 async function webSearch(q) {
   q = String(q || "").trim();
   if (!q) return "Ошибка: пустой запрос — напиши, что искать.";
@@ -5775,6 +5805,9 @@ async function webSearch(q) {
       out.push(`${stripHtml(m[2])}\n${stripHtml(m[3])}\n${u}`);
     }
     if (!out.length && /anomaly|captcha/i.test(r.body || "")) throw new Error("поисковик просит капчу");
+    // №493 (02.12): «на любой запрос — ничего не нашлось»: пустая страница поисковика (сменил вёрстку или тихо не пускает) —
+    // не ответ «пусто», а повод спросить сервер Dewiar (там запасные поисковики)
+    if (!out.length) { plog("info", `🔎 поисковик вернул пустую страницу (${String(r.body || "").length} знаков) — ищу через сервер Dewiar`); throw new Error("пустая страница поисковика"); }
   } catch (e) {
     try { out = ((await dewiarWeb("search", q)).results || []).slice(0, 6).map(x => `${x.title}\n${x.snippet}\n${x.url}`); }
     catch (e2) { return `Ошибка: поиск недоступен (${e.message}; через сервер Dewiar: ${e2.message}).`; }
@@ -6218,7 +6251,7 @@ function remindAttQuick(text, att) {
 /* ---------- заметка целиком: открыть, поправить, фото и файлы (лист #sh-note) ----------
    Вложения — файлы natt-<id> во внутренней памяти (data: URL; фото сжаты shrinkImage), в заметке — только их список att.
    Синхронизация уносит на компьютер текст заметки; вложения — зашифрованным каналом своих устройств (noteAttShare). */
-let turnAtt = [], turnAsk = "", noteCur = "", notePend = [];
+let turnAtt = [], turnAsk = "", noteCur = "", notePend = [], lastFiles = { at: 0, list: [] };
 // шапка заметки «---» (Obsidian, перенос из Google Keep; core/workspace.py note_front) — не показываем, при правке сохраняем
 const NOTE_FRONT = /^\ufeff?(-{2,3})[ \t]*\n((?:[ \t]*(?:[\w\-а-яёА-ЯЁ]+[ \t]*:.*|-[ \t].*|)\n)*?)\1[ \t]*(?:\n|$)/;
 const noteFront = (t) => { const m = NOTE_FRONT.exec(String(t || "")); return m && m[2].trim() ? m[0].replace(/\n?$/, "\n") : ""; };
@@ -7173,13 +7206,14 @@ function docCard(e) {
    текстом, поэтому куски ходят base64 (?b64=1, X-Drive-B64). */
 const DRV = { st: null, busy: "", at: 0 };
 const DRV_PART = 2 * 1024 * 1024, DRV_MAX = 25 * 1024 * 1024;
-const DRV_EXT = /\.(pdf|docx|odt|xlsx|pptx|txt|md|csv|html?|jpe?g|png|webp)$/i;
+const DRV_EXT = /\.(pdf|docx|odt|xlsx|pptx|txt|md|csv|html?|jpe?g|png|webp|zip|7z|rar|tar|gz|tgz)$/i;
 const DRV_MIME = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", odt: "application/vnd.oasis.opendocument.text",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-  txt: "text/plain", md: "text/markdown", csv: "text/csv", html: "text/html", htm: "text/html", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
+  txt: "text/plain", md: "text/markdown", csv: "text/csv", html: "text/html", htm: "text/html", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
+  zip: "application/zip", "7z": "application/x-7z-compressed", rar: "application/vnd.rar", tar: "application/x-tar", gz: "application/gzip", tgz: "application/gzip" };
 const drvExt = (n) => (String(n).split(".").pop() || "").toLowerCase();
-const drvKind = (n) => { const e = drvExt(n); return e === "pdf" ? "pdf" : /^(docx|odt)$/.test(e) ? "doc" : /^(xlsx|csv)$/.test(e) ? "sheet" : e === "pptx" ? "slides" : /^(jpe?g|png|webp)$/.test(e) ? "image" : "text"; };
-const DRV_K = { pdf: "PDF", doc: "DOC", sheet: "XLS", slides: "PPT", image: "IMG", text: "TXT" };
+const drvKind = (n) => { const e = drvExt(n); return e === "pdf" ? "pdf" : /^(docx|odt)$/.test(e) ? "doc" : /^(xlsx|csv)$/.test(e) ? "sheet" : e === "pptx" ? "slides" : /^(jpe?g|png|webp)$/.test(e) ? "image" : /^(zip|7z|rar|tar|gz|tgz)$/.test(e) ? "archive" : "text"; };
+const DRV_K = { pdf: "PDF", doc: "DOC", sheet: "XLS", slides: "PPT", image: "IMG", text: "TXT", archive: "ZIP" };
 function drvHdr(c, more) { const h = Object.assign({ Authorization: "Bearer " + c.token }, more || {}); if (c.link && c.link !== c.token) h["X-Sync-Link"] = c.link;
   h["X-Drive-Dev"] = (syncSt() || {}).device || ""; return h; }
 async function drvReq(method, path, opts) {
@@ -7217,21 +7251,28 @@ async function drvOpen(id) {
   } catch (e) { toast("Облако: " + e.message, 4500); }
   DRV.busy = ""; drvBar();
 }
+/* Файл -> «Облако Лиры» шифром (ключ синхронизации). -> id. И для «распечатай» (идея №492): печать с телефона — файл
+   уходит сюда, а компьютер забирает его, печатает и убирает из облака. */
+async function drvPut(file, k) {
+  const data = new Uint8Array(await file.arrayBuffer());
+  const meta = DC().b64e(DC().seal(k, DC().utf8(JSON.stringify({ name: file.name, sha: drvHex(DC().sha256(data)).slice(0, 32), mtime: Math.round(Date.now() / 1000) }))));
+  const id = drvHex(DC().randomBytes(12)), of = Math.max(1, Math.ceil(data.length / DRV_PART));
+  for (let n = 0; n < of; n++) {
+    DRV.busy = `Отправляю «${file.name}» — ${Math.round(n / of * 100)} %`; drvBar();
+    const sealed = DC().seal(k, data.subarray(n * DRV_PART, (n + 1) * DRV_PART));
+    await drvReq("POST", `/drive/put&id=${id}&n=${n}&of=${of}`, { body: DC().b64e(sealed).replace(/-/g, "+").replace(/_/g, "/"), timeout: 120000,
+      headers: Object.assign({ "Content-Type": "text/plain", "X-Drive-B64": "1" }, n === 0 ? { "X-Drive-Meta": meta, "X-Drive-Size": String(data.length) } : {}) });
+  }
+  DRV.busy = ""; drvBar();
+  return id;
+}
 async function drvAdd(files) {
   const k = e2eKey(); if (!k) { toast("Сначала включите шифрование — облако хранит файлы только им", 4000); return; }
   for (const file of files) {
     if (!DRV_EXT.test(file.name)) { toast(`«${file.name}» — такие файлы облако не берёт`, 3500); continue; }
     if (file.size > DRV_MAX) { toast(`«${file.name}» больше 25 МБ`, 3500); continue; }
     try {
-      const data = new Uint8Array(await file.arrayBuffer());
-      const meta = DC().b64e(DC().seal(k, DC().utf8(JSON.stringify({ name: file.name, sha: drvHex(DC().sha256(data)).slice(0, 32), mtime: Math.round(Date.now() / 1000) }))));
-      const id = drvHex(DC().randomBytes(12)), of = Math.max(1, Math.ceil(data.length / DRV_PART));
-      for (let n = 0; n < of; n++) {
-        DRV.busy = `Отправляю «${file.name}» — ${Math.round(n / of * 100)} %`; drvBar();
-        const sealed = DC().seal(k, data.subarray(n * DRV_PART, (n + 1) * DRV_PART));
-        await drvReq("POST", `/drive/put&id=${id}&n=${n}&of=${of}`, { body: DC().b64e(sealed).replace(/-/g, "+").replace(/_/g, "/"), timeout: 120000,
-          headers: Object.assign({ "Content-Type": "text/plain", "X-Drive-B64": "1" }, n === 0 ? { "X-Drive-Meta": meta, "X-Drive-Size": String(data.length) } : {}) });
-      }
+      await drvPut(file, k);
       toast(`«${file.name}» — в облаке, скоро будет и на компьютерах`, 3000);
     } catch (e) { toast("Облако: " + e.message, 4500); }
   }
@@ -7253,7 +7294,7 @@ function drvHtml() {
   const used = st.used || 0, quota = st.quota || 200 * 1048576, pct = Math.min(100, Math.round(used / quota * 100));
   return `<div class="drv"><div class="drv-top"><span class="drv-ico" aria-hidden="true">☁️</span><div><b>Облако Лиры</b><small>${drvMB(used)} из ${drvMB(quota)} · на всех устройствах</small></div></div>`
     + `<div class="drv-bar"><i style="width:${pct}%"></i></div>`
-    + `<label class="btn w drv-add"><input type="file" id="drv-file" multiple hidden accept=".pdf,.docx,.odt,.xlsx,.pptx,.txt,.md,.csv,.html,.jpg,.jpeg,.png,.webp">Добавить файл</label>`
+    + `<label class="btn w drv-add"><input type="file" id="drv-file" multiple hidden accept=".pdf,.docx,.odt,.xlsx,.pptx,.txt,.md,.csv,.html,.jpg,.jpeg,.png,.webp,.zip,.7z,.rar,.tar,.gz,.tgz">Добавить файл</label>`
     + `<p class="hint drv-busy" id="drv-busy"${DRV.busy ? "" : " hidden"}>${esc(DRV.busy)}</p>`
     + (st.files.length ? `<div class="drv-grid">` + st.files.map(f => { const kd = drvKind(f.name);
         return `<div class="drv-f k-${kd}" data-drv="${esc(f.id)}"><span class="drv-k">${DRV_K[kd]}</span><b>${esc(f.name)}</b><small>${drvMB(f.size)}</small>`
@@ -9241,11 +9282,11 @@ function dayTurn(you, bot) {
   const q = qGet("dayq"); q.push({ id: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), ts: Date.now(), who: persona().name, you: String(you).slice(0, 1500), bot: String(bot || "").slice(0, 2500) });
   qSet("dayq", q); syncSoon();
 }
-function taskToPc(title, goal, to) {
+function taskToPc(title, goal, to, extra) {
   if (!syncChan() || !S.sync.on) throw new Error("передать задачу компьютеру можно, когда включена синхронизация (Настройки → Ещё)");
   // cloud — компьютера нет на связи: задачу сделает облако Dewiar (исполнитель на сервере, см. core/cloudrunner.py)
   const q = qGet("taskq"); q.push(Object.assign({ id: "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title: String(title || goal).slice(0, 80), goal: String(goal || title).slice(0, 4000), ts: Date.now() },
-    to ? { to, from: devMyName() } : { cloud: true }));       // to — названный компьютер (0.56): облако и другие компьютеры её не берут
+    to ? { to, from: devMyName() } : { cloud: true }, extra || {}));       // to — названный компьютер (0.56): облако и другие компьютеры её не берут
   qSet("taskq", q); syncSoon();
 }
 const pcOnline = () => (syncStatus.devices || []).some(x => x.pc && x.name !== "Облако Dewiar" && Date.now() / 1000 - (x.seen || 0) < 180);
@@ -9289,7 +9330,8 @@ function syncSnapshot(st) {
     if (ks.includes("mind") && m.constitution.trim()) out["mind:constitution"] = { text: m.constitution };
   }
   if (ks.includes("dayturn")) qGet("dayq").forEach(x => { out["dayturn:" + x.id] = { ts: x.ts, who: x.who, you: x.you, bot: x.bot }; });
-  if (ks.includes("taskreq")) qGet("taskq").forEach(x => { out["taskreq:" + x.id] = Object.assign({ title: x.title, goal: x.goal, ts: x.ts, cloud: !!x.cloud }, x.to ? { to: x.to, from: x.from || "" } : {}); });
+  if (ks.includes("taskreq")) qGet("taskq").forEach(x => { out["taskreq:" + x.id] = Object.assign({ title: x.title, goal: x.goal, ts: x.ts, cloud: !!x.cloud }, x.to ? { to: x.to, from: x.from || "" } : {},
+    x.print ? { print: x.print } : {}); });   // print — «распечатай» с телефона: файл в «Облаке Лиры» (id, имя, копий)
   if (ks.includes("task")) qGet("taskcmd").forEach(x => { out["task:" + x.id] = Object.assign({}, x.data, { want: x.want, text: x.text, at: x.ts }); });   // «удалить», «ответ» — компьютеру
   if (ks.includes("done")) doneList().forEach(x => { out["done:" + x.id] = { title: x.title, at: +x.at, src: x.src || "", rid: x.rid || "" }; });   // сделанные дела (core/done.py)
   if (ks.includes("persona")) myPersonas().forEach(x => { out["persona:" + x.id] = { name: x.name, gender: x.gender || "female", role: x.role || "", about: x.about || "", color: x.color || "", avatar: x.avatar || "" }; });   // свои персонажи — и на компьютер
@@ -11271,15 +11313,16 @@ async function docText(f) {
 async function addAttach(f) {
   if (attached.length >= ATT_MAX) { toast(`Не больше ${ATT_MAX} вложений за раз`); return; }
   try {
-    if (/^image\//.test(f.type)) attached.push({ kind: "image", name: f.name || "фото", url: await shrinkImage(f) });
+    // file — сам исходный файл (идея №492: «распечатай» — на компьютер печатается оригинал, а не уменьшенная копия)
+    if (/^image\//.test(f.type)) attached.push({ kind: "image", name: f.name || "фото", url: await shrinkImage(f), file: f });
     else if (/^text\/|json|csv|xml|markdown/.test(f.type) || /\.(txt|md|csv|json|log|xml|html?)$/i.test(f.name || "")) {
-      const t = await f.text(); attached.push({ kind: "text", name: f.name || "файл", text: t.slice(0, ATT_TEXT), cut: t.length > ATT_TEXT });
+      const t = await f.text(); attached.push({ kind: "text", name: f.name || "файл", text: t.slice(0, ATT_TEXT), cut: t.length > ATT_TEXT, file: f });
     } else if (DOC_RX.test(f.name || "") || /pdf|officedocument|opendocument/.test(f.type)) {
       if (f.size > 25e6) { toast("Файл больше 25 МБ — пришлите часть или нужные страницы фото"); return; }
       toast("Читаю «" + (f.name || "документ") + "»…", 1500);
       const t = await docText(f);
       if (!t.trim()) { toast("В документе нет текста — пришлите фото нужной страницы"); return; }
-      attached.push({ kind: "text", name: f.name || "документ", text: t.slice(0, ATT_TEXT), cut: t.length > ATT_TEXT });
+      attached.push({ kind: "text", name: f.name || "документ", text: t.slice(0, ATT_TEXT), cut: t.length > ATT_TEXT, file: f });
     } else toast(/msword|ms-excel|ms-powerpoint/.test(f.type) || /\.(doc|xls|ppt)$/i.test(f.name || "") ? "Старый формат Office — сохраните как .docx, .xlsx или .pptx (или пришлите фото страницы)" : "Такой файл не открыть — подойдут фото, тексты, PDF, Word и Excel");
   } catch (e) { toast("Не получилось открыть: " + e.message); }
 }

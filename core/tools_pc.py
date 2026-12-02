@@ -185,6 +185,53 @@ def t_open_path(a, ctx):
     return f"Открыл {p}"
 
 
+def _print_target(a, ctx):
+    """Что печатать: путь как есть (~, абсолютный), в папке ассистента («Входящие/счёт.pdf» — так подписаны вложения) или
+    в папке системы («загрузки/…»); пусто — последнее вложение «Входящих» за полчаса."""
+    want = str(a.get("path") or a.get("file") or "").strip().strip("«»\"'")
+    ws = ctx.get("workspace")
+    root = None
+    try:
+        root = ws.ensure() if ws is not None else None
+    except Exception:  # noqa: BLE001
+        root = None
+    if not want and root is not None:
+        inbox = root / "Входящие"
+        files = sorted((x for x in inbox.glob("*") if x.is_file()), key=lambda x: x.stat().st_mtime, reverse=True) if inbox.is_dir() else []
+        if files and time.time() - files[0].stat().st_mtime < 1800:
+            return files[0]
+        raise ToolError("что распечатать? Прикрепите файл скрепкой или назовите его")
+    cands = [Path(os.path.expanduser(want))]
+    if root is not None:
+        cands.append(root / want)
+        cands.append(root / "Входящие" / Path(want).name)
+    parts = [x for x in re.split(r"[/\\]+", want) if x]
+    if parts and parts[0].lower() in OPEN_ALIASES:
+        cands.append(_known_dir(OPEN_ALIASES[parts[0].lower()]).joinpath(*parts[1:]))
+    for c in cands:
+        if c.is_file():
+            return c
+    raise ToolError(f"не нашла файл «{want}» — прикрепите его скрепкой или скажите, где он лежит")
+
+
+def t_print_file(a, ctx):
+    """Идея №492 (02.12): «распечатай» — файл на принтер компьютера по умолчанию (printer.py)."""
+    import printer as PR
+    p = _print_target(a, ctx)
+    if base.DRY:
+        return f"Отправила «{p.name}» на принтер."
+    try:
+        r = PR.print_file(p, a.get("copies") or 1)
+    except ValueError as e:
+        raise ToolError(str(e)) from e
+    pg = r.get("pages")
+    pages = f", страниц: {pg}" if pg else ""
+    if not r["ok"]:
+        return (f"Сама отправить «{p.name}» на печать не смогла: у этого типа файла в Windows нет программы для печати. "
+                f"Открыла файл — пусть человек нажмёт Ctrl+P и «Печать» (принтер «{r['printer']}»). Так и скажи, не говори «распечатала».")
+    return f"Отправила «{p.name}» на принтер «{r['printer']}»{pages}. Подтверди коротко; если не напечаталось — пусть проверит, включён ли принтер и есть ли бумага."
+
+
 def desktop_notify(text, critical=False, env=None):
     """Всплывающее уведомление: notify-send, а если его нет — напрямую через D-Bus (gdbus из GLib есть почти всегда).
     -> показано ли."""

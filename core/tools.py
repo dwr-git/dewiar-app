@@ -34,7 +34,7 @@ from tools_web import (  # noqa: F401,E402 — прежние имена tools.*
 from tools_pc import (  # noqa: F401,E402 — прежние имена tools.* на месте
     APP_ALIASES, ASKPASS, askpass_path, _camera_mic_lock, _del_paths, desktop_apps, desktop_notify, _EXAM_PNG,
     find_app, human_error, _known_dir, _LAST_SAVED, _NOT_PC, NOW_PLAYING, OPEN_ALIASES, PASS_IN_CMD, pictures_dir,
-    SUDO_AT, t_app_update, t_delete_files, t_look_camera, t_look_screen, t_open_app, t_open_path, t_power,
+    SUDO_AT, t_app_update, t_delete_files, t_print_file, t_look_camera, t_look_screen, t_open_app, t_open_path, t_power,
     t_run_command, t_save_screenshot, t_server_run, t_smart_home, t_system, t_volume, t_widget, _TR)
 from tools_media import (  # noqa: F401,E402 — прежние имена tools.* на месте
     _catt, media_players, media_playing, _mpris_players, _mpris_status, MUSIC_APPS, t_media, t_play_music,
@@ -95,7 +95,7 @@ from tools_tasks import (  # noqa: F401,E402 — прежние имена tools
 # --server, но открыть сайт или программу там можно «понарошку» (EXAM_LAUNCH: запуск записывается), а совет идёт без окна
 EXAM_ON = {"open_url", "open_app", "open_path", "council", "make_podcast", "save_screenshot"}
 SERVER_OFF = {"council", "make_podcast", "open_url", "open_app", "open_path", "play_music", "play_radio", "play_youtube", "yandex_music", "media_control",
-              "set_volume", "look_at_screen", "save_screenshot", "look_through_camera", "widget", "power"}
+              "set_volume", "look_at_screen", "save_screenshot", "look_through_camera", "widget", "power", "print_file"}
 
 
 def S(props, req=()):
@@ -157,6 +157,10 @@ TOOLS = {
                      "места со словами find (или вопроса).", S({"url": {"type": "string"}, "find": {"type": "string", "description":
                      "что ищешь на странице, если она длинная: «Доллар США», «15 октября»"}}, ["url"]), "safe", t_read_webpage, "Чтение веб-страниц"),
     "open_app": ("Запустить установленную программу по названию (Firefox, Терминал, Telegram, Калькулятор…).", S({"name": {"type": "string"}}, ["name"]), "safe", t_open_app, "Запуск программ"),
+    "print_file": ("Распечатать файл на принтере компьютера (принтер по умолчанию, без настроек): вложение (путь из «Вложения» — "
+                   "«Входящие/…»), файл из папки ассистента или путь; path пусто — последнее вложение. Только когда человек просит "
+                   "распечатать. Говори «распечатала» только по результату.", S({"path": {"type": "string"}, "copies": {"type": "number",
+                   "description": "сколько копий, по умолчанию 1"}}), "safe", t_print_file, "Печать на принтере"),
     "open_path": ("Открыть файл или папку (можно «загрузки», «документы», «рабочий стол» или путь).", S({"path": {"type": "string"}}, ["path"]), "safe", t_open_path, "Открытие файлов и папок"),
     "play_music": ("Включить музыку: открывает поиск в YouTube Music.", S({"query": {"type": "string", "description": "исполнитель, песня или настроение"}}), "safe", t_play_music, "Музыка в YouTube Music"),
     "play_radio": ("Включить радио онлайн внутри ассистента: по названию станции («Европа Плюс», «Радио Маяк»), жанру "

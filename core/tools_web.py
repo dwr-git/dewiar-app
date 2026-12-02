@@ -145,9 +145,11 @@ def _engines(q):
 
 
 def search_engines(q, rest=1800):
-    """Поиск по очереди поисковиков -> (выдача, кто нашёл). Ничего не вышло — httpx.HTTPError с причиной первого."""
+    """Поиск по очереди поисковиков -> (выдача, кто нашёл). Ничего не вышло — httpx.HTTPError с причиной первого.
+    №493 (02.12, «web_search на любой запрос — „Ничего не нашлось“»): пустая страница поисковика — не «честно пусто»
+    (поисковик сменил вёрстку или тихо не пускает программы, без слова «капча») — пробуем следующий; пусто у всех — пусто."""
     import time as _t
-    first = None
+    first, empty = None, []
     now = _t.time()
     for name, fn in _engines(q):
         if _ENGINE_REST.get(name, 0) > now:
@@ -160,13 +162,17 @@ def search_engines(q, rest=1800):
             if not res:
                 if CAPTCHA_RX.search(r.text[:20000]):
                     raise httpx.HTTPError(f"{name} просит капчу")
-                return [], name                                  # честно пусто — дальше не ищем
+                log.info("Поиск: %s — пустая страница (%d знаков), пробую следующий", name, len(r.text))
+                empty.append(name)
+                continue
             return res, name
         except httpx.HTTPError as e:
             first = first or e
             if "капч" in str(e) or "202" in str(e) or "429" in str(e) or "403" in str(e):
                 _ENGINE_REST[name] = now + rest                  # полчаса не трогаем — не злим его дальше
             log.info("Поиск: %s не ответил (%s) — пробую следующий", name, e)
+    if empty:
+        return [], empty[0]
     raise first or httpx.HTTPError("поисковики недоступны")
 
 
@@ -199,6 +205,12 @@ def t_web_search(a, ctx):
             res, who = search_engines(q)                           # DuckDuckGo, запасные — по очереди (отчёт 839)
             if who != "DuckDuckGo":
                 log.info("Поиск: нашёл %s", who)
+            if not res and via:                                    # пусто у всех — ещё сервер Dewiar (№493)
+                try:
+                    res = via("search", q) or []
+                    log.info("Поиск: у поисковиков пусто — через сервер Dewiar: %d", len(res))
+                except Exception as e2:  # noqa: BLE001
+                    log.info("Поиск через сервер Dewiar не удался: %s", e2)
     except httpx.HTTPError as e:
         # поисковик бывает недоступен из сети пользователя (провайдер рвёт соединение, капча) — ищем через сервер Dewiar
         res = None

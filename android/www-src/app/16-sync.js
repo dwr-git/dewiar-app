@@ -227,11 +227,11 @@ function dayTurn(you, bot) {
   const q = qGet("dayq"); q.push({ id: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), ts: Date.now(), who: persona().name, you: String(you).slice(0, 1500), bot: String(bot || "").slice(0, 2500) });
   qSet("dayq", q); syncSoon();
 }
-function taskToPc(title, goal, to) {
+function taskToPc(title, goal, to, extra) {
   if (!syncChan() || !S.sync.on) throw new Error("передать задачу компьютеру можно, когда включена синхронизация (Настройки → Ещё)");
   // cloud — компьютера нет на связи: задачу сделает облако Dewiar (исполнитель на сервере, см. core/cloudrunner.py)
   const q = qGet("taskq"); q.push(Object.assign({ id: "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title: String(title || goal).slice(0, 80), goal: String(goal || title).slice(0, 4000), ts: Date.now() },
-    to ? { to, from: devMyName() } : { cloud: true }));       // to — названный компьютер (0.56): облако и другие компьютеры её не берут
+    to ? { to, from: devMyName() } : { cloud: true }, extra || {}));       // to — названный компьютер (0.56): облако и другие компьютеры её не берут
   qSet("taskq", q); syncSoon();
 }
 const pcOnline = () => (syncStatus.devices || []).some(x => x.pc && x.name !== "Облако Dewiar" && Date.now() / 1000 - (x.seen || 0) < 180);
@@ -275,7 +275,8 @@ function syncSnapshot(st) {
     if (ks.includes("mind") && m.constitution.trim()) out["mind:constitution"] = { text: m.constitution };
   }
   if (ks.includes("dayturn")) qGet("dayq").forEach(x => { out["dayturn:" + x.id] = { ts: x.ts, who: x.who, you: x.you, bot: x.bot }; });
-  if (ks.includes("taskreq")) qGet("taskq").forEach(x => { out["taskreq:" + x.id] = Object.assign({ title: x.title, goal: x.goal, ts: x.ts, cloud: !!x.cloud }, x.to ? { to: x.to, from: x.from || "" } : {}); });
+  if (ks.includes("taskreq")) qGet("taskq").forEach(x => { out["taskreq:" + x.id] = Object.assign({ title: x.title, goal: x.goal, ts: x.ts, cloud: !!x.cloud }, x.to ? { to: x.to, from: x.from || "" } : {},
+    x.print ? { print: x.print } : {}); });   // print — «распечатай» с телефона: файл в «Облаке Лиры» (id, имя, копий)
   if (ks.includes("task")) qGet("taskcmd").forEach(x => { out["task:" + x.id] = Object.assign({}, x.data, { want: x.want, text: x.text, at: x.ts }); });   // «удалить», «ответ» — компьютеру
   if (ks.includes("done")) doneList().forEach(x => { out["done:" + x.id] = { title: x.title, at: +x.at, src: x.src || "", rid: x.rid || "" }; });   // сделанные дела (core/done.py)
   if (ks.includes("persona")) myPersonas().forEach(x => { out["persona:" + x.id] = { name: x.name, gender: x.gender || "female", role: x.role || "", about: x.about || "", color: x.color || "", avatar: x.avatar || "" }; });   // свои персонажи — и на компьютер

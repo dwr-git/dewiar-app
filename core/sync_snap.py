@@ -180,6 +180,8 @@ class SnapMixin:
     def _snap_extra(self, out):
         h = self.host
         ok = set(self.state.get("kinds") or ())
+        if "task" in ok and self.state.get("printed"):     # печать с телефона — итог туда же, где задачи (идея №492)
+            self._snap_printed(out)
         self.state["_doc_failed"] = False
         if "doc" in ok and self._docs_ok():
             try:
