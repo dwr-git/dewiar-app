@@ -11,7 +11,7 @@ from answer_rules import (
     crash_blocks, _CRASH_RX, DATE_ASK_RX, device_os, DISK_ASK_RX, facts_shown, honest_rest, IDEA_RULE, INFO_TOOLS, told,
     JOB_ASK_RX, LAW_CODE_RX, LAW_REF_RX, law_unsourced, model_label, _MONTH_NOM, _MONTH_RX, month_year_wrong,
     month_years, MORNING_RX, _no_money, _norm_answer, _plural, POEM_READ_RX, poem_unsourced, PRIVACY_ASK_RX,
-    PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, shown_q, SONGS_ASK_RX,
+    PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, RESUME_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, shown_q, SONGS_ASK_RX,
     SPEED_RX, TALER_RX, TASK_ASK_RX, TASK_GIVE_RX, team_window, think_ask, _thumb, turn_hints, VISION_HINT, hist_calls)  # noqa: F401 — прежние имена на месте
 from answer_prompt import PromptMixin, prompt_parts, spec_names
 from xray import current as xray_current, turned as xray_turned
@@ -133,6 +133,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return
         if not raw and not quiet and not images and not K and self._speed_cmd(text, via):
             return
+        if not raw and not quiet and not images and not K and self._first_word_cmd(text, via):
+            return                                       # №1282: «не начинай разговор первой» — настройка, а не обещание модели
         if not raw and not quiet and not images and not K and self._disk_cmd(text, via):
             return
         if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._vault_cmd(text, via):
@@ -224,9 +226,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return
         if not raw and not quiet and not images and not K and self._direct_look(text, via):
             return
-        if not raw and not quiet and not via and not images and self.radio.paused and \
-                re.sub(r"[^\w ]", "", text.lower()).strip() in {"продолжи", "продолжай", "включи обратно", "верни радио",
-                                                                "включи радио", "играй", "продолжи радио"}:
+        if not raw and not quiet and not via and not images and self.radio.paused and RESUME_RX.match(re.sub(r"[^\w ]", "", text.lower()).strip()):
             st = self.radio.resume()
             self.emit("heard", text=text)
             self.emit("answer", text=f"Снова играет «{st['name']}».", done=True)

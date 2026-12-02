@@ -109,7 +109,8 @@ try:
                 return m.get("data")
     ok(call("capture_parse", {"text": "Сделать лендинг для пекарни"}) == {"kind": "note", "folder": "Идеи"}, "мысль — в «Идеи»")
     pr = call("capture_parse", {"text": "напомни завтра в 10 обсудить макет"})
-    ok(pr["kind"] == "reminder" and pr["text"] == "Обсудить макет" and pr["when"].startswith("завтра"), f"«напомни…» — напоминание: {pr}")
+    ok(pr["kind"] == "reminder" and pr["text"] == "Обсудить макет" and (pr["when"].startswith("завтра") or __import__("datetime").datetime.now().hour < 5),   # ночью «завтра» — наступающее утро (1.1.20)
+       f"«напомни…» — напоминание: {pr}")
     r = call("capture_save", {"text": "Сделать лендинг для пекарни: тёплые цвета, фото хлеба\nи меню на день", "images": [IMG]})
     note = WS / r["path"]
     body = note.read_text(encoding="utf-8")

@@ -590,6 +590,7 @@ class Radio:
         с того же места: запоминаем, сколько проиграно (_pos), и продолжаем оттуда."""
         pos = self.pos if self.proc is not None else 0.0
         was = self.stop(keep_pause=True)
+        self.paused_at = time.monotonic()                         # «играй» без имени — недолго после паузы (ears_listen)
         if was is not None and self.paused is was and (was.get("_mine") or os.path.exists(str(was.get("url", "")))):
             was["_pos"] = pos
         return was

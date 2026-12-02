@@ -169,7 +169,8 @@ ok(capture.parse("Запиши потраченную 2.000 руб.") is None an
    "трата не становится заметкой; «в заметки» — заметка")
 import tools as T  # noqa: E402
 w = T._when({"when": "завтра в 9", "text": "Встреча с Ирой — послезавтра в 12"})
-ok(w[0] == datetime.combine(datetime.now().date() + timedelta(days=1), datetime.min.time()).replace(hour=9), f"when «завтра в 9» главнее текста: {w[0]}")
+_d = 0 if datetime.now().hour < 5 else 1                 # ночью «завтра» — наступающее утро, то есть сегодня (1.1.20)
+ok(w[0] == datetime.combine(datetime.now().date() + timedelta(days=_d), datetime.min.time()).replace(hour=9), f"when «завтра в 9» главнее текста: {w[0]}")
 ok(T._when({"when": "каждый день в 8", "text": "таблетки"})[1] == {"kind": "daily", "time": "08:00"}, "повтор из when — как был")
 ok("show_page" not in T.SERVER_OFF and "open_url" in T.SERVER_OFF, "show_page на сервере не выключен (сохраняет файл), open_url — выключен")
 src_t = srctext.text(ROOT, "core/tools.py")

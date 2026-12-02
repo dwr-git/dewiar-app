@@ -108,6 +108,7 @@ class Telegram:
         self._lock = threading.Lock()
         self.data = self._load()
         self._stop = threading.Event()
+        self._wake = threading.Event()               # «Канал Лиры» (1.1.26): сайт разбудил — сообщение ждёт
         self._thread = None
         self.problem = ""
         self._px_skip = 0.0                # до какого времени ходить мимо прокси, просившего логин (407)
@@ -625,6 +626,7 @@ class Telegram:
 
     def stop(self):
         self._stop.set()
+        self._wake.set()
         t = self._thread
         if t and t.is_alive() and t is not threading.current_thread():
             t.join(timeout=3)
@@ -678,7 +680,8 @@ class Telegram:
                 if rare:
                     self._stop.wait(self.CONFLICT_RARE)     # №512: бот отвечает с другого компьютера — не перебиваем его
                 elif not ups and self._php():
-                    self._stop.wait(self._idle_wait())   # PHP-шлюз не умеет ждать — спрашиваем сами, реже, когда тихо
+                    self._wake.wait(self._idle_wait())   # PHP-шлюз не умеет ждать — спрашиваем сами, реже, когда тихо;
+                    self._wake.clear()                   # на «Канале Лиры» сайт будит сам, как только есть сообщение
             except TelegramError as e:
                 if self._stop.is_set():
                     break
@@ -709,8 +712,31 @@ class Telegram:
         15–20 запросов tg.php в минуту): каждый компьютер с общим ботом спрашивал сайт раз в 2 с круглые сутки — это почти
         вся нагрузка сайта. Переписка идёт — как раньше, раз в 2 с; тихо 2 минуты — раз в 5 с; 10 минут — раз в 10 с
         (первое сообщение после тишины дойдёт до компьютера не позже чем через 10 с)."""
+        if self._chan_live():
+            return float(self.CHAN_SPAN)                  # 1.1.26: на канале сайт будит сам — опрос лишь на всякий случай
         idle = time.monotonic() - getattr(self, "_busy_at", 0.0)
         return 2.0 if idle < 120 else 5.0 if idle < 600 else 10.0
+
+    CHAN_SPAN = 60            # с — опрос на «Канале Лиры» (сайт считает компьютер включённым, пока он не просрочил span + 15 с)
+
+    def _chan(self):
+        try:
+            import chan
+            return chan.get(self._api())
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _chan_live(self):
+        ch = getattr(self, "_ch", None)
+        return bool(ch is not None and ch.live())
+
+    def _chan_topic(self, topic):
+        """Сайт выдал тему канала (getUpdates → dewiar.chan) — подписаться: сообщение боту будит этот поток сразу."""
+        if not topic or not self._php():
+            return
+        ch = self._ch = getattr(self, "_ch", None) or self._chan()
+        if ch is not None:
+            ch.want("tg", topic, lambda _frm: self._wake.set())
 
     def _get_updates(self):
         """getUpdates -> список событий. Long polling 25 с (Telegram и server/tg); PHP-шлюз отвечает сразу (timeout 0).
@@ -719,6 +745,8 @@ class Telegram:
         body = {"offset": self.data.get("offset", 0), "timeout": 0 if self._php() else 25, "allowed_updates": self.ALLOWED}
         if self._php():
             body.update(self._node_params())          # сервер выбирает, какой компьютер аккаунта забирает сообщения
+            if self._chan_live():
+                body["span"] = self.CHAN_SPAN + 10    # следующий опрос — не позже; раньше — если разбудят
         try:
             r = self._http("POST", url, json=body, timeout=40, headers=self._hdr())
         except httpx.HTTPError as e:
@@ -734,6 +762,8 @@ class Telegram:
                 raise TelegramConflict("этого бота уже слушает другая программа (или второй Dewiar)")
             raise TelegramError(d.get("description") or f"ошибка {r.status_code}")
         dw = d.get("dewiar")
+        if isinstance(dw, dict) and dw.get("chan"):
+            self._chan_topic(str(dw["chan"]))
         if isinstance(dw, dict):                      # кто отвечает в боте (tg.php 03.11); старый сервер не присылает
             was = (self.main, self.who())
             self.main, self.nodes = bool(dw.get("main", True)), dw

@@ -438,6 +438,8 @@ class MyMusicMixin:
             return dict(self.mine_status(), vis=self._mm_vis())
         if cmd == "mm_vis":                              # плеер студии: ход трека, громкость, спектр (раз в ~0,1 с)
             v = self._mm_vis()
+            if a.get("ext"):
+                self._music_view_at = time.monotonic()  # открыт плеер «Образов» — слова музыки слышны и без имени (ears_listen)
             # «Образы» → «Музыка» (ext): свой плеер молчит — спектр того, что играет на компьютере (core/sysmusic.py)
             if a.get("ext") and not (self.radio.station or self.radio.paused):
                 return self._sysmusic().vis() or v

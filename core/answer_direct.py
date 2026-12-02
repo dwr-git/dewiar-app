@@ -2,7 +2,7 @@
 вложения к вопросу, «спасибо», «спи», музыка и радио словами, темп речи, «обновись», звонок, передача персонажу,
 «запомни, что…»."""
 from engine_base import *  # noqa: F401,F403 — общие импорты и помощники движка
-from answer_rules import ATT_DEFAULT_Q, ATT_REF_RX, REF_RX, SPEED_RX, _thumb
+from answer_rules import ATT_DEFAULT_Q, ATT_REF_RX, FIRST_OFF_RX, FIRST_ON_RX, LESSON_OFF_RX, REF_RX, SPEED_RX, _thumb
 
 
 class DirectMixin:
@@ -228,7 +228,7 @@ class DirectMixin:
             st = self.radio.pause()
             log.info("⏸ «%s» — радио «%s» на паузе", word, (st or {}).get("name", ""))
             self.emit("heard", text=word.capitalize())
-            self.emit("answer", text=f"На паузе. Продолжить — «{self.persona_name()}, продолжи».", done=True)
+            self.emit("answer", text="На паузе. Продолжить — «играй».", done=True)
             return True
         playing = media_playing()
         if not (playing or (force and playing is None)):
@@ -272,15 +272,91 @@ class DirectMixin:
         self._say_quick("Хорошо, говорю медленнее." if slower else "Хорошо, говорю быстрее.", text, via)
         return True
 
+    def _first_word_cmd(self, text, via=None):
+        """№1282: «не начинай разговор первой», «молчи, пока не позову» — выключить приветствие при возвращении и
+        предложение урока (настройка, а не обещание модели); «можешь снова заговаривать первой» — включить. -> True, если это оно."""
+        t = (text or "").strip().replace("ё", "е").replace("Ё", "Е")
+        if not t or len(t) > 200:
+            return False
+        if re.search(r"(?i)\b(?:напиши|написать|отправь|передай|скажи|сообщи|запиши|ответь|черновик)\b|:", t):
+            return False                                 # «напиши Андрею: не начинай разговор…» — это текст для другого
+        on = bool(FIRST_ON_RX.match(t))
+        if not on and not FIRST_OFF_RX.search(t):
+            if not LESSON_OFF_RX.search(t) or getattr(self, "course", None) is None:
+                return False
+            self.course.set_offer(False)                 # «не предлагай уроки» — только курс, приветствие остаётся
+            log.info("🎓 Предлагать урок: нет («%s»)", text)
+            self._say_quick("Хорошо, уроков больше не предлагаю. Курс остаётся в «Обучении» — откроете, когда захотите.", text, via)
+            return True
+        was = self.s.get("welcome", "on") is not False
+        self.s.update({"welcome": {"on": on}})
+        try:
+            if getattr(self, "course", None) is not None:
+                self.course.set_offer(on)
+        except Exception:  # noqa: BLE001
+            log.debug("курс: предложение урока", exc_info=True)
+        log.info("👋 Заговаривать первой: %s → %s («%s»)", "да" if was else "нет", "да" if on else "нет", text)
+        self.emit("settings", settings=self.s.snapshot())
+        if on:
+            msg = "Хорошо: когда вернётесь к компьютеру, коротко скажу главное."
+        else:
+            msg = ("Хорошо: первой больше не заговорю и уроков не предложу — только когда позовёте. Напоминания, которые вы "
+                   "сами поставили, прозвучат. Вернуть: «Персонажи» → «Сам замечает, что вы вернулись».")
+        self._say_quick(msg, text, via)
+        return True
+
+    def _music_view(self):
+        """Открыт плеер «Образы» → «Музыка» (владелец 02.12: «чтобы команды работали и там, где плеер есть управляющий»):
+        сцена спрашивает спектр раз в ~0,1 с — значит, открыта последние 3 с."""
+        return time.monotonic() - float(getattr(self, "_music_view_at", 0) or 0) < 3
+
+    def _media_live(self):
+        """Слова музыки без имени («дальше», «громче», «назад») слушаем: играет своё радио или открыт плеер «Образов»."""
+        return bool(self.radio.playing) or self._music_view()
+
+    def _media_ext(self, act, word):
+        """Плеер «Образов» открыт, своё радио молчит — кнопка открытого плеера (как ⏮ ⏯ ⏭ на сцене)."""
+        try:
+            from tools_media import t_media
+            said = t_media({"action": act}, {"radio": None})
+        except Exception as e:  # noqa: BLE001
+            log.info("«%s» — плеер не ответил: %s", word, e)
+            return
+        log.info("🎵 «%s» без имени — плеер на компьютере: %s", word, said)
+        self.emit("heard", text=word.capitalize())
+        self.emit("answer", text=str(said or word.capitalize()).rstrip(".") + ".", done=True)
+
     def _media_word(self, word):
-        """Пока играет радио — одно слово без имени, как у колонки: «дальше», «громче», «тише»."""
+        """Пока играет радио (или открыт плеер «Образов») — одно слово без имени, как у колонки: «дальше», «громче», «тише»."""
         if not self.radio.playing:
+            if not self._music_view():
+                return
+            if word in ("громче", "погромче", "тише", "потише"):
+                self._pc_cmd(word.capitalize())                  # громкость компьютера
+            else:
+                self._media_ext("previous" if word in ("назад", "предыдущая") else "next", word)
             return
         log.info("📻 «%s» без имени — радио", word)
         if word in ("громче", "погромче", "тише", "потише"):
-            self._radio_step(word in ("громче", "погромче"), word.capitalize())
+            if not self._radio_step(word in ("громче", "погромче"), word.capitalize()):
+                # радио уже на 100 % (или на 10 %) — владелец 02.12: «говорю „громче“ — и нет реакции»: громкость системы
+                self._pc_cmd(word.capitalize())
+        elif word in ("назад", "предыдущая"):
+            self._music_cmd("назад")
         else:
             self._music_cmd("дальше")
+
+    def _media_resume(self, word):
+        """«Играй», «продолжи» без имени — недолго после паузы своего радио (владелец 02.12: «„Играй“ не работает»)."""
+        st = self.radio.resume() if self.radio.paused and not self.radio.playing else None
+        if not st:
+            if self._music_view() and not self.radio.playing:
+                self._media_ext("play_pause", word)           # открыт плеер «Образов» — продолжить то, что играло
+            return
+        log.info("▶ «%s» без имени — радио «%s» снова играет", word, st.get("name", ""))
+        self.emit("heard", text=word.capitalize())
+        self.emit("answer", text=f"Снова играет «{st.get('name', '')}».", done=True)
+        self.emit("radio", **self.radio.status())
 
     def _radio_step(self, up, said):
         """Громче / тише своего радио (шаг 20%). Уже на максимуме или минимуме — False: дальше решит громкость системы."""

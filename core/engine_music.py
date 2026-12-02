@@ -699,11 +699,28 @@ class MusicMixin:
             self._music_asked = time.monotonic() + 45
             self._say_quick("Какую музыку включить? Например: " + ", ".join(g) + " — или скажите название станции.", text)
             return True
+        if op == "prev":
+            # «назад» — станция, что играла до этой (запоминаем при «дальше»); раньше ничего не было — предыдущая по списку
+            cur = self.radio.station or self.radio.paused or self.radio.last
+            back = getattr(self, "_rd_back", None) or []
+            prv = back.pop() if back else None
+            if not prv:
+                st = self.music.stations()
+                urls = [x["url"] for x in st]
+                if not st or not cur or cur.get("url") not in urls:
+                    self._say_quick("Назад некуда — эта станция первая.", text)
+                    return True
+                prv = st[(urls.index(cur["url"]) - 1) % len(st)]
+            self._rd_fwd = cur
+            self._play_station([prv], text, "Возвращаю: «{}».")
+            return True
         if op == "next":
             cur = self.radio.station or self.radio.paused or self.radio.last
             nxt = self.music.next_after(cur)
             if not nxt:
                 return False
+            if cur:                                       # для «назад» (до 10 станций)
+                self._rd_back = (getattr(self, "_rd_back", None) or [])[-9:] + [cur]
             tags = set((cur or {}).get("tags", "").split())
             rest = [x for x in self.music.stations() if x["url"] not in (nxt["url"], (cur or {}).get("url"))]
             rest.sort(key=lambda x: not (tags & set(x["tags"].split())))        # сначала тот же жанр

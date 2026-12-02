@@ -16,7 +16,7 @@ def ok(c, m):
         fails.append(m)
 
 
-b = types.SimpleNamespace()
+b = types.SimpleNamespace(_chan_live=lambda: False)   # без «Канала Лиры» (1.1.26) — как раньше
 cls = next(v for v in vars(T).values() if isinstance(v, type) and hasattr(v, "_idle_wait"))
 w = lambda ago: (setattr(b, "_busy_at", time.monotonic() - ago), cls._idle_wait(b))[1]  # noqa: E731
 ok([w(5), w(119), w(130), w(599), w(700), w(86400)] == [2.0, 2.0, 5.0, 5.0, 10.0, 10.0], "переписка — раз в 2 с, тихо 2 мин — 5 с, 10 мин — 10 с")
@@ -25,7 +25,7 @@ per_hour_now = 3600 / (10.0 + 1.5)
 ok(per_hour_before / per_hour_now > 3, f"тихий компьютер: ~{per_hour_before:.0f} → ~{per_hour_now:.0f} запросов в час к сайту")
 src = (ROOT / "core/telegram.py").read_text(encoding="utf-8")
 poll = src.split("def _poll(self):")[1].split("\n    def ")[0]
-ok("self._stop.wait(self._idle_wait())" in poll and "self._busy_at = time.monotonic()" in poll and "wait(2.0)" not in poll,
+ok("self._wake.wait(self._idle_wait())" in poll and "self._busy_at = time.monotonic()" in poll and "wait(2.0)" not in poll,
    "поток приёма ждёт по тишине; пришло сообщение — снова часто")
 o = cls.__new__(cls); o.data = {"token": "x", "api": T.SHARED_URL}
 o.shared = lambda: True

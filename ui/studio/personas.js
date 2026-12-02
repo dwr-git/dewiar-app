@@ -407,6 +407,8 @@ function sapiFill() {
   $("#e-sapi").innerHTML = `<option value="">Автоматически по полу</option>` + L.map(v => `<option value="${escH(v.name)}">${escH(sapiNm(v.name))}${v.gender === "male" ? " — мужской" : v.gender === "female" ? " — женский" : ""}</option>`).join("")
     + (cur && !L.some(v => v.name === cur) ? `<option value="${escH(cur)}">${escH(sapiNm(cur))}</option>` : "");
   $("#e-sapi").value = cur; f.hidden = !(win && L.length);
+  // №1283 (02.12): «голосов новых нет» — список показывает голоса, которые уже стоят в Windows; часто он один
+  $("#e-sapi-n").textContent = L.length > 1 ? "" : "В Windows стоит один русский голос; добавить — Параметры Windows → Время и язык → Речь → «Добавить голоса». Живее звучат Piper и Vosk: раздел «Голос».";
 }
 $("#e-sapi").onchange = voiceHint;
 $("#e-remote").oninput = voiceHint; $("#e-gender").addEventListener("change", voiceHint);

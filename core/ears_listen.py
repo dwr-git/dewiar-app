@@ -180,6 +180,10 @@ class ListenMixin:
                     log.info("«%s» — это моё же слово во фразе (эхо), не останавливаюсь", phrase)
                 elif kind == "stop" and self.state in ("speaking", "thinking") and barge != "off":
                     log.info("✋ «%s» — замолкаю", phrase)
+                    if phrase in MEDIA_STOP and self.radio.playing and not self.meeting:
+                        # 02.12 (владелец: «„стоп“ перестал работать, а через время заработал»): «Переключаю: …» ещё звучит,
+                        # а «стоп» лишь обрывал фразу — радио играло дальше. «Стоп» при музыке — тишина целиком
+                        threading.Thread(target=self._media_stop_word, args=(phrase,), daemon=True).start()
                     self._wake_stop_early()
                     self.stop_utt = now - self.wake_time > 3     # одно «стоп» — не вопрос; «стоп, лучше …» — вопрос
                     self.stop_time, self._stop_sleep = now, self.stop_utt
@@ -189,12 +193,18 @@ class ListenMixin:
             fin = getattr(self.spotter, "last_final", None)
             if fin is not None:
                 self.spotter.last_final = None
-                if self._pending_media_stop and now - self._pending_media_stop < 4 and fin.strip() in MEDIA_STOP \
+                fw = fin.split()
+                stop_w = fw[0] if fw and len(fw) <= 2 and all(w in MEDIA_STOP for w in fw) else ""   # «стоп», «стоп стоп»
+                if self._pending_media_stop and now - self._pending_media_stop < 4 and stop_w \
                         and self.state in ("idle", "listening"):
-                    self._media_stop_heard(fin.strip(), now, in_speech)
-                elif fin.strip() in MEDIA_WORDS and self.radio.playing and self.state == "idle" and not self.meeting \
+                    self._media_stop_heard(stop_w, now, in_speech)
+                elif fin.strip() in MEDIA_WORDS and self._media_live() and self.state == "idle" and not self.meeting \
                         and not self.alarm:
                     threading.Thread(target=self._media_word, args=(fin.strip(),), daemon=True).start()
+                elif fin.strip() in RESUME_WORDS and not self.radio.playing and self.state == "idle" and not self.meeting \
+                        and not self.alarm and ((self.radio.paused and now - float(getattr(self.radio, "paused_at", 0) or 0) < RESUME_S)
+                                                or self._music_view()):
+                    threading.Thread(target=self._media_resume, args=(fin.strip(),), daemon=True).start()
                 self._pending_media_stop = 0.0
 
             p = self.vad.prob(frame)

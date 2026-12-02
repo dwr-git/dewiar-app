@@ -14,6 +14,7 @@ tmp = Path(tempfile.mkdtemp())
 os.environ["DEWIAR_STATE_DIR"] = str(tmp / "st"); os.environ["DEWIAR_CONFIG_DIR"] = str(tmp / "cfg")
 sys.path.insert(0, str(ROOT / "core"))
 fails = []
+NIGHT = __import__("datetime").datetime.now().hour < 5     # ночью «на завтра» — наступающий день (1.1.20), он же «сегодня»
 
 
 def ok(c, m):
@@ -84,7 +85,7 @@ eng = types.SimpleNamespace(reminders=tools.Reminders(lambda x: None), done=D.Do
                             _say_quick=lambda msg, text, via=None, **k: said.append((msg, k.get("acts"))))
 ok(ET.ToolsMixin._plan_cmd(eng, "Запланируй на завтра: в 13 позвонить в банк, в 16 тренировка, в 19 купить подарок маме")
    and [x["text"] for x in eng.reminders.items] == ["Позвонить в банк", "Тренировка", "Купить подарок маме"]
-   and said[-1][1] == ["set_reminder"] * 3 and said[-1][0].startswith("Записал план на завтра: 13:00"),
+   and said[-1][1] == ["set_reminder"] * 3 and said[-1][0].startswith(("Записал план на завтра: 13:00",) + (("Записал план на сегодня: 13:00",) if NIGHT else ())),
    f"компьютер: «запланируй…» — три напоминания сразу, без модели: {said[-1]}")
 ok(not ET.ToolsMixin._plan_cmd(eng, "Запланируй встречу с Иваном в календаре на 15"), "встреча в календаре — модели")
 for x in list(eng.reminders.items):
@@ -142,7 +143,7 @@ with sync_playwright() as pw:
         out.a = (await quick("Я позвонил в банк")).say; out.b = (await quick("Отметь тренировку")).say; out.c = (await quick("Готово, купил подарок маме")).say;
         out.left = JSON.parse(D.alarms()).length; out.today = doneStats().today; out.card = !!document.getElementById("achc");
         return out; }""")
-    ok(r["plan"] and r["plan"].startswith("Записал план на завтра: 13:00") and r["alarms"] == ["Позвонить в банк", "Тренировка", "Купить подарок маме"],
+    ok(r["plan"] and r["plan"].startswith(("Записал план на завтра: 13:00",) + (("Записал план на сегодня: 13:00",) if NIGHT else ())) and r["alarms"] == ["Позвонить в банк", "Тренировка", "Купить подарок маме"],
        f"телефон: «запланируй…» — три дела в «Делах» сразу: {r['plan']} {r['alarms']}")
     ok(r["mama"] is None or "Позвонил маме" not in str(r["mama"]), f"телефон: «я позвонил маме» — не дело из плана, не отмечаем сами: {r['mama']}")
     ok(r["a"] == "Отметил «Позвонить в банк». Сегодня это первое дело." and r["left"] == 0 and r["today"] == 3

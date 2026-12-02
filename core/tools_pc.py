@@ -394,8 +394,9 @@ def t_run_command(a, ctx):
         env = dict(env, SUDO_ASKPASS=askpass_path())
         timeout = 180                                      # человеку нужно время ввести пароль
     try:
+        # №1281 (02.12, Mac): «head -c 600» разрезал русскую букву пополам — UnicodeDecodeError и автоотчёт вместо вывода
         r = subprocess.run(["bash", "-lc", cmd], capture_output=True, text=True, timeout=timeout, env=env,
-                           cwd=str(Path.home()))
+                           cwd=str(Path.home()), encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired:
         return f"команда не закончилась за {timeout} с — остановил. Если она долгая, запусти её в фоне или раздели на части"
     out = (r.stdout + ("\n" + r.stderr if r.stderr else "")).strip()

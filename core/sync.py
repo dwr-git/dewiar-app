@@ -361,6 +361,8 @@ class Sync(E2EMixin, SnapMixin, ApplyMixin, FilesMixin, SafeMixin, PluginsMixin,
                 for key in [k for k in idx if k == "plugin:" + pid or k.startswith("plugin:" + pid + ".")]:
                     idx[key]["h"] = "merged"
             self._save()
+            if not self.HOME and d.get("chan"):
+                self._chan_want(url, str(d["chan"]))
             cl = getattr(self.host, "close", None)           # в ящике своих устройств новое — забрать сразу (просьба «пришли мозги»)
             if cl is not None and int(d.get("box") or 0) > int((getattr(cl, "st", None) or {}).get("cursor") or 0):
                 try:
@@ -393,6 +395,25 @@ class Sync(E2EMixin, SnapMixin, ApplyMixin, FilesMixin, SafeMixin, PluginsMixin,
             return list(hub.local_devices())[:8]
         except Exception:  # noqa: BLE001
             return []
+
+    def _chan_want(self, url, topic):
+        """«Канал Лиры» (1.1.26, №507): облако выдало тему — подписаться. Телефон положил задачу, дело или заметку (или другой
+        компьютер — задачу сюда) — облако будит, обмен сразу, а не через минуту. Будильник от своей же записи — не нам."""
+        try:
+            import chan
+            ch = chan.get(url)
+        except Exception:  # noqa: BLE001
+            ch = None
+        if ch is None:
+            return
+        me = self.state.get("device")
+
+        def woke(frm):
+            if frm and frm == me:
+                return
+            log.info("📡 Канал Лиры: в облаке новое от %s — обмен сразу", frm or "другого устройства")
+            self.soon.set()
+        ch.want("sync", topic, woke)
 
     def loop(self, stopping, interval=60):
         """Фоновый поток: обмен раз в interval секунд или раньше — по self.soon.set() после своих правок."""

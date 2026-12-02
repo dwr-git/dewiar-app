@@ -1,6 +1,6 @@
 """Радио внутри ассистента и вложения: свой список станций с сайта (radio.json): «включи радио джаз» → играет через свой
 проигрыватель (не ответившая станция — следующая); «стоп» — пауза и сон; «продолжи» — снова играет; «включи музыку» —
-спросит жанр, «рок» — включит; «дальше» — другая станция; «выключи музыку». Файл и картинка к вопросу. YouTube — в браузере."""
+спросит жанр, «рок» — включит; «дальше» — другая станция; «назад» — прежняя; «выключи музыку». Файл и картинка к вопросу. YouTube — в браузере."""
 import asyncio, base64, http.server, io, json, os, shutil, socket, subprocess, sys, tempfile, threading, time, zipfile
 from pathlib import Path
 ROOT = Path(os.environ.get("DEWIAR_ROOT") or Path(__file__).resolve().parent.parent)
@@ -126,6 +126,9 @@ async def run():
     await asyncio.sleep(4.5)
     R["next"] = (await call("radio_status"))["data"]
     R["radio_ev"] = any(e["type"] == "radio" for e in events)
+    await call("say", text="Назад")                          # 02.12 (владелец): «„Назад“ не понимает» — станция, что была до этой
+    await asyncio.sleep(3.5)
+    R["back"] = (await call("radio_status"))["data"]
     await call("say", text="Выключи музыку")
     await asyncio.sleep(1)
     R["off"] = (await call("radio_status"))["data"]
@@ -158,6 +161,7 @@ ok(R.get("ask") and R["rock"]["playing"] and R["rock"]["station"] == "Test Rock"
 ok(R.get("ask_listen"), "спросила «какую музыку?» — сразу слушает ответ без имени (02.12)")
 ok(R.get("again") and R["again_st"]["playing"], f"«включи музыку» второй раз после вопроса — играет, а не спрашивает снова: {R.get('again_st', {}).get('station')}")
 ok(R["next"]["playing"] and R["next"]["station"] == "Test Jazz FM" and R.get("radio_ev"), f"«дальше» — другая станция ({R['next']['station']}), виджет узнал")
+ok(R["back"]["playing"] and R["back"]["station"] == "Test Rock", f"«назад» — снова станция, что играла до «дальше»: {R['back'].get('station')}")
 ok(not R["off"]["playing"] and not R["off"]["paused"], "«выключи музыку» — выключено")
 ok(not R["light"]["playing"], "«включи свет в спальне» — это не музыка")
 ok(not R["paused"]["playing"] and R["paused"]["paused"] == "Test Jazz FM" and R.get("sleep"), "«стоп» — радио на паузе, ассистент уснул")

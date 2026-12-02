@@ -22,7 +22,11 @@ STOP_WORDS = ["стоп", "хватит", "замолчи", "стой", "тих�
               "перестань", "отмена", "замолкни", "тишина"]
 # Пока играет радио, одно слово без имени (как у умной колонки): переключить станцию, громче, тише.
 # Слова есть в грамматике Vosk; срабатывают по целой фразе (last_final) в engine_audio.py
-MEDIA_WORDS = ["дальше", "следующая", "следующую", "громче", "погромче", "тише", "потише"]
+MEDIA_WORDS = ["дальше", "следующая", "следующую", "назад", "предыдущая", "громче", "погромче", "тише", "потише"]
+# владелец 02.12: «стоп» — пауза, а «играй» без имени «не работает». Слова «снова играть» — без имени только в первые
+# RESUME_S секунд после паузы своего радио (дольше — уже не про музыку: нужно имя, как раньше)
+RESUME_WORDS = ["играй", "продолжи", "продолжай"]
+RESUME_S = 600
 
 
 class SileroVAD:
@@ -229,7 +233,7 @@ class WakeSpotter:
         from vosk import KaldiRecognizer
         self.wake_phrases = sorted({p.lower() for p in wake_phrases}, key=len, reverse=True)
         words = set()
-        for p in self.wake_phrases + STOP_WORDS + MEDIA_WORDS:
+        for p in self.wake_phrases + STOP_WORDS + MEDIA_WORDS + RESUME_WORDS:
             words.update(p.split())
         grammar = sorted(words) + [d for d in decoys if d not in words] + ["[unk]"]
         self.rec = KaldiRecognizer(model, 16000, json.dumps(grammar, ensure_ascii=False))
