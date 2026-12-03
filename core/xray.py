@@ -40,7 +40,7 @@ CMD_NAMES = {
     "_music_cmd": "Музыка и радио", "_mine_cmd": "Своя музыка", "_radio_url_cmd": "Радио по ссылке",
     "_weather_cmd": "Погода", "_clock_cmd": "Часы и дата", "_timer_cmd": "Таймер", "_money_cmd": "Деньги",
     "_job_cmd": "Работа", "_disk_cmd": "Место на диске", "_vault_cmd": "Сейф", "_home_cmd": "Умный дом", "_pc_cmd": "Компьютер",
-    "_window_cmd": "Окна", "_speed_cmd": "Скорость речи", "_first_word_cmd": "Заговаривать первой", "_bug_cmd": "Сообщить об ошибке", "_draft_cmd": "Черновик книги",
+    "_window_cmd": "Окна", "_speed_cmd": "Скорость речи", "_first_word_cmd": "Заговаривать первой", "_alarm_off_cmd": "Снять будильник", "_alarm_ask_cmd": "Будильник: на какое время", "_undo_cmd": "Отменить только что поставленное", "_bug_cmd": "Сообщить об ошибке", "_draft_cmd": "Черновик книги",
     "_mail_table_cmd": "Таблица по почте", "_youtube_cmd": "YouTube", "_open_link_cmd": "Ссылка из ответа", "_send_cmd": "Сообщение близкому",
     "_call_cmd": "Звонок близкому", "_plan_cmd": "План дня", "_task_del_cmd": "Удалить задачу", "_mark_cmd": "Отметка дела",
     "_direct_call": "Позвать персонажа", "_direct_update": "Обновление", "_direct_look": "Образ персонажа",

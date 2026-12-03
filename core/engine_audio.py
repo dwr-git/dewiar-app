@@ -178,7 +178,7 @@ class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
             word = stop_word(word) or word if " " not in word else word      # «Лира, Ctop» → «стоп»
             if thanks_phrase(rest):                          # «Лира, спасибо» — «Пожалуйста!» и сон
                 self._thanks(rest)
-            elif word in STOP_WORDS or is_sleep_phrase(rest):
+            elif (word in STOP_WORDS or is_sleep_phrase(rest)) and not self._undo_due(rest):
                 self.go_sleep(word, media=False)
                 if word in MEDIA_STOP:
                     threading.Thread(target=self._media_stop_word, args=(word, True), daemon=True).start()
@@ -189,7 +189,7 @@ class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
         elif follow and text:
             ws = _norm(re.sub(r"[^\w ]", " ", text)).split()
             last = stop_word(ws[-1]) if ws else None       # «…Пауза.», и ослышанное «…Ctop.»
-            if last and last not in {"всё", "все", "пока", "спасибо", "спасиб", "благодарю"}:
+            if last and last not in {"всё", "все", "пока", "спасибо", "спасиб", "благодарю"} and not self._undo_due(text):
                 self.go_sleep(last, media=False)       # «…Вроде я её не вызывал. Пауза.» — это «стоп», а не вопрос
                 return
             long_ = (dur is not None and dur > FOLLOW_MAX_S) or len(ws) > FOLLOW_MAX_WORDS

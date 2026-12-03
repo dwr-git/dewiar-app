@@ -406,6 +406,91 @@ class QuickMixin:
             return True
         return False
 
+    ALARM_ASK_RX = re.compile(r"^(?:(?:поставь|заведи|включи|установи|сделай|настрой|нужен)\s+)(?:мне\s+)?(?:будильник|будильничек)"
+                              r"(?:\s+(?:пожалуйста|мне))*$|^разбуди\s+меня(?:\s+(?:завтра|утром|пожалуйста))*$")
+
+    def _alarm_ask_cmd(self, text, via=None):
+        """«Поставь будильник» без времени — спросить «на какое время?» и понять ответ без имени («на 7:30», «на семь»)
+        без модели («Базовый разговор» 02.12: уходило модели; так делает и колонка). -> True, если это оно."""
+        t = re.sub(r"[?!.,]+", " ", (text or "").lower().replace("ё", "е"))
+        t = re.sub(r"^\s*[а-я]+\s+(?=(?:поставь|заведи|включи|установи|сделай|настрой|нужен|разбуди)\b)", "", t.strip())
+        t = re.sub(r"\s+", " ", t).strip()
+        if self.ALARM_ASK_RX.match(t):
+            self._alarm_ask_until = time.monotonic() + 40
+            self._say_quick("На какое время поставить будильник?", text, via)
+            return True
+        if time.monotonic() > float(getattr(self, "_alarm_ask_until", 0) or 0) or len(t) > 40:
+            return False
+        from when import parse as parse_when
+        r = parse_when("разбуди меня " + re.sub(r"^(?:давай|ну|поставь|ставь)\s+", "", t))
+        if not r or r.get("kind") != "alarm" or not r.get("at"):
+            return False
+        self._alarm_ask_until = 0.0
+        r["said"] = text
+        self._set_reminder_fast(r, via)
+        return True
+
+    UNDO_RX = re.compile(r"^(?:нет\s+)?(?:отмени|отмена|отменяй|отбой|не\s+надо|передумал[аи]?)(?:\s+(?:это|его|ее|её|пожалуйста))*$")
+
+    def _undo_due(self, text):
+        """«Отмени» сейчас — про только что поставленное (а не «замолчи»)? Слух спрашивает до того, как уснуть."""
+        lm = getattr(self, "_last_made", None)
+        if not lm or time.monotonic() - lm[2] > 120 or not any(x.get("id") == lm[0] for x in self.reminders.items):
+            return False
+        t = re.sub(r"\s+", " ", re.sub(r"[?!.,]+", " ", (text or "").lower().replace("ё", "е"))).strip()
+        return bool(self.UNDO_RX.match(t))
+
+    def _undo_cmd(self, text, via=None):
+        """«Отмени», «не надо» сразу после «поставь таймер / будильник / напомни» (2 минуты) — снять только что
+        поставленное, без модели («Базовый разговор» 02.12). Ничего не ставили — False."""
+        lm = getattr(self, "_last_made", None)
+        if not lm or time.monotonic() - lm[2] > 120:
+            return False
+        t = re.sub(r"[?!.,]+", " ", (text or "").lower().replace("ё", "е"))
+        t = re.sub(r"^\s*[а-я]+\s+(?=(?:нет|отмени|отмена|отменяй|отбой|не|передумал)\b)", "", t.strip())
+        t = re.sub(r"\s+", " ", t).strip()
+        if not self.UNDO_RX.match(t):
+            return False
+        x = next((x for x in self.reminders.items if x.get("id") == lm[0]), None)
+        self._last_made = None
+        if x is None:
+            return False
+        self.reminders.remove(x["id"])
+        self._say_quick({"timer": "Таймер отменён.", "alarm": "Будильник отменён."}.get(lm[1], "Напоминание отменено."), text, via)
+        return True
+
+    def _alarm_off_cmd(self, text, via=None):
+        """«Отмени будильник», «выключи будильник на завтра», «удали все будильники» — без модели («Базовый разговор»
+        02.12: уходило модели, а та могла ответить «Хорошо» и ничего не снять). Звенит сейчас — это alarm_finish, не сюда.
+        Будильников нет — False (решает модель)."""
+        t = re.sub(r"[?!.,]+", " ", (text or "").lower().replace("ё", "е"))
+        t = re.sub(r"^\s*[а-я]+\s+(?=(?:отмени|выключи|удали|убери|сними)\b)", "", t.strip())    # «Лира, …»
+        t = re.sub(r"\s+", " ", t).strip()
+        m = re.fullmatch(r"(?:отмени|выключи|удали|убери|сними)(?: (?P<all>все))? будильник[а-я]*(?: (?:на )?(?P<when>.+))?", t)
+        if not m or self.alarm:
+            return False
+        alarms = sorted((x for x in self.reminders.items if x.get("kind") == "alarm" and not x.get("paused")), key=lambda x: x["at"])
+        if not alarms:
+            return False
+        gone = alarms
+        if not m.group("all") and len(alarms) > 1:
+            w = m.group("when") or ""
+            hh = re.search(r"\b(\d{1,2})(?::(\d{2}))?\b", w)
+            pick = [x for x in alarms if hh and x["at"][11:13].lstrip("0") == hh.group(1).lstrip("0")] if hh else []
+            gone = pick[:1] or alarms[:1]                # сказали время — тот; нет — ближайший
+        from when import human
+        for x in gone:
+            self.reminders.remove(x["id"])
+        if len(gone) == 1:
+            try:
+                at = human(datetime.fromisoformat(gone[0]["at"]))
+            except (KeyError, ValueError):
+                at = ""
+            self._say_quick(f"Будильник {at} снят." if at else "Будильник снят.", text, via)
+        else:
+            self._say_quick(f"Сняла будильники: {len(gone)}.", text, via)
+        return True
+
     def _capture(self, c, said, via=None):
         """Заметка, пункт списка или факт о пользователе — сразу в папку ассистента, без модели."""
         try:
@@ -469,18 +554,30 @@ class QuickMixin:
         # 02.12, 20:22 (владелец: «„Лира, включи музыку“ — спрашивает какую, отвечаю — не слушает; снова прошу — снова
         # спрашивает»): быстрый ответ-вопрос («Какую музыку включить?») закрывал разговор — ответ без имени не слышали.
         # Спросили — ждём ответ, как после вопроса модели (engine_answer: «ваша очередь»), не меньше 8 с
-        ask_back = bool(re.search(r"\?(?:\s|$)", msg)) and not getattr(self, "muted", False) and not getattr(self, "_mic_pause", 0)
+        mic_ok = not getattr(self, "muted", False) and not getattr(self, "_mic_pause", 0)
+        ask_back = bool(re.search(r"\?(?:\s|$)", msg)) and mic_ok
+        # «Базовый разговор» (02.12): быстрый ответ держит разговор, как ответ модели («какая погода?» — «а завтра?» без
+        # имени). Кроме: играет музыка (в микрофоне — песня, а не человек), «спасибо» / сон (then), ход игры (keep=False)
+        talk_on = keep and then is None and mic_ok
 
         def run():
             self._speak_worker(turn, q)
-            wait = ask_back and not turn.cancel.is_set() and time.monotonic() >= getattr(self, "_echo_until", 0.0)
+            radio = getattr(self, "radio", None)                # «Включаю …» — к концу фразы станция уже играет
+            music = radio is not None and bool(getattr(radio, "playing", False) or getattr(radio, "station", None))
+            live = not turn.cancel.is_set() and time.monotonic() >= getattr(self, "_echo_until", 0.0) and not (music and not ask_back)
+            secs = float(self.s.get("audio", "follow_up_seconds") or 0)
+            secs = max(8.0, secs) if ask_back else secs if talk_on else 0.0
+            wait = live and secs > 0
             with self._turn_lock:
                 if self.turn is turn:
                     self.turn = None
                     if wait:
-                        self.follow_up_until = time.monotonic() + max(8.0, float(self.s.get("audio", "follow_up_seconds") or 0))
-                        self._invited_until = self.follow_up_until + 30
+                        self.follow_up_until = time.monotonic() + secs
+                        if ask_back:
+                            self._invited_until = self.follow_up_until + 30
                     self.set_state("listening" if wait else "idle")
+            if wait:
+                self.emit("turn", seconds=round(secs, 1))          # «ваша очередь», как после ответа модели
             if then and not turn.cancel.is_set():
                 then()
         threading.Thread(target=run, daemon=True).start()

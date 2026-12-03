@@ -51,6 +51,13 @@ class MusicMixin:
         нет нигде — спросим. Названный город, если своего нет, запоминаем в «Утро»."""
         import weatherq as W
         c = W.parse(text)
+        if not c and time.monotonic() - float(getattr(self, "_wx_at", 0) or 0) < 120:
+            # «Базовый разговор» (02.12): «какая погода в Минске?» — ответ; «а завтра?», «а в Москве?» следом — та же погода
+            m = re.match(r"^\W*(?:(?:а|и|ну)\s+)?(?P<day>завтра|послезавтра|сегодня)?\s*(?:(?P<pre>в|во)\s+(?P<city>[А-ЯЁа-яё][\w-]+(?:\s+[\w-]+)?))?\s*(?:что|как)?\W*$",
+                         (text or "").strip(), re.I)
+            if m and (m.group("day") or m.group("city")):
+                city = m.group("city") and f"{m.group('pre')} {m.group('city')}" or getattr(self, "_wx_city", "")
+                c = W.parse(f"погода {city} {m.group('day') or ''}".strip())
         if not c:
             return False
         web = (getattr(getattr(self, "toolbox", None), "hooks", None) or {}).get("dewiar_web")   # запасной путь через сервер Dewiar
@@ -83,6 +90,7 @@ class MusicMixin:
             log.info("🌦 город для погоды и «Утра»: %s", W.stored(place))
         where = ("в " + phrase if pre else place["name"]) if not phrase.lower().startswith(("в ", "во ")) else phrase
         msg = W.say(where, f, c["day"])
+        self._wx_at, self._wx_city = time.monotonic(), ("в " + phrase if pre and not phrase.lower().startswith(("в ", "во ")) else phrase)
         self.emit("tool", name="weather", title="Погода", status="done", args={"city": W.stored(place), "days": 3}, detail=msg,
                   result=msg + f" Ветер {f['wind']} км/ч, ощущается как {W.deg(f['feels'])}.")   # число ветра — и для «а ветер?» следом
         self._say_quick(msg, text, via, note=f"Прогноз Open-Meteo для {W.stored(place)}: ветер {f['wind']} км/ч, ощущается как {W.deg(f['feels'])}°; "

@@ -11,7 +11,7 @@ from answer_rules import (
     crash_blocks, _CRASH_RX, DATE_ASK_RX, device_os, DISK_ASK_RX, facts_shown, honest_rest, IDEA_RULE, INFO_TOOLS, told,
     JOB_ASK_RX, LAW_CODE_RX, LAW_REF_RX, law_unsourced, model_label, _MONTH_NOM, _MONTH_RX, month_year_wrong,
     month_years, MORNING_RX, _no_money, _norm_answer, _plural, POEM_READ_RX, poem_unsourced, PRIVACY_ASK_RX,
-    PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, RESUME_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, shown_q, SONGS_ASK_RX,
+    PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, RESUME_RX, SAY_AGAIN_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, shown_q, SONGS_ASK_RX,
     SPEED_RX, TALER_RX, TASK_ASK_RX, TASK_GIVE_RX, team_window, think_ask, _thumb, turn_hints, VISION_HINT, hist_calls)  # noqa: F401 — прежние имена на месте
 from answer_prompt import PromptMixin, prompt_parts, spec_names
 from xray import current as xray_current, turned as xray_turned
@@ -64,6 +64,15 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         # 24.10 (владелец: «попросил обновиться — нет; „а теперь“ — она что-то не связанное»): короткое «а теперь?»,
         # «ещё раз», «проверь ещё раз» сразу после быстрой команды без модели — та же команда ещё раз
         lq = getattr(self, "_last_quick", None)
+        la = getattr(self, "_last_answer", None)
+        if not raw and not quiet and not images and la and time.monotonic() - la[1] < 600 and SAY_AGAIN_RX.match(text) \
+                and (not lq or lq[1] < la[1]):
+            # «Базовый разговор» (02.12): «повтори», «что ты сказала?» после ответа модели — тот же ответ сразу, без модели
+            # (после быстрой команды «повтори» — та же команда, ниже)
+            log.info("🔁 «%s» — повторяю ответ", text)
+            self._say_quick(la[0], text, via)
+            self._last_answer = (la[0], time.monotonic())   # «повтори» ещё раз — снова то же, а не «повтори» модели
+            return
         if not raw and not quiet and not images and lq and time.monotonic() - lq[1] < 600 and REPEAT_RX.match(text) \
                 and not __import__("conversation").is_new_conversation(lq[0]):   # «ещё раз» не стирает разговор второй раз
             log.info("🔁 «%s» — повторяю «%s»", text, lq[0])
@@ -195,6 +204,12 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return                                       # «я позвонил в банк», «готово, купил хлеб» — отметка, без модели
         if not raw and not quiet and not images and "\n\nВложения:" not in text and self._timer_cmd(text, via):
             return                                       # «сколько осталось?», «добавь минуту», «отмени таймер»
+        if not raw and not quiet and not images and "\n\nВложения:" not in text and self._undo_cmd(text, via):
+            return                                       # «отмени» сразу после «поставь таймер» — снят
+        if not raw and not quiet and not images and "\n\nВложения:" not in text and self._alarm_ask_cmd(text, via):
+            return                                       # «поставь будильник» — «на какое время?» — «на 7:30»
+        if not raw and not quiet and not images and "\n\nВложения:" not in text and self._alarm_off_cmd(text, via):
+            return                                       # «отмени будильник» — снят сразу, без модели
         if not raw and not quiet and not images:
             from when import parse as parse_when
             r = parse_when(text)
@@ -1641,6 +1656,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                               **({"model": turn.model} if getattr(turn, "model", "") else {}),
                               **({"net": True} if getattr(turn, "net", False) else {})}]
             self.last_turn_time = time.monotonic()
+            self._last_answer = (turn.full.strip(), time.monotonic())   # «повтори» — сказать то же, без модели
             if not turn.via:
                 self.local_act = time.time()               # человек говорил с этим компьютером сам — бот Telegram отвечает отсюда
             self._conv_after()

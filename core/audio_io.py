@@ -567,6 +567,35 @@ class Capture:
             _sd_open(1)
         return label
 
+    def _inbox(self, d, data):
+        """Проверки (DEWIAR_WAV_INBOX): вместо тишины WAV — фразы, которые проверка кладёт в папку (*.wav, 16 кГц mono)
+        по ходу разговора; сыграв фразу, файл убираем. Так проверка говорит, когда ей нужно, а не по часам заранее."""
+        cur = getattr(self, "_say", None)
+        if cur is None:
+            try:
+                names = sorted(n for n in os.listdir(d) if n.endswith(".wav"))
+            except OSError:
+                names = []
+            if not names:
+                return data
+            p = os.path.join(d, names[0])
+            try:
+                w = wave.open(p, "rb")
+                cur = self._say = (w.readframes(w.getnframes()), 0)
+                w.close()
+            except (OSError, EOFError, wave.Error):
+                cur = None
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+            if cur is None:
+                return data
+        pcm, i = cur
+        chunk = pcm[i:i + len(data)]
+        self._say = (pcm, i + len(data)) if i + len(data) < len(pcm) else None
+        return chunk + data[len(chunk):]
+
     def read(self) -> bytes:
         """Блокирующее чтение одного кадра. b"" — источник закончился/упал."""
         need = FRAME * 2
@@ -574,6 +603,9 @@ class Capture:
             data = self._wav.readframes(FRAME)
             if len(data) < need:
                 return b""
+            inbox = os.environ.get("DEWIAR_WAV_INBOX")
+            if inbox:                                     # проверки «Базовый разговор»: фраза человека — когда её положили
+                data = self._inbox(inbox, data)
             self._n += FRAME
             if self.realtime:
                 lag = self._t0 + self._n / RATE - time.monotonic()

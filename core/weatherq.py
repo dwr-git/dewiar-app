@@ -15,6 +15,9 @@ import httpx
 
 GEO = "https://geocoding-api.open-meteo.com/v1/search"
 FC = "https://api.open-meteo.com/v1/forecast"
+if __import__("os").environ.get("DEWIAR_WEATHER_API"):        # проверки («Базовый разговор»): свой open-meteo
+    GEO = __import__("os").environ["DEWIAR_WEATHER_API"].rstrip("/") + "/v1/search"
+    FC = __import__("os").environ["DEWIAR_WEATHER_API"].rstrip("/") + "/v1/forecast"
 UA = {"User-Agent": "Mozilla/5.0 Dewiar"}
 WMO = {0: "ясно", 1: "в основном ясно", 2: "переменная облачность", 3: "пасмурно", 45: "туман", 48: "изморозь", 51: "морось",
        53: "морось", 55: "сильная морось", 61: "небольшой дождь", 63: "дождь", 65: "сильный дождь", 66: "ледяной дождь",

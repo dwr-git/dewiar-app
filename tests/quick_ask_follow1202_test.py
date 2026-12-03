@@ -25,6 +25,7 @@ class S:
 
 def eng(**kw):
     e = types.SimpleNamespace(s=S(), history=[], turn=None, turn_n=0, _turn_lock=threading.Lock(), states=[], follow_up_until=0.0, **kw)
+    e.radio = kw.get("radio")
     e._g = lambda m: m
     e.emit = lambda *a, **k: None
     e._conv_after = lambda: None
@@ -48,8 +49,16 @@ e = eng()
 st = run(e, "Какую музыку включить? Например: поп, рок, джаз — или скажите название станции.")
 left = e.follow_up_until - time.monotonic()
 ok(st == "listening" and 7 <= left <= 8.5 and e._invited_until > e.follow_up_until, f"спросила — слушает ответ без имени: {st}, ещё {left:.1f} с")
+e = eng(radio=types.SimpleNamespace(playing=True, station={"name": "Рок FM"}))
+ok(run(e, "Включаю «Рок FM».") == "idle" and e.follow_up_until == 0.0, "включила музыку — разговор не держит: в микрофоне песня, а не человек")
 e = eng()
-ok(run(e, "Включаю «Рок FM».") == "idle" and e.follow_up_until == 0.0, "сказала, что сделала, — разговор не держит")
+st = run(e, "Сейчас 23:47.")
+left = e.follow_up_until - time.monotonic()
+ok(st == "listening" and 5 <= left <= 6.5 and not getattr(e, "_invited_until", 0),
+   f"ответила без модели («Сейчас 23:47») — разговор держит, как ответ модели («ваша очередь» {left:.1f} с; «Базовый разговор» 02.12)")
+e = eng()
+e.say = types.MethodType(lambda self, m, s_: AQ.QuickMixin._say_quick(self, m, s_, then=lambda: None), e)
+ok(run(e, "Пожалуйста!") == "idle", "«спасибо» → «пожалуйста» и сон — разговор не держит")
 e = eng(muted=True)
 ok(run(e, "Какую музыку включить?") == "idle", "микрофон выключен — «ваша очередь» не открывается")
 e = eng(_echo_until=time.monotonic() + 30)

@@ -38,10 +38,13 @@ MAP = ROOT / "tests" / "impact.json"
 FNMAP = ROOT / "tests" / "impact.fn.json.gz"
 RUNNERS = (ROOT / "tests" / "run_quick.sh", ROOT / "tests" / "run_all.sh")
 
-# «дымовые» — всегда: имена, синтаксис ядра, разговор от начала до конца, голос, «Мой день», студия и виджет открываются
+# «дымовые» — всегда: имена, синтаксис ядра, разговор от начала до конца, голос, «Мой день», студия и виджет открываются,
+# «Базовый разговор»
 SMOKE = ("undefined_names_test.py", "unit_test.py", "tools_unit_test.py", "prompt_tools_test.py", "stage5_unit_test.py",
          "workspace_test.py", "slim_tools1115_test.py", "modules_door1115_test.py", "studio_chat_test.py", "hud_tight_test.py",
-         "home1024_test.py", "prefix_cache1104_test.py")
+         "home1024_test.py", "prefix_cache1104_test.py",
+         # «Базовый разговор» (владелец 02.12): обычные диалоги голосом — каждый выпуск; упал хоть один — выпуска нет
+         "basic_talk_test.py")
 # проверки студии целиком: правка одной её страницы (скрипт, стили) задевает и их
 STUDIO_WIDE = re.compile(r"contrast|theme|light|dark|studio|smoke|nav|menu|i18n|undefined|a11y|layout", re.I)
 # изменения, после которых выбору доверять нельзя — гоняем всё
