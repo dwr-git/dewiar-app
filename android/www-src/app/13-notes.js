@@ -91,6 +91,46 @@ function draftQuick(text) {
   const acc = { "Книга": "Книгу", "Статья": "Статью", "Песня": "Песню", "Сказка": "Сказку" }[title] || title;     // «в «Книгу»»
   return `${persona().gender === "female" ? "Записала" : "Записал"} в «${acc}» — ${n} ${w}.`;
 }
+/* Списки — как на компьютере (capture.LIST*, acts_quick._list_read/_list_del): заметка «Список покупок» с пунктами «- …»
+   (с компьютера она приходит синхронизацией). 03.12: на телефоне «добавь в список покупок хлеб», «что в списке покупок»,
+   «вычеркни молоко из списка покупок» уходили модели. -> { say } или null. */
+function listQuick(text) {
+  const raw = String(text || "").trim().replace(/[?!.]+$/, "").replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m);
+  const t = raw.toLowerCase().replace(/ё/g, "е");
+  const nameOf = (w) => !w || /^покуп(?:ки|ок)$/.test(w) ? "Список покупок" : "Список " + w;
+  const split = (s) => s.split(/\s*[,;]\s*|\s+и\s+/).map(x => x.trim().replace(/^[-–—.]+|[-–—.]+$/g, "")).filter(Boolean);
+  const find = (name) => notes().find(n => String(n.title || "").toLowerCase().replace(/ё/g, "е") === name.toLowerCase());
+  const lines = (n) => String((n && n.text) || "").split("\n");
+  const item = (l) => { const m = /^\s*[-*•]\s+(?:\[([ xX])\]\s+)?(.+)$/.exec(l); return m && !(m[1] || " ").trim() ? m[2].trim() : null; };
+  let m = t.match(/^(?:добавь|допиши|внеси|запиши)\s+(.+?)\s+(?:в|во)\s+(?:список\s+([а-я]+)|(покупки))$/)
+    || (() => { const x = t.match(/^(?:добавь|допиши|внеси|запиши)\s+(?:в|во)\s+список\s+([а-я]+)\s*[:,—-]?\s+([^:]{2,})$/); return x ? [x[0], x[2], x[1]] : null; })();
+  if (m) {
+    const name = nameOf(m[2] || m[3]), off = t.indexOf(m[1]), its = split(raw.slice(off, off + m[1].length));
+    if (!its.length) return null;
+    const all = notes(); let n = find(name);
+    if (!n) { n = { id: uid("n"), title: name, text: "", time: Date.now() }; all.push(n); } else n = all.find(x => x.id === n.id);
+    const have = new Set(lines(n).map(item).filter(Boolean).map(x => x.toLowerCase())), add = its.filter(x => !have.has(x.toLowerCase()));
+    if (add.length) { n.text = (String(n.text || "").replace(/\s+$/, "") + "\n" + add.map(x => "- " + x).join("\n")).replace(/^\n/, ""); n.time = Date.now(); saveNotes(all); }
+    plog("info", `📋 список «${name}» без модели: +${add.length}`);
+    return { say: add.length ? `${persona().gender === "female" ? "Добавила" : "Добавил"} в «${name}»: ${add.join(", ")}.` : `Это уже есть в «${name}».` };
+  }
+  m = t.match(/^(?:(?:что|чего)\s+(?:у\s+меня\s+|есть\s+)?(?:в|во)\s+|прочитай\s+|прочти\s+|покажи\s+|открой\s+|зачитай\s+|назови\s+)?(?:мой\s+)?(?:список|списк[еаиу])\s+([а-я]+)$|^что\s+(?:мне\s+)?(?:нужно\s+|надо\s+)?(купить)$/);
+  if (m) {
+    const n = find(nameOf(m[2] ? "" : m[1])); if (!n) return null;
+    const its = lines(n).map(item).filter(Boolean);
+    return { say: its.length ? `${n.title} — ${its.length}: ${its.slice(0, 12).join(", ")}${its.length > 12 ? " и другие" : ""}.` : `«${n.title}» пуст.` };
+  }
+  m = t.match(/^(?:вычеркни|удали|убери|сотри)(?:те)?\s+(.+?)\s+из\s+(?:(покупок)|списк[аеу]\s+([а-я]+))$/);
+  if (m) {
+    const all = notes(), f = find(nameOf(m[2] ? "" : m[3])); if (!f) return null;
+    const n = all.find(x => x.id === f.id), want = split(m[1]).map(x => x.toLowerCase()), gone = [];
+    const keep = lines(n).filter(l => { const it = item(l), lo = (it || "").toLowerCase(); const hit = it && want.find(w => lo === w || lo.startsWith(w + " ")); if (hit) gone.push(it); return !hit; });
+    if (!gone.length) return null;
+    n.text = keep.join("\n").replace(/\s+$/, ""); n.time = Date.now(); saveNotes(all);
+    return { say: `${persona().gender === "female" ? "Вычеркнула" : "Вычеркнул"} из «${n.title}»: ${gone.join(", ")}.` };
+  }
+  return null;
+}
 function noteQuick(text, att) {
   const t = String(text || "").trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m);
   const mf = NOTE_FOLDER_RX.exec(t);

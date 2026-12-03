@@ -246,6 +246,14 @@ with sync_playwright() as p:
       const a = await say('поставь таймер на 10 минут'), b = await say('поставь ещё один таймер на 5 минут'), c = await say('отмени таймер на 5 минут');
       const l = JSON.parse(D.alarms() || '[]').filter(x => x.kind === 'timer').map(x => x.title); await say('отмени все таймеры'); return [b, c, l]; }""")
     ok(r[0] == "Таймер на 5 минут." and r[1] == "Таймер отменён." and r[2] == ["Таймер на 10 минут"], f"телефон: «ещё один таймер на 5», «отмени таймер на 5 минут» — тот самый: {r}")
+    r = pg.evaluate("""async () => { const say = async (q) => { const a = await quick(q); return a && a.say; };
+      return [await say('Лира, добавь в список покупок хлеб и молоко'), await say('что в списке покупок'), await say('вычеркни молоко из списка покупок'),
+        await say('что купить'), await say('запиши в список дел позвонить маме'), await say('сколько дней до 31 декабря'),
+        notes().find(n => n.title === 'Список покупок').text]; }""")
+    ok(r[0].endswith("в «Список покупок»: хлеб, молоко.") and r[1] == "Список покупок — 2: хлеб, молоко." and r[2].endswith("из «Список покупок»: молоко.")
+       and r[3] == "Список покупок — 1: хлеб." and r[4].endswith("в «Список дел»: позвонить маме.") and r[6] == "- хлеб",
+       f"телефон: списки, как на компьютере (та же заметка «Список покупок» с пунктами «- …»): {r}")
+    ok(r[5] and r[5].startswith("Дней до 31 декабря:"), f"телефон: «сколько дней до 31 декабря» — по календарю: {r[5]!r}")
     r = pg.evaluate("""async () => { addAlarm('позвонить врачу', new Date(Date.now() + 7200e3), 'reminder');
       const a = await quick('удали напоминание позвонить врачу');
       return [a && a.say, JSON.parse(D.alarms() || '[]').some(x => x.title === 'позвонить врачу'), (doneStats().today || 0)]; }""")

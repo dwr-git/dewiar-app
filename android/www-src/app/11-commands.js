@@ -146,6 +146,7 @@ async function quick(text) {
   { const dq = doneQuick(text); if (dq) return dq; }
   { const dr = draftQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (dr) return { say: dr }; }
   { const ap = apptQuick(t); if (ap) return ap; }
+  { const l = listQuick(text); if (l) return l; }             // «добавь в список покупок хлеб», «что в списке покупок» (03.12)
   { const n = noteQuick(text); if (n) return { say: n }; }
   { const f = factQuick(text); if (f) return { say: f }; }
   { const wq = await weatherQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (wq) return wq; }   // погода — сразу числами (0.63)

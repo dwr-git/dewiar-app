@@ -477,6 +477,18 @@ function mathQuick(t) {
     const d = new Date(), ny = new Date(d.getFullYear() + 1, 0, 1), n = Math.round((ny - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
     return { say: `Дней до Нового года: ${n}.` };
   }
+  // 03.12: «сколько дней до 31 декабря», «до 8 марта», «до 15.03» — как на компьютере (quickmath), прошедшее — в следующем году
+  m = t.match(/^сколько\s+(?:сейчас\s+)?(?:осталось\s+)?дн(?:ей|я)\s+(?:осталось\s+)?до\s+(\d{1,2})(?:\s+([а-я]+)|\.(\d{1,2}))$/);
+  if (m) {
+    const mo = m[3] ? +m[3] - 1 : MON.findIndex(x => x.slice(0, 3) === (m[2] || "").slice(0, 3)), day = +m[1];
+    if (mo >= 0 && mo < 12 && day >= 1 && day <= 31) {
+      const d = new Date(), d0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()); let to = new Date(d.getFullYear(), mo, day);
+      if (to.getMonth() !== mo) return null;
+      if (to < d0) to = new Date(d.getFullYear() + 1, mo, day);
+      const n = Math.round((to - d0) / 864e5);
+      return { say: n === 0 ? "Это сегодня." : `Дней до ${day} ${MON[mo]}: ${n}.` };
+    }
+  }
   m = t.match(/^(?:сколько\s+будет|посчитай|вычисли|сколько)\s+(.+)$/); if (!m) return null;
   let e = m[1];
   for (const [rx, sym] of [[/\s*(?:плюс|\+)\s*/g, " + "], [/\s*(?:умножить|умноженное|помножить|умножь)\s+на\s*|\s*[x×*]\s*/g, " * "],
