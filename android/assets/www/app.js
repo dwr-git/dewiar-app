@@ -11832,6 +11832,8 @@ function clPubOf(peer, dev, out) {
   if (d) return DC().b64d(d.pub);
   const k = clKeys(); return out && dev === k.dev ? DC().b64d(k.pub) : null;
 }
+/* Служба телефона на «Канале Лиры» (1.1.28) узнала о новом письме, пока приложение на экране, — забрать сразу. */
+N.on("close_new", () => clPoll().catch(() => { }));
 async function clPoll() {
   if (clBusy || !syncCred() || !DC()) return 0;
   clBusy = true;

@@ -23,12 +23,17 @@
 (до 8 через запятую, по 40 знаков — HMAC сайта, cloud/chan.php). Ключ не нужен: в будильнике нет данных, только «загляни»,
 а тему знает лишь тот, кто вошёл. Сайт кладёт будильники в свой журнал; служба одним длинным опросом /chan/wait забирает
 их и шлёт {"wake": тема, "from": кто} соединениям темы. Пока никого на канале нет — сайт не спрашиваем.
+Телефон (1.1.28) ждёт тем же каналом, но длинным запросом: GET /dwrapp/relay/chan/wait?t=темы&s=метка — ответ сразу, как
+тему разбудили после метки, иначе через HOLD с; {"s": новая метка, "wake": да/нет}. Метка — «эпоха службы.номер»: будильник
+между двумя запросами не теряется (номер темы больше метки — ответ сразу), служба перезапустилась — эпоха другая, ответ
+«загляни» сразу. Держит его asyncio здесь, а не обработчик PHP, как прежний /close/wait на каждый телефон.
 Только стандартный Python."""
 import asyncio
 import json
 import logging
 import os
 import re
+import secrets
 import struct
 import sys
 import time
@@ -38,7 +43,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wsmini  # noqa: E402
 
-VERSION = 2                # 2 — «Канал Лиры» (1.1.26)
+VERSION = 3                # 2 — «Канал Лиры» (1.1.26), 3 — телефон длинным запросом (1.1.28)
 BEAT = 10                  # с между «пульсами» сайту (раньше — если кто-то пришёл, ушёл или освободился)
 PING = 25                  # с между «жив?» ноде (nginx по умолчанию рвёт молчание через 60 с)
 DEAD = 75                  # с без единого сообщения от ноды — соединение закрываем
@@ -53,6 +58,9 @@ CHAN_PER_IP = 64           # соединений канала с одного �
 # процесс); сверх предела устройство просто опрашивает, как раньше. Поднять — RELAY_CHAN_MAX в /etc/dewiar-runner.env
 # (вместе с worker_connections nginx), 0 — канал выключен
 CHAN_MAX = int(os.environ.get("RELAY_CHAN_MAX", "600"))
+HOLD = 50                  # с — сколько держать длинный запрос телефона (nginx: proxy_read_timeout у /dwrapp/relay — час)
+SEQ_KEEP = 50000           # тем с номером последнего будильника помним не больше (старые забываем первыми)
+LISTEN_AFTER = 300         # с — столько ещё слушать сайт после последнего запроса телефона (между запросами — доли секунды)
 log = logging.getLogger("dewiar.relay")
 
 
@@ -142,6 +150,12 @@ class Relay:
         self.by_topic = {}          # тема -> {соединения}
         self.chan_woke = 0          # сколько будильников разослано с начала работы
         self.chan_full = 0          # сколько раз не пустили: канал полон (предел CHAN_MAX)
+        self.epoch = secrets.token_hex(3)   # метка запуска: другой запуск — номера с нуля
+        self.wseq = 0               # номер последнего будильника
+        self.topic_seq = {}         # тема -> номер её последнего будильника (порядок вставки — для забывания старых)
+        self.waiters = {}           # тема -> {future} длинных запросов телефонов
+        self.held = []              # длинные запросы, что ждут сейчас: (адрес, future)
+        self.held_at = 0.0          # когда приходил последний длинный запрос
 
     # ------------------------------------------------------------ HTTP ------------------------------------------------------------
     async def handle(self, reader, writer):
@@ -158,13 +172,16 @@ class Relay:
             writer.close()
             return
         h = {ln.split(":", 1)[0].strip().lower(): ln.split(":", 1)[1].strip() for ln in lines[1:] if ":" in ln}
-        path = path.split("?", 1)[0].rstrip("/")
+        path, _, query = path.partition("?")
+        path = path.rstrip("/")
         if h.get("upgrade", "").lower() == "websocket" and path.endswith("/relay/chan"):
             return await self.chan_ws(reader, writer, h, h.get("x-real-ip") or peer)
+        if path.endswith("/relay/chan/wait") and method == "GET":
+            return await self.chan_hold(writer, query, h.get("x-real-ip") or peer)
         if h.get("upgrade", "").lower() == "websocket" and path.endswith("/relay"):
             return await self.ws(reader, writer, h, h.get("x-real-ip") or peer)
         if path.endswith("/relay/health"):
-            return self.reply(writer, 200, {"ok": True, "relay": VERSION, "conns": len(self.conns), "chans": len(self.chans), "woke": self.chan_woke})
+            return self.reply(writer, 200, {"ok": True, "relay": VERSION, "conns": len(self.conns), "chans": self.chan_count(), "woke": self.chan_woke})
         if path.endswith("/relay/notify") and method == "POST":
             if h.get("x-runner-key", "") != self.key or not self.key:
                 return self.reply(writer, 403, {"ok": False})
@@ -239,10 +256,10 @@ class Relay:
         topics = list(dict.fromkeys(t for t in re.split(r"[,\s]+", h.get("x-chan", "")) if CHAN_TOPIC.fullmatch(t)))[:CHAN_TOPICS]
         if not key or not topics:
             return self.reply(writer, 400, {"ok": False, "error": "нужны темы канала"})
-        if len(self.chans) >= CHAN_MAX or len(self.conns) + len(self.chans) >= MAX_CONN:
+        if self.chan_count() >= CHAN_MAX or len(self.conns) + self.chan_count() >= MAX_CONN:
             self.chan_full += 1
             return self.reply(writer, 503, {"ok": False, "error": "канал полон — пока опросами"})
-        if sum(1 for x in self.chans if x.peer == peer) >= CHAN_PER_IP:
+        if self.per_ip(peer) >= CHAN_PER_IP:
             return self.reply(writer, 429, {"ok": False, "error": "слишком много соединений с одного адреса"})
         writer.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                       f"Sec-WebSocket-Accept: {wsmini.accept_key(key)}\r\n\r\n").encode())
@@ -258,6 +275,70 @@ class Relay:
             self.chan_drop(c)
             await c.close()
 
+    def chan_count(self):
+        return len(self.chans) + len(self.held)
+
+    def per_ip(self, peer):
+        return sum(1 for x in self.chans if x.peer == peer) + sum(1 for a, _ in self.held if a == peer)
+
+    def stamp(self):
+        return f"{self.epoch}.{self.wseq}"
+
+    async def chan_hold(self, writer, query, peer):
+        """Длинный запрос телефона: ответ, как только тему разбудили после метки s, иначе через HOLD с."""
+        from urllib.parse import parse_qs
+        q = parse_qs(query)
+        topics = list(dict.fromkeys(t for t in re.split(r"[,\s]+", (q.get("t") or [""])[0]) if CHAN_TOPIC.fullmatch(t)))[:CHAN_TOPICS]
+        if not topics:
+            return self.reply(writer, 400, {"ok": False, "error": "нужны темы канала"})
+        self.held_at = time.monotonic()
+        ep, _, n = (q.get("s") or [""])[0].partition(".")
+        if ep != self.epoch or not n.isdigit():           # первый запрос или служба перезапустилась — «загляни» сразу
+            return self.reply(writer, 200, {"ok": True, "s": self.stamp(), "wake": True})
+        if any(self.topic_seq.get(t, 0) > int(n) for t in topics):
+            return self.reply(writer, 200, {"ok": True, "s": self.stamp(), "wake": True})
+        if self.chan_count() >= CHAN_MAX or len(self.conns) + self.chan_count() >= MAX_CONN:
+            self.chan_full += 1
+            return self.reply(writer, 503, {"ok": False, "error": "канал полон — пока опросами"})
+        if self.per_ip(peer) >= CHAN_PER_IP:
+            return self.reply(writer, 429, {"ok": False, "error": "слишком много соединений с одного адреса"})
+        try:
+            hold = max(1, min(HOLD, int((q.get("w") or [HOLD])[0])))
+        except ValueError:
+            hold = HOLD
+        fut = asyncio.get_running_loop().create_future()
+        item = (peer, fut)
+        self.held.append(item)
+        for t in topics:
+            self.waiters.setdefault(t, set()).add(fut)
+        try:
+            await asyncio.wait_for(asyncio.shield(fut), hold)
+            woke = True
+        except asyncio.TimeoutError:
+            woke = False
+        finally:
+            self.held.remove(item)
+            for t in topics:
+                s = self.waiters.get(t)
+                if s is not None:
+                    s.discard(fut)
+                    if not s:
+                        del self.waiters[t]
+            self.held_at = time.monotonic()
+        return self.reply(writer, 200, {"ok": True, "s": self.stamp(), "wake": woke})
+
+    def chan_mark(self, topic, frm):
+        """Будильник темы: номер — для следующих длинных запросов, ждущим сейчас — ответ."""
+        self.wseq += 1
+        self.topic_seq.pop(topic, None)
+        self.topic_seq[topic] = self.wseq
+        while len(self.topic_seq) > SEQ_KEEP:
+            self.topic_seq.pop(next(iter(self.topic_seq)))
+        for fut in list(self.waiters.get(topic, ())):
+            if not fut.done():
+                self.chan_woke += 1
+                fut.set_result(frm)
+
     def chan_drop(self, c):
         self.chans.discard(c)
         for t in getattr(c, "topics", ()):
@@ -269,10 +350,10 @@ class Relay:
 
     async def chan_loop(self):
         """Один длинный опрос сайта на все соединения канала: будильники -> {"wake"} соединениям их темы."""
-        after = 0
+        after = -1                                         # -1 — «с текущего места» (0 — журнал сайта ещё пуст)
         while True:
-            if not self.chans:
-                after = 0                                  # пришли снова — с текущего места, старое не нужно
+            if not self.chans and not self.held and time.monotonic() - self.held_at > LISTEN_AFTER:
+                after = -1                                 # пришли снова — с текущего места, старое не нужно
                 await asyncio.sleep(0.5)
                 continue
             d = await self.site.call("/chan/wait", {"after": after, "wait": WAIT}, timeout=WAIT + 20)
@@ -280,11 +361,12 @@ class Relay:
                 log.warning("сайт не ответил на ожидание будильников: %s", d.get("error"))
                 await asyncio.sleep(30 if d.get("http") in (403, 404) else 2)    # старый сайт без /chan/wait — реже
                 continue
-            after = int(d.get("after") or after)
+            after = int(d["after"]) if d.get("after") is not None else after
             for w in d.get("wake") or []:
                 if not isinstance(w, list) or not w:
                     continue
                 topic, frm = str(w[0]), str(w[1]) if len(w) > 1 else ""
+                self.chan_mark(topic, frm)
                 for c in list(self.by_topic.get(topic, ())):
                     self.chan_woke += 1
                     asyncio.create_task(c.send({"wake": topic, "from": frm}))
@@ -390,7 +472,7 @@ class Relay:
                     self.drop(c)
             conns = [{"ids": c.ids, "ready": c.ready, "busy": bool(c.busy)} for c in self.conns]
             d = await self.site.call("/net/relay/beat", {"conns": conns, "ws_ok": self.ws_ok, "relay": VERSION,
-                                                          "chans": len(self.chans), "woke": self.chan_woke, "chan_max": CHAN_MAX,
+                                                          "chans": self.chan_count(), "phones": len(self.held), "woke": self.chan_woke, "chan_max": CHAN_MAX,
                                                           "chan_full": self.chan_full})
             if not d.get("ok"):
                 log.warning("сайт не принял пульс: %s", d.get("error"))

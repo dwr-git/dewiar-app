@@ -85,15 +85,36 @@ public class CloseLive extends Service {
         super.onDestroy();
     }
 
+    /* «Канал Лиры» (1.1.28): облако даёт в ответе тему (chan); служба ждёт у ретранслятора сайта (dewiar-relay,
+     * /dwrapp/relay/chan/wait — asyncio, а не обработчик PHP на каждый телефон, как /close/wait) и приходит в облако,
+     * только когда разбудили, — сразу (now=1). Сообщение и звонок — за секунду, а не до ~35 с при погасшем экране; без
+     * нового — один запрос в ~50 с. Нет канала (свой сайт, старый сервер, «полно») — как раньше, повтор через 1–10 мин. */
+    static final long FULL_MS = 300000;                        // на канале — заглянуть в облако хоть раз в 5 мин (объявления)
+    private String chanTopic = "", chanStamp = "";
+    private long chanRetryAt = 0, chanBack = 60000, lastFetch = 0;
+
+    static String relayUrl(String base) {
+        int i = base == null ? -1 : base.indexOf("/dwrapp/");
+        return i < 0 || !base.startsWith("http") ? "" : base.substring(0, i) + "/dwrapp/relay/chan/wait";
+    }
+
     private void work() {
         long pause = 2000;
         while (loop == Thread.currentThread()) {
             try {
-                if (!once()) { stopSelf(); return; }
+                if (!chanTopic.isEmpty() && System.currentTimeMillis() >= chanRetryAt) {
+                    int r = chanWait();
+                    if (r < 0) { chanTopic = ""; chanStamp = ""; chanRetryAt = System.currentTimeMillis() + chanBack; chanBack = Math.min(chanBack * 2, 600000); continue; }
+                    chanBack = 60000;
+                    if (r == 1 || System.currentTimeMillis() - lastFetch > FULL_MS) { if (!once(true)) { stopSelf(); return; } }
+                    pause = 2000;
+                    continue;
+                }
+                if (!once(false)) { stopSelf(); return; }
                 pause = 2000;
                 // экран погас, а нового не было — передышка между ожиданиями: раз в ~20 с без остановки (≈4 тыс. запросов
                 // в сутки) Huawei считал «частым обновлением данных в фоне» (владелец 17.11); звонок дойдёт в пределах ~35 с
-                if (empty && !screenOn()) Thread.sleep(QUIET_MS);
+                if (empty && !screenOn() && (chanTopic.isEmpty() || System.currentTimeMillis() < chanRetryAt)) Thread.sleep(QUIET_MS);
             } catch (InterruptedException e) {
                 return;
             } catch (Throwable e) {                                // нет сети, облако недоступно — подождать и снова
@@ -103,14 +124,30 @@ public class CloseLive extends Service {
         }
     }
 
-    /** Один длинный запрос. -> false — служба больше не нужна (выключили в настройках). */
-    private boolean once() throws Exception {
+    /** Ждать будильник своей темы у ретранслятора. -> 1 — разбудили (заглянуть в облако), 0 — тихо, -1 — канала нет
+     *  (повторить позже, пока — по-старому). Сеть пропала — исключение (как у облака: подождать и снова). */
+    private int chanWait() throws Exception {
+        SharedPreferences pr = getSharedPreferences("dewiar", Context.MODE_PRIVATE);
+        String url = relayUrl(new JSONObject(pr.getString("close_watch", "{}")).optString("base"));
+        if (url.isEmpty()) return -1;
+        HttpURLConnection h = (HttpURLConnection) new URL(url + "?t=" + chanTopic + "&s=" + java.net.URLEncoder.encode(chanStamp, "UTF-8")).openConnection();
+        h.setConnectTimeout(15000); h.setReadTimeout(75000);
+        int code = h.getResponseCode();
+        if (code != 200) { h.disconnect(); return -1; }       // 404 — нет службы, 503 — полно, 429 — много с одного адреса
+        JSONObject d = new JSONObject(Net.readAll(h.getInputStream()));
+        if (!d.optBoolean("ok")) return -1;
+        chanStamp = d.optString("s");
+        return d.optBoolean("wake") ? 1 : 0;
+    }
+
+    /** Один длинный запрос (now — сразу, без ожидания: разбудил канал). -> false — служба больше не нужна (выключили). */
+    private boolean once(boolean now) throws Exception {
         SharedPreferences pr = getSharedPreferences("dewiar", Context.MODE_PRIVATE);
         JSONObject w = new JSONObject(pr.getString("close_watch", "{}"));
         String base = w.optString("base"), token = w.optString("token");
         if (!pr.getBoolean("close_live", false) || base.isEmpty() || token.isEmpty()) return false;
         long seen = Math.max(w.optLong("cursor"), pr.getLong("close_notified", 0));
-        HttpURLConnection h = (HttpURLConnection) new URL(base + "?p=/close/wait&after=" + seen).openConnection();
+        HttpURLConnection h = (HttpURLConnection) new URL(base + "?p=/close/wait&after=" + seen + (now ? "&now=1" : "")).openConnection();
         h.setConnectTimeout(15000); h.setReadTimeout(45000);
         h.setRequestProperty("Authorization", "Bearer " + token);
         if (!w.optString("link").isEmpty()) h.setRequestProperty("X-Sync-Link", w.optString("link"));
@@ -118,11 +155,16 @@ public class CloseLive extends Service {
         if (code == 401 || code == 403) { Thread.sleep(60000); return true; }
         if (code != 200) throw new Exception("облако ответило " + code);
         JSONObject d = new JSONObject(Net.readAll(h.getInputStream()));
+        lastFetch = System.currentTimeMillis();
+        String ch = d.optString("chan");
+        if (ch.matches("[0-9a-f]{40}") && !ch.equals(chanTopic) && System.currentTimeMillis() >= chanRetryAt) { chanTopic = ch; chanStamp = ""; }
         JSONArray items = d.optJSONArray("items");
         empty = items == null || items.length() == 0;
         long last = Math.max(seen, d.optLong("last"));
+        boolean fresh = false;
         for (int i = 0; items != null && i < items.length(); i++) {
             JSONObject it = items.getJSONObject(i);
+            fresh |= !it.optBoolean("out");
             if (it.optBoolean("out") || visible) continue;
             String kind = it.optString("kind"), name = it.optString("name", "Близкий");
             if ("msg".equals(kind)) message(name);
@@ -134,6 +176,8 @@ public class CloseLive extends Service {
             }
         }
         pr.edit().putLong("close_notified", last).apply();
+        MainActivity m = MainActivity.live.get();             // приложение на экране — пусть заберёт сразу, а не с обменом
+        if (fresh && visible && m != null) m.event("close_new", new JSONObject());
         // объявление для всех (кабинет → «Объявления»): уведомление один раз по номеру; на экране — покажет само приложение
         JSONObject nw = d.optJSONObject("news");
         if (nw != null && nw.optLong("id") > pr.getLong("news_notified", 0)) {

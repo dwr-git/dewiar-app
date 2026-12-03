@@ -49,6 +49,7 @@ left = [m for m in re.findall(r"setInterval\(\(\) => \{[^\n]*document\.hidden[^\
 ok(not left, f"опросы облака по таймеру смотрят appAway(), а не только document.hidden: {left[:1]}")
 ok("if (appAway() || (typeof EXAM" in src, "радар «Близких» (radTick) в фоне тоже молчит")
 cl = (ROOT / "android/src/pro/dewiar/app/CloseLive.java").read_text(encoding="utf-8")
-ok("if (empty && !screenOn()) Thread.sleep(QUIET_MS);" in cl and "isInteractive()" in cl, "CloseLive: экран погас и нового нет — передышка")
+ok("if (empty && !screenOn() && (chanTopic.isEmpty() || System.currentTimeMillis() < chanRetryAt)) Thread.sleep(QUIET_MS);" in cl
+   and "isInteractive()" in cl, "CloseLive: экран погас и нового нет — передышка (без канала; на канале — один запрос в ~50 с, 1.1.28)")
 print("ИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)
