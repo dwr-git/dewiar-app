@@ -89,7 +89,7 @@ class MusicMixin:
             self.s.update({"morning": {"city": W.stored(place)}})
             log.info("🌦 город для погоды и «Утра»: %s", W.stored(place))
         where = ("в " + phrase if pre else place["name"]) if not phrase.lower().startswith(("в ", "во ")) else phrase
-        msg = W.say(where, f, c["day"])
+        msg = W.say(where, f, c["day"], c.get("ask"))
         self._wx_at, self._wx_city = time.monotonic(), ("в " + phrase if pre and not phrase.lower().startswith(("в ", "во ")) else phrase)
         self.emit("tool", name="weather", title="Погода", status="done", args={"city": W.stored(place), "days": 3}, detail=msg,
                   result=msg + f" Ветер {f['wind']} км/ч, ощущается как {W.deg(f['feels'])}.")   # число ветра — и для «а ветер?» следом

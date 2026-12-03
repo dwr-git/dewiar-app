@@ -6040,7 +6040,9 @@ async function weather(city, days) {
    запомненный здесь (S.weatherCity) → «Утро» с компьютера (morning.json) → память («живу в …», «мой город — …»); нет нигде —
    спросить. Названный, если своего нет, запоминаем. «Погода в доме» — не город: отвечает модель. JS без \w для кириллицы. */
 const WQ_ASK = /^(?:какая|какой|что|как|скажи|подскажи|узнай|глянь|посмотри|покажи)?\s*(?:там\s+|у\s+нас\s+|у\s+меня\s+)?(?:сейчас\s+|сегодня\s+|завтра\s+|послезавтра\s+)?(?:с\s+|про\s+)?погод[аеуыой]+/i;
-const WQ_TEMP = /^(?:а\s+)?(?:сколько\s+(?:сейчас\s+)?градусов|какая\s+(?:сейчас\s+)?температура|температура)(?:\s+(?:сейчас|сегодня))?(?:\s+(?:на\s+улице|за\s+окном|снаружи))(?:\s+(?:сейчас|сегодня))?$|^(?:а\s+)?(?:холодно|тепло|жарко)\s+(?:ли\s+)?(?:сейчас\s+)?(?:на\s+улице|за\s+окном)$/i;
+// 1.1.30: и просто «сколько градусов», «какая температура завтра»; «нужен ли зонт», «будет ли завтра дождь» — как на компьютере
+const WQ_TEMP = /^(?:а\s+)?(?:сколько\s+(?:сейчас\s+)?градусов|какая\s+(?:сейчас\s+)?температура|температура)(?:\s+(?:сейчас|сегодня|завтра|послезавтра))?(?:\s+(?:на\s+улице|за\s+окном|снаружи))?(?:\s+(?:сейчас|сегодня|завтра|послезавтра))?$|^(?:а\s+)?(?:холодно|тепло|жарко)\s+(?:ли\s+)?(?:сейчас\s+)?(?:на\s+улице|за\s+окном)$/i;
+const WQ_RAIN = /^(?:а\s+)?(?:(нуж(?:ен|но)\s+ли|брать\s+ли|взять\s+ли|понадобится\s+ли)\s+(?:мне\s+)?(?:сегодня\s+|завтра\s+|послезавтра\s+)?(?:брать\s+)?зонт(?:ик)?|(?:будет|пойдет|ожидается)\s+ли\s+(?:сегодня\s+|завтра\s+|послезавтра\s+)?(дождь|снег|осадки))(?:\s+(?:сегодня|завтра|послезавтра))?(?:\s+(?:в|во)\s+([а-я][а-я -]{1,40}?))?(?:\s+(?:сегодня|завтра|послезавтра))?$/;
 const WQ_NOT = /включи|поставь|песн|музык|трек|напомн|кажд[а-яё]+\s+(?:утро|день|час)|по\s+утрам|пришли|телеграм|(?:^|[^a-z])max(?![a-z])|недел|выходн|месяц|вчера|прошл|прогноз\s+на\s+\d|почему|зачем|влияет|климат|запиши|заметк|календар/i;
 const WQ_TIME = new Set("сейчас сегодня завтра послезавтра на будет там у нас меня за окном улице днём днем утром вечером какая какой какие какая-то пожалуйста подскажи скажи".split(" "));
 const WQ_PLACE = "([А-ЯЁA-Z][А-Яа-яЁёA-Za-z-]+(?:,?\\s+[А-ЯЁа-яё-]+(?:ой|ей|ого)\\s+(?:области|края)|[\\s-][А-ЯЁA-Z][А-Яа-яЁёA-Za-z-]+)?)";
@@ -6059,6 +6061,14 @@ function wqParse(text) {
   if (low.length > 80 || WQ_NOT.test(low)) return null;
   const day = low.includes("послезавтра") ? 2 : low.includes("завтра") ? 1 : 0;
   if (WQ_TEMP.test(low)) return { city: "", day, pre: false };
+  const mr = low.match(WQ_RAIN);
+  if (mr) {
+    let city = (mr[3] || "").trim();
+    if (city) { const i = t.toLowerCase().replace(/ё/g, String.fromCharCode(1077)).indexOf(city.split(" ")[0]);
+      if (i >= 0) city = t.slice(i).split(/\s+/).slice(0, city.split(" ").length).join(" ").replace(/[ ,?]+$/, "");
+      city = city.split(" ").map(w => /^(?:области|края|района|республики)$/i.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(" "); }
+    return { city, day, pre: !!city, ask: mr[1] ? "umbrella" : /^снег/.test(mr[2] || "") ? "snow" : "rain" };
+  }
   const m = low.match(WQ_ASK);
   if (!m || !/погод/.test(low)) return null;
   let rest = low.slice(m[0].length).replace(/^[ ,]+|[ ,]+$/g, "");
@@ -6107,8 +6117,15 @@ async function wqGeocode(phrase) {
 }
 const wqStored = (p) => p.name + (p.admin1 && p.admin1 !== p.name ? ", " + p.admin1 : "");
 const wqDeg = (t) => { t = Math.round(t); return t < 0 ? `минус ${-t}` : t > 0 ? `плюс ${t}` : "ноль"; };
-function wqSay(where, f, day) {
+function wqSay(where, f, day, ask) {
   const pre = /^во?\s/i.test(where);
+  if (ask && f.days.length > day) {                   // «нужен ли зонт», «будет ли дождь / снег» — сначала ответ (1.1.30)
+    const x = f.days[day], p = x.rain, sky = x.sky;
+    const yes = ask === "snow" ? /снег/.test(sky) || (p != null && p >= 50 && x.max <= 1) : (p != null && p >= 50) || /дожд|ливн|морос|гроз|снег/.test(sky);
+    const when = [trL("сегодня"), trL("завтра"), trL("послезавтра")][day];
+    const lead = ask === "umbrella" ? (yes ? "Зонт пригодится" : "Зонт не понадобится") : (yes ? "Да" : "Вряд ли");
+    return `${lead}: ${pre ? `${when} ${where}` : `${where}, ${when} —`} ${sky}` + (p != null ? `, вероятность осадков ${p}%` : "") + `, от ${wqDeg(x.min)} до ${wqDeg(x.max)}°.`;
+  }
   if (day && f.days.length > day) {
     const x = f.days[day], word = day === 1 ? "Завтра" : "Послезавтра";
     return `${pre ? `${word} ${where}` : `${where}, ${word.toLowerCase()}:`} от ${wqDeg(x.min)} до ${wqDeg(x.max)}°, ${x.sky}` + (x.rain != null ? `, вероятность осадков ${x.rain}%` : "") + ".";
@@ -6211,7 +6228,7 @@ async function weatherQuick(text) {
   plog("info", `🌦 погода без модели: ${wqStored(place)}`);
   wxLast = { at: Date.now(), city: /^во?\s/i.test(phrase) ? phrase : pre ? "в " + phrase : phrase };
   const hello = WQ_HELLO.exec(String(text || "").toLowerCase().replace(/ё/g, "е").trim());
-  const say = (hello ? (/здравств|добр|приветств/.test(hello[0]) ? "Здравствуйте! " : "Привет! ") : "") + wqSay(where, f, c.day);
+  const say = (hello ? (/здравств|добр|приветств/.test(hello[0]) ? "Здравствуйте! " : "Привет! ") : "") + wqSay(where, f, c.day, c.ask);
   // экзамен 0.9.18: прогноз без модели судья принял за выдумку («вызовов нет») — в песочнице экзамена видно, откуда числа
   if (SANDBOX) SANDBOX.dev.push({ name: "weather", args: `${wqStored(place)}${c.day ? ", через " + c.day + " дн." : ""}`, result: "прогноз Open-Meteo получен приложением, без модели: " + say, t: Date.now() });
   return { say };

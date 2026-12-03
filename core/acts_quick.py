@@ -49,6 +49,14 @@ class QuickMixin:
                         r"какой (?:сегодня )?день недели", t):
             self._say_quick(f"Сегодня {WEEKDAYS[now.weekday()]}, {now.day} {MONTHS[now.month - 1]}.", text, via)
             return True
+        # 1.1.30: «какое завтра число», «какой день будет послезавтра» — по часам, как на телефоне (уходило модели)
+        m = re.fullmatch(r"(?:какое|какой|какая) (?:(завтра|послезавтра) )?(?:будет )?(?:число|день(?: недели)?|дата)(?: (?:будет )?(завтра|послезавтра))?", t)
+        if m and (m.group(1) or m.group(2)):
+            k = m.group(1) or m.group(2)
+            from datetime import timedelta
+            d = now + timedelta(days=1 if k == "завтра" else 2)
+            self._say_quick(f"{k.capitalize()} {WEEKDAYS[d.weekday()]}, {d.day} {MONTHS[d.month - 1]}.", text, via)
+            return True
         # «сколько сейчас времени в Омске» — по часовому поясу, а не модель «в уме» (№131: вычла 3 часа вместо прибавления)
         m = re.fullmatch(r"(?:сколько (?:сейчас )?(?:времени|время)|который (?:сейчас )?час|какое (?:сейчас )?время)(?: сейчас)? (в|во) "
                          r"([а-я][а-я -]{1,30}?)(?: сейчас)?", t)
