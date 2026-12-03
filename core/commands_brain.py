@@ -25,6 +25,10 @@ class BrainCommands:
             if before["tts"].get("engine") != after["tts"].get("engine") and "engine" in (a["patch"].get("tts") or {}) \
                     and "auto_piper" not in (a["patch"].get("tts") or {}) and after["tts"].get("auto_piper"):
                 self.s.update({"tts": {"auto_piper": 0}})       # голос выбрали сами — автоматика больше не решает
+            if before["tts"].get("engine") != after["tts"].get("engine") and "engine" in (a["patch"].get("tts") or {}) \
+                    and "auto_piper" not in (a["patch"].get("tts") or {}):
+                # №1298: Vosk выбран руками — медленный или нет, Piper сам больше не ставим (_vosk_slow); другой голос — снова решает
+                self.s.update({"tts": {"vosk_keep": after["tts"].get("engine") == "vosk"}})
             if before["all_names"] != after["all_names"]:
                 self.build_spotter()
             if before["audio"]["input"] != after["audio"]["input"] or \

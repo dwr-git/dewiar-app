@@ -381,6 +381,14 @@ class RemoteMixin:
         вернуть — студия → «Голос»."""
         if sec < 4 or sec < 0.08 * chars or self.s.get("tts", "engine") != "vosk":
             return
+        if self.s.get("tts", "vosk_keep"):
+            # №1298 (03.12): «работает 1–2 диалога и сам отваливается на Piper… переустановка Windows не помогла» — человек
+            # снова и снова выбирал Vosk, а через три медленные фразы голос опять менялся сам. Выбрал Vosk руками после
+            # такой замены — его выбор: не меняем, только пишем в журнал
+            if not getattr(self, "_vosk_keep_said", False):
+                self._vosk_keep_said = True
+                log.info("🗣 Vosk TTS медленный (%.1f с на %d симв.), но выбран вами — не меняю на Piper", sec, chars)
+            return
         n = self._vosk_slow_n = getattr(self, "_vosk_slow_n", 0) + 1
         if n < (1 if getattr(self.vosk_tts, "load_s", 0) > 240 else 3):
             return
@@ -388,7 +396,7 @@ class RemoteMixin:
         log.warning("Vosk TTS не успевает за речью (фраза из %d симв. — %.1f с, загрузка %.0f с) — голос Piper", chars, sec,
                     getattr(self.vosk_tts, "load_s", 0))
         self.note("Голоса Vosk TTS на этом компьютере не успевают за речью — переключила на Piper: он легче и отвечает сразу. "
-                  "Вернуть — студия → «Голос».")
+                  "Вернуть — студия → «Голос»: выберете Vosk сами — больше менять не буду.")
         try:
             self.apply_engines()
             threading.Thread(target=self.ensure_voice, args=(self.s.get("persona"),), name="piper-voice", daemon=True).start()

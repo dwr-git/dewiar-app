@@ -3463,6 +3463,9 @@ async function ask(text, opts = {}) {
         // попросили сделать по-настоящему — а она снова только сказала «готово»: честно, а не пустое «готово» (идея №42)
         const again = claimedAction(r.text || "", called, text);
         if (again && again.tool === "make_app") { plog("warn", "✋ make_app так и не вызван после просьбы — честно говорим"); sink.own(" Но программа так и не собралась — скажите «попробуй ещё раз»."); }
+        // №1294 (03.12, владелец): «столовой покушал на 8 руб 19 коп» — «Записала: 8.19 BYN», а money_add не было и после
+        // просьбы; повтор «Записала» скрыт как уже сказанное — и человек верил, что трата есть. Честно: не записалась
+        else if (again && again.tool === "money_add") { plog("warn", "✋ money_add: not called after the nudge"); sink.own(window.t("ask.money_unsaved")); }
       }
       const fix = !r.calls.length && !numChecked ? numberMismatch(r.text || "", doneCalls) : "";
       if (fix) { numChecked = true; msgs.push(aMsg(r.text), { role: "user", content: fix }); sink.push(" "); continue; }   // «на 79 минут», а поставлено 59
@@ -8619,6 +8622,7 @@ const APPS_IC = {
   senior: '<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/><path d="M8.5 12.5h2l1-2 1.5 4 1-2h1.5"/>',
   radio: '<rect x="3" y="9" width="18" height="11" rx="3"/><path d="M7 9l9-5"/><circle cx="15.5" cy="14.5" r="2.5"/><path d="M6.5 13h3M6.5 16h3"/>',
   lessons: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.2v5.6l4.8-2.8z"/>',
+  share: '<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1"/>',
   safe: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="12" cy="12" r="3.6"/><path d="M12 8.4V7M12 17v-1.4M15.6 12H17M7 12h1.4M4 8h-1.5M4 16h-1.5"/>' };
 function appsHtml() {
   const t = [];
@@ -8632,6 +8636,9 @@ function appsHtml() {
   if (!kidsOn() && typeof blogHas === "function" && blogHas()) t.push(["blog", window.t("phone.blog.title"), blogDraftsN() ? window.t("phone.blog.app_n", { n: blogDraftsN() }) : window.t("phone.blog.app_d")]);   // 0.93: статьи своего сайта
   if (!kidsOn()) t.push(["work", "Работа", wkJobs().length ? "поручения" : "для сотрудников"]);   // 28.10, владелец: «при чём здесь „по коду“»
   if (!kidsOn()) t.push(["ideas", "Идеи Лиры", "голосовать"]);
+  // 03.12 (люди: «добавьте кнопочку „Поделиться“… реферальные ссылки слёту не смог найти»): приглашение — плиткой здесь,
+  // а не только в «Настройки» → облако и «Близкие» → «Рефералы»
+  if (!kidsOn()) t.push(["share", window.t("apps.share"), window.t("apps.share_d")]);
   if (!kidsOn()) t.push(["month", "Мой месяц", "дела и траты"]);
   if (!kidsOn()) t.push(["safe", "Сейф", "пароли с компьютера"]);       // 03.11: пароли — подглядеть с телефона (safe.js)
   t.push(["radio", "Радио", "станции и жанры"]);
@@ -8646,8 +8653,15 @@ function appsHtml() {
 function appOpen(k) {
   ({ play: () => playOpen(""), soul: () => { renderSoul(); openSheet("#sh-soul"); syncSoon(); }, work: () => openWork("", !wkJobs().length),
       ideas: () => openIdeas(), safe: () => openSafe(), radio: () => openRadio(), month: () => openMonth("now"), senior: () => openSenior(), tricks: () => openTricks(), course: () => openLearn("course"), qa: () => openLearn("qa"), kids: () => openKids(), lessons: () => openLessons(),
+      share: () => appShare().catch(e => toast(e.message)),
       news: () => newsShow(newsList("", JSON.parse(D.info() || "{}").version || "9", true), true),
       clients: () => (typeof openClients === "function" ? openClients() : null), blog: () => (typeof openBlog === "function" ? openBlog() : null), pc: () => (typeof openPcInfo === "function" ? openPcInfo() : null) }[k] || (() => { }))();
+}
+/* «Поделиться»: облако подключено — ссылка с вашим кодом приглашения (refShare: другу подарок, вам — талеры); нет — просто
+   ссылка на страницу загрузки */
+async function appShare() {
+  if (S.llm.cloud && S.llm.api_key) return refShare();
+  D.share(window.t("apps.share_text", { link: CLOUD_URL.split("?")[0].replace(/[^/]*$/, "download.php") }));
 }
 function openApps() {
   $("#apps-body").innerHTML = appsHtml(); openSheet("#sh-apps");

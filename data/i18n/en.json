@@ -800,5 +800,9 @@
  "insight.mind.acc.wait": "forecasts not checked yet: {n} waiting for their date, the nearest — {d}",
  "insight.mind.acc.none": "no forecasts yet — they appear after an evolution",
  "insight.mind.evolved": "Mind v{v}: theses {th}, new forecasts {h}, checked {c}",
- "insight.mind.evolve.same": "The mind thought it over — nothing new yet: forecasts are checked when their date comes"
+ "insight.mind.evolve.same": "The mind thought it over — nothing new yet: forecasts are checked when their date comes",
+ "ask.money_unsaved": " But the expense was not actually saved — please say it again: the amount and what it was for.",
+ "apps.share": "Share",
+ "apps.share_d": "invite a friend",
+ "apps.share_text": "Try Dewiar — Lira, an assistant for your phone and computer: hears her name, answers by voice, remembers and reminds. {link}"
 }

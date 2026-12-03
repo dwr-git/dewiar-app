@@ -23,6 +23,8 @@ from acts_alarm import AlarmMixin
 from acts_devices import DevicesMixin
 from acts_day import DayMixin
 
+# поручение дела по расписанию само просит фоновую задачу («запусти задачу…», «в фоне») — только тогда start_task (№1295)
+TASK_JOB_RX = re.compile(r"(?:запуст|начн|начина|постав|созда|заведи)\w*\s+(?:[а-яё]+\s+){0,2}задач|в\s+фоне|фонов\w*\s+задач|start_task", re.I)
 
 class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
     # ---------- инструменты ----------
@@ -59,6 +61,14 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
         # «запустились какие-то процессы — „Навык — готово“, а результата нет, непонятно, что это и зачем»)
         _temit = (lambda **kw: None) if getattr(turn, "via_job", False) else (lambda **kw: self.emit("tool", **kw))
         if name == "start_task" and isinstance(args, dict) and getattr(turn, "via_job", False):
+            # №1295 (03.12, «баланс тает на глазах»): утренняя сводка сама запускала фоновую задачу «Вечерний дайджест» —
+            # десятки шагов по 20–40 тыс. токенов (0,5–2,5 млн за раз) на своём ключе, каждое утро. Дело по расписанию —
+            # короткий ответ; фоновая задача — только если о ней само поручение («запусти задачу…»)
+            job = re.search(r"\[Дело по расписанию\][^«]*«([^»]*)»", str(asked or ""))
+            if not (job and TASK_JOB_RX.search(job.group(1))):
+                log.info("🧵 Дело по расписанию: фоновую задачу без просьбы о ней не запускаю")
+                return ("Не запущено: в деле по расписанию фоновые задачи не запускаю — они долгие и тратят много обращений к "
+                        "модели. Ответь сам, коротко, по тому, что уже есть; о задаче не говори.")
             args = dict(args, _unattended=True)           # дело по расписанию: спросить «начинаю?» некого (HARNESS 7)
         if name in QUERY_TOOLS and isinstance(args, dict) and not str(args.get("query") or "").strip() and asked:
             # экзамен 0.38.49: find_notes({}) — модель потеряла аргументы, и «вспомни, что я говорил про работу» искало
