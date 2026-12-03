@@ -725,6 +725,7 @@ async function reportSend(note, auto, summary, extra) {
   const body = { kind: auto ? "auto" : "manual", app: "phone", version: info.version || "", os: "Android " + (info.android || "") + webviewVer(), device: info.device || "",
     summary: String(summary || errLines.slice(-3).join("; ") || "").slice(0, 500), note, text };
   if (extra && extra.shot) body.shot = extra.shot;                 // жалоба: снимок экрана и подпись автора
+  if (extra && extra.shots && extra.shots.length) body.shots = extra.shots;   // №1287: ещё снимки (сайт — до 5 всего)
   if (extra && extra.who) body.who = extra.who;
   let r; try { r = await http("POST", base + "?p=/report", { headers, body, timeout: extra && extra.shot ? 60000 : 40000 }); }
   catch (e) { throw new Error("не удалось отправить отчёт: " + netErr(e.message || e)); }
@@ -755,7 +756,8 @@ setTimeout(() => {
    настройки: каким был экран до них), подпись S.who; номер и секрет — в S.complaints, раз в 6 часов спрашиваем ответ
    (/report/status) и, когда ответили или исправили, — уведомление со спасибо. Голосом: «сообщи об ошибке: …» (quick). */
 const H_T0 = Date.now() - (window.performance && performance.now ? performance.now() : 0);
-let bugSnap = null, thanksCache = null, bugWait = 0, bugPick = "";   // bugPick — фото или скриншот из галереи к жалобе
+let bugSnap = null, thanksCache = null, bugWait = 0, bugPick = [];   // bugPick — фото и скриншоты из галереи к жалобе (до BUG_PICKS)
+const BUG_PICKS = 4;                                       // №1287 (03.12): «увеличить количество изображений» — сайт берёт до 5 (№546)
 function hLoad() { try { return JSON.parse(prefGet("health") || "{}") || {}; } catch (e) { return {}; } }
 function hSave(h) { try { prefSet("health", JSON.stringify(h)); } catch (e) { } }
 function hCount(k, n = 1) { const h = hLoad(); h[k] = (h[k] || 0) + n; hSave(h); }
@@ -883,31 +885,23 @@ function bugSnapTake() {                                    // открыли н
   if ($("#sh-safe.on")) return;                               // открытый сейф (пароли на экране) в жалобу не снимаем
   try { const b = D.snapshot ? D.snapshot() : ""; bugSnap = b ? { ts: Date.now(), b64: b } : bugSnap; } catch (e) { }
 }
-const bugPickHtml = () => bugPick
-  ? `<div class="bpk"><img src="${bugPick}" alt="Фото к жалобе" id="bug-pickimg"><button class="x" id="bug-pickx" title="Убрать фото" aria-label="Убрать фото">${X_SVG}</button></div>`
-  : `<label class="btn w"><input type="file" id="bug-file" accept="image/*" hidden>📎 Добавить фото или скриншот</label><p class="hint" style="margin:6px 2px 0">Откроется галерея — свежие скриншоты в ней первыми.</p>`;
+const bugPickHtml = () => (bugPick.length ? `<div class="bpks">${bugPick.map((u, i) => `<div class="bpk"><img src="${u}" alt="Фото к жалобе" data-i="${i}"><button class="x" data-i="${i}" title="Убрать фото" aria-label="Убрать фото">${X_SVG}</button></div>`).join("")}</div>` : "")
+  + (bugPick.length < BUG_PICKS ? `<label class="btn w"><input type="file" id="bug-file" accept="image/*" multiple hidden>📎 ${bugPick.length ? "Добавить ещё" : "Добавить фото или скриншот"}</label>`
+    + (bugPick.length ? "" : `<p class="hint" style="margin:6px 2px 0">Откроется галерея — свежие скриншоты в ней первыми. Можно выбрать до ${BUG_PICKS}.</p>`) : "");
 async function complaintSend(note, who, withShot, via, talk) {
   note = String(note || "").trim();
   if (note.length < 3) throw new Error("напишите хотя бы пару слов — что пошло не так");
   who = String(who || "").replace(/[<>"]/g, "").trim().slice(0, 40); S.who = who;
   const snap = withShot && bugSnap && Date.now() - bugSnap.ts < 30 * 6e4 ? "data:image/jpeg;base64," + bugSnap.b64 : "";
-  const shot = snap && bugPick ? await stitchShots([bugPick, snap]) : (bugPick || snap);    // снимок один — оба рядом
-  const d = await reportSend(note, false, `жалоба (${via || "кнопкой"})`, { shot, who, talk: talk !== false });
+  const all = [...bugPick, ...(snap ? [snap] : [])].slice(0, 5), shot = all[0] || "";   // сайт хранит до 5 снимков к жалобе
+  const d = await reportSend(note, false, `жалоба (${via || "кнопкой"})`, { shot, shots: all.slice(1), who, talk: talk !== false });
   S.complaints = (S.complaints || []).filter(c => Date.now() / 1000 - c.ts < 180 * 86400).slice(-49)
     .concat([{ id: d.id, s: d.secret || "", base: d.base, note: note.slice(0, 2000), ts: Math.round(Date.now() / 1000), status: "new", reply: "", fixed: "", shot: !!shot }]);
-  saveS(); if (shot) { bugSnap = null; bugPick = ""; }
+  saveS(); if (shot) { bugSnap = null; bugPick = []; }
   console.log(`🐞 Жалоба №${d.id} отправлена (${via || "кнопкой"})${shot ? " со снимком" : ""}`);
   return { id: d.id, shot: !!shot };
 }
 /* две картинки (фото из галереи и снимок экрана) — одной, рядом: в жалобе место для одного снимка */
-function stitchShots(urls) {
-  return Promise.all(urls.map(u => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error("снимок не открылся")); im.src = u; })))
-    .then(ims => { const h = Math.min(1400, Math.max(...ims.map(i => i.height))), ws = ims.map(i => Math.round(i.width * h / i.height)), gap = 16;
-      const c = document.createElement("canvas"); c.width = ws.reduce((a, b) => a + b, 0) + gap * (ims.length - 1); c.height = h;
-      const g = c.getContext("2d"); g.fillStyle = "#111"; g.fillRect(0, 0, c.width, c.height);
-      let x = 0; ims.forEach((im, i) => { g.drawImage(im, x, 0, ws[i], h); x += ws[i] + gap; });
-      return c.toDataURL("image/jpeg", 0.85); }).catch(() => urls[0]);
-}
 function complaintMessage(c) {
   const what = `«${String(c.note || "").slice(0, 60)}»`, reply = c.reply ? " " + c.reply.trim() : "", reward = c.reward ? ` В благодарность — ${c.reward} тал. на ваш ключ.` : "";
   if (c.status === "fixed") return [`Ваша жалоба №${c.id} исправлена`, `${what} — исправлено${c.fixed ? " в версии " + c.fixed : ""}.${reply}${reward} Спасибо, что помогаете делать Dewiar лучше!`];
@@ -4071,8 +4065,14 @@ function timerVoice(t) {
     syncSoon(); tmrShow();
     return { say: `${persona().gender === "female" ? "Добавила" : "Добавил"} ${dur(sec, true)}. Теперь осталось ${dur(left(Object.assign({}, x, { at: +x.at + (typeof EXAM !== "undefined" && EXAM ? 0 : sec * 1000) })))}.` };
   }
-  if (/^(?:отмени|выключи|останови|убери|сбрось|удали)(?: все)? таймер[а-я]*$/.test(t)) {
-    const gone = / все /.test(` ${t} `) || list.length === 1 ? list : list.slice(0, 1);
+  const mc = t.match(/^(?:отмени|выключи|останови|убери|сбрось|удали)(?: все)? таймер[а-я]*(?: на (.+))?$/);
+  if (mc) {
+    let gone = / все /.test(` ${t} `) || list.length === 1 ? list : list.slice(0, 1);
+    if (mc[1] && list.length > 1 && !/ все /.test(` ${t} `)) {          // 03.12: «отмени таймер на 5 минут» — тот, что на 5 минут
+      const x = list.find(y => { const tl = String(y.title || "").toLowerCase().replace(/ё/g, "е"); return /^таймер на /.test(tl) && tl.replace(/^таймер на /, "") === mc[1]; });
+      if (!x) return null;
+      gone = [x];
+    }
     gone.forEach(x => remDrop(x.id)); tmrShow();
     return { say: gone.length === 1 ? "Таймер отменён." : `${persona().gender === "female" ? "Отменила" : "Отменил"} таймеры: ${gone.length}.` };
   }
@@ -4143,10 +4143,12 @@ function basicQuick(t) {
     const list = alarmsNow().filter(a => a.kind === "alarm").sort((a, b) => a.at - b.at);
     if (!list.length) return null;                                  // будильников нет — пусть ответит модель
     let gone = list;
-    if (!m[1] && list.length > 1) {
-      const hh = (m[2] || "").match(/(\d{1,2})(?::(\d{2}))?/), w = !hh && m[2] ? parseWhen(" в " + m[2] + " ") : null;
-      const pick = hh ? list.filter(a => new Date(a.at).getHours() === +hh[1] % 24 && (!hh[2] || new Date(a.at).getMinutes() === +hh[2]))
+    const hh = (m[2] || "").match(/(\d{1,2})(?::(\d{2}))?/), w = !hh && m[2] ? parseWhen(" в " + m[2] + " ") : null;
+    if (!m[1] && (list.length > 1 || hh || w)) {
+      const pick = hh ? list.filter(a => new Date(a.at).getHours() % 12 === +hh[1] % 12 && (!hh[2] || new Date(a.at).getMinutes() === +hh[2]))
         : w ? list.filter(a => new Date(a.at).getHours() === w.at.getHours()) : [];
+      // 03.12: «удали будильник на 8», а стоит только на 7:00, — снимался 7:00. Названо время, такого нет — не снимаем
+      if ((hh || w) && !pick.length) return { say: `Будильника на ${hh ? hh[0] : m[2]} нет. ${list.length > 1 ? "Стоят" : "Стоит"}: ${list.slice(0, 4).map(a => whenText(new Date(a.at))).join("; ")}.` };
       gone = pick.slice(0, 1).length ? pick.slice(0, 1) : list.slice(0, 1);    // сказали время — тот; нет — ближайший
     }
     gone.forEach(a => drop(a.id)); syncSoon();
@@ -4352,6 +4354,20 @@ async function quick(text) {
         return { say: `Напоминание «${x.title}» удалено.` };
       }
     } }
+  // «перенеси напоминание забрать ребёнка на 19:00» — как на компьютере (1.1.33): время цифрами и одно подходящее
+  // напоминание; иначе — модели. У телефона инструмента правки нет — модель снимала и ставила заново (или говорила «готово»)
+  { const mv = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m).replace(/[?!.]+$/, "")
+      .match(/^(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?\s+(?:мо[её]\s+)?(?:напоминание\s+)?(?:(?:про|о|об)\s+)?(.+?)\s+((?:на|в|во|к)\s+.*\d.*)$/);
+    const w = mv ? stems(mv[1]) : [];
+    if (w.length) {
+      const sc = alarmsNow().filter(x => x.kind !== "alarm" && x.kind !== "timer").map(x => [hitOk(x.title, w), x]).sort((a, b) => b[0] - a[0]);
+      const nw = sc.length && sc[0][0] >= 0.5 && !(sc[1] && sc[1][0] === sc[0][0]) ? parseWhen(" " + mv[2].replace(/^на\s+(?=\d)/, "в ") + " ") : null;
+      if (nw && !nw.repeat && nw.at > new Date()) {
+        const x = sc[0][1], y = Object.assign({}, x, { at: nw.at.getTime() });
+        if (examOn()) { remDrop(x.id); EXAM.alarms.push(y); } else { alarmCancelAll(x.id); D.alarmSet(JSON.stringify(y)); syncSoon(); }
+        return { say: `Перенесла: «${x.title}» — ${whenText(nw.at)}.` };
+      }
+    } }
   // «покажи напоминания», «какие у меня напоминания» — открыть и сказать, сколько (модель иногда отвечала «чистый лист»,
   // не посмотрев, — отзыв 11.10)
   { const tq = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m);
@@ -4365,7 +4381,10 @@ async function quick(text) {
         : `Будильников: ${l.length} — ${l.slice(0, 5).map(x => whenText(new Date(x.at))).join("; ")}.` };
     }
     if (/^(?:(?:покажи|открой|прочитай|какие|что|есть ли)\s+)?(?:у\s+меня\s+)?(?:есть\s+)?(?:мои\s+|все\s+)?(?:напоминани[яй]|будильники)(?:\s+(?:у\s+меня|есть|на\s+сегодня|на\s+завтра))?$/.test(tq)) {
-      const l = alarmsNow().filter(x => x.kind !== "timer").sort((x, y) => x.at - y.at), jobs = (mind().jobs || []).filter(j => !j.paused);   // таймеры — «сколько осталось»
+      const dk = (tq.match(/на\s+(сегодня|завтра)/) || [])[1], d0 = new Date(); d0.setHours(0, 0, 0, 0); if (dk === "завтра") d0.setDate(d0.getDate() + 1);
+      // 03.12: «на завтра» — только завтрашние (было: все); таймеры — «сколько осталось»
+      const l = alarmsNow().filter(x => x.kind !== "timer" && (!dk || (x.at >= +d0 && x.at < +d0 + 864e5))).sort((x, y) => x.at - y.at), jobs = dk ? [] : (mind().jobs || []).filter(j => !j.paused);
+      if (dk && !l.length) return { say: `На ${dk} напоминаний нет.` };
       setTimeout(() => { openSheet("#sh-day"); dayTab = "rem"; $$("#day-tabs button").forEach(x => x.classList.toggle("on", x.dataset.t === "rem")); renderDay(); }, 200);
       if (!l.length && !jobs.length) return { say: "Напоминаний нет. Скажите: «напомни завтра в 9 позвонить маме»." };
       const near = l.length === 1 ? ` ${whenText(new Date(l[0].at))} — ${l[0].title}.` : l.length ? ` Ближайшие: ${l.slice(0, 4).map(x => `${whenText(new Date(x.at))} — ${x.title}`).join("; ")}.` : "";
@@ -4449,7 +4468,7 @@ async function quick(text) {
   if (/^(выключи|отключи) звук$|^без звука$/.test(t)) { devVolume("mute", 0); return { say: "Звук выключен.", silent: true }; }
   { const tc = timerVoice(t); if (tc) return tc; }        // «сколько осталось?», «добавь минуту», «отмени таймер»
   // 1.1.29: «засеки 5 минут», «таймер на полчаса», «таймер на час» — как на компьютере (уходили модели)
-  if ((m = t.match(/^(?:засеки(?: мне)?|(?:поставь |заведи |запусти )?таймер(?: на)?) (?:(полчаса|полтора часа|час|минуту)|(.+?) (секунд[а-яё]*|минут[а-яё]*|час[а-яё]*))$/))) {
+  if ((m = t.match(/^(?:засеки(?: мне)?|(?:поставь |заведи |запусти )?(?:(?:ещ[её] )(?:один )?|второй |новый )?таймер(?: на)?) (?:(полчаса|полтора часа|час|минуту)|(.+?) (секунд[а-яё]*|минут[а-яё]*|час[а-яё]*))$/))) {
     const one = m[1], n = one ? (/^полч/.test(one) ? 30 : /^полт/.test(one) ? 90 : 1) : wordsNum(m[2]);
     const unit = one ? (/^час/.test(one) ? 3600000 : 60000) : /^сек/.test(m[3]) ? 1000 : /^мин/.test(m[3]) ? 60000 : 3600000;
     if (n != null && n > 0) {
@@ -4491,7 +4510,10 @@ async function quick(text) {
     // напишет, а если «руки» выключились — подскажет включить (android_hands, №529)
     if (!(m[1] && typeof D.handsState === "function" && D.handsState() !== "none"))
       return { say: await sendTo(msgApp(m[2]), m[3].trim().replace(/^(?:что|чтобы)\s+/i, ""), m[1] || "") };
-  if (relAsk && Date.now() - relAsk.at < 90000 && t.split(/\s+/).length <= 5 && !/^(?:нет|не надо|отмена|не звони)/.test(t)) {
+  // 03.12: после «Как мама записана?» следующая короткая просьба («напиши маме что я опоздаю», «какая погода») — это не
+  // имя из контактов: ответом считаем только не команду и не вопрос
+  if (relAsk && Date.now() - relAsk.at < 90000 && t.split(/\s+/).length <= 5 && !/^(?:нет|не надо|отмена|не звони)/.test(t)
+      && !/^(?:напиши|отправь|скинь|перешли|напомни|поставь|включи|выключи|открой|запиши|запомни|разбуди|засеки|покажи|найди|какая|какой|какое|какие|сколько|что|где|когда|почему|зачем|как(?!\s+(?:она|он)\s+записан))(?![а-яё])/.test(t)) {
     // ответ на «Как жена записана в контактах?» — звоним и запоминаем
     const rel = relAsk.rel; relAsk = null;
     const name = t.replace(/^(?:она|он)?\s*(?:записан[аоы]?|записана как|записан как|это)\s+/, "").replace(/^(?:позвони(?:ть)?|набери)\s+/, "").trim();
@@ -8726,7 +8748,8 @@ function renderSettings() {
     else h.push(`<div class="card brain ${on ? "ok" : ""}"><div class="row2"><div style="flex:1;min-width:0"><small class="hint" style="margin:0">${on ? "Подключено · думает" : "Мозг"}</small>
       <div style="font-weight:600">${esc(on ? brainName() : loggedIn() ? "подключаю модели Dewiar…" : "не подключён")}</div>
       ${on && S.llm.title ? `<small class="hint" style="margin:2px 0 0;display:block">${esc(S.llm.title)}${S.llm.cloud ? " · " + esc(cloudWho()) : ""}</small>` : ""}</div>
-      ${on || loggedIn() ? `<button class="btn" id="br-test">Проверить</button>` : ""}</div><div class="res" id="br-res"></div></div>`);
+      ${on || loggedIn() ? `<button class="btn" id="br-test">Проверить</button>` : ""}</div><div class="res" id="br-res"></div>
+      ${on && !S.llm.cloud && S.llm.base_url ? `<button class="btn w" id="br-model" style="margin-top:8px">Сменить модель</button><div id="br-models"></div>` : ""}</div>`);
     if (S.autoJoined && S.llm.cloud && !S.llm.account) { h.push(contactCardHtml(false)); setTimeout(contactWire, 0); }   // 0.69: имя и контакт — по желанию
     // №388/389 (28.10): «нет выбора мозга — только Dewiar, а на компьютере выбран ключ другого сервера» — взять мозги с
     // компьютера прямо здесь (раньше — только «Устройства» → «Мозги с другого устройства»); пришедшие — ниже, «Включить»
@@ -9060,6 +9083,26 @@ function wireSettings(info) {
       try { await llmRestore(+b.dataset.back); toast("Мозг: " + brainName()); renderSettings(); }
       catch (e) { b.disabled = false; r.className = "res bad"; r.textContent = e.message; }
     });
+    // №1288 (03.12): «быстро переключать модели, а не через настройки, да ещё точно прописывая название» — список моделей
+    // сервиса одним касанием: выбрали — проверили живым вопросом — думает ею; не ответила — остаётся прежняя
+    if (g("br-model")) g("br-model").onclick = async () => {
+      const box = g("br-models"), r = g("br-res"); box.innerHTML = `<p class="hint">узнаю модели сервиса…</p>`;
+      let ms = [];
+      try { ms = isOllama() ? (JSON.parse((await http("GET", ollamaRoot() + "/api/tags", { timeout: 10000 })).body).models || []).map(m => m.name) : await svcModels(llmBase(), S.llm.api_key); } catch (e) { }
+      if (!ms.length) { box.innerHTML = `<p class="hint">Сервис не дал список моделей — имя можно вписать при подключении («Подключить по ключу»).</p>`; return; }
+      ms = ms.slice().sort();
+      const list = (q) => ms.filter(m => !q || m.toLowerCase().includes(q.toLowerCase())).slice(0, 40)
+        .map(m => `<button class="btn w brm${m === S.llm.model ? " p" : ""}" data-m="${esc(m)}" style="margin-top:6px;text-align:left">${esc(m)}</button>`).join("");
+      box.innerHTML = (ms.length > 12 ? `<label class="f" style="margin-top:8px"><span>Поиск</span><input id="br-mq" autocapitalize="off" spellcheck="false"></label>` : "") + `<div id="br-ml">${list("")}</div>`;
+      const wire = () => box.querySelectorAll(".brm").forEach(b => b.onclick = async () => {
+        const m = b.dataset.m, old = S.llm.model; if (m === old) return;
+        S.llm.model = m; r.className = "res"; r.textContent = `проверяю ${m}…`;
+        try { await llmStream([{ role: "user", content: "Ответь одним словом: готово" }], null, null); saveS(); r.className = "res ok"; r.textContent = `Готово — думает ${m}.`; setTimeout(renderSettings, 1200); }
+        catch (e) { S.llm.model = old; r.className = "res bad"; r.textContent = `${m} не ответила: ${netErr(e.message || e)}. Осталась ${old}.`; }
+      });
+      wire();
+      const q = g("br-mq"); if (q) q.oninput = () => { g("br-ml").innerHTML = list(q.value.trim()); wire(); };
+    };
     if (g("br-test")) g("br-test").onclick = async () => { const b = g("br-test"), r = g("br-res"); b.disabled = true; r.className = "res"; r.textContent = "спрашиваю модель…";
       try {
         if (!S.llm.base_url && !(await ensureBrain())) throw new Error("модели Dewiar по аккаунту сейчас не отвечают — проверьте интернет");
@@ -9177,10 +9220,11 @@ function wireSettings(info) {
     if (g("cr-send")) g("cr-send").onclick = () => reportSend("Падение приложения", false, String(info.crash).split("\n")[0]).then(d => toast(`Отчёт №${d.id} отправлен — спасибо!`))
       .catch(e => { toast(e.message); D.share("Dewiar — ошибка:\n" + info.crash); });
     // отзыв 17.10: «непонятно, как добавить фото к жалобе» — кнопка «Добавить фото или скриншот» (галерея: свежие — первыми)
-    const pickWire = () => { const f = g("bug-file"); if (f) f.onchange = async () => { const file = f.files && f.files[0]; f.value = ""; if (!file) return;
-        try { bugPick = await shrinkImage(file, 1600); } catch (e) { toast(e.message); return; } g("bug-pickbox").innerHTML = bugPickHtml(); pickWire(); };
-      const x = g("bug-pickx"); if (x) x.onclick = () => { bugPick = ""; g("bug-pickbox").innerHTML = bugPickHtml(); pickWire(); };
-      const im = g("bug-pickimg"); if (im) im.onclick = () => imgView(bugPick); };
+    const pickWire = () => { const f = g("bug-file"); if (f) f.onchange = async () => { const files = [...(f.files || [])]; f.value = ""; if (!files.length) return;
+        for (const file of files.slice(0, BUG_PICKS - bugPick.length)) { try { bugPick.push(await shrinkImage(file, 1600)); } catch (e) { toast(e.message); } }
+        g("bug-pickbox").innerHTML = bugPickHtml(); pickWire(); };
+      g("bug-pickbox").querySelectorAll(".bpk .x").forEach(x => x.onclick = () => { bugPick.splice(+x.dataset.i, 1); g("bug-pickbox").innerHTML = bugPickHtml(); pickWire(); });
+      g("bug-pickbox").querySelectorAll(".bpk img").forEach(im => im.onclick = () => imgView(bugPick[+im.dataset.i])); };
     if (g("bug-pickbox")) pickWire();
     if (g("rep-send")) g("rep-send").onclick = async () => { const b = g("rep-send"), r = g("rep-res"); b.disabled = true; r.className = "res"; r.textContent = "отправляю…";
       try {

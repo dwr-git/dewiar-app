@@ -999,7 +999,8 @@ body.light .donewhy p { color: var(--ink); }
 
 /* жалоба: фото или скриншот из галереи */
 .bugpick { margin: 0 0 12px; }
-.bugpick .bpk { position: relative; width: 46%; }
+.bugpick .bpks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.bugpick .bpk { position: relative; width: calc(50% - 4px); }
 .bugpick .bpk img { display: block; width: 100%; max-height: 240px; object-fit: cover; object-position: top; border-radius: 12px; box-shadow: 0 6px 20px -10px #000; }
 .bugpick .bpk .x { position: absolute; top: 6px; right: 6px; }
 .bugpick label.btn { display: block; text-align: center; }

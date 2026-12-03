@@ -8,7 +8,8 @@
    настройки: каким был экран до них), подпись S.who; номер и секрет — в S.complaints, раз в 6 часов спрашиваем ответ
    (/report/status) и, когда ответили или исправили, — уведомление со спасибо. Голосом: «сообщи об ошибке: …» (quick). */
 const H_T0 = Date.now() - (window.performance && performance.now ? performance.now() : 0);
-let bugSnap = null, thanksCache = null, bugWait = 0, bugPick = "";   // bugPick — фото или скриншот из галереи к жалобе
+let bugSnap = null, thanksCache = null, bugWait = 0, bugPick = [];   // bugPick — фото и скриншоты из галереи к жалобе (до BUG_PICKS)
+const BUG_PICKS = 4;                                       // №1287 (03.12): «увеличить количество изображений» — сайт берёт до 5 (№546)
 function hLoad() { try { return JSON.parse(prefGet("health") || "{}") || {}; } catch (e) { return {}; } }
 function hSave(h) { try { prefSet("health", JSON.stringify(h)); } catch (e) { } }
 function hCount(k, n = 1) { const h = hLoad(); h[k] = (h[k] || 0) + n; hSave(h); }
@@ -136,31 +137,23 @@ function bugSnapTake() {                                    // открыли н
   if ($("#sh-safe.on")) return;                               // открытый сейф (пароли на экране) в жалобу не снимаем
   try { const b = D.snapshot ? D.snapshot() : ""; bugSnap = b ? { ts: Date.now(), b64: b } : bugSnap; } catch (e) { }
 }
-const bugPickHtml = () => bugPick
-  ? `<div class="bpk"><img src="${bugPick}" alt="Фото к жалобе" id="bug-pickimg"><button class="x" id="bug-pickx" title="Убрать фото" aria-label="Убрать фото">${X_SVG}</button></div>`
-  : `<label class="btn w"><input type="file" id="bug-file" accept="image/*" hidden>📎 Добавить фото или скриншот</label><p class="hint" style="margin:6px 2px 0">Откроется галерея — свежие скриншоты в ней первыми.</p>`;
+const bugPickHtml = () => (bugPick.length ? `<div class="bpks">${bugPick.map((u, i) => `<div class="bpk"><img src="${u}" alt="Фото к жалобе" data-i="${i}"><button class="x" data-i="${i}" title="Убрать фото" aria-label="Убрать фото">${X_SVG}</button></div>`).join("")}</div>` : "")
+  + (bugPick.length < BUG_PICKS ? `<label class="btn w"><input type="file" id="bug-file" accept="image/*" multiple hidden>📎 ${bugPick.length ? "Добавить ещё" : "Добавить фото или скриншот"}</label>`
+    + (bugPick.length ? "" : `<p class="hint" style="margin:6px 2px 0">Откроется галерея — свежие скриншоты в ней первыми. Можно выбрать до ${BUG_PICKS}.</p>`) : "");
 async function complaintSend(note, who, withShot, via, talk) {
   note = String(note || "").trim();
   if (note.length < 3) throw new Error("напишите хотя бы пару слов — что пошло не так");
   who = String(who || "").replace(/[<>"]/g, "").trim().slice(0, 40); S.who = who;
   const snap = withShot && bugSnap && Date.now() - bugSnap.ts < 30 * 6e4 ? "data:image/jpeg;base64," + bugSnap.b64 : "";
-  const shot = snap && bugPick ? await stitchShots([bugPick, snap]) : (bugPick || snap);    // снимок один — оба рядом
-  const d = await reportSend(note, false, `жалоба (${via || "кнопкой"})`, { shot, who, talk: talk !== false });
+  const all = [...bugPick, ...(snap ? [snap] : [])].slice(0, 5), shot = all[0] || "";   // сайт хранит до 5 снимков к жалобе
+  const d = await reportSend(note, false, `жалоба (${via || "кнопкой"})`, { shot, shots: all.slice(1), who, talk: talk !== false });
   S.complaints = (S.complaints || []).filter(c => Date.now() / 1000 - c.ts < 180 * 86400).slice(-49)
     .concat([{ id: d.id, s: d.secret || "", base: d.base, note: note.slice(0, 2000), ts: Math.round(Date.now() / 1000), status: "new", reply: "", fixed: "", shot: !!shot }]);
-  saveS(); if (shot) { bugSnap = null; bugPick = ""; }
+  saveS(); if (shot) { bugSnap = null; bugPick = []; }
   console.log(`🐞 Жалоба №${d.id} отправлена (${via || "кнопкой"})${shot ? " со снимком" : ""}`);
   return { id: d.id, shot: !!shot };
 }
 /* две картинки (фото из галереи и снимок экрана) — одной, рядом: в жалобе место для одного снимка */
-function stitchShots(urls) {
-  return Promise.all(urls.map(u => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error("снимок не открылся")); im.src = u; })))
-    .then(ims => { const h = Math.min(1400, Math.max(...ims.map(i => i.height))), ws = ims.map(i => Math.round(i.width * h / i.height)), gap = 16;
-      const c = document.createElement("canvas"); c.width = ws.reduce((a, b) => a + b, 0) + gap * (ims.length - 1); c.height = h;
-      const g = c.getContext("2d"); g.fillStyle = "#111"; g.fillRect(0, 0, c.width, c.height);
-      let x = 0; ims.forEach((im, i) => { g.drawImage(im, x, 0, ws[i], h); x += ws[i] + gap; });
-      return c.toDataURL("image/jpeg", 0.85); }).catch(() => urls[0]);
-}
 function complaintMessage(c) {
   const what = `«${String(c.note || "").slice(0, 60)}»`, reply = c.reply ? " " + c.reply.trim() : "", reward = c.reward ? ` В благодарность — ${c.reward} тал. на ваш ключ.` : "";
   if (c.status === "fixed") return [`Ваша жалоба №${c.id} исправлена`, `${what} — исправлено${c.fixed ? " в версии " + c.fixed : ""}.${reply}${reward} Спасибо, что помогаете делать Dewiar лучше!`];

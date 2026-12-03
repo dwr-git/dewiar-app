@@ -432,8 +432,14 @@ function timerVoice(t) {
     syncSoon(); tmrShow();
     return { say: `${persona().gender === "female" ? "Добавила" : "Добавил"} ${dur(sec, true)}. Теперь осталось ${dur(left(Object.assign({}, x, { at: +x.at + (typeof EXAM !== "undefined" && EXAM ? 0 : sec * 1000) })))}.` };
   }
-  if (/^(?:отмени|выключи|останови|убери|сбрось|удали)(?: все)? таймер[а-я]*$/.test(t)) {
-    const gone = / все /.test(` ${t} `) || list.length === 1 ? list : list.slice(0, 1);
+  const mc = t.match(/^(?:отмени|выключи|останови|убери|сбрось|удали)(?: все)? таймер[а-я]*(?: на (.+))?$/);
+  if (mc) {
+    let gone = / все /.test(` ${t} `) || list.length === 1 ? list : list.slice(0, 1);
+    if (mc[1] && list.length > 1 && !/ все /.test(` ${t} `)) {          // 03.12: «отмени таймер на 5 минут» — тот, что на 5 минут
+      const x = list.find(y => { const tl = String(y.title || "").toLowerCase().replace(/ё/g, "е"); return /^таймер на /.test(tl) && tl.replace(/^таймер на /, "") === mc[1]; });
+      if (!x) return null;
+      gone = [x];
+    }
     gone.forEach(x => remDrop(x.id)); tmrShow();
     return { say: gone.length === 1 ? "Таймер отменён." : `${persona().gender === "female" ? "Отменила" : "Отменил"} таймеры: ${gone.length}.` };
   }
@@ -504,10 +510,12 @@ function basicQuick(t) {
     const list = alarmsNow().filter(a => a.kind === "alarm").sort((a, b) => a.at - b.at);
     if (!list.length) return null;                                  // будильников нет — пусть ответит модель
     let gone = list;
-    if (!m[1] && list.length > 1) {
-      const hh = (m[2] || "").match(/(\d{1,2})(?::(\d{2}))?/), w = !hh && m[2] ? parseWhen(" в " + m[2] + " ") : null;
-      const pick = hh ? list.filter(a => new Date(a.at).getHours() === +hh[1] % 24 && (!hh[2] || new Date(a.at).getMinutes() === +hh[2]))
+    const hh = (m[2] || "").match(/(\d{1,2})(?::(\d{2}))?/), w = !hh && m[2] ? parseWhen(" в " + m[2] + " ") : null;
+    if (!m[1] && (list.length > 1 || hh || w)) {
+      const pick = hh ? list.filter(a => new Date(a.at).getHours() % 12 === +hh[1] % 12 && (!hh[2] || new Date(a.at).getMinutes() === +hh[2]))
         : w ? list.filter(a => new Date(a.at).getHours() === w.at.getHours()) : [];
+      // 03.12: «удали будильник на 8», а стоит только на 7:00, — снимался 7:00. Названо время, такого нет — не снимаем
+      if ((hh || w) && !pick.length) return { say: `Будильника на ${hh ? hh[0] : m[2]} нет. ${list.length > 1 ? "Стоят" : "Стоит"}: ${list.slice(0, 4).map(a => whenText(new Date(a.at))).join("; ")}.` };
       gone = pick.slice(0, 1).length ? pick.slice(0, 1) : list.slice(0, 1);    // сказали время — тот; нет — ближайший
     }
     gone.forEach(a => drop(a.id)); syncSoon();

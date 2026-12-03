@@ -283,6 +283,7 @@ async function reportSend(note, auto, summary, extra) {
   const body = { kind: auto ? "auto" : "manual", app: "phone", version: info.version || "", os: "Android " + (info.android || "") + webviewVer(), device: info.device || "",
     summary: String(summary || errLines.slice(-3).join("; ") || "").slice(0, 500), note, text };
   if (extra && extra.shot) body.shot = extra.shot;                 // жалоба: снимок экрана и подпись автора
+  if (extra && extra.shots && extra.shots.length) body.shots = extra.shots;   // №1287: ещё снимки (сайт — до 5 всего)
   if (extra && extra.who) body.who = extra.who;
   let r; try { r = await http("POST", base + "?p=/report", { headers, body, timeout: extra && extra.shot ? 60000 : 40000 }); }
   catch (e) { throw new Error("не удалось отправить отчёт: " + netErr(e.message || e)); }

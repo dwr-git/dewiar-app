@@ -474,7 +474,8 @@ function renderSettings() {
     else h.push(`<div class="card brain ${on ? "ok" : ""}"><div class="row2"><div style="flex:1;min-width:0"><small class="hint" style="margin:0">${on ? "Подключено · думает" : "Мозг"}</small>
       <div style="font-weight:600">${esc(on ? brainName() : loggedIn() ? "подключаю модели Dewiar…" : "не подключён")}</div>
       ${on && S.llm.title ? `<small class="hint" style="margin:2px 0 0;display:block">${esc(S.llm.title)}${S.llm.cloud ? " · " + esc(cloudWho()) : ""}</small>` : ""}</div>
-      ${on || loggedIn() ? `<button class="btn" id="br-test">Проверить</button>` : ""}</div><div class="res" id="br-res"></div></div>`);
+      ${on || loggedIn() ? `<button class="btn" id="br-test">Проверить</button>` : ""}</div><div class="res" id="br-res"></div>
+      ${on && !S.llm.cloud && S.llm.base_url ? `<button class="btn w" id="br-model" style="margin-top:8px">Сменить модель</button><div id="br-models"></div>` : ""}</div>`);
     if (S.autoJoined && S.llm.cloud && !S.llm.account) { h.push(contactCardHtml(false)); setTimeout(contactWire, 0); }   // 0.69: имя и контакт — по желанию
     // №388/389 (28.10): «нет выбора мозга — только Dewiar, а на компьютере выбран ключ другого сервера» — взять мозги с
     // компьютера прямо здесь (раньше — только «Устройства» → «Мозги с другого устройства»); пришедшие — ниже, «Включить»
@@ -808,6 +809,26 @@ function wireSettings(info) {
       try { await llmRestore(+b.dataset.back); toast("Мозг: " + brainName()); renderSettings(); }
       catch (e) { b.disabled = false; r.className = "res bad"; r.textContent = e.message; }
     });
+    // №1288 (03.12): «быстро переключать модели, а не через настройки, да ещё точно прописывая название» — список моделей
+    // сервиса одним касанием: выбрали — проверили живым вопросом — думает ею; не ответила — остаётся прежняя
+    if (g("br-model")) g("br-model").onclick = async () => {
+      const box = g("br-models"), r = g("br-res"); box.innerHTML = `<p class="hint">узнаю модели сервиса…</p>`;
+      let ms = [];
+      try { ms = isOllama() ? (JSON.parse((await http("GET", ollamaRoot() + "/api/tags", { timeout: 10000 })).body).models || []).map(m => m.name) : await svcModels(llmBase(), S.llm.api_key); } catch (e) { }
+      if (!ms.length) { box.innerHTML = `<p class="hint">Сервис не дал список моделей — имя можно вписать при подключении («Подключить по ключу»).</p>`; return; }
+      ms = ms.slice().sort();
+      const list = (q) => ms.filter(m => !q || m.toLowerCase().includes(q.toLowerCase())).slice(0, 40)
+        .map(m => `<button class="btn w brm${m === S.llm.model ? " p" : ""}" data-m="${esc(m)}" style="margin-top:6px;text-align:left">${esc(m)}</button>`).join("");
+      box.innerHTML = (ms.length > 12 ? `<label class="f" style="margin-top:8px"><span>Поиск</span><input id="br-mq" autocapitalize="off" spellcheck="false"></label>` : "") + `<div id="br-ml">${list("")}</div>`;
+      const wire = () => box.querySelectorAll(".brm").forEach(b => b.onclick = async () => {
+        const m = b.dataset.m, old = S.llm.model; if (m === old) return;
+        S.llm.model = m; r.className = "res"; r.textContent = `проверяю ${m}…`;
+        try { await llmStream([{ role: "user", content: "Ответь одним словом: готово" }], null, null); saveS(); r.className = "res ok"; r.textContent = `Готово — думает ${m}.`; setTimeout(renderSettings, 1200); }
+        catch (e) { S.llm.model = old; r.className = "res bad"; r.textContent = `${m} не ответила: ${netErr(e.message || e)}. Осталась ${old}.`; }
+      });
+      wire();
+      const q = g("br-mq"); if (q) q.oninput = () => { g("br-ml").innerHTML = list(q.value.trim()); wire(); };
+    };
     if (g("br-test")) g("br-test").onclick = async () => { const b = g("br-test"), r = g("br-res"); b.disabled = true; r.className = "res"; r.textContent = "спрашиваю модель…";
       try {
         if (!S.llm.base_url && !(await ensureBrain())) throw new Error("модели Dewiar по аккаунту сейчас не отвечают — проверьте интернет");
@@ -925,10 +946,11 @@ function wireSettings(info) {
     if (g("cr-send")) g("cr-send").onclick = () => reportSend("Падение приложения", false, String(info.crash).split("\n")[0]).then(d => toast(`Отчёт №${d.id} отправлен — спасибо!`))
       .catch(e => { toast(e.message); D.share("Dewiar — ошибка:\n" + info.crash); });
     // отзыв 17.10: «непонятно, как добавить фото к жалобе» — кнопка «Добавить фото или скриншот» (галерея: свежие — первыми)
-    const pickWire = () => { const f = g("bug-file"); if (f) f.onchange = async () => { const file = f.files && f.files[0]; f.value = ""; if (!file) return;
-        try { bugPick = await shrinkImage(file, 1600); } catch (e) { toast(e.message); return; } g("bug-pickbox").innerHTML = bugPickHtml(); pickWire(); };
-      const x = g("bug-pickx"); if (x) x.onclick = () => { bugPick = ""; g("bug-pickbox").innerHTML = bugPickHtml(); pickWire(); };
-      const im = g("bug-pickimg"); if (im) im.onclick = () => imgView(bugPick); };
+    const pickWire = () => { const f = g("bug-file"); if (f) f.onchange = async () => { const files = [...(f.files || [])]; f.value = ""; if (!files.length) return;
+        for (const file of files.slice(0, BUG_PICKS - bugPick.length)) { try { bugPick.push(await shrinkImage(file, 1600)); } catch (e) { toast(e.message); } }
+        g("bug-pickbox").innerHTML = bugPickHtml(); pickWire(); };
+      g("bug-pickbox").querySelectorAll(".bpk .x").forEach(x => x.onclick = () => { bugPick.splice(+x.dataset.i, 1); g("bug-pickbox").innerHTML = bugPickHtml(); pickWire(); });
+      g("bug-pickbox").querySelectorAll(".bpk img").forEach(im => im.onclick = () => imgView(bugPick[+im.dataset.i])); };
     if (g("bug-pickbox")) pickWire();
     if (g("rep-send")) g("rep-send").onclick = async () => { const b = g("rep-send"), r = g("rep-res"); b.disabled = true; r.className = "res"; r.textContent = "отправляю…";
       try {

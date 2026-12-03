@@ -167,6 +167,20 @@ async function quick(text) {
         return { say: `Напоминание «${x.title}» удалено.` };
       }
     } }
+  // «перенеси напоминание забрать ребёнка на 19:00» — как на компьютере (1.1.33): время цифрами и одно подходящее
+  // напоминание; иначе — модели. У телефона инструмента правки нет — модель снимала и ставила заново (или говорила «готово»)
+  { const mv = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m).replace(/[?!.]+$/, "")
+      .match(/^(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?\s+(?:мо[её]\s+)?(?:напоминание\s+)?(?:(?:про|о|об)\s+)?(.+?)\s+((?:на|в|во|к)\s+.*\d.*)$/);
+    const w = mv ? stems(mv[1]) : [];
+    if (w.length) {
+      const sc = alarmsNow().filter(x => x.kind !== "alarm" && x.kind !== "timer").map(x => [hitOk(x.title, w), x]).sort((a, b) => b[0] - a[0]);
+      const nw = sc.length && sc[0][0] >= 0.5 && !(sc[1] && sc[1][0] === sc[0][0]) ? parseWhen(" " + mv[2].replace(/^на\s+(?=\d)/, "в ") + " ") : null;
+      if (nw && !nw.repeat && nw.at > new Date()) {
+        const x = sc[0][1], y = Object.assign({}, x, { at: nw.at.getTime() });
+        if (examOn()) { remDrop(x.id); EXAM.alarms.push(y); } else { alarmCancelAll(x.id); D.alarmSet(JSON.stringify(y)); syncSoon(); }
+        return { say: `Перенесла: «${x.title}» — ${whenText(nw.at)}.` };
+      }
+    } }
   // «покажи напоминания», «какие у меня напоминания» — открыть и сказать, сколько (модель иногда отвечала «чистый лист»,
   // не посмотрев, — отзыв 11.10)
   { const tq = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m);
@@ -180,7 +194,10 @@ async function quick(text) {
         : `Будильников: ${l.length} — ${l.slice(0, 5).map(x => whenText(new Date(x.at))).join("; ")}.` };
     }
     if (/^(?:(?:покажи|открой|прочитай|какие|что|есть ли)\s+)?(?:у\s+меня\s+)?(?:есть\s+)?(?:мои\s+|все\s+)?(?:напоминани[яй]|будильники)(?:\s+(?:у\s+меня|есть|на\s+сегодня|на\s+завтра))?$/.test(tq)) {
-      const l = alarmsNow().filter(x => x.kind !== "timer").sort((x, y) => x.at - y.at), jobs = (mind().jobs || []).filter(j => !j.paused);   // таймеры — «сколько осталось»
+      const dk = (tq.match(/на\s+(сегодня|завтра)/) || [])[1], d0 = new Date(); d0.setHours(0, 0, 0, 0); if (dk === "завтра") d0.setDate(d0.getDate() + 1);
+      // 03.12: «на завтра» — только завтрашние (было: все); таймеры — «сколько осталось»
+      const l = alarmsNow().filter(x => x.kind !== "timer" && (!dk || (x.at >= +d0 && x.at < +d0 + 864e5))).sort((x, y) => x.at - y.at), jobs = dk ? [] : (mind().jobs || []).filter(j => !j.paused);
+      if (dk && !l.length) return { say: `На ${dk} напоминаний нет.` };
       setTimeout(() => { openSheet("#sh-day"); dayTab = "rem"; $$("#day-tabs button").forEach(x => x.classList.toggle("on", x.dataset.t === "rem")); renderDay(); }, 200);
       if (!l.length && !jobs.length) return { say: "Напоминаний нет. Скажите: «напомни завтра в 9 позвонить маме»." };
       const near = l.length === 1 ? ` ${whenText(new Date(l[0].at))} — ${l[0].title}.` : l.length ? ` Ближайшие: ${l.slice(0, 4).map(x => `${whenText(new Date(x.at))} — ${x.title}`).join("; ")}.` : "";
@@ -264,7 +281,7 @@ async function quick(text) {
   if (/^(выключи|отключи) звук$|^без звука$/.test(t)) { devVolume("mute", 0); return { say: "Звук выключен.", silent: true }; }
   { const tc = timerVoice(t); if (tc) return tc; }        // «сколько осталось?», «добавь минуту», «отмени таймер»
   // 1.1.29: «засеки 5 минут», «таймер на полчаса», «таймер на час» — как на компьютере (уходили модели)
-  if ((m = t.match(/^(?:засеки(?: мне)?|(?:поставь |заведи |запусти )?таймер(?: на)?) (?:(полчаса|полтора часа|час|минуту)|(.+?) (секунд[а-яё]*|минут[а-яё]*|час[а-яё]*))$/))) {
+  if ((m = t.match(/^(?:засеки(?: мне)?|(?:поставь |заведи |запусти )?(?:(?:ещ[её] )(?:один )?|второй |новый )?таймер(?: на)?) (?:(полчаса|полтора часа|час|минуту)|(.+?) (секунд[а-яё]*|минут[а-яё]*|час[а-яё]*))$/))) {
     const one = m[1], n = one ? (/^полч/.test(one) ? 30 : /^полт/.test(one) ? 90 : 1) : wordsNum(m[2]);
     const unit = one ? (/^час/.test(one) ? 3600000 : 60000) : /^сек/.test(m[3]) ? 1000 : /^мин/.test(m[3]) ? 60000 : 3600000;
     if (n != null && n > 0) {
@@ -306,7 +323,10 @@ async function quick(text) {
     // напишет, а если «руки» выключились — подскажет включить (android_hands, №529)
     if (!(m[1] && typeof D.handsState === "function" && D.handsState() !== "none"))
       return { say: await sendTo(msgApp(m[2]), m[3].trim().replace(/^(?:что|чтобы)\s+/i, ""), m[1] || "") };
-  if (relAsk && Date.now() - relAsk.at < 90000 && t.split(/\s+/).length <= 5 && !/^(?:нет|не надо|отмена|не звони)/.test(t)) {
+  // 03.12: после «Как мама записана?» следующая короткая просьба («напиши маме что я опоздаю», «какая погода») — это не
+  // имя из контактов: ответом считаем только не команду и не вопрос
+  if (relAsk && Date.now() - relAsk.at < 90000 && t.split(/\s+/).length <= 5 && !/^(?:нет|не надо|отмена|не звони)/.test(t)
+      && !/^(?:напиши|отправь|скинь|перешли|напомни|поставь|включи|выключи|открой|запиши|запомни|разбуди|засеки|покажи|найди|какая|какой|какое|какие|сколько|что|где|когда|почему|зачем|как(?!\s+(?:она|он)\s+записан))(?![а-яё])/.test(t)) {
     // ответ на «Как жена записана в контактах?» — звоним и запоминаем
     const rel = relAsk.rel; relAsk = null;
     const name = t.replace(/^(?:она|он)?\s*(?:записан[аоы]?|записана как|записан как|это)\s+/, "").replace(/^(?:позвони(?:ть)?|набери)\s+/, "").trim();

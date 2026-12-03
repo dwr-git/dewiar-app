@@ -101,6 +101,14 @@ ok(e._rem_move_cmd("Лира, перенеси напоминание забра
    and e.said[-1].startswith("Перенесла: «забрать ребёнка» — завтра в 19:00"), f"перенесено: {e.said[-1:]} {its[0]['at']}")
 ok(not e._rem_move_cmd("перенеси напоминание забрать ребёнка на вечер"), "без часа цифрами — модели (она уточнит)")
 ok(not e._rem_move_cmd("перенеси встречу с Игорем на 15:00"), "не нашлось напоминания — модели (может, это календарь)")
+# «поставь ещё один таймер на 5 минут», «отмени таймер на 5 минут» (при двух таймерах — тот, что на 5)
+r = when.parse("поставь ещё один таймер на 5 минут")
+ok(r and r["kind"] == "timer" and 290 <= (r["at"] - datetime.now()).total_seconds() <= 310, f"«ещё один таймер на 5 минут» — таймер: {r and r['at']}")
+ok((when.parse("заведи еще один будильник на 8") or {}).get("kind") == "alarm", "«ещё один будильник на 8» — будильник")
+its = [{"id": "t10", "kind": "timer", "at": iso(now + timedelta(minutes=10)), "text": "Таймер"},
+       {"id": "t5", "kind": "timer", "at": (datetime.now() + timedelta(minutes=4, seconds=50)).isoformat(timespec="seconds"), "text": "Таймер"}]
+e = E(its)
+ok(e._timer_cmd("отмени таймер на 5 минут") and [x["id"] for x in its] == ["t10"], f"«отмени таймер на 5 минут» — снят пятиминутный: {[x['id'] for x in its]}")
 # голосом списки — без двоеточия: «добавь в список покупок хлеб и молоко» уходило модели, «запиши в список дел позвонить маме»
 # становилось заметкой «В список дел позвонить маме»
 from capture import parse as cap  # noqa: E402
@@ -172,6 +180,11 @@ e.radio = Rd({"playing": False, "station": "", "paused": ""})
 ok(not e._playing_cmd("что играет") and not e._playing_cmd("что за погода"), "не играет — решает модель; другое — не сюда")
 its = [dict(x) for x in items]
 e = E(its)
+ok(e._alarm_off_cmd("удали будильник на 8") and any(x["id"] == "a1" for x in its) and e.said[-1].startswith("Будильника на 8 нет. Стоит: завтра в 7:00"),
+   f"«удали будильник на 8», а стоит на 7:00 — ничего не снято, сказано, какой стоит: {e.said[-1:]}")
+ok(e._alarm_off_cmd("удали будильник на 7") and not any(x["id"] == "a1" for x in its), "«удали будильник на 7» — снят")
+its = [dict(x) for x in items]
+e = E(its)
 ok(e._alarm_off_cmd("Лира, отключи будильник") and not any(x["id"] == "a1" for x in its) and "снят" in e.said[-1],
    f"«отключи будильник» — снят (в 1.1.31 «отключи» принималось за имя — и звучал список): {e.said[-1:]}")
 src = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
@@ -214,6 +227,25 @@ with sync_playwright() as p:
     r = pg.evaluate("""async () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 15, 0, 0); addAlarm('Будильник', d, 'alarm');
       const a = await quick('Лира, отключи будильник на 8:15'); return [a && a.say, JSON.parse(D.alarms() || '[]').some(x => x.kind === 'alarm' && new Date(x.at).getHours() === 8)]; }""")
     ok(r[0] and "снят" in r[0] and not r[1], f"телефон: «отключи будильник на 8:15» — снят: {r}")
+    r = pg.evaluate("""async () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(7, 0, 0, 0); const x = addAlarm('Будильник', d, 'alarm');
+      const a = await quick('удали будильник на 9'); const still = JSON.parse(D.alarms() || '[]').some(y => y.id === x.id); cancelAlarm(x.id); return [a && a.say, still]; }""")
+    ok(r[0] and r[0].startswith("Будильника на 9 нет") and r[1], f"телефон: «удали будильник на 9», а стоит на 7 — не снят: {r}")
+    r = pg.evaluate("""async () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(18, 0, 0, 0); addAlarm('забрать ребёнка', d, 'reminder');
+      const a = await quick('Лира, перенеси напоминание забрать ребёнка на завтра в 19:30');
+      const x = JSON.parse(D.alarms() || '[]').filter(y => y.title === 'забрать ребёнка');
+      const b = await quick('перенеси встречу с Игорем на 15:00');
+      return [a && a.say, x.length, x[0] && new Date(x[0].at).getHours(), x[0] && new Date(x[0].at).getMinutes(), b && b.say]; }""")
+    ok(r[0] and r[0].startswith("Перенесла: «забрать ребёнка» — завтра в 19:30") and r[1] == 1 and r[2] == 19 and r[3] == 30 and not r[4],
+       f"телефон: «перенеси напоминание … на завтра в 19:30» — одно, на 19:30; встреча не из напоминаний — модели: {r}")
+    r = pg.evaluate("""async () => { const a = await quick('какие у меня напоминания на завтра');
+      relAsk = { rel: 'mom', at: Date.now() }; const b = await quick('напиши маме что я опоздаю'); const c = relAsk; relAsk = null;
+      return [a && a.say, b && b.say, !!c]; }""")
+    ok(r[0] and "Позвонить врачу" not in r[0] and ("завтра" in r[0] or r[0].startswith("На завтра")), f"телефон: «напоминания на завтра» — только завтрашние: {r[0]!r}")
+    ok(not (r[1] or "").startswith("Не нашёл"), f"телефон: после «как мама записана?» просьба «напиши маме…» — не имя контакта: {r[1]!r}")
+    r = pg.evaluate("""async () => { const say = async (q) => { const a = await quick(q); return a && a.say; };
+      const a = await say('поставь таймер на 10 минут'), b = await say('поставь ещё один таймер на 5 минут'), c = await say('отмени таймер на 5 минут');
+      const l = JSON.parse(D.alarms() || '[]').filter(x => x.kind === 'timer').map(x => x.title); await say('отмени все таймеры'); return [b, c, l]; }""")
+    ok(r[0] == "Таймер на 5 минут." and r[1] == "Таймер отменён." and r[2] == ["Таймер на 10 минут"], f"телефон: «ещё один таймер на 5», «отмени таймер на 5 минут» — тот самый: {r}")
     r = pg.evaluate("""async () => { addAlarm('позвонить врачу', new Date(Date.now() + 7200e3), 'reminder');
       const a = await quick('удали напоминание позвонить врачу');
       return [a && a.say, JSON.parse(D.alarms() || '[]').some(x => x.title === 'позвонить врачу'), (doneStats().today || 0)]; }""")

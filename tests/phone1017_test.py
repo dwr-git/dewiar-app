@@ -58,14 +58,36 @@ with sync_playwright() as p:
     has = pg.evaluate("() => !!document.querySelector('#bug-file') && document.querySelector('#bug-pickbox').textContent.includes('Добавить фото или скриншот')")
     ok(has, "в «Сообщить о проблеме» — понятная кнопка «Добавить фото или скриншот»")
     pg.set_input_files("#bug-file", str(tmp / "shot.png")); pg.wait_for_timeout(600)
-    ok(pg.evaluate("() => !!document.querySelector('#bug-pickimg') && bugPick.startsWith('data:image/jpeg')"), "выбрали фото — оно видно в форме")
+    ok(pg.evaluate("() => document.querySelectorAll('#bug-pickbox .bpk img').length === 1 && bugPick.length === 1 && bugPick[0].startsWith('data:image/jpeg')"),
+       "выбрали фото — оно видно в форме")
+    # №1287 (03.12): «увеличить количество изображений» — до 4 фото (и снимок экрана — пятым), каждое отдельным снимком
+    pg.set_input_files("#bug-file", [str(tmp / "shot.png"), str(tmp / "shot.png"), str(tmp / "shot.png"), str(tmp / "shot.png")]); pg.wait_for_timeout(900)
+    ok(pg.evaluate("() => bugPick.length === 4 && document.querySelectorAll('#bug-pickbox .bpk').length === 4 && !document.querySelector('#bug-file')"),
+       "ещё фото — до четырёх, потом кнопки «Добавить» нет")
+    pg.click("#bug-pickbox .bpk .x[data-i='1']"); pg.wait_for_timeout(200)
+    ok(pg.evaluate("() => bugPick.length === 3 && !!document.querySelector('#bug-file')"), "× убирает одно фото, кнопка «Добавить ещё» вернулась")
     sent = pg.evaluate("""async () => { window._sent = null; window.reportSend = async (note, a, via, o) => { _sent = o; return { id: 7, secret: 's', base: 'x' }; };
-        const d = await complaintSend('Не видно кнопку', '', false, 'кнопкой'); return [d.id, (_sent.shot || '').slice(0, 22), bugPick]; }""")
-    ok(sent[0] == 7 and sent[1] == "data:image/jpeg;base64" and sent[2] == "", f"жалоба уходит с фото, после отправки фото снято: {sent[:2]}")
+        const d = await complaintSend('Не видно кнопку', '', false, 'кнопкой'); return [d.id, (_sent.shot || '').slice(0, 22), (_sent.shots || []).length, bugPick.length]; }""")
+    ok(sent[0] == 7 and sent[1] == "data:image/jpeg;base64" and sent[2] == 2 and sent[3] == 0, f"жалоба уходит со всеми фото (первое и ещё 2), после отправки сняты: {sent}")
     both = pg.evaluate("""async () => { const c = document.createElement('canvas'); c.width = 200; c.height = 400; bugSnap = { ts: Date.now(), b64: c.toDataURL('image/jpeg').split(',')[1] };
-        bugPick = c.toDataURL('image/jpeg'); await complaintSend('Две картинки', '', true, 'кнопкой');
-        const im = new Image(); await new Promise(r => { im.onload = r; im.src = _sent.shot; }); return [im.width > im.height, bugSnap === null]; }""")
-    ok(both == [True, True], f"фото и снимок экрана — одной картинкой рядом: {both}")
+        bugPick = [c.toDataURL('image/jpeg')]; await complaintSend('Две картинки', '', true, 'кнопкой'); return [(_sent.shots || []).length, bugSnap === null]; }""")
+    ok(both == [1, True], f"фото и снимок экрана — двумя снимками: {both}")
+
+    # ---------- №1288 (03.12): «Сменить модель» — список моделей сервиса, выбор одним касанием с проверкой ----------
+    pg.evaluate("""() => { S.llm = Object.assign({}, DEF.llm, { kind: 'openai', name: 'Gemini', base_url: 'https://g.example/v1', api_key: 'k', model: 'gemini-a' }); saveS();
+      window._h = window.http; window.http = async (m, u, o) => /\/models$/.test(u) ? { status: 200, body: JSON.stringify({ data: [{ id: 'models/gemini-a' }, { id: 'models/gemini-b' }, { id: 'models/imagen-3' }] }) } : _h(m, u, o);
+      window._ls = window.llmStream; window._bad = ''; window.llmStream = async () => { if (S.llm.model === _bad) throw new Error('404'); return { text: 'готово' }; };
+      openSettings('brain'); }""")
+    pg.wait_for_timeout(400)
+    pg.click("#br-model"); pg.wait_for_timeout(500)
+    ms = pg.evaluate("() => [...document.querySelectorAll('#br-models .brm')].map(b => b.dataset.m)")
+    ok(ms == ["gemini-a", "gemini-b"], f"«Сменить модель» — модели сервиса без «models/» и не для разговора (imagen): {ms}")
+    pg.click("#br-models .brm[data-m='gemini-b']"); pg.wait_for_timeout(400)
+    ok(pg.evaluate("() => S.llm.model") == "gemini-b" and "думает gemini-b" in pg.inner_text("#br-res"), "выбрали — проверено и думает ею")
+    pg.wait_for_timeout(1300); pg.evaluate("() => { _bad = 'gemini-a'; }"); pg.click("#br-model"); pg.wait_for_timeout(500)
+    pg.click("#br-models .brm[data-m='gemini-a']"); pg.wait_for_timeout(400)
+    ok(pg.evaluate("() => S.llm.model") == "gemini-b" and "не ответила" in pg.inner_text("#br-res"), "не ответила — осталась прежняя")
+    pg.evaluate("() => { window.http = _h; window.llmStream = _ls; }")
 
     # ---------- «[Действие: calendar_list]» — вызов, а не текст ----------
     c = pg.evaluate("() => [bareCalls('[Действие: calendar_list]', new Set(['calendar_list'])), bareCalls('[Действие: launch_rocket]', new Set(['calendar_list'])), bareCalls('[Action: weather {\"city\": \"Минск\"}]', new Set(['weather']))]")

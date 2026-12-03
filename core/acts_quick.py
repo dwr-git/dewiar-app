@@ -406,8 +406,22 @@ class QuickMixin:
             self.reminders.update(x["id"], {"at": new_at.replace(microsecond=0).isoformat(timespec="seconds")})
             self._say_quick(f"Добавил {dur(sec, True)}. Теперь осталось {dur(left(dict(x, at=new_at.isoformat())))}.", text, via)
             return True
-        if re.fullmatch(r"(?:отмени|выключи|останови|убери|сбрось|удали)(?: все)? таймер[а-я]*", t):
+        mc = re.fullmatch(r"(?:отмени|выключи|останови|убери|сбрось|удали)(?: все)? таймер[а-я]*(?: на (?P<d>.+))?", t)
+        if mc:
             gone = timers if " все " in f" {t} " or len(timers) == 1 else timers[:1]
+            if mc.group("d") and len(timers) > 1 and " все " not in f" {t} ":
+                # 03.12: «отмени таймер на 5 минут» при двух таймерах — тот, что ставили на 5 минут (осталось не больше и ближе всех)
+                from when import _norm
+                dm = re.fullmatch(r"(\d+|пол)\s*(час|минут|секунд)\w*|(полчаса|минуту|час)", _norm(mc.group("d")).strip())
+                if not dm:
+                    return False
+                if dm.group(3):
+                    sec = {"полчаса": 1800, "минуту": 60, "час": 3600}[dm.group(3)]
+                else:
+                    n = 0.5 if dm.group(1) == "пол" else int(dm.group(1))
+                    sec = int(n * {"час": 3600, "минут": 60, "секунд": 1}[dm.group(2)])
+                fit = sorted((x for x in timers if left(x) <= sec + 5), key=lambda x: sec - left(x))
+                gone = fit[:1] or [min(timers, key=lambda x: abs(left(x) - sec))]
             for x in gone:
                 self.reminders.remove(x["id"])
             self._say_quick("Таймер отменён." if len(gone) == 1 else f"Отменил таймеры: {len(gone)}.", text, via)
@@ -481,12 +495,22 @@ class QuickMixin:
         if not alarms:
             return False
         gone = alarms
-        if not m.group("all") and len(alarms) > 1:
-            w = m.group("when") or ""
-            hh = re.search(r"\b(\d{1,2})(?::(\d{2}))?\b", w)
-            pick = [x for x in alarms if hh and x["at"][11:13].lstrip("0") == hh.group(1).lstrip("0")] if hh else []
-            gone = pick[:1] or alarms[:1]                # сказали время — тот; нет — ближайший
         from when import human
+        w = m.group("when") or ""
+        hh = re.search(r"\b(\d{1,2})(?::(\d{2}))?\b", w)
+        if not m.group("all") and (len(alarms) > 1 or hh):
+            pick = [x for x in alarms if hh and int(x["at"][11:13]) % 12 == int(hh.group(1)) % 12
+                    and (not hh.group(2) or x["at"][14:16] == hh.group(2))] if hh else []
+            if hh and not pick:
+                # 03.12: «удали будильник на 8», а стоит только на 7:00, — снимался 7:00 (ближайший). Названо время, а
+                # такого нет — ничего не снимаем, говорим, какие есть
+                try:
+                    have = "; ".join(human(datetime.fromisoformat(x["at"])) for x in alarms[:4])
+                except (KeyError, ValueError):
+                    have = ""
+                self._say_quick(f"Будильника на {hh.group(0)} нет." + (f" Стоят: {have}." if len(alarms) > 1 else f" Стоит: {have}." if have else ""), text, via)
+                return True
+            gone = pick[:1] or alarms[:1]                # сказали время — тот; нет — ближайший
         for x in gone:
             self.reminders.remove(x["id"])
         if len(gone) == 1:
