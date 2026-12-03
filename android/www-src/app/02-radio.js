@@ -232,8 +232,21 @@ N.on("http_error", e => { const p = pendingHttp[e.id]; if (p) { delete pendingHt
 /* id записи (заметка, трата, напоминание…): время и случайный хвост — две записи в одну миллисекунду («запиши 5 и 100»
    одной фразой) получали один id и затирали друг друга, а синхронизация теряла их (рецензия 04.11: из 40 трат — 8 id) */
 const uid = (p) => (p || "") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+/* «Где сейчас Лира» (как core/where.py, владелец 03.12): сайт переехал на другой домен — подписанный ключом Android файл
+   where.txt в открытом репозитории называет новый; все запросы к dewiar.pro и его поддоменам идут туда. Проверка — раз в
+   сутки (whereCheck, часть 17); адрес хранится в настройке телефона "where". */
+const WHERE_BASE = "dewiar.pro", WHERE_HEAD = "Dewiar · где сейчас Лира", WHERE_RX = /^(?=.{4,190}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+let whereHost = (() => { try { const w = JSON.parse(D.pref("where") || "{}"); return WHERE_RX.test(w.host || "") && w.host !== WHERE_BASE ? w.host : ""; } catch (e) { return ""; } })();
+function movedUrl(u) {
+  if (!whereHost || !u) return u;
+  const m = /^(\w+:\/\/)([^/:?#]+)(.*)$/s.exec(u);
+  if (!m) return u;
+  const h = m[2].toLowerCase();
+  return h === WHERE_BASE || h.endsWith("." + WHERE_BASE) ? m[1] + h.slice(0, h.length - WHERE_BASE.length) + whereHost + m[3] : u;
+}
 function http(method, url, { headers = {}, body = null, stream = false, onChunk = null, timeout = 120000, signal = null, idle = 0 } = {}) {
   const id = "h" + (++httpN);
+  url = movedUrl(url);
   return new Promise((resolve, reject) => {
     let tm = 0;
     const kick = () => {

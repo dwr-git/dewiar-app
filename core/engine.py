@@ -464,6 +464,12 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
             threading.Thread(target=self._memory_watch, name="memory", daemon=True).start()
         self.mcp.reconcile()
         threading.Thread(target=self.updater.loop, args=(self.stopping,), name="updates", daemon=True).start()
+        # «Где сейчас Лира» (03.12): сайт переехал на другой домен — подписанный файл на GitHub скажет куда (core/where.py)
+        if not os.environ.get("DEWIAR_NO_WHERE"):
+            import net
+            import where
+            from settings import STATE_DIR as _SD
+            threading.Thread(target=where.Watch(_SD, net.set_moved).loop, args=(self.stopping,), name="where", daemon=True).start()
         threading.Thread(target=self.obsidian.loop, args=(self.stopping,), name="obsidian", daemon=True).start()
         threading.Thread(target=self.drive.run, args=(self.stopping,), name="drive", daemon=True).start()
         if self.s.get("sync", "enabled") is not False and not self.wav_input:

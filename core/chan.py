@@ -31,7 +31,8 @@ def relay_url(site_url):
     if os.environ.get("DEWIAR_CHAN_URL"):
         return os.environ["DEWIAR_CHAN_URL"]
     try:
-        u = urlsplit(site_url or "")
+        import net                                    # сайт переехал (where.txt) — канал на новом адресе
+        u = urlsplit(net.moved_url(site_url or ""))
     except ValueError:
         return ""
     if u.scheme not in ("http", "https") or not u.hostname:

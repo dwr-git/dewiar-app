@@ -172,7 +172,15 @@ with sync_playwright() as p:
             ok(pg.evaluate("document.querySelector('#sc-view .sc-np').classList.contains('idle')"), "играет, курсор не трогали 3 с — капсула прячется")
             pg.evaluate("window.FI = 0; const f = Morph.fromImage; Morph.fromImage = (...a) => { FI++; return f(...a); }; 0")
             press(pg, '#sc-view .sc-np [data-s="cover"]'); pg.wait_for_timeout(1500)
-            ok(pg.evaluate("FI") >= 1 and pg.get_attribute('#sc-view .sc-np [data-s="cover"]', "aria-pressed") == "true", "«Обложка»: обложка трека собирается из частиц")
+            ok(pg.get_attribute('#sc-view .sc-np [data-s="cover"]', "aria-pressed") == "true" and pg.evaluate("document.querySelector('#sc-view .sc-viz').classList.contains('on')"),
+               "«Обложка»: обложка в рамке, вокруг эффекты (03.12)")
+            if SHOT: pg.mouse.move(520, 600); pg.wait_for_timeout(600); pg.screenshot(path=SHOT + "/scene-cover-frame.png")
+            for _ in range(12):                              # по кругу до «из частиц» — прежний вид, обложка собирается частицами
+                if "из частиц" in (pg.get_attribute('#sc-view .sc-np [data-s="cover"]', "aria-label") or "").split("(")[0]:
+                    break
+                press(pg, '#sc-view .sc-np [data-s="cover"]'); pg.wait_for_timeout(250)
+            pg.wait_for_timeout(1500)
+            ok(pg.evaluate("FI") >= 1 and not pg.evaluate("document.querySelector('#sc-view .sc-viz').classList.contains('on')"), "«Обложка» → «из частиц»: обложка трека собирается из частиц")
             if SHOT: pg.mouse.move(520, 600); pg.wait_for_timeout(600); pg.screenshot(path=SHOT + "/scene-cover.png")
             press(pg, '#sc-view .sc-np [data-s="plasma"]'); pg.wait_for_timeout(1800)
             ok(pg.evaluate("document.querySelector('#sc-view .sc-plz').classList.contains('on') && document.querySelector('#sc-view').classList.contains('vz')"), "«Плазма» — живой свет вместо частиц (частицы гаснут)")

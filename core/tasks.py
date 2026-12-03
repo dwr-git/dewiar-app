@@ -896,7 +896,7 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
                             r = f"{r}\n\n{Q.LOOP_FINISH}"
                     elif loop == "stop":                           # не послушала LOOP_FINISH — прерываем с ошибкой
                         q["loop_warns"] += 1
-                        t.data["looped"] = True
+                        t.data["looped"] = c["name"]                # какое действие ходило по кругу — в текст ошибки (пакет)
                     t.journal(f"🛠 `{c['name']}` {self._short(json.dumps(c.get('args') or {}, ensure_ascii=False), 200)} → "
                               f"{self._short(r)}")
                     recent = (recent + [(c["name"], json.dumps(c.get("args") or {}, ensure_ascii=False), self._short(r, 300))])[-TB.POLL_EVERY:]
@@ -956,8 +956,12 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
                     t.save()
                     self._emit(t)
                     break
-                if t.data.pop("looped", False):
-                    raise LLMError("застрял: много раз повторил одно и то же действие с тем же результатом. Что уже удалось — "
+                lp = t.data.pop("looped", False)
+                if lp:
+                    # пакет 03.12: «Задача: застрял…» — 70 раз у 20 устройств, а какое действие по кругу — не видно. Имя действия —
+                    # в текст: пакет сгруппирует сбои по нему, и будет ясно, что чинить
+                    act = f" ({lp})" if isinstance(lp, str) else ""
+                    raise LLMError(f"застрял: много раз повторил одно и то же действие{act} с тем же результатом. Что уже удалось — "
                                    "в папке задачи; уточните задачу и запустите снова")
             if t.data.get("finished") and t.data.get("unfinished"):
                 why = t.data["unfinished"]

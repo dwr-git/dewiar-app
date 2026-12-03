@@ -1354,9 +1354,14 @@ let holoOn = true, holoLook = "auto", holoQ = "", holoP = null, holoHost = null;
    где Лира, Стоп и рассказ»). Считается от того, где ответ на самом деле, и пересчитывается, когда карточка ответа растёт. */
 function holoLayout(look) {
   const card = $("card"), cap = $("cap"), orb = $("orb"), bubble = $("bubble");
-  const cr = card.getBoundingClientRect(), orR = orb.getBoundingClientRect(), bub = bubble.getBoundingClientRect();
+  /* размеры на экране (getBoundingClientRect) — в пикселях после масштаба интерфейса (CSS zoom, Ctrl −), а left/width
+     области — до него: при 80 % образ занимал 80 % ширины, справа — пустая полоса (№1292, 03.12). Всё переводим в пиксели
+     карточки: k = её ширина в разметке / на экране */
+  const R0 = card.getBoundingClientRect(), k = R0.width ? card.offsetWidth / R0.width : 1;
+  const sc = (r) => ({ left: r.left * k, top: r.top * k, width: r.width * k, height: r.height * k });
+  const cr = sc(R0), orR = sc(orb.getBoundingClientRect()), bub = sc(bubble.getBoundingClientRect());
   const natTop = bubble.offsetTop;                    // где строка без сдвига: offsetTop не видит transform (сдвиг ещё едет)
-  const capTop = cap.classList.contains("show") ? cap.getBoundingClientRect().top - cr.top : cr.height - 64;
+  const capTop = cap.classList.contains("show") ? sc(cap.getBoundingClientRect()).top - cr.top : cr.height - 64;
   const ox = orR.left + orR.width / 2 - cr.left, oy = orR.top + orR.height / 2 - cr.top;
   const pillTop = capTop - 6 - bub.height, top = 30, bottom = pillTop - 6;
   let box;

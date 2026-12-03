@@ -379,8 +379,21 @@ N.on("http_error", e => { const p = pendingHttp[e.id]; if (p) { delete pendingHt
 /* id записи (заметка, трата, напоминание…): время и случайный хвост — две записи в одну миллисекунду («запиши 5 и 100»
    одной фразой) получали один id и затирали друг друга, а синхронизация теряла их (рецензия 04.11: из 40 трат — 8 id) */
 const uid = (p) => (p || "") + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+/* «Где сейчас Лира» (как core/where.py, владелец 03.12): сайт переехал на другой домен — подписанный ключом Android файл
+   where.txt в открытом репозитории называет новый; все запросы к dewiar.pro и его поддоменам идут туда. Проверка — раз в
+   сутки (whereCheck, часть 17); адрес хранится в настройке телефона "where". */
+const WHERE_BASE = "dewiar.pro", WHERE_HEAD = "Dewiar · где сейчас Лира", WHERE_RX = /^(?=.{4,190}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
+let whereHost = (() => { try { const w = JSON.parse(D.pref("where") || "{}"); return WHERE_RX.test(w.host || "") && w.host !== WHERE_BASE ? w.host : ""; } catch (e) { return ""; } })();
+function movedUrl(u) {
+  if (!whereHost || !u) return u;
+  const m = /^(\w+:\/\/)([^/:?#]+)(.*)$/s.exec(u);
+  if (!m) return u;
+  const h = m[2].toLowerCase();
+  return h === WHERE_BASE || h.endsWith("." + WHERE_BASE) ? m[1] + h.slice(0, h.length - WHERE_BASE.length) + whereHost + m[3] : u;
+}
 function http(method, url, { headers = {}, body = null, stream = false, onChunk = null, timeout = 120000, signal = null, idle = 0 } = {}) {
   const id = "h" + (++httpN);
+  url = movedUrl(url);
   return new Promise((resolve, reject) => {
     let tm = 0;
     const kick = () => {
@@ -1015,7 +1028,7 @@ setInterval(() => cmpTick(15 * 6e4 - 3e4), window.DEWIAR_CMP_EVERY || 15 * 6e4);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) cmpTick(2 * 6e4); });
 /* Прокси только для серверов Dewiar: dewiar.pro, поддомены, свой сайт аккаунта и облака (Java: NetProxy). */
 function proxyHosts(extra) {
-  return [S.account.server, S.accCloud && S.accCloud.base, S.llm.cloud && S.llm.base_url, S.stt.from_account && S.stt.url].concat(extra || [])
+  return [S.account.server, S.accCloud && S.accCloud.base, S.llm.cloud && S.llm.base_url, S.stt.from_account && S.stt.url, whereHost].concat(extra || [])   // whereHost — сайт переехал (02)
     .filter(Boolean).join(",");
 }
 function applyProxy(extra) {
@@ -10981,6 +10994,41 @@ async function tgHandSet(on) {
   if (on) tgHandLater(500); else { clearTimeout(tgHandT); tgHandT = 0; }
 }
 
+/* ---------- «Где сейчас Лира»: подписанный where.txt с GitHub (core/where.py — то же на компьютере) ----------
+   Подпись RSA-SHA256 ключом подписи Android: проверка — степень по модулю (BigInt) и сравнение с ожидаемым блоком;
+   хэш — DewiarCrypto.sha256 (closecrypto.js). Чужой или испорченный файл не значит ничего. */
+const WHERE_URLS = ["https://raw.githubusercontent.com/dwr-git/dewiar-app/main/where.txt", "https://github.com/dwr-git/dewiar-app/raw/main/where.txt"];
+const WHERE_N = BigInt("0xac94e79404bb576c931c6118110a72abbf8ef19f0c13063799c6ec8de5847c85f9165e0e21f95f2b0d48f3de67b2d9f4dab1e18900265db5c2ad5b42bafb2283ca929b8f49f4d4f6562f9d2aee4da632499708c717b0417d015bc5be21afc6c2be95d321036e193191bc3a6f5d003ba27e4cb6bb1d3a97e46706f211866157c426001c2354a56c2fc515f3448eae79064756fdd1ff2a036a96a5a405047728488a2f82d2d9b004b83bf5d013b6cd42fe661e745948aab92abc40381857ade0dc2ab68104fae5c88083db160370e11ae8862398302ff5b1f63065732554303e03651e28d7fefdd0ba7d47b20346a61a89b388138d4661a89f711b3e0004444d7b443eac34600e047f7ca4b7d20d67d34fd02e257400b0506471ad91c0e3aed237a113b36208d40e38b1b551d9d33b5dd35abc9846fd4bd6bc8bca0b93a6459a519c831ee09e47b5cc7d460c8bb48129459df300738c6d3bf84169fdf43f10fb38db91b61f04c25562cd93913dbb676bf6d93cf492a98b47bcdbf08444951624d9");
+function whereParse(text) {
+  const f = {}; String(text || "").replace(/\r/g, "").split("\n").forEach(l => { const i = l.indexOf("="); if (i > 0) f[l.slice(0, i).trim()] = l.slice(i + 1).trim(); });
+  const host = String(f.host || "").toLowerCase(), since = String(f.since || "");
+  if (!WHERE_RX.test(host) || !/^\d{4}-\d{2}-\d{2}$/.test(since) || String(text).indexOf(WHERE_HEAD) < 0 || !window.DewiarCrypto) return null;
+  let sig; try { sig = DewiarCrypto.b64d(f.sig || ""); } catch (e) { return null; }
+  if (sig.length !== 384) return null;
+  let x = BigInt("0x" + [...sig].map(b => b.toString(16).padStart(2, "0")).join("")), r = 1n, e = 65537n;
+  if (x >= WHERE_N) return null;
+  for (; e > 0n; e >>= 1n) { if (e & 1n) r = r * x % WHERE_N; x = x * x % WHERE_N; }
+  const hx = [...DewiarCrypto.sha256(DewiarCrypto.utf8(`${WHERE_HEAD}\nhost=${host}\nsince=${since}\n`))].map(b => b.toString(16).padStart(2, "0")).join("");
+  const want = "0001" + "ff".repeat(384 - 3 - 19 - 32) + "00" + "3031300d060960864801650304020105000420" + hx;
+  return r.toString(16).padStart(768, "0") === want ? { host, since } : null;
+}
+async function whereCheck() {
+  let cur = {}; try { cur = JSON.parse(D.pref("where") || "{}"); } catch (e) { }
+  if (Date.now() / 1000 - (cur.at || 0) < 20 * 3600) return;
+  for (const u of WHERE_URLS) {
+    try {
+      const r = await http("GET", u, { timeout: 15000 }), d = r.status === 200 ? whereParse(r.body) : null;
+      if (!d) continue;
+      if (d.since < (cur.since || "")) return;                       // кэш GitHub старее того, что уже знаем
+      D.setPref("where", JSON.stringify(Object.assign(d, { at: Math.round(Date.now() / 1000) })));
+      const was = whereHost; whereHost = d.host !== WHERE_BASE ? d.host : "";
+      if (was !== whereHost) try { applyProxy(); } catch (e) { }       // прокси Dewiar — и для нового адреса
+      return;
+    } catch (e) { }
+  }
+}
+setTimeout(() => { whereCheck().catch(() => {}); }, 60000);
+setInterval(() => { whereCheck().catch(() => {}); }, 6 * 3600 * 1000);
 /* ---------- мессенджеры: MAX, Telegram, WhatsApp… — текст уходит в приложение, получателя выбирает человек ---------- */
 const MESSENGERS = {
   max: { name: "MAX", pkgs: ["ru.oneme.app"] },

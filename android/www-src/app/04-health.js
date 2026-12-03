@@ -267,7 +267,7 @@ setInterval(() => cmpTick(15 * 6e4 - 3e4), window.DEWIAR_CMP_EVERY || 15 * 6e4);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) cmpTick(2 * 6e4); });
 /* Прокси только для серверов Dewiar: dewiar.pro, поддомены, свой сайт аккаунта и облака (Java: NetProxy). */
 function proxyHosts(extra) {
-  return [S.account.server, S.accCloud && S.accCloud.base, S.llm.cloud && S.llm.base_url, S.stt.from_account && S.stt.url].concat(extra || [])
+  return [S.account.server, S.accCloud && S.accCloud.base, S.llm.cloud && S.llm.base_url, S.stt.from_account && S.stt.url, whereHost].concat(extra || [])   // whereHost — сайт переехал (02)
     .filter(Boolean).join(",");
 }
 function applyProxy(extra) {

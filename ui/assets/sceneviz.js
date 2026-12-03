@@ -31,14 +31,26 @@
     const h = !d ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, mx ? d / mx : 0, mx / 255]; };
 
   function Palette() {
-    let now = PALS[0].map(c => c.slice()), goal = PALS[0], key = "", busy = "", cover = null;
+    let now = PALS[0].map(c => c.slice()), goal = PALS[0], key = "", busy = "", cover = null, art = null, artOld = null, artAt = 0;
     function set(p) { goal = p.map(c => c.slice()); }
+    /* для «Обложки» (владелец 03.12, 13:54): квадрат обложки 512 (середина, без растяжения) и крошечная копия 8×8 —
+       растянутая на весь экран, она даёт мягкое свечение цветами обложки без дорогого размытия */
+    function prep(im) {
+      try {
+        const w = im.naturalWidth, h = im.naturalHeight, s = Math.min(w, h), c = document.createElement("canvas"); c.width = c.height = 512;
+        c.getContext("2d").drawImage(im, (w - s) / 2, (h - s) / 2, s, s, 0, 0, 512, 512);
+        const b = document.createElement("canvas"); b.width = b.height = 8; b.getContext("2d").drawImage(c, 0, 0, 8, 8);
+        return { im: c, amb: b };
+      } catch (e) { return null; }
+    }
+    function swap(a) { artOld = art; art = a; artAt = performance.now(); }
     // три-четыре цвета обложки: насыщенные, разные по оттенку; тёмные поднимаем, чтобы светилось
     function fromArt(src, k) {
       if (busy === src) return; busy = src;
       const im = new Image(); im.crossOrigin = "anonymous";
       im.onload = () => {
-        cover = im;                                         // «кольцо» кладёт обложку в середину
+        if (busy !== src) return;                           // пока грузилась — трек сменился
+        cover = im; swap(prep(im));                         // «кольцо» кладёт обложку в середину, «Обложка» — в рамку
         try {
           const c = document.createElement("canvas"); c.width = c.height = 20; const g = c.getContext("2d"); g.drawImage(im, 0, 0, 20, 20);
           const d = g.getImageData(0, 0, 20, 20).data, px = [];
@@ -52,17 +64,19 @@
           set(P);
         } catch (e) { set(PALS[hash(k || src) % PALS.length]); }
       };
-      im.onerror = () => set(PALS[hash(k || src) % PALS.length]);
+      im.onerror = () => { if (busy !== src) return; cover = null; if (art) swap(null); set(PALS[hash(k || src) % PALS.length]); };
       im.src = src;
     }
     return {
-      // трек сменился: обложка — её цвета, нет обложки — свой набор по названию (у каждого трека свой)
-      track(art, title) {
-        const k = (art || "") + "|" + (title || ""); if (k === key) return; key = k;
-        cover = null;
-        if (art) fromArt(art, title); else set(PALS[hash(title || String(Date.now())) % PALS.length]);
+      // трек сменился: обложка — её цвета, нет обложки — свой набор по названию (у каждого трека свой). Прошлая обложка
+      // держится, пока не загрузилась новая, — и сменяется плавно, без пустого кадра
+      track(a, title) {
+        const k = (a || "") + "|" + (title || ""); if (k === key) return; key = k;
+        if (a) fromArt(a, title);
+        else { busy = ""; cover = null; if (art) swap(null); set(PALS[hash(title || String(Date.now())) % PALS.length]); }
       },
       get cover() { return cover; },
+      get art() { return art; }, get artOld() { return artOld; }, get artAt() { return artAt; },
       shuffle() { set(PALS[Math.floor(Math.random() * PALS.length)]); },
       tick(k) { for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) now[i][j] += (goal[i][j] - now[i][j]) * (k || 0.03); },
       get now() { return now; },
@@ -166,6 +180,9 @@ void main(){
     flow: "поток", tunnel: "тоннель", retro: "ретро", spiro: "спирограф", fireworks: "салют" }, SK = Object.keys(STYLES);
   // «Сама» их не выбирает — только кнопкой по кругу (02.12, 15:37, про «огоньки»: «быстро надоедает»)
   const NO_AUTO = new Set(["led"]);
+  // «Обложка» — обложка в рамке, вокруг эффект (03.12); «из частиц» — прежний вид сцены, только кнопкой
+  const COVERS = { still: "просто обложка", halo: "круги", edge: "квадрат", hex: "соты", orbit: "орбиты", liquid: "капля", dots: "точки",
+    petals: "цветок", neon: "неон", echo: "эхо", dust: "из частиц" }, CK = Object.keys(COVERS), NO_AUTO_C = new Set(["dust"]);
   const N = 40;                                       // полос спектра (ядро отдаёт fine — 40; старое — 8, растягиваем)
   const LED = [[150, 235, 60], [255, 205, 50], [255, 72, 48]];
 
@@ -630,30 +647,294 @@ void main(){
       }
     });
 
+    /* ---------- «Обложка» (владелец 03.12, 13:54: «понравилась идея — обложка вставлена в круг, а вокруг эффекты… с десяток
+       вариантов, где вокруг круга-квадрата-многоугольника разные эффекты; может быть один — просто обложка с небольшой
+       анимацией… часто обложки очень красивые»): обложка в рамке-фигуре, вокруг — свой эффект под музыку; фон — мягкое
+       свечение цветами самой обложки. Обложки нет (плеер не отдаёт) — пластинка в цветах трека. ---------- */
+    let cst = "halo", cprev = "", cFade = 0, cAt = performance.now(), cMan = 0, shown = "";
+    try { const s = localStorage.getItem("dw.scene.cover"); if (COVERS[s]) cst = s; } catch (e) { }
+    const ripples = [], orbs = []; let ripBeat = 0, ripAt = 0;
+    // фигура рамки: круг, скруглённый квадрат, многоугольник (n углов); rot — поворот
+    function shp(kind, cx, cy, r, rot) {
+      g.beginPath();
+      if (kind === "circle") { g.arc(cx, cy, r, 0, TAU); return; }
+      const n = kind === "square" ? 4 : kind === "hex" ? 6 : 8, a0 = (rot || 0) + (kind === "square" ? Math.PI / 4 : kind === "hex" ? -Math.PI / 2 : Math.PI / 8);
+      const R = kind === "square" ? r * Math.SQRT2 : r / Math.cos(Math.PI / n), q = kind === "square" ? r * 0.1 : r * 0.05;   // r — до середины стороны
+      const P = []; for (let i = 0; i < n; i++) P.push([cx + Math.cos(a0 + i / n * TAU) * R, cy + Math.sin(a0 + i / n * TAU) * R]);
+      const mid = (i) => [(P[i][0] + P[(i + 1) % n][0]) / 2, (P[i][1] + P[(i + 1) % n][1]) / 2];
+      const m0 = mid(n - 1); g.moveTo(m0[0], m0[1]);
+      for (let i = 0; i < n; i++) { const m = mid(i); g.arcTo(P[i][0], P[i][1], m[0], m[1], q); }
+      g.closePath();
+    }
+    // точка на контуре фигуры: f 0…1 по кругу (для лучей, огоньков и бегущего света); n — наружу
+    function onShape(kind, cx, cy, r, rot, f) {
+      const an = (rot || 0) - Math.PI / 2 + f * TAU, c = Math.cos(an), s = Math.sin(an);
+      if (kind === "circle") return [cx + c * r, cy + s * r, c, s];
+      const n = kind === "square" ? 4 : kind === "hex" ? 6 : 8, a0 = (rot || 0) + (kind === "square" ? 0 : kind === "hex" ? -Math.PI / 2 + Math.PI / 6 : 0);
+      const seg = TAU / n, k = Math.round(((an - a0) / seg)), nx = Math.cos(a0 + k * seg), ny = Math.sin(a0 + k * seg), d = r / Math.max(0.2, c * nx + s * ny);
+      return [cx + c * d, cy + s * d, nx, ny];
+    }
+    // обложка в фигуре: прошлая плавно уступает новой; нет обложки — пластинка в цветах трека с дорожками
+    function drawArt(kind, cx, cy, r, a, rot, spin, flat) {
+      const A = pal.art, O = pal.artOld, e = clamp((performance.now() - pal.artAt) / 1100, 0, 1), d = kind === "circle" ? r : kind === "square" ? r * 1.02 : r / Math.cos(Math.PI / (kind === "hex" ? 6 : 8));
+      g.save(); g.globalCompositeOperation = "source-over";
+      const sh = g.createRadialGradient(cx, cy + r * 0.12, r * 0.7, cx, cy + r * 0.12, r * 1.5);           // тень под обложкой
+      sh.addColorStop(0, "rgba(0,0,0,.5)"); sh.addColorStop(1, "rgba(0,0,0,0)"); g.globalAlpha = a; g.fillStyle = sh; if (!flat) g.fillRect(cx - r * 1.6, cy - r * 1.4, r * 3.2, r * 3.2);
+      shp(kind, cx, cy, r, rot); g.clip();
+      const one = (X, al) => {
+        g.globalAlpha = a * al;
+        if (X) { g.save(); g.translate(cx, cy); g.rotate(spin || 0); g.drawImage(X.im, -d, -d, d * 2, d * 2); g.restore(); return; }
+        const lb = g.createRadialGradient(cx - r * 0.3, cy - r * 0.35, 0, cx, cy, r * 1.2);
+        lb.addColorStop(0, pal.rgb(3, 1, 0.1)); lb.addColorStop(0.45, pal.rgb(1, 1, 0)); lb.addColorStop(1, pal.rgb(0, 1, 0)); g.fillStyle = lb; g.fillRect(cx - d, cy - d, d * 2, d * 2);
+        g.strokeStyle = "rgba(0,0,0,.18)"; g.lineWidth = 1; g.beginPath(); for (let i = 3; i < 12; i++) { g.moveTo(cx + r * i / 12, cy); g.arc(cx, cy, r * i / 12, 0, TAU); } g.stroke();
+        g.fillStyle = "rgba(255,255,255,.85)"; g.beginPath(); g.arc(cx, cy, r * 0.06, 0, TAU); g.fill();
+      };
+      if (e < 1) one(O, 1);
+      one(A, e);
+      g.restore();
+    }
+    // контур фигуры тонкой светлой линией
+    function rim(kind, cx, cy, r, a, rot, col, w) { shp(kind, cx, cy, r, rot); g.globalCompositeOperation = "lighter"; glowStroke(w || 1.4, col || pal.rgb(3, 1, 0.5), pal.rgb(1, 0.8, 0.2), a * 0.8, 3.2); }
+    // фон «Обложки»: мягкое свечение цветами обложки поверх общего градиента и затемнение к краям
+    function ambient(W, H, a) {
+      const A = pal.art, O = pal.artOld, e = clamp((performance.now() - pal.artAt) / 1100, 0, 1), s = Math.max(W, H) * 1.25, x = (W - s) / 2, y = (H - s) / 2 - H * 0.04;
+      g.globalCompositeOperation = "source-over"; g.imageSmoothingEnabled = true;
+      if (O && e < 1) { g.globalAlpha = a * 0.5 * (1 - e); g.drawImage(O.amb, x, y, s, s); }
+      if (A) { g.globalAlpha = a * 0.5 * e; g.drawImage(A.amb, x, y, s, s); }
+      const v = g.createRadialGradient(W / 2, H * 0.46, Math.min(W, H) * 0.25, W / 2, H * 0.46, Math.max(W, H) * 0.75);
+      v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.55)"); g.globalAlpha = a; g.fillStyle = v; g.fillRect(0, 0, W, H);
+    }
+    const ctr = (W, H) => [W / 2, H * 0.46, Math.min(W, H)];
+    const C = {
+      // просто обложка: чуть парит и дышит басом, по ней изредка проходит блик, снизу — отражение
+      still(W, H, a) {
+        const [cx, cy0, m] = ctr(W, H), cy = cy0 - m * 0.02 + Math.sin(T * 0.35) * m * 0.008, r = m * 0.25 * (1 + bass * 0.02);
+        tips = [];
+        const y0 = cy + r * 1.03, hh = r * 0.6, K = 8;                                                                      // отражение тает книзу
+        for (let i = 0; i < K; i++) {
+          g.save(); g.beginPath(); g.rect(cx - r * 1.2, y0 + hh * i / K, r * 2.4, hh / K + 0.5); g.clip();
+          g.translate(0, y0 * 2); g.scale(1, -1); drawArt("square", cx, cy + r * 0.03, r, a * 0.2 * Math.pow(1 - i / K, 1.6), 0, 0, true); g.restore();
+        }
+        drawArt("square", cx, cy, r, a, 0, 0);
+        const ph = (T * 0.09) % 1, sx = cx - r * 2.2 + ph * r * 4.4;                                                         // блик
+        if (ph < 0.6) { g.save(); shp("square", cx, cy, r); g.clip(); const bl = g.createLinearGradient(sx - r * 0.5, cy - r, sx + r * 0.5, cy + r);
+          bl.addColorStop(0, "rgba(255,255,255,0)"); bl.addColorStop(0.5, "rgba(255,255,255,.16)"); bl.addColorStop(1, "rgba(255,255,255,0)");
+          g.globalCompositeOperation = "lighter"; g.globalAlpha = a; g.fillStyle = bl; g.fillRect(cx - r, cy - r, r * 2, r * 2); g.restore(); }
+        rim("square", cx, cy, r, a * 0.35, 0, "rgba(255,255,255,.5)", 1);
+      },
+      // круги: пластинка вращается, на каждый удар баса — светящаяся волна расходится кругами
+      halo(W, H, a) {
+        const [cx, cy, m] = ctr(W, H), r = m * 0.2 * (1 + bass * 0.04), now = performance.now();
+        if (beatAt !== ripBeat) { ripBeat = beatAt; ripples.push({ t: now, c: Math.floor(Math.random() * 4), w: 1 + thump * 2 }); }
+        if (now - ripAt > (playing ? 1400 : 2600)) { ripAt = now; ripples.push({ t: now, c: ripples.length % 4, w: 0.8 }); }
+        g.globalCompositeOperation = "lighter"; tips = [];
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const p = ripples[i], k = (now - p.t) / 2600; if (k >= 1) { ripples.splice(i, 1); continue; }
+          const rr = r * (1.04 + k * 1.9), al = (1 - k) * (1 - k);
+          g.beginPath(); g.arc(cx, cy, rr, 0, TAU); glowStroke(1.2 + p.w * (1 - k) * 1.6, pal.rgb(p.c, 1, 0.4), pal.rgb(p.c, 0.8, 0.2), a * al * 0.8, 4);
+        }
+        const gl = g.createRadialGradient(cx, cy, r * 0.9, cx, cy, r * 1.5); gl.addColorStop(0, pal.rgb(1, 0.35 + bass * 0.3, 0.3)); gl.addColorStop(1, pal.rgb(0, 0, 0));
+        g.globalAlpha = a; g.fillStyle = gl; g.fillRect(cx - r * 1.5, cy - r * 1.5, r * 3, r * 3);
+        drawArt("circle", cx, cy, r, a, 0, T * 0.05);
+        rim("circle", cx, cy, r, a, 0);
+        for (let i = 0; i < 12; i++) { const an = i / 12 * TAU; tips.push({ x: cx + Math.cos(an) * r, y: cy + Math.sin(an) * r, dx: Math.cos(an) * 1.2, dy: Math.sin(an) * 1.2 }); }
+      },
+      // квадрат: спектр лучами со всех четырёх сторон, бас — в середине каждой стороны
+      edge(W, H, a) {
+        const [cx, cy, m] = ctr(W, H), r = m * 0.18 * (1 + bass * 0.03), L = m * 0.13, n = 22;
+        tips = [];
+        const gr = g.createRadialGradient(cx, cy, r, cx, cy, r + L * 1.4); gr.addColorStop(0, pal.rgb(0, 1, 0.15)); gr.addColorStop(0.5, pal.rgb(1, 1, 0.25)); gr.addColorStop(1, pal.rgb(3, 1, 0.4));
+        g.globalCompositeOperation = "lighter"; g.lineCap = "round"; g.beginPath();
+        for (let sd = 0; sd < 4; sd++) {
+          const an = sd * Math.PI / 2 - Math.PI / 2, nx = Math.cos(an), ny = Math.sin(an), tx = -ny, ty = nx;
+          for (let i = 0; i < n; i++) {
+            const u = (i + 0.5) / n * 2 - 1, v = Math.max(0.03, val(Math.abs(u) * 0.95)), x = cx + nx * (r + 8) + tx * u * r * 0.92, y = cy + ny * (r + 8) + ty * u * r * 0.92;
+            g.moveTo(x, y); g.lineTo(x + nx * v * L, y + ny * v * L); if (i % 3 === 1) tips.push({ x: x + nx * v * L, y: y + ny * v * L, dx: nx * 1.3, dy: ny * 1.3 });
+          }
+        }
+        glowStroke(clamp(r * 1.84 / n * 0.4, 2, 7), gr, gr, a, 2.6);
+        drawArt("square", cx, cy, r, a, 0, 0);
+        rim("square", cx, cy, r, a * 0.6, 0);
+      },
+      // соты: шестиугольник, вокруг — его отзвуки из недавнего прошлого расходятся и поворачиваются, в углах — огоньки
+      hex(W, H, a) {
+        const [cx, cy, m] = ctr(W, H), r = m * 0.19 * (1 + bass * 0.03);
+        g.globalCompositeOperation = "lighter"; tips = [];
+        for (let k = 6; k >= 1; k--) {
+          const src = hist[Math.min(hist.length - 1, k * 2)] || sm; let e = 0; for (let i = 0; i < 16; i++) e += src[i]; e /= 16;
+          const rr = r * (1 + k * 0.17 + e * 0.22), rot = Math.sin(T * 0.13 + k * 0.5) * 0.06 * k, ci = k % 4;
+          shp("hex", cx, cy, rr, rot); glowStroke(1.3, pal.rgb(ci, 1, 0.35), pal.rgb(ci, 0.8, 0.2), a * (0.75 - k * 0.1), 3.4);
+          if (k === 1 || k === 4) for (let i = 0; i < 6; i++) { const an = rot - Math.PI / 2 + i / 6 * TAU, R = rr / Math.cos(Math.PI / 6), x = cx + Math.cos(an) * R, y = cy + Math.sin(an) * R;
+            g.globalAlpha = a * (0.5 + e); g.fillStyle = pal.rgb(3, 1, 0.6); g.beginPath(); g.arc(x, y, 1.6 + e * 3, 0, TAU); g.fill(); tips.push({ x, y, dx: Math.cos(an), dy: Math.sin(an) }); }
+        }
+        drawArt("hex", cx, cy, r, a, 0, 0);
+        rim("hex", cx, cy, r, a * 0.7, 0);
+      },
+      // орбиты: три наклонные орбиты, по ним летят огоньки с хвостами — за обложкой и перед ней
+      orbit(W, H, a) {
+        const [cx, cy, m] = ctr(W, H), r = m * 0.16 * (1 + bass * 0.03);
+        if (!orbs.length) for (let i = 0; i < 3 * 26; i++) orbs.push({ o: i % 3, ph: Math.random() * TAU, sp: 0.6 + Math.random() * 0.6, c: Math.floor(Math.random() * 4), t: [] });
+        const O = [[0.25, 1.5, 0.3], [-0.6, 1.75, 0.38], [1.1, 2.0, 0.24]];    // поворот, радиус (в r), наклон (сплющенность)
+        const back = [], front = [];
+        g.globalCompositeOperation = "lighter"; tips = [];
+        O.forEach(([rot, k, fl], i) => { g.save(); g.translate(cx, cy); g.rotate(rot + T * 0.02); g.scale(1, fl); g.beginPath(); g.arc(0, 0, r * k, 0, TAU); g.restore();
+          g.globalAlpha = a * 0.18; g.strokeStyle = pal.rgb(i + 1, 1, 0.4); g.lineWidth = 1; g.stroke(); });
+        for (const p of orbs) {
+          const [rot0, k, fl] = O[p.o], rot = rot0 + T * 0.02; p.ph += 0.004 * p.sp * (1 + energy * 3.5);
+          const v = val(((p.ph / TAU) % 1 + 1) % 1 * 0.9), R = r * k * (1 + v * 0.12), lx = Math.cos(p.ph) * R, ly = Math.sin(p.ph) * R * fl;
+          const x = cx + lx * Math.cos(rot) - ly * Math.sin(rot), y = cy + lx * Math.sin(rot) + ly * Math.cos(rot);
+          p.t.push(x, y); if (p.t.length > 18) p.t.splice(0, 2);
+          (Math.sin(p.ph) < 0 ? back : front).push([p, 1.2 + v * 2.4]);
+          if (Math.random() < 0.05) tips.push({ x, y, dx: (x - cx) / r * 0.5, dy: (y - cy) / r * 0.5 });
+        }
+        const dots = (L) => { for (const [p, s] of L) { const t = p.t, n = t.length;
+          if (n >= 4) { g.beginPath(); g.moveTo(t[0], t[1]); for (let i = 2; i < n; i += 2) g.lineTo(t[i], t[i + 1]); g.globalAlpha = a * 0.3; g.strokeStyle = pal.rgb(p.c, 1, 0.3); g.lineWidth = s * 0.7; g.stroke(); }
+          g.globalAlpha = a * 0.25; g.fillStyle = pal.rgb(p.c, 1, 0.3); g.beginPath(); g.arc(t[n - 2], t[n - 1], s * 2.6, 0, TAU); g.fill();
+          g.globalAlpha = a; g.fillStyle = pal.rgb(p.c, 1, 0.6); g.beginPath(); g.arc(t[n - 2], t[n - 1], s, 0, TAU); g.fill(); } };
+        dots(back);
+        drawArt("circle", cx, cy, r, a, 0, T * 0.04);
+        rim("circle", cx, cy, r, a * 0.7, 0);
+        g.globalCompositeOperation = "lighter"; dots(front);
+      },
+      // капля: вокруг круга — три живых светящихся контура, их выпуклости — спектр
+      liquid(W, H, a) {
+        const [cx, cy, m] = ctr(W, H), r = m * 0.18 * (1 + bass * 0.04), n = 140;
+        g.globalCompositeOperation = "lighter"; tips = [];
+        for (let k = 2; k >= 0; k--) {
+          const src = hist[Math.min(hist.length - 1, k * 3)] || sm, P = [];
+          for (let i = 0; i < n; i++) {
+            const t = i / n, f = Math.min(t, 1 - t) * 2, an = -Math.PI / 2 + t * TAU, v = (lerpA(src, f * 0.9) * 2 + lerpA(src, Math.min(1, f * 0.9 + 0.05)) + lerpA(src, Math.max(0, f * 0.9 - 0.05))) / 4;
+            const rr = r * (1.06 + k * 0.1) + v * m * (0.11 - k * 0.02) + Math.sin(an * 3 + T * (0.7 + k * 0.2) + k * 2) * m * 0.01 + Math.sin(an * 5 - T * 0.5) * m * 0.006;
+            P.push([cx + Math.cos(an) * rr, cy + Math.sin(an) * rr]);
+          }
+          g.beginPath(); g.moveTo((P[n - 1][0] + P[0][0]) / 2, (P[n - 1][1] + P[0][1]) / 2);
+          for (let i = 0; i < n; i++) { const q = P[(i + 1) % n]; g.quadraticCurveTo(P[i][0], P[i][1], (P[i][0] + q[0]) / 2, (P[i][1] + q[1]) / 2); }
+          g.closePath();
+          const ci = [1, 2, 0][k], fg = g.createRadialGradient(cx, cy, r, cx, cy, r * 1.9); fg.addColorStop(0, pal.rgb(ci, 0.22, 0.1)); fg.addColorStop(1, pal.rgb(ci, 0, 0));
+          g.globalAlpha = a * (0.9 - k * 0.2); g.fillStyle = fg; g.fill();
+          glowStroke(1.6 - k * 0.3, pal.rgb(ci, 1, 0.4), pal.rgb(ci, 0.8, 0.2), a * (0.9 - k * 0.22), 3.6);
+          if (!k) for (let i = 0; i < n; i += 10) tips.push({ x: P[i][0], y: P[i][1], dx: (P[i][0] - cx) / r, dy: (P[i][1] - cy) / r });
+        }
+        drawArt("circle", cx, cy, r, a, 0, T * 0.05);
+        rim("circle", cx, cy, r, a * 0.5, 0, "rgba(255,255,255,.6)", 1);
+      },
+      // точки: восьмиугольник, вокруг — кольца точек, точка тем крупнее и ярче, чем громче её полоса; кольца вращаются навстречу
+      dots(W, H, a) {
+        const [cx, cy, m] = ctr(W, H), r = m * 0.18 * (1 + bass * 0.03), rings = 6;
+        g.globalCompositeOperation = "lighter"; tips = [];
+        for (let k = 0; k < rings; k++) {
+          const R = r * 1.2 + k * m * 0.03, cnt = 48 + k * 8, rot = T * 0.05 * (k % 2 ? -1 : 1), src = hist[Math.min(hist.length - 1, k)] || sm, ci = k % 4;
+          for (const pass of [0, 1]) {
+            g.globalAlpha = a * (pass ? 0.95 : 0.2) * (1 - k * 0.1); g.fillStyle = pal.rgb(ci, 1, pass ? 0.5 : 0.2); g.beginPath();
+            for (let i = 0; i < cnt; i++) {
+              const t = i / cnt, f = Math.min(t, 1 - t) * 2, v = lerpA(src, f * 0.92), on = clamp(v * 1.6 - k * 0.14, 0, 1), an = rot - Math.PI / 2 + t * TAU;
+              if (on < 0.05 && pass) continue;
+              const x = cx + Math.cos(an) * R, y = cy + Math.sin(an) * R, s = pass ? 0.6 + on * 2.4 : 1.1 + on * 5;
+              g.moveTo(x + s, y); g.arc(x, y, s, 0, TAU);
+              if (pass && k === 2 && on > 0.5 && i % 4 === 0) tips.push({ x, y, dx: Math.cos(an), dy: Math.sin(an) });
+            }
+            g.fill();
+          }
+        }
+        drawArt("oct", cx, cy, r, a, 0, 0);
+        rim("oct", cx, cy, r, a * 0.7, 0);
+      },
+      // цветок: вокруг круга — лепестки в два слоя, длина — громкость полосы, слегка покачиваются
+      petals(W, H, a) {
+        const [cx, cy, m] = ctr(W, H), r = m * 0.16 * (1 + bass * 0.04);
+        g.globalCompositeOperation = "lighter"; tips = [];
+        for (const [layer, n, off, wk] of [[1, 18, 0.5, 0.2], [0, 18, 0, 0.16]]) {
+          const ci = layer ? 0 : 2, rot = T * 0.03 * (layer ? -1 : 1);
+          for (let i = 0; i < n; i++) {
+            const t = (i + off) / n, f = Math.min(t, 1 - t) * 2, v = val(f * 0.9), an = rot - Math.PI / 2 + t * TAU + Math.sin(T * 0.8 + i) * 0.03;
+            const L = r * (0.35 + layer * 0.15) + v * m * (0.16 + layer * 0.03), w = r * wk * (0.8 + v * 0.5), c = Math.cos(an), s = Math.sin(an), px = -s, py = c;
+            const x0 = cx + c * r * 0.96, y0 = cy + s * r * 0.96, x1 = x0 + c * L, y1 = y0 + s * L;
+            g.beginPath(); g.moveTo(x0, y0);
+            g.bezierCurveTo(x0 + c * L * 0.3 + px * w, y0 + s * L * 0.3 + py * w, x1 - c * L * 0.25 + px * w * 0.5, y1 - s * L * 0.25 + py * w * 0.5, x1, y1);
+            g.bezierCurveTo(x1 - c * L * 0.25 - px * w * 0.5, y1 - s * L * 0.25 - py * w * 0.5, x0 + c * L * 0.3 - px * w, y0 + s * L * 0.3 - py * w, x0, y0);
+            const pg = g.createLinearGradient(x0, y0, x1, y1); pg.addColorStop(0, pal.rgb(ci, 0.05, 0)); pg.addColorStop(0.6, pal.rgb(ci + 1, 0.4 + v * 0.3, 0.2)); pg.addColorStop(1, pal.rgb(3, 0.7, 0.5));
+            g.globalAlpha = a * (layer ? 0.5 : 0.75); g.fillStyle = pg; g.fill();
+            g.globalAlpha = a * (layer ? 0.25 : 0.45); g.strokeStyle = pal.rgb(ci + 1, 1, 0.5); g.lineWidth = 1; g.stroke();
+            if (!layer && v > 0.25) tips.push({ x: x1, y: y1, dx: c, dy: s });
+          }
+        }
+        drawArt("circle", cx, cy, r, a, 0, T * 0.04);
+        rim("circle", cx, cy, r, a * 0.6, 0);
+      },
+      // неон: вокруг квадрата — три неоновые рамки, по каждой бежит огонёк, на сильной доле рамки вспыхивают
+      neon(W, H, a) {
+        const [cx, cy, m] = ctr(W, H), r = m * 0.2 * (1 + bass * 0.02), fl = 0.35 + thump * 0.9;
+        g.globalCompositeOperation = "lighter"; tips = [];
+        for (let k = 0; k < 3; k++) {
+          const rr = r + 10 + k * m * 0.028, ci = k + 1, sp = (k % 2 ? -1 : 1) * (0.05 + energy * 0.12 + k * 0.02), head = ((T * sp + k * 0.33) % 1 + 1) % 1, len = 0.14 + energy * 0.22;
+          shp("square", cx, cy, rr); glowStroke(1.1, pal.rgb(ci, 1, 0.3), pal.rgb(ci, 0.7, 0.2), a * (0.22 + fl * 0.4) * (1 - k * 0.2), 4);
+          g.beginPath();
+          for (let i = 0; i <= 40; i++) { const f = head - len * (1 - i / 40), q = onShape("square", cx, cy, rr, 0, ((f % 1) + 1) % 1); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }
+          glowStroke(2.2, pal.rgb(ci, 1, 0.6), pal.rgb(ci, 1, 0.35), a, 4.5);
+          const q = onShape("square", cx, cy, rr, 0, head); tips.push({ x: q[0], y: q[1], dx: q[2], dy: q[3] });
+          g.globalAlpha = a; g.fillStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.arc(q[0], q[1], 2.2, 0, TAU); g.fill();
+        }
+        drawArt("square", cx, cy, r, a, 0, 0);
+        rim("square", cx, cy, r, a * 0.5, 0, "rgba(255,255,255,.6)", 1);
+      },
+      // эхо: за обложкой — её прозрачные копии веером; на сильной доле расходятся шире
+      echo(W, H, a) {
+        const [cx, cy, m] = ctr(W, H), r = m * 0.21 * (1 + bass * 0.02);
+        tips = [];
+        for (let k = 5; k >= 1; k--) {
+          const s = 1 + k * (0.06 + thump * 0.035 + bass * 0.02), rot = Math.sin(T * 0.23 + k * 0.9) * 0.045 * k, dx = Math.sin(T * 0.17 + k) * m * 0.006 * k;
+          g.save(); g.translate(cx + dx, cy); g.rotate(rot); g.translate(-(cx + dx), -cy);
+          drawArt("square", cx + dx, cy, r * s, a * (0.2 - k * 0.03), 0, 0);
+          g.restore();
+          shp("square", cx + dx, cy, r * s, rot); g.globalCompositeOperation = "lighter"; g.globalAlpha = a * (0.35 - k * 0.05); g.strokeStyle = pal.rgb(k, 1, 0.45); g.lineWidth = 1; g.stroke();
+        }
+        drawArt("square", cx, cy, r, a, 0, 0);
+        rim("square", cx, cy, r, a * 0.5, 0, "rgba(255,255,255,.55)", 1);
+      },
+      // «из частиц» — рисует сцена (Morph), здесь пусто
+      dust() { tips = []; }
+    };
+    function nextCover(manual) {
+      cprev = cst;
+      if (manual) { cst = CK[(CK.indexOf(cprev) + 1) % CK.length]; cMan = performance.now(); try { localStorage.setItem("dw.scene.cover", cst); } catch (e) { } }
+      else { const l = CK.filter(k => k !== cst && !NO_AUTO_C.has(k)); cst = l[Math.floor(Math.random() * l.length)]; }
+      cFade = cAt = performance.now(); kick(); return cst;
+    }
+
     let last = performance.now(), frameMs = 16, qAt = 0; const qOf = {};
     function frame() {
       raf = 0; if (dead) return;
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000), t = (now - t0) / 1000; last = now;
       step(dt); pal.tick(0.02 * Math.min(2, dt * 60));
-      const on = view === "eq", pon = view === "plasma";
+      const on = view === "eq" || view === "cover", pon = view === "plasma", fam = on ? view : shown;
       if (pon && plasma && pz.clientWidth) {
         plasma.draw(t, pal, bass, mid, high, energy, thump);
         if (!plasma.ok) { plasma.lose(); plasma = null; pz.classList.remove("on"); if (onFail) try { onFail("plasma"); } catch (e) { } }
       }
-      if (on || now - offAt < 1600) {
+      if ((on || now - offAt < 1600) && fam) {
+        const cur = fam === "cover" ? cst : style;
         // слабая видеокарта: кадр стабильно дольше 28 мс — этот вид рисуем реже по пикселям (1 → 0,75 → 0,5), не дёргаясь
-        if (on && playing && !fadeAt) { frameMs = frameMs * 0.94 + dt * 1000 * 0.06;
-          if (frameMs > 28 && (qOf[style] || 1) > 0.5 && now - qAt > 2500) { qOf[style] = (qOf[style] || 1) - 0.25; qAt = now; frameMs = 16; } }
-        const dpr = Math.min(2, root.devicePixelRatio || 1) * (qOf[style] || 1), W = cv.clientWidth, H = cv.clientHeight;
+        if (on && playing && !fadeAt && !cFade) { frameMs = frameMs * 0.94 + dt * 1000 * 0.06;
+          if (frameMs > 28 && (qOf[cur] || 1) > 0.5 && now - qAt > 2500) { qOf[cur] = (qOf[cur] || 1) - 0.25; qAt = now; frameMs = 16; } }
+        const dpr = Math.min(2, root.devicePixelRatio || 1) * (qOf[cur] || 1), W = cv.clientWidth, H = cv.clientHeight;
         if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
         backdrop(W, H);
-        const z = 1 + thump * 0.045; g.setTransform(dpr * z, 0, 0, dpr * z, W * dpr * (1 - z) / 2, H * dpr * (1 - z) * 0.47);   // толчок баса
-        // сам меняет вид раз в ~25 с (выбрали руками — держим минуту)
-        if (on && playing && now - styleAt > (now - manualAt < 60000 ? 60000 : 25000)) next(false);
-        const k = fadeAt ? clamp((now - fadeAt) / 1400, 0, 1) : 1, e = k * k * (3 - 2 * k);
-        if (fadeAt && prev && k < 1) { const keep = tips; S[prev](W, H, 1 - e); tips = keep; } else fadeAt = 0;
-        S[style](W, H, fadeAt ? e : 1);
+        if (fam === "cover") ambient(W, H, 1);
+        const z = 1 + thump * (fam === "cover" ? 0.02 : 0.045); g.setTransform(dpr * z, 0, 0, dpr * z, W * dpr * (1 - z) / 2, H * dpr * (1 - z) * 0.47);   // толчок баса
+        if (fam === "cover") {
+          // «Обложка» сама меняет вид раз в ~35 с (выбрали руками — держим минуту)
+          if (on && playing && now - cAt > (now - cMan < 60000 ? 60000 : 35000)) nextCover(false);
+          const k = cFade ? clamp((now - cFade) / 1400, 0, 1) : 1, e = k * k * (3 - 2 * k);
+          if (cFade && cprev && k < 1) { const keep = tips; C[cprev](W, H, 1 - e); tips = keep; } else cFade = 0;
+          C[cst](W, H, cFade ? e : 1);
+        } else {
+          // сам меняет вид раз в ~25 с (выбрали руками — держим минуту)
+          if (on && playing && now - styleAt > (now - manualAt < 60000 ? 60000 : 25000)) next(false);
+          const k = fadeAt ? clamp((now - fadeAt) / 1400, 0, 1) : 1, e = k * k * (3 - 2 * k);
+          if (fadeAt && prev && k < 1) { const keep = tips; S[prev](W, H, 1 - e); tips = keep; } else fadeAt = 0;
+          S[style](W, H, fadeAt ? e : 1);
+        }
         drawSparks(W, H, dt);
         g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
       }
@@ -668,10 +949,12 @@ void main(){
     }
     return {
       view(v) {
-        v = v === "eq" || v === "plasma" ? v : null; if (v === view) return;
-        if (!v || view === "eq") offAt = performance.now();
-        view = v; cv.classList.toggle("on", v === "eq"); pz.classList.toggle("on", v === "plasma" && !!plasma);
+        v = v === "eq" || v === "plasma" || v === "cover" ? v : null; if (v === view) return;
+        if (!v || view === "eq" || view === "cover") offAt = performance.now();
+        if (v === "eq" || v === "cover") { if (shown && shown !== v) offAt = 0; shown = v; }
+        view = v; cv.classList.toggle("on", v === "eq" || v === "cover"); pz.classList.toggle("on", v === "plasma" && !!plasma);
         if (v === "eq") { styleAt = performance.now(); sparks.length = 0; }
+        if (v === "cover") { cAt = performance.now(); sparks.length = 0; ripples.length = 0; }
         kick();
       },
       data(v) { feed(v); if (view) kick(); },
@@ -684,6 +967,11 @@ void main(){
       get plasmaOk() { return !!plasma; },
       styleName: (s) => STYLES[s || style],
       after: (s) => STYLES[SK[(SK.indexOf(s || style) + 1) % SK.length]],
+      // «Обложка»: вид, его имя, следующий по кнопке
+      nextCover(manual) { return nextCover(manual !== false); },
+      get coverStyle() { return cst; },
+      coverName: (s) => COVERS[s || cst],
+      coverAfter: () => COVERS[CK[(CK.indexOf(cst) + 1) % CK.length]],
       pal: () => pal.now.map(c => c.slice()),
       levels: () => ({ bass, mid, high, energy, playing, thump }),
       destroy() { dead = true; if (raf) cancelAnimationFrame(raf); if (plasma) plasma.lose(); pz.remove(); cv.remove(); }
@@ -839,5 +1127,5 @@ void main(){
       cam: { yaw: r() * 2 - 1, pitch: g.pitch, spin: (0.025 + r() * 0.04) * (r() < 0.5 ? -1 : 1) } };
   }
 
-  root.SceneViz = { create, cosmos, STYLES, KINDS: Object.keys(GENS), _gens: GENS };
+  root.SceneViz = { create, cosmos, STYLES, COVERS, KINDS: Object.keys(GENS), _gens: GENS };
 })(typeof window !== "undefined" ? window : globalThis);

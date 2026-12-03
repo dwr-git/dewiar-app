@@ -365,9 +365,57 @@ def host_of(url):
         return ""
 
 
+# «Где сейчас Лира» (core/where.py, владелец 03.12): сайт переехал на другой домен — подписанный файл в открытом репозитории
+# называет новый; все запросы к dewiar.pro и его поддоменам идут туда (тот же путь, те же прокси). "" — живём на dewiar.pro
+_moved = {"host": ""}
+
+
+def set_moved(host=""):
+    """Новый адрес сайта из проверенного where.txt ("" или dewiar.pro — переезда нет)."""
+    h = (host or "").lower().strip(".")
+    _moved["host"] = "" if not h or h in BASE_HOSTS else h
+
+
+def moved():
+    return _moved["host"]
+
+
+def moved_url(url):
+    """https://dewiar.pro/… и https://x.dewiar.pro/… -> тот же путь на новом адресе (без переезда — как было).
+    Для мест мимо httpx: «Канал Лиры» (wss://), urllib."""
+    new = _moved["host"]
+    if not new or not url:
+        return url
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return url
+    h = (u.hostname or "").lower()
+    base = next((b for b in BASE_HOSTS if h == b or h.endswith("." + b)), "")
+    if not base:
+        return url
+    nh = h[: len(h) - len(base)] + new
+    return u._replace(netloc=u.netloc.replace(u.hostname, nh, 1)).geturl()
+
+
+class _Moved(httpx.BaseTransport):
+    """Запрос к dewiar.pro -> на новый адрес сайта (заголовок Host — новый), дальше — как к новому адресу."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    def handle_request(self, request):
+        nu = httpx.URL(moved_url(str(request.url)))
+        headers = [(b"Host", nu.netloc)] + [(k, v) for k, v in request.headers.raw if k.lower() != b"host"]
+        return self.inner.handle_request(httpx.Request(request.method, nu, headers=headers, stream=request.stream, extensions=request.extensions))
+
+    def close(self):
+        self.inner.close()
+
+
 def _hosts(extra):
     """dewiar.pro + дополнительные адреса (ссылки или имена) -> кортеж имён. Свой компьютер через прокси не пускаем."""
-    hosts = list(BASE_HOSTS)
+    hosts = list(BASE_HOSTS) + ([_moved["host"]] if _moved["host"] else [])
     for h in extra or ():
         h = host_of(h) if "/" in (h or "") or ":" in (h or "") else (h or "").lower().strip(".")
         if h and h not in ("localhost", "127.0.0.1", "::1") and h not in hosts:
@@ -659,6 +707,11 @@ def _patched_init(self, *a, **kw):
     if lh:                                            # дома — к папке сайта напрямую (остальное — как выше)
         inner = m.get(f"all://{lh}") or _Plain(kw.get("verify", True), kw.get("cert"), kw.get("trust_env", True))
         m[f"all://{lh}"] = _LanFirst(inner, kw.get("verify", True), kw.get("cert"))
+    mh = _moved["host"] if not off else ""
+    if mh:                                            # сайт переехал: dewiar.pro -> новый адрес тем же путём, что и к нему
+        mv = _Moved(m.get(f"all://{mh}") or _Plain(kw.get("verify", True), kw.get("cert"), kw.get("trust_env", True)))
+        for h in BASE_HOSTS:
+            m[f"all://{h}"] = m[f"all://*.{h}"] = mv
     if kw.get("trust_env", True) and not kw.get("proxy") and "transport" not in kw:
         env = _env_proxies()
         if any(v for v in env.values()):              # прокси системы есть — свои адреса мимо него

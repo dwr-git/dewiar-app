@@ -80,7 +80,7 @@ hb = next(x for x in json.loads((ROOT / "data/holo/library.json").read_text(enco
 ok(not [q for q in hb["shape"]["parts"] if q["type"] == "tube"], "колибри — клюв одно целое с головой, без отдельной «палочки» (02.12)")
 ok("shadowBlur =" not in vz and "setLineDash([1.2" not in vz and "function glowStroke" in vz,
    "эквалайзеры без размытия тени и пунктира (02.12: «подтормаживает, у меня мощный компьютер»): свечение — вторым широким следом")
-ok("qOf[style]" in vz and "frameMs > 28" in vz, "кадр стабильно долгий — вид рисуется реже по пикселям (слабая видеокарта)")
+ok("qOf[cur]" in vz and "frameMs > 28" in vz, "кадр стабильно долгий — вид рисуется реже по пикселям (слабая видеокарта)")
 ok('keyGet("dw.scene.autoOn", "1") === "1"' in sj, "«Сама» — по умолчанию включена")
 ok("wxShow(w)" in sj.split("function autoNext")[1].split("function view")[0], "«Сама» иногда показывает погоду")
 ok("cosmo(" in sj and "VZ.cosmos(" in sj, "«Космос» — генераторы, а не одни и те же картинки")

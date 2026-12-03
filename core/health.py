@@ -348,6 +348,11 @@ class HealthMixin:
         (miss_<kind>) и в журнал промахов STATE_DIR/misses.jsonl (7 дней; просьба и сказанное — по 160 знаков). Из него ночью
         будут «Уроки дня»; сейчас — сколько их и каких."""
         self.health_count("miss_" + str(kind))
+        if kind in ("promise", "fake_call"):                  # и по мозгу, что отвечал (у заглушек проверок — нет счётчика)
+            try:
+                self._qual_miss(3 if kind == "promise" else 4)
+            except AttributeError:
+                pass
         try:
             import json as _json
             from pathlib import Path
@@ -388,6 +393,28 @@ class HealthMixin:
             if len(v) < 40:
                 v.append(round(max(0.0, float(sec)), 1))
 
+    @staticmethod
+    def _qual_kind(rec):
+        """«Где думает» для замера по мозгам: dewiar_main, local, cloud… (как в qual_note)."""
+        kind = str(((rec or {}).get("model") or {}).get("kind") or "?")[:12]
+        srv = str(((rec or {}).get("model") or {}).get("srv") or "")
+        return f"{kind}_{srv}"[:24] if srv else kind
+
+    def _qual_miss(self, i):
+        """План «Качество», шаг 4 (03.12): «пообещала и не сделала» (i=3) и «вызов текстом» (i=4) — по мозгам, в тот же
+        счётчик qual, что и ходы: в пакете 40,8 и 33,6 на 100 — общей цифрой, а у кого из мозгов — не видно."""
+        if self._health_lock is None:
+            return
+        try:
+            from xray import current
+            kind = self._qual_kind(current() or {})
+            with self._health_lock:
+                v = self._h.setdefault("qual", {}).setdefault(kind, [0, 0, 0, 0, 0])
+                v.extend([0] * (5 - len(v)))
+                v[i] += 1
+        except Exception:  # noqa: BLE001
+            log.debug("промах по мозгам", exc_info=True)
+
     def qual_note(self, rec):
         """Шаг 4 плана «Качество» (21.11): качество ответа модели по «где думает» — ходов, сколько поправили проверки ответа
         («✋»: сказала, что сделала, а нет; пообещала; выдумала…), сколько вышли пустыми. Из рентгена хода (xray.on_finish).
@@ -395,14 +422,11 @@ class HealthMixin:
         try:
             if (rec.get("route") or {}).get("kind") != "model" or rec.get("cancelled") or self._health_lock is None:
                 return
-            kind = str((rec.get("model") or {}).get("kind") or "?")[:12]
-            srv = str((rec.get("model") or {}).get("srv") or "")
-            if srv:                                    # облако Dewiar: кто ответил — основной, лёгкий, сервер «Мощностей» (21.11)
-                kind = f"{kind}_{srv}"[:24]
+            kind = self._qual_kind(rec)                # облако Dewiar: кто ответил — основной, лёгкий, сервер «Мощностей» (21.11)
             ans = (rec.get("answer") or {}).get("text") or ""
             with self._health_lock:
                 q = self._h.setdefault("qual", {})
-                v = q.setdefault(kind, [0, 0, 0])
+                v = q.setdefault(kind, [0, 0, 0, 0, 0])
                 v[0] += 1
                 v[1] += 1 if rec.get("checks") else 0
                 v[2] += 0 if ans.strip() else 1

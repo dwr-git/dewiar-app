@@ -105,7 +105,9 @@ class TasksCommands:
                         self.note("")
                     except Exception as e:  # noqa: BLE001
                         log.warning("Голос не скачался: %s", e)
-                self._speak_worker(turn, q, fx_override=a.get("fx"), voice_override=a.get("voice"), force=listen)
+                # №1291 (03.12): «Послушать» в «Персонажах» молчало при «Отвечать текстом» — force был только у «Прослушать»
+                # под ответом. Любая проба голоса — человек сам нажал «послушать»: звучит всегда
+                self._speak_worker(turn, q, fx_override=a.get("fx"), voice_override=a.get("voice"), force=True)
                 with self._turn_lock:
                     if self.turn is turn:
                         self.turn = None

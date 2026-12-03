@@ -38,7 +38,7 @@
     mine: '<rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/>' };
   // «Как это работает» (владелец 30.11, 22:37: «возле „Во весь экран“ — информация, как работает… чтобы было легко понять»)
   const HOW = {
-    music: ["Включите музыку в любом плеере на компьютере или радио Лиры — всё живёт в такт. Внизу — плеер: ⏮ ⏯ ⏭, громкость, ход трека (нажмите — перемотка) и виды: образы, обложка, космос (каждый раз новая галактика, туманность или узор), эквалайзер (шесть видов, меняются сами; ещё нажатие — следующий), плазма в цветах трека и «Сама» — меняет всё под музыку, иногда покажет погоду. Колесо мыши — ближе и дальше, потянуть — повернуть.", "Лира слышит только громкость звука компьютера по частотам — ничего не записывает и никуда не отправляет."],
+    music: ["Включите музыку в любом плеере на компьютере или радио Лиры — всё живёт в такт. Внизу — плеер: ⏮ ⏯ ⏭, громкость, ход трека (нажмите — перемотка) и виды: образы, обложка (в круге, квадрате, сотах — вокруг свои эффекты; ещё нажатие — следующий вид), космос (каждый раз новая галактика, туманность или узор), эквалайзер (шесть видов, меняются сами; ещё нажатие — следующий), плазма в цветах трека и «Сама» — меняет всё под музыку, иногда покажет погоду. Колесо мыши — ближе и дальше, потянуть — повернуть.", "Лира слышит только громкость звука компьютера по частотам — ничего не записывает и никуда не отправляет."],
     radar: ["Самое важное, что «Радар» нашёл за последние дни: каждая новость — образом по смыслу, с заголовком и источником. Между ними — растущая тема надписью из частиц и погода (город — как в «Утре с Лирой»).", "Нажмите на образ или «Читать» — статья откроется в браузере."],
     dream: ["Картины, которые не повторяются: встречи с маленькой историей (кот и луна), образ в своём мире, стайки и превращения — гусеница → кокон → бабочка.", "Меняются сами; «Дальше» — новая сразу."],
     calm: ["Пейзажи без сюжета: звёздное небо, северное сияние, море, снегопад, горы и водопады — один медленно сменяет другой. Хорошо фоном для работы или отдыха.", "Во весь экран — как заставка. Истории с героями — в «Снах»."],
@@ -206,7 +206,7 @@
     // подрежимы «Музыки» (владелец 01.12: «частицы в виде звёзд и вселенных… образов обложек… плазмы — подрежимы») —
     // в той же капсуле, справа: образы (как было), обложка трека из частиц, космос; плазма — фон под любым из них
     const SUB = { img: ["Образы", '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'],
-      cover: ["Обложка трека из частиц", '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r=".6"/>'],
+      cover: ["Обложка", '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r=".6"/>'],
       space: ["Космос", '<circle cx="12" cy="12" r="3.4"/><path d="M3.5 14.5c2.6 2.2 14.4-1.6 17-6.5M17.5 4.5l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5zM5.5 5.5v.01"/>'],
       eq: ["Эквалайзер", '<path d="M4 10v4M8 7v10M12 4.5v15M16 8v8M20 10.5v3"/>'],
       auto: ["Сама — меняет виды под музыку", '<path d="M3.5 7h3.2c2 0 3.2 1 4.3 2.6l2.4 3.8c1.1 1.6 2.3 2.6 4.3 2.6h2.8"/><path d="M3.5 17h3.2c1.6 0 2.7-.7 3.6-1.8M14.6 8.8c.9-1.1 2-1.8 3.6-1.8h2.3"/><path d="M18.2 4.6 20.6 7l-2.4 2.4M18.2 14.6l2.4 2.4-2.4 2.4"/>'],
@@ -294,6 +294,8 @@
       np.querySelectorAll(".sub").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s === "auto" ? autoOn : b.dataset.s === msub)));
       const eb = np.querySelector('.sub[data-s="eq"]'), el = viz ? `${SUB.eq[0]}: ${viz.styleName()}` + (msub === "eq" ? ` (ещё раз — ${viz.after()})` : "") : SUB.eq[0];
       eb.title = el; eb.setAttribute("aria-label", el);
+      const cb = np.querySelector('.sub[data-s="cover"]'), cl = viz ? `${SUB.cover[0]}: ${viz.coverName()}` + (msub === "cover" ? ` (ещё раз — ${viz.coverAfter()})` : "") : SUB.cover[0];
+      cb.title = cl; cb.setAttribute("aria-label", cl);
       const tt = np.querySelector(".tt"); tt.hidden = !npd.title;
       tt.firstChild.textContent = npd.title || ""; tt.lastChild.textContent = [npd.artist, npd.player].filter(Boolean).join(" · ");
       np.classList.toggle("narrow", host.clientWidth < 700);
@@ -337,12 +339,15 @@
       npWake();
       if (k === "auto") { autoOn = !autoOn; keySet("dw.scene.autoOn", autoOn ? "1" : "0"); autoAt = autoOn ? 0 : autoAt; if (autoOn) autoNext(); }
       else if (k === "eq" && msub === "eq" && viz) { if (manual) autoOff(); viz.next(true); hint(`Эквалайзер: ${viz.styleName()}`); }
+      // «Обложка» ещё раз — следующий вид (просто обложка, круги, квадрат, соты… из частиц)
+      else if (k === "cover" && msub === "cover" && viz) { if (manual) autoOff(); viz.nextCover(true); coverShown = ""; view(true); hint(`Обложка: ${viz.coverName()}`); }
       else if (k === msub) { if (manual) autoOff(); }                 // нажали тот вид, что уже идёт, — «оставь его»
       else if (k !== msub) {
         if (manual) autoOff();
         msub = k; keySet("dw.scene.msub", k); coverShown = ""; wxAt = 0;
         if (stage && mode === "music") view(true);
         if (k === "eq" && manual && viz) hint(`Эквалайзер: ${viz.styleName()}`);
+        if (k === "cover" && manual && viz) hint(`Обложка: ${viz.coverName()}`);
       }
       npPaint();
     }
@@ -363,8 +368,10 @@
     }
     /* вид «Музыки» на сцене: эквалайзер и плазма — свои холсты (частицы прячутся и не тратят видеокарту), остальное — частицы */
     let pauseT = 0;
+    // «Обложка» — свой холст (обложка в рамке), кроме вида «из частиц» — он на сцене, как раньше
+    const cvOn = () => msub === "cover" && !!viz && viz.coverStyle !== "dust";
     function view(fresh) {
-      const v = mode === "music" && (msub === "eq" || msub === "plasma") && viz ? msub : null;
+      const v = mode === "music" && (msub === "eq" || msub === "plasma" || cvOn()) && viz ? msub : null;
       if (viz) viz.view(v);
       host.classList.toggle("vz", !!v); clearTimeout(pauseT);
       if (v) { cur = v; text(""); pauseT = setTimeout(() => { if (!dead && host.classList.contains("vz") && stage) stage.pause(); }, 1300); return; }
@@ -430,7 +437,7 @@
       else if (mode === "dream") dream("rise");
       else if (mode === "radar") radar();
       else if (mode === "mine") mine();
-      else if (mode === "music" && (msub === "eq" || msub === "plasma") && viz) { view(false); st(); return; }
+      else if (mode === "music" && (msub === "eq" || msub === "plasma" || cvOn()) && viz) { view(false); st(); return; }
       else if (mode === "music" && msub === "space") cosmo("rise");
       else if (mode === "calm" && VZ && Math.random() < 0.35) cosmo("rise");
       else show(pick(avail(mode), cur), "rise");
@@ -670,6 +677,7 @@
         if (viz) { viz.data(vis); if (npd) viz.track(npd.art || "", npd.title || ""); }
         if (autoOn && playing && (performance.now() - autoAt) / 1000 > (msub === "wx" ? 12 : e > 0.55 && e > avg * 1.8 ? 26 : 48)) autoNext();
         if (msub === "wx") { /* погода держится ~12 с, потом «Сама» выберет вид */ }
+        else if (cvOn()) { /* обложка в рамке — холст sceneviz.js сам следит за треком */ }
         else if (msub === "cover" && npd && npd.art) cover();          // обложка держится, пока играет трек; новый трек — новая
         else if (msub === "eq" || msub === "plasma") { if (!viz) { msub = "img"; view(true); } }
         else if (msub === "space") {
