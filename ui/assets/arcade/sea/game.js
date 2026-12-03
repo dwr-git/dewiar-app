@@ -125,7 +125,7 @@ function heard(text) {
   const t = String(text || '').toLowerCase();
   if (!t.trim()) { bubble('Не расслышала'); return speak('Не расслышала. Скажите клетку, например: «Бэ пять».'); }
   if (S.mode !== 'play') {
-    if (/сыгра|игра|начн|давай|ещ[её]|партию|поехали|да\b/.test(t)) { if (G.screenOn) G.hideScreen(); start(G, /полегче|легк|спокой/.test(t) ? true : /полн|сильн/.test(t) ? false : !!S.easy); return speak('Ваш выстрел! Называйте клетку: буква и число.'); }
+    if (/сыгра|игра|начн|давай|ещ[её]|партию|поехали|(?:^|[^а-яё])да(?![а-яё])/.test(t)) { if (G.screenOn) G.hideScreen(); start(G, /полегче|легк|спокой/.test(t) ? true : /полн|сильн/.test(t) ? false : !!S.easy); return speak('Ваш выстрел! Называйте клетку: буква и число.'); }
     return speak('Скажите «играем» — и начнём.');
   }
   if (/сда[юе]/.test(t)) { vq.length = 0; S.end = .4; return speak('Принято. Мои корабли теперь видны.'); }

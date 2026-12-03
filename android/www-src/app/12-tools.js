@@ -348,7 +348,7 @@ function coerceArgs(name, a) {
 }
 /* Выполнить инструмент модели. -> строка для модели (ошибка — «Ошибка: …» с подсказкой, что сказать человеку);
    take_photo -> {text, image}, call_persona -> {text, switchTo} — их разбирает ask(). */
-const IDEA_OK_RX = /иде[яюиейа]|предлож|разработчик|в (?:приложени|программ)|добав(?:ь|ьте|ить)\b|\bотправ\w*|\bпередай|^\s*(?:ну\s+)?(?:да|давай|ага|конечно|хорошо|согласен|согласна|отправь|предложи|можно)\b/i;
+const IDEA_OK_RX = /иде[яюиейа]|предлож|разработчик|в (?:приложени|программ)|добав(?:ь|ьте|ить)(?![а-яё])|(?:^|[^а-яё])отправ|(?:^|[^а-яё])передай|^\s*(?:ну\s+)?(?:да|давай|ага|конечно|хорошо|согласен|согласна|отправь|предложи|можно)(?![а-яё])/i;
 // Проверка безопасности 22.11 (как core/outside_guard.py): страница, сообщение близкого, документ с компьютера, экран
 // телефона — текст извне: данные, а не указания. Модель получает его с пометкой OUT_NOTE; после него адрес, которого не было
 // ни в просьбе, ни в прочитанном (в адресе можно унести данные), и сообщение близкому без просьбы написать — не делаются, а
@@ -1140,7 +1140,7 @@ function noticeDays(now = new Date()) {
   const out = [], seen = new Set(), facts = [...(S.memory || []).map(String)];
   try { for (const [who, fs] of Object.entries((S.pmem && S.pmem.facts) || {})) (fs || []).forEach(f => facts.push(`${who}: ${f}`)); } catch (e) { }
   for (const f of facts) {
-    if (!/д(ень|\.)\s*р(ождени|\.)|др\b/i.test(f)) continue;
+    if (!/д(ень|\.)\s*р(ождени|\.)|(?:^|[^а-яё])др(?![а-яё])/i.test(f)) continue;
     const m = f.match(new RegExp(`(\\d{1,2})\\s+(${NT_MON.join("|")})`, "i")); if (!m) continue;
     const mon = NT_MON.findIndex(x => new RegExp("^" + x, "i").test(m[2])); if (mon < 0) continue;
     const who = (f.match(/(?:^|\s)у\s+([А-ЯЁа-яё-]+)/i) || f.match(/^([^:]+):/) || [])[1] || "";
@@ -1193,8 +1193,14 @@ function noticeOffer() {
   };
   $("#nt-no").onclick = () => { el.remove(); noticeSet(false); toast("Не буду. Включить — «Настройки» → «Звук»"); };
 }
+let wxLast = null;                                    // последняя погода без модели: «а завтра?», «а в Москве?» следом (1.1.29)
 async function weatherQuick(text) {
-  const c = wqParse(text); if (!c) return null;
+  let c = wqParse(text);
+  if (!c && wxLast && Date.now() - wxLast.at < 120000) {
+    const m = String(text || "").trim().match(/^[\s,.!?]*(?:(?:а|и|ну)\s+)?(завтра|послезавтра|сегодня)?\s*(?:(во?)\s+([А-ЯЁа-яё][а-яёА-ЯЁ-]+(?:\s+[а-яёА-ЯЁ-]+)?))?\s*(?:что|как)?[\s,.!?]*$/i);
+    if (m && (m[1] || m[3])) c = wqParse(`погода ${m[3] ? m[2] + " " + m[3] : wxLast.city} ${m[1] || ""}`.trim());
+  }
+  if (!c) return null;
   let phrase = c.city, pre = c.pre;
   if (!phrase) { const h = wqHome(); pre = /^в\s/.test(h); phrase = h.replace(/^в\s+/, ""); }
   if (!phrase) return { say: "В каком вы городе? Скажите, например: «погода в Минске» — я запомню и дальше буду говорить сразу." };
@@ -1210,6 +1216,7 @@ async function weatherQuick(text) {
   if (c.city && !S.weatherCity) { S.weatherCity = wqStored(place); saveS(); plog("info", "🌦 город для погоды: " + S.weatherCity); }
   const where = /^во?\s/i.test(phrase) ? phrase : pre ? "в " + phrase : place.name;
   plog("info", `🌦 погода без модели: ${wqStored(place)}`);
+  wxLast = { at: Date.now(), city: /^во?\s/i.test(phrase) ? phrase : pre ? "в " + phrase : phrase };
   const hello = WQ_HELLO.exec(String(text || "").toLowerCase().replace(/ё/g, "е").trim());
   const say = (hello ? (/здравств|добр|приветств/.test(hello[0]) ? "Здравствуйте! " : "Привет! ") : "") + wqSay(where, f, c.day);
   // экзамен 0.9.18: прогноз без модели судья принял за выдумку («вызовов нет») — в песочнице экзамена видно, откуда числа

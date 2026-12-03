@@ -33,6 +33,10 @@ function colloqTime(t) {
 }
 function parseWhen(t, now = new Date(), again = false) {
   t = colloqTime(" " + String(t || "").toLowerCase().replace(/ё/g, "е") + " ");
+  // 1.1.29: «разбуди меня завтра в семь утра» ставилось на 9:00 (часы словами не понимались — день без времени): «в семь»,
+  // «к восьми» нет — только именительный; «в семь тридцать», «в двадцать один» — цифрами, как на компьютере (when._num_words)
+  t = t.replace(/(\s(?:в|во|на|к)\s+)((?:(?:ноль|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать|тринадцать|четырнадцать|пятнадцать|шестнадцать|семнадцать|восемнадцать|девятнадцать|двадцать|тридцать|сорок|пятьдесят)\s+)+)/g,
+    (x, pre, w) => { const c = clockWords(w.trim()); return /^\d/.test(c) ? pre + c + " " : x; });
   let m = t.match(/через\s+(?:(\S+(?:\s+(?:и\s+)?\S+)?)\s+)?(секунд[а-яё]*|минут[а-яё]*|час[а-яё]*|полчаса|полтора часа)/);
   if (m) {
     let n = m[2].startsWith("полчаса") ? 30 : m[2].startsWith("полтора") ? 90 : (m[1] ? wordsNum(m[1]) : 1);
@@ -84,7 +88,7 @@ function parseWhen(t, now = new Date(), again = false) {
   let h = null, mi = 0;
   let bare = false;                                    // час без «утра/вечера» и без дня — утро или вечер решает напоминание
   if (m) { h = +m[1]; mi = m[2] ? +m[2] : 0; if (m[3] && /дня|вечера/.test(m[3]) && h < 12) h += 12; if (m[3] === "ночи" && h === 12) h = 0;
-    bare = !m[3] && !hasDay && !repeat && h >= 1 && h <= 11 && !/утр|вечер|днем|ночью|\bрано\b|встаю|проснусь/.test(t); }
+    bare = !m[3] && !hasDay && !repeat && h >= 1 && h <= 11 && !/утр|вечер|днем|ночью|(?:^|[^а-яё])рано(?![а-яё])|встаю|проснусь/.test(t); }
   else if (/утром|каждое утро/.test(t)) h = 9; else if (/вечером|каждый вечер/.test(t)) h = 20; else if (/днем/.test(t)) h = 13;
   if (h == null && !hasDay) return null;
   if (h == null) h = 9;
@@ -200,6 +204,7 @@ function addAlarm(title, at, kind, repeat, note) {
   const x = JSON.parse(D.alarmSet(JSON.stringify(Object.assign({ id: "a" + Date.now() + Math.random().toString(36).slice(2, 6), title, at: at.getTime(), kind: kind || "reminder", repeat: repeat || "", who: S.persona || "", from: Date.now() },
     note ? { note } : {}))) || "{}");
   if (x.kind === "timer") tmrShow();
+  if (x.id) lastMade = { id: x.id, kind: x.kind || kind || "reminder", at: Date.now() };   // «отмени» следом — снять его (basicQuick)
   if (!D.exactAlarms()) toast("Чтобы будильники звонили минута в минуту, разрешите «Будильники и напоминания» в настройках.", 5000);
   needPerm(NOTIF); syncSoon();
   return x;
@@ -422,6 +427,86 @@ function timerVoice(t) {
     return { say: gone.length === 1 ? "Таймер отменён." : `${persona().gender === "female" ? "Отменила" : "Отменил"} таймеры: ${gone.length}.` };
   }
   return null;
+}
+/* ---------- «Базовый разговор» на телефоне (1.1.29; на компьютере — 1.1.27, tests/basic_talk_test.py) ----------
+   Владелец 02.12: «Алиса в базовом лучше». То, что колонка понимает без раздумий, — сразу, без модели:
+   «отмени» сразу после таймера, будильника или напоминания — снять только что поставленное; «поставь будильник» без
+   времени — «На какое время?», и ответ «на 7:30», «на семь» понятен 40 с; «отмени будильник» (на 8:30, все) — снять;
+   «повтори», «что ты сказала?» — последний ответ ещё раз; «сколько будет 17 умножить на 3», «15% от 2400» — калькулятором. */
+let lastMade = null, alarmAskUntil = 0;
+const UNDO_RX = /^(?:нет\s+)?(?:отмени|отмена|отменяй|отбой|не\s+надо|передумал[аи]?)(?:\s+(?:это|его|ее|пожалуйста))*$/;
+const ALARM_ASK_RX = /^(?:(?:поставь|заведи|включи|установи|сделай|настрой|нужен)\s+)(?:мне\s+)?(?:будильник|будильничек)(?:\s+(?:пожалуйста|мне))*$|^разбуди\s+меня(?:\s+(?:завтра|утром|пожалуйста))*$/;
+const SAY_AGAIN_RX = /^(?:повтори(?:те)?(?:\s+(?:пожалуйста|еще\s+раз|что\s+ты\s+сказала?|ответ))*|что\s+ты\s+сказала?|(?:я\s+)?не\s+(?:расслышал[аи]?|понял[аи]?)(?:\s+повтори(?:те)?)?|скажи\s+еще\s+раз)$/;
+const MATH_W = new RegExp("(?:^|\\s)((?:(?:" + Object.keys(NUMW).filter(k => !/\s|пол|пару/.test(k)).join("|") + ")(?:\\s+|$))+)", "g");
+/* «семь» → 7, «семь тридцать» → 7:30, «двадцать один пятнадцать» → 21:15 (сложением вышло бы 37 и 36) */
+function clockWords(w) {
+  const ws = String(w).trim().split(/\s+/), n = (x) => NUMW[x];
+  let h = n(ws[0]), k = 1;
+  if (h === 20 && ws[1] && n(ws[1]) >= 1 && n(ws[1]) <= 3) { h += n(ws[1]); k = 2; }
+  if (h == null || h > 24) return w;
+  const rest = ws.slice(k).join(" "), mi = rest ? wordsNum(rest) : 0;
+  return mi == null || mi > 59 ? w : mi ? `${h}:${String(mi).padStart(2, "0")}` : String(h);
+}
+function mathFmt(x) {
+  const r = Math.round(x * 1e4) / 1e4, [i, f] = String(Math.abs(r)).split(".");
+  return (r < 0 ? "−" : "") + i.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + (f ? "," + f : "");
+}
+function mathQuick(t) {
+  t = t.replace(/^(?:(?:а|ну|и|слушай|скажи)\s+)+/, "").replace(MATH_W, (x, w) => { const n = wordsNum(w); return n == null ? x : ` ${n} `; }).replace(/\s+/g, " ").trim();
+  const num = (x) => +x.replace(/ /g, "").replace(",", ".");
+  let m = t.match(/^(?:сколько\s+(?:будет\s+|это\s+)?|посчитай\s+|вычисли\s+)?(\d[\d ]*(?:[.,]\d+)?)\s*(?:%|процент[а-я]*)\s+от\s+(\d[\d ]*(?:[.,]\d+)?)$/);
+  if (m) { const p = num(m[1]), b = num(m[2]); return { say: `${mathFmt(p)}% от ${mathFmt(b)} — это ${mathFmt(b * p / 100)}.` }; }
+  if (/^сколько\s+(?:сейчас\s+)?(?:осталось\s+)?дн(?:ей|я)\s+(?:осталось\s+)?до\s+нового\s+года$/.test(t)) {
+    const d = new Date(), ny = new Date(d.getFullYear() + 1, 0, 1), n = Math.round((ny - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+    return { say: `Дней до Нового года: ${n}.` };
+  }
+  m = t.match(/^(?:сколько\s+будет|посчитай|вычисли|сколько)\s+(.+)$/); if (!m) return null;
+  let e = m[1];
+  for (const [rx, sym] of [[/\s*(?:плюс|\+)\s*/g, " + "], [/\s*(?:умножить|умноженное|помножить|умножь)\s+на\s*|\s*[x×*]\s*/g, " * "],
+    [/\s*(?:разделить|делить|поделить|деленное|поделенное)\s+на\s*|\s*[/÷:]\s*/g, " / "], [/\s*(?:минус|−)\s*|\s+-\s+/g, " - "]]) e = e.replace(rx, sym);
+  e = e.replace(/\s+/g, " ").trim();
+  if (!/^[\d\s.,()+\-*/]+$/.test(e) || !/\d\s*[+\-*/]\s*[\d(]/.test(e)) return null;
+  let r; try { r = calcEval(e); } catch (x) { return null; }
+  if (typeof r !== "number" || !isFinite(r)) return null;
+  const said = e.replace(/ \+ /g, ` ${trL("плюс")} `).replace(/ - /g, ` ${trL("минус")} `).replace(/ \* /g, ` ${trL("умножить на")} `).replace(/ \/ /g, ` ${trL("разделить на")} `);
+  return { say: `${said[0].toUpperCase() + said.slice(1)} — будет ${mathFmt(r)}.` };
+}
+function basicQuick(t) {
+  t = String(t || "").replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim();
+  const drop = (id) => examOn() ? remDrop(id) : alarmCancelAll(id), fem = persona().gender === "female";
+  if (lastMade && Date.now() - lastMade.at < 120000 && UNDO_RX.test(t)) {
+    const x = alarmsNow().find(a => a.id === lastMade.id), k = lastMade.kind; lastMade = null;
+    if (x) { drop(x.id); syncSoon(); tmrShow(); return { say: k === "timer" ? "Таймер отменён." : k === "alarm" ? "Будильник отменён." : "Напоминание отменено." }; }
+  }
+  if (ALARM_ASK_RX.test(t)) { alarmAskUntil = Date.now() + 40000; return { say: "На какое время поставить будильник?" }; }
+  if (alarmAskUntil > Date.now() && t.length <= 40) {
+    const s = t.replace(/^(?:давай|ну|поставь|ставь)\s+/, "").replace(/^(?:на|в|к)\s+/, "")
+      .replace(MATH_W, (x, w) => ` ${clockWords(w)} `).replace(/\s+/g, " ").trim().replace(/^(\d{1,2}) (\d{2})(?=\s|$)/, "$1:$2");
+    const w = parseWhen(" в " + s + " ");
+    if (w && !remindWhat(w.rest).replace(/^(?:утра|вечера|дня|ночи|утром|вечером)$/, "")) {
+      alarmAskUntil = 0; const x = addAlarm("Будильник", w.at, "alarm", w.repeat);
+      return { say: `Будильник ${repRu(w.repeat) ? repRu(w.repeat) + ", " : ""}${whenText(w.at)}.`, card: alarmCard(x) };
+    }
+  }
+  const m = t.match(/^(?:отмени|выключи|удали|убери|сними)(?: (все))? будильник[а-я]*(?: (?:на )?(.+))?$/);
+  if (m) {
+    const list = alarmsNow().filter(a => a.kind === "alarm").sort((a, b) => a.at - b.at);
+    if (!list.length) return null;                                  // будильников нет — пусть ответит модель
+    let gone = list;
+    if (!m[1] && list.length > 1) {
+      const hh = (m[2] || "").match(/(\d{1,2})(?::(\d{2}))?/), w = !hh && m[2] ? parseWhen(" в " + m[2] + " ") : null;
+      const pick = hh ? list.filter(a => new Date(a.at).getHours() === +hh[1] % 24 && (!hh[2] || new Date(a.at).getMinutes() === +hh[2]))
+        : w ? list.filter(a => new Date(a.at).getHours() === w.at.getHours()) : [];
+      gone = pick.slice(0, 1).length ? pick.slice(0, 1) : list.slice(0, 1);    // сказали время — тот; нет — ближайший
+    }
+    gone.forEach(a => drop(a.id)); syncSoon();
+    return { say: gone.length === 1 ? `Будильник ${whenText(new Date(gone[0].at))} снят.` : `${fem ? "Сняла" : "Снял"} будильники: ${gone.length}.` };
+  }
+  if (SAY_AGAIN_RX.test(t)) {
+    const h = liveHistory().slice(-8).reverse().find(x => x.role === "assistant" && typeof x.content === "string" && x.content.trim());
+    if (h) return { say: h.content.trim() };
+  }
+  return mathQuick(t);
 }
 const tmrFmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), c = s % 60;
   return h ? `${h}:${pad(m)}:${pad(c)}` : `${m}:${pad(c)}`; };

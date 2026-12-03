@@ -52,8 +52,8 @@ const WORLD_TOPICS = [["science", "Наука"], ["space", "Космос"], ["te
   ["nature", "Природа и животные"], ["culture", "Кино, книги, музыка"], ["money", "Деньги"], ["travel", "Путешествия"], ["food", "Еда"],
   ["sport", "Спорт"], ["curious", "Необычное"]];
 const WORLD_HINT = { space: /космос|звёзд|звезд|астроном|nasa|space|\bstars?\b/i, science: /наук|физик|химик|биолог|science/i,
-  tech: /техник|гаджет|смартфон|компьютер|программ|gadget|\btech/i, ai: /нейросет|искусственн|\bии\b|\bai\b/i,
-  health: /здоров|бег\b|бегаю|йог|фитнес|health|fitness/i, nature: /природ|животн|собак|кошк|птиц|рыбал|nature|animal|\bdogs?\b|\bcats?\b/i,
+  tech: /техник|гаджет|смартфон|компьютер|программ|gadget|\btech/i, ai: /нейросет|искусственн|(?:^|[^а-яё])ии(?![а-яё])|\bai\b/i,
+  health: /здоров|(?:^|[^а-яё])бег(?![а-яё])|бегаю|йог|фитнес|health|fitness/i, nature: /природ|животн|собак|кошк|птиц|рыбал|nature|animal|\bdogs?\b|\bcats?\b/i,
   culture: /кино|фильм|сериал|книг|музык|театр|movie|book|music/i, money: /инвест|финанс|бизнес|акци[ия]|invest|business/i,
   travel: /путешеств|туризм|поездк|travel/i, food: /готовить|кулинар|рецепт|выпечк|cook|recipe|food/i, sport: /футбол|хоккей|спорт|теннис|бокс|football|sport/i };
 const worldName = (id) => trL((WORLD_TOPICS.find(x => x[0] === id) || [id, id])[1]);
