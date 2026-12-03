@@ -21,6 +21,9 @@ class R:
     def __init__(self, items):
         self.items = items
 
+    def remove(self, i):
+        self.items[:] = [x for x in self.items if x["id"] != i]
+
 
 class E(acts_quick.QuickMixin):
     def __init__(self, items):
@@ -29,6 +32,9 @@ class E(acts_quick.QuickMixin):
     def _say_quick(self, msg, said, via=None, **k):
         self.said.append(msg)
 
+    def emit(self, *a, **k):
+        pass
+
 
 now = datetime.now().replace(second=0, microsecond=0)
 tom7 = (now + timedelta(days=1)).replace(hour=7, minute=0)
@@ -36,6 +42,7 @@ iso = lambda d: d.strftime("%Y-%m-%dT%H:%M")   # noqa: E731
 items = [{"id": "a1", "kind": "alarm", "at": iso(tom7), "text": "Будильник"},
          {"id": "r1", "kind": "reminder", "at": iso(now + timedelta(hours=1)), "text": "позвонить маме"},
          {"id": "r2", "kind": "reminder", "at": iso(now + timedelta(days=3)), "text": "оплатить свет"},
+         {"id": "t1", "kind": "timer", "at": iso(now + timedelta(minutes=5)), "text": "Таймер"},
          {"id": "j1", "kind": "job", "at": iso(now + timedelta(hours=2)), "text": "обход почты"},
          {"id": "r3", "kind": "reminder", "at": iso(now + timedelta(hours=3)), "text": "старое", "paused": True}]
 
@@ -50,7 +57,7 @@ ok(h and s == "Будильник — завтра в 7:00.", f"«на скол�
 h, s = ask("какие у меня будильники")
 ok(h and "7:00" in s and "маме" not in s, f"будильники — без напоминаний: {s!r}")
 h, s = ask("Лира, покажи напоминания")
-ok(h and s.startswith("Напоминаний: 3.") and "позвонить маме" in s and "оплатить свет" in s and "обход почты" not in s
+ok(h and s.startswith("Напоминаний: 3.") and "позвонить маме" in s and "оплатить свет" in s and "обход почты" not in s and "Таймер" not in s
    and "старое" not in s and "Будильник" in s, f"напоминания — с будильником (как на телефоне), без дел по расписанию и снятых: {s!r}")
 h, s = ask("какие напоминания на завтра")
 ok(h and s == "Одно напоминание: завтра в 7:00 — Будильник.", f"«на завтра» — только завтрашние: {s!r}")
@@ -61,6 +68,25 @@ ok(h and s == "Будильников нет.", f"пусто — так и ск�
 for q in ("поставь будильник на семь", "напоминание купить хлеб", "отмени будильник", "какие у меня дела", "что такое будильник"):
     h, s = ask(q)
     ok(not h, f"«{q}» — не список (решают другие команды или модель)")
+# «удали напоминание позвонить врачу» — снято (было: «удали» = «-ли», как «позвонили», — «Отметила… первое дело»)
+import dayplan  # noqa: E402
+ok(dayplan.parse_done("удали напоминание позвонить врачу") is None and dayplan.parse_done("позвонил врачу"), "«удали …» — не «сделано»")
+its = [dict(x) for x in items]
+e = E(its)
+ok(e._rem_del_cmd("Лира, удали напоминание позвонить маме") and not any(x["id"] == "r1" for x in its)
+   and e.said[-1].startswith("Напоминание «позвонить маме»") and e.said[-1].endswith("удалено."), f"«удали напоминание позвонить маме» — снято: {e.said[-1:]}")
+ok(e._rem_del_cmd("отмени напоминание про свет") and not any(x["id"] == "r2" for x in its), "«отмени напоминание про свет» — снято")
+ok(not e._rem_del_cmd("удали напоминание купить хлеб") and any(x["id"] == "a1" for x in its), "не нашлось — решает модель, будильник не тронут")
+two = [{"id": "x1", "kind": "reminder", "at": iso(now + timedelta(hours=1)), "text": "позвонить маме"},
+       {"id": "x2", "kind": "reminder", "at": iso(now + timedelta(hours=5)), "text": "позвонить маме"}]
+ok(not E(two)._rem_del_cmd("удали напоминание позвонить маме"), "два одинаковых — модель спросит, какое")
+# «будильник на 6:30 по будням» ставился на 18:30 (повтор в 1–6 без «утра» считался дневным и у будильника)
+import when  # noqa: E402
+for q in ("поставь будильник на 6:30 по будням", "разбуди в 6:30 по будням", "будильник на 6:30 каждый день"):
+    r = when.parse(q)
+    ok(r and r["repeat"]["time"] == "06:30" and r["at"].hour == 6, f"«{q}» — в 6:30 утра: {r and (r['at'], r['repeat'])}")
+r = when.parse("напоминай каждый день в 3 пить таблетку")
+ok(r and r["repeat"]["time"] == "15:00", "напоминание «каждый день в 3» — днём, как раньше")
 # голосом списки — без двоеточия: «добавь в список покупок хлеб и молоко» уходило модели, «запиши в список дел позвонить маме»
 # становилось заметкой «В список дел позвонить маме»
 from capture import parse as cap  # noqa: E402
@@ -78,6 +104,40 @@ ok(ack_closes([{"role": "assistant", "content": "Сейчас 7:57."}]) and not 
    and not ack_closes([]), "после вопроса Лиры «хорошо» — ответ на него, а не конец разговора")
 ok(thanks_phrase("понятно, спасибо"), "«понятно, спасибо» — благодарность («Пожалуйста!» и сон), а не модели")
 ok("ack_phrase(text) and ack_closes(" in (ROOT / "core/engine_audio.py").read_text(encoding="utf-8"), "отклик ловится в «ваша очередь» без имени")
+# «что в списке покупок?», «что купить?» — пункты сразу (на компьютере чтения списка не было — модель искала по заметкам)
+import tempfile as _tf  # noqa: E402
+wsd = Path(_tf.mkdtemp()); (wsd / "Заметки").mkdir()
+(wsd / "Заметки/Список покупок.md").write_text("# Список покупок\n\n- хлеб\n- молоко\n- [x] яйца\n- [ ] сыр\n", encoding="utf-8")
+(wsd / "Заметки/Список дел.md").write_text("# Список дел\n\n", encoding="utf-8")
+
+
+class WS:
+    def safe(self, rel):
+        return wsd / rel
+
+
+e = E([]); e.workspace = WS()
+ok(e._list_read_cmd("Лира, что в списке покупок?") and e.said[-1] == "Список покупок — 3: хлеб, молоко, сыр.", f"«что в списке покупок?» — пункты, без вычеркнутых: {e.said[-1:]}")
+ok(e._list_read_cmd("что купить") and "хлеб" in e.said[-1], "«что купить?» — список покупок")
+ok(e._list_read_cmd("прочитай список дел") and e.said[-1] == "«Список дел» пуст.", f"пустой — так и сказать: {e.said[-1:]}")
+n0 = len(e.said)
+ok(not e._list_read_cmd("что в списке фильмов"), f"списка нет — решает модель (поищет): {e.said[n0:]}")
+ok(not e._list_read_cmd("составь список покупок"), "«составь список» — не чтение")
+# «что сейчас играет?» — по плееру; ничего не играет — модели (может, про другую программу)
+class Rd:
+    def __init__(self, st):
+        self.st = st
+
+    def status(self):
+        return self.st
+
+
+e = E([]); e.radio = Rd({"playing": True, "station": "Relax FM", "paused": ""})
+ok(e._playing_cmd("Лира, что сейчас играет?") and e.said[-1] == "Играет «Relax FM».", f"«что сейчас играет?» — станция: {e.said[-1:]}")
+e.radio = Rd({"playing": False, "station": "", "paused": "Relax FM"})
+ok(e._playing_cmd("какая это станция") and e.said[-1].startswith("На паузе «Relax FM»"), "на паузе — так и сказать")
+e.radio = Rd({"playing": False, "station": "", "paused": ""})
+ok(not e._playing_cmd("что играет") and not e._playing_cmd("что за погода"), "не играет — решает модель; другое — не сюда")
 src = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
 ok("self._alarm_list_cmd(text, via)" in src, "команда стоит в разговоре до модели")
 
@@ -108,6 +168,18 @@ with sync_playwright() as p:
     ok(r[2] == "Будильник — завтра в 07:00.", f"телефон: «на сколько стоит будильник?» — по списку: {r[2]!r}")
     ok(r[3] == "Будильников на сегодня нет." and r[4] == r[2], f"телефон: «на сегодня» — только сегодняшние: {r[3:5]}")
     ok(r[5] and "позвонить маме" in r[5], f"телефон: «покажи напоминания» — как было: {r[5]!r}")
+    r = pg.evaluate("""async () => { const a = await quick('поставь будильник на 6:30 по будням'), b = await quick('напоминай каждый день в 3 пить таблетку');
+      const l = JSON.parse(D.alarms() || '[]'), x = l.find(y => /таблетк/.test(y.title)) || { at: 0 }, z = l.filter(y => y.kind === 'alarm').pop();
+      return [a && a.say, b && b.say, new Date(x.at).getHours(), new Date(z.at).getHours()]; }""")
+    ok(r[3] == 6 and r[2] == 15 and "3 утра" in (r[1] or ""), f"телефон: будильник по будням в 6:30 — утром; «каждый день в 3» — в 15:00 с подсказкой: {r}")
+    r = pg.evaluate("""async () => { const p = radio.playing, c = radio.current; radio.playing = () => true; radio.current = () => ({ name: 'Relax FM' });
+      try { const a = await quick('Лира, что сейчас играет?'); return a && a.say; } finally { radio.playing = p; radio.current = c; } }""")
+    ok(r == "Играет «Relax FM».", f"телефон: «что сейчас играет?» — станция: {r!r}")
+    r = pg.evaluate("""async () => { addAlarm('позвонить врачу', new Date(Date.now() + 7200e3), 'reminder');
+      const a = await quick('удали напоминание позвонить врачу');
+      return [a && a.say, JSON.parse(D.alarms() || '[]').some(x => x.title === 'позвонить врачу'), (doneStats().today || 0)]; }""")
+    ok(r[0] == "Напоминание «позвонить врачу» удалено." and not r[1] and r[2] == 0,
+       f"телефон: «удали напоминание позвонить врачу» — снято, а не «сделано»: {r}")
     b.close()
 ok(not errs, f"без ошибок страницы: {errs[:2]}")
 print("ИТОГ:", "OK" if not fails else f"{len(fails)} ошибок")

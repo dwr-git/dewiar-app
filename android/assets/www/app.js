@@ -3727,7 +3727,10 @@ function parseWhen(t, now = new Date(), again = false) {
   let h = null, mi = 0;
   let bare = false;                                    // час без «утра/вечера» и без дня — утро или вечер решает напоминание
   if (m) { h = +m[1]; mi = m[2] ? +m[2] : 0; if (m[3] && /дня|вечера/.test(m[3]) && h < 12) h += 12; if (m[3] === "ночи" && h === 12) h = 0;
-    bare = !m[3] && !hasDay && !repeat && h >= 1 && h <= 11 && !/утр|вечер|днем|ночью|(?:^|[^а-яё])рано(?![а-яё])|встаю|проснусь/.test(t); }
+    bare = !m[3] && !hasDay && !repeat && h >= 1 && h <= 11 && !/утр|вечер|днем|ночью|(?:^|[^а-яё])рано(?![а-яё])|встаю|проснусь/.test(t);
+    // 03.12: «напоминай каждый день в 3 пить таблетку» ставилось на 3:00 ночи (компьютер — на 15:00, when.py): повтор в 1–6
+    // без «утра» — днём, будильник — как сказано (решает dayHalf, его зовут только напоминания)
+    if (!m[3] && repeat && h >= 1 && h <= 6 && !/утр|вечер|днем|ночью|(?:^|[^а-яё])рано(?![а-яё])|встаю|проснусь/.test(t)) bare = "rep"; }
   else if (/утром|каждое утро/.test(t)) h = 9; else if (/вечером|каждый вечер/.test(t)) h = 20; else if (/днем/.test(t)) h = 13;
   if (h == null && !hasDay) return null;
   if (h == null) h = 9;
@@ -3743,6 +3746,14 @@ function parseWhen(t, now = new Date(), again = false) {
    компьютере: when.py, guessed; №350: «надо, чтобы предлагала утро или вечер»). Будильник — как сказано. -> подсказка или "" */
 function dayHalf(w, now = new Date()) {
   if (!w || !w.bare || w.rel) return "";
+  if (w.bare === "rep") {                               // повтор: «каждый день в 3» — в 15:00, первый раз — сегодня, если ещё не прошло
+    const h = w.at.getHours(), hm = h + (w.at.getMinutes() ? ":" + pad(w.at.getMinutes()) : "");
+    let pm = new Date(w.at); pm.setHours(h + 12);
+    const day0 = new Date(pm - 864e5);
+    if (w.repeat === "daily" && day0 > now) pm = day0;
+    w.at = rollRepeat(pm, w.repeat, now);
+    return ` Если нужно в ${hm} утра — поправьте время в карточке.`;
+  }
   const h = w.at.getHours(), pm = new Date(now); pm.setHours(h + 12, w.at.getMinutes(), 0, 0);
   if (h > 11 || w.at.getDate() === now.getDate() || pm <= now) return "";
   w.at = pm;
@@ -4325,6 +4336,22 @@ async function quick(text) {
   { const wq = await weatherQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (wq) return wq; }   // погода — сразу числами (0.63)
   { const dt = dayTasksQuick(t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m)); if (dt) return dt; }
   { const pw = pcWatchQuick(t); if (pw) return pw; }          // №468: «как там дозор?» — по снимку с компьютера, а не выдумка
+  // «что сейчас играет?», «какая это станция?» — по плееру (03.12: уходило модели, а та станции не знает)
+  { const pq = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m).replace(/[?!.]+$/, "");
+    if (/^(?:(?:а|скажи|подскажи)\s+)*(?:что\s+(?:сейчас\s+|это\s+|у\s+нас\s+)*(?:играет|звучит|за\s+(?:музыка|песня|станция|радио)(?:\s+играет)?)|какая\s+(?:сейчас\s+|это\s+)*(?:станция|радиостанция|музыка|песня)(?:\s+(?:играет|звучит))?|какое\s+(?:сейчас\s+|это\s+)*радио(?:\s+играет)?)(?:\s+сейчас)?$/.test(pq)
+        && radio.playing() && radio.current() && radio.current().name) return { say: `Играет «${radio.current().name}».` }; }
+  // «удали напоминание позвонить врачу», «отмени напоминание про врача» — снять без модели (03.12: «удали» кончается на
+  // «-ли» и засчитывалось сделанным делом). Одно подходящее по словам — снимаем; ни одного или два равных — модели
+  { const rd = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m).replace(/[?!.]+$/, "")
+      .match(/^(?:удали|отмени|убери|сними)(?:те)?\s+(?:мо[её]\s+|это\s+)?напоминани[еяй]\s+(?:(?:про|о|об|что(?:\s+надо)?)\s+)?(.+)$/);
+    const w = rd ? stems(rd[1]) : [];
+    if (w.length) {
+      const sc = alarmsNow().filter(x => x.kind !== "alarm" && x.kind !== "timer").map(x => [hitOk(x.title, w), x]).sort((a, b) => b[0] - a[0]);
+      if (sc.length && sc[0][0] >= 0.5 && !(sc[1] && sc[1][0] === sc[0][0])) {
+        const x = sc[0][1]; if (examOn()) remDrop(x.id); else { alarmCancelAll(x.id); syncSoon(); }   // и отложенные копии
+        return { say: `Напоминание «${x.title}» удалено.` };
+      }
+    } }
   // «покажи напоминания», «какие у меня напоминания» — открыть и сказать, сколько (модель иногда отвечала «чистый лист»,
   // не посмотрев, — отзыв 11.10)
   { const tq = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m);
@@ -4338,7 +4365,7 @@ async function quick(text) {
         : `Будильников: ${l.length} — ${l.slice(0, 5).map(x => whenText(new Date(x.at))).join("; ")}.` };
     }
     if (/^(?:(?:покажи|открой|прочитай|какие|что|есть ли)\s+)?(?:у\s+меня\s+)?(?:есть\s+)?(?:мои\s+|все\s+)?(?:напоминани[яй]|будильники)(?:\s+(?:у\s+меня|есть|на\s+сегодня|на\s+завтра))?$/.test(tq)) {
-      const l = alarmsNow().sort((x, y) => x.at - y.at), jobs = (mind().jobs || []).filter(j => !j.paused);
+      const l = alarmsNow().filter(x => x.kind !== "timer").sort((x, y) => x.at - y.at), jobs = (mind().jobs || []).filter(j => !j.paused);   // таймеры — «сколько осталось»
       setTimeout(() => { openSheet("#sh-day"); dayTab = "rem"; $$("#day-tabs button").forEach(x => x.classList.toggle("on", x.dataset.t === "rem")); renderDay(); }, 200);
       if (!l.length && !jobs.length) return { say: "Напоминаний нет. Скажите: «напомни завтра в 9 позвонить маме»." };
       const near = l.length === 1 ? ` ${whenText(new Date(l[0].at))} — ${l[0].title}.` : l.length ? ` Ближайшие: ${l.slice(0, 4).map(x => `${whenText(new Date(x.at))} — ${x.title}`).join("; ")}.` : "";
@@ -7768,7 +7795,7 @@ const DONE_EXPLICIT = [
   // экзамен 0.9.18: «Лира, я позвонила Игорю и сделала тренировку. Отметь как исполненное» — просьба отметить в конце
   /^(.+?)\s*[.,;!—-]?\s+(?:отметь(?:те)?|отмечай|засчитай)(?:\s+(?:мне|пожалуйста|это|их|всё|все|оба|обе))*(?:\s+(?:как|что)?\s*(?:сделанн[а-я]*|выполненн[а-я]*|исполненн[а-я]*|готов[а-я]*|сделано|выполнено))?$/];
 const DONE_IMPLICIT = new RegExp("^(?:(?:ну|так|всё|все|итак|кстати)\\s*,?\\s+)?(?:я\\s+)?(?:уже\\s+|только\\s+что\\s+|сегодня\\s+)?(" + DONE_PAST + "(?:\\s.+)?)$");
-const DONE_NOT = /(?:^|[^а-я])(?:не|вчера|завтра|хочу|хотел[аи]?|надо|нужно|буду|будем|собираюсь|планирую|может|если|забыл[аи]?|напомни|когда|зачем|почему|сколько|отмени|сними|убери)(?![а-я])/;
+const DONE_NOT = /(?:^|[^а-я])(?:не|вчера|завтра|хочу|хотел[аи]?|надо|нужно|буду|будем|собираюсь|планирую|может|если|забыл[аи]?|напомни|когда|зачем|почему|сколько|отмени|сними|убери|удали(?:те)?|удалить)(?![а-я])/;
 function doneParse(text) {
   const raw = String(text || "").replace(/\s+/g, " ").trim();
   let t = raw.toLowerCase().replace(/ё/g, "е").replace(/[\s.!]+$/, "");

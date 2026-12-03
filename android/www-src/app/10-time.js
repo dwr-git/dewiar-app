@@ -88,7 +88,10 @@ function parseWhen(t, now = new Date(), again = false) {
   let h = null, mi = 0;
   let bare = false;                                    // час без «утра/вечера» и без дня — утро или вечер решает напоминание
   if (m) { h = +m[1]; mi = m[2] ? +m[2] : 0; if (m[3] && /дня|вечера/.test(m[3]) && h < 12) h += 12; if (m[3] === "ночи" && h === 12) h = 0;
-    bare = !m[3] && !hasDay && !repeat && h >= 1 && h <= 11 && !/утр|вечер|днем|ночью|(?:^|[^а-яё])рано(?![а-яё])|встаю|проснусь/.test(t); }
+    bare = !m[3] && !hasDay && !repeat && h >= 1 && h <= 11 && !/утр|вечер|днем|ночью|(?:^|[^а-яё])рано(?![а-яё])|встаю|проснусь/.test(t);
+    // 03.12: «напоминай каждый день в 3 пить таблетку» ставилось на 3:00 ночи (компьютер — на 15:00, when.py): повтор в 1–6
+    // без «утра» — днём, будильник — как сказано (решает dayHalf, его зовут только напоминания)
+    if (!m[3] && repeat && h >= 1 && h <= 6 && !/утр|вечер|днем|ночью|(?:^|[^а-яё])рано(?![а-яё])|встаю|проснусь/.test(t)) bare = "rep"; }
   else if (/утром|каждое утро/.test(t)) h = 9; else if (/вечером|каждый вечер/.test(t)) h = 20; else if (/днем/.test(t)) h = 13;
   if (h == null && !hasDay) return null;
   if (h == null) h = 9;
@@ -104,6 +107,14 @@ function parseWhen(t, now = new Date(), again = false) {
    компьютере: when.py, guessed; №350: «надо, чтобы предлагала утро или вечер»). Будильник — как сказано. -> подсказка или "" */
 function dayHalf(w, now = new Date()) {
   if (!w || !w.bare || w.rel) return "";
+  if (w.bare === "rep") {                               // повтор: «каждый день в 3» — в 15:00, первый раз — сегодня, если ещё не прошло
+    const h = w.at.getHours(), hm = h + (w.at.getMinutes() ? ":" + pad(w.at.getMinutes()) : "");
+    let pm = new Date(w.at); pm.setHours(h + 12);
+    const day0 = new Date(pm - 864e5);
+    if (w.repeat === "daily" && day0 > now) pm = day0;
+    w.at = rollRepeat(pm, w.repeat, now);
+    return ` Если нужно в ${hm} утра — поправьте время в карточке.`;
+  }
   const h = w.at.getHours(), pm = new Date(now); pm.setHours(h + 12, w.at.getMinutes(), 0, 0);
   if (h > 11 || w.at.getDate() === now.getDate() || pm <= now) return "";
   w.at = pm;

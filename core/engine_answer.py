@@ -200,6 +200,12 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return                                       # «запланируй на сегодня: в 13 …, в 16 …» — дела дня, без модели
         if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._task_del_cmd(text, via):
             return                                       # «удали задачу „Исследование“» — сразу, без модели
+        if not raw and not quiet and not images and "\n\nВложения:" not in text and self._playing_cmd(text, via):
+            return                                       # «что сейчас играет?» — по плееру, без модели
+        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._list_read_cmd(text, via):
+            return                                       # «что в списке покупок?» — пункты сразу, без модели
+        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._rem_del_cmd(text, via):
+            return                                       # «удали напоминание позвонить врачу» — снято, без модели
         if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._mark_cmd(text, via):
             return                                       # «я позвонил в банк», «готово, купил хлеб» — отметка, без модели
         if not raw and not quiet and not images and "\n\nВложения:" not in text and self._timer_cmd(text, via):
@@ -961,6 +967,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 # №435 (31.10, на телефоне и так же здесь): итог сказан до действия и повторён после — начало следующего
                 # шага придерживаем, пока не ясно, не повтор ли это сказанного (repeat_head); повтор не говорим и не пишем
                 probe, probing, muted = "", bool(step and _rep_norm(turn.full)), False
+                tail, tailing = "", False                  # №1286: и после нового — целые повторы сказанного не говорим
                 ack_seen = not probing
                 for kind, val in events:
                     if t_ev is None:
@@ -1019,6 +1026,25 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                             log.info("🔁 Повтор сказанного после действия — не повторяю")
                             continue
                         val, probe = probe, ""
+                        tailing = True
+                    if tailing:
+                        # №1286 (03.12, «два раза утренняя сводка»): после действия модель сказала новое («По домену
+                        # dvr.com: …») и следом — конец уже сказанной сводки слово в слово. Повторы ловились только в
+                        # начале шага; теперь и дальше — целыми предложениями, дословно (от 20 букв)
+                        tail += val
+                        val = ""
+                        while True:
+                            m_ = re.search(r"[.!?…](?:\s|$)", tail)
+                            if not m_:
+                                break
+                            sent_, tail = tail[:m_.end()], tail[m_.end():]
+                            if len(_rep_norm(sent_)) >= 20 and _rep_norm(sent_) in _rep_norm(turn.full):
+                                log.info("🔁 Повтор сказанного после действия (в конце) — не повторяю: %s", sent_.strip()[:80])
+                                step_text += sent_
+                            else:
+                                val += sent_
+                        if not val:
+                            continue
                     if not turn.full:
                         turn.t_first = time.monotonic() - t_start      # «Подробности» ответа: до первого слова
                         log.info("⏱ первые слова модели через %.1f с", time.monotonic() - t_start)
@@ -1053,6 +1079,16 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     step_text += probe
                     for s_ in split.feed(codef.feed(probe)):
                         say(s_)
+                if tail:                                # хвост без точки в конце — дословный повтор не говорим, новое — да
+                    if len(_rep_norm(tail)) >= 20 and _rep_norm(tail) in _rep_norm(turn.full):
+                        log.info("🔁 Повтор сказанного после действия (в конце) — не повторяю: %s", tail.strip()[:80])
+                        step_text += tail
+                    else:
+                        turn.full += tail
+                        step_text += tail
+                        for s_ in split.feed(codef.feed(tail)):
+                            say(s_)
+                    tail = ""
                 for s_ in split.feed(codef.flush()) + split.flush():
                     say(s_)
                 if not calls and step == 0 and not turn.cancel.is_set() and any(x.get("name") == "web_search" for x in specs or []):
@@ -1249,8 +1285,12 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     from quality import agenda_invented, council_missing, feature_deny, invented_numbers, open_claim, poem_check, \
                         songs_count, url_unread, writing_missing, agenda_missed, weather_invented, system_invented, plugin_offer_missed, habit_said
                     names_ = {x.get("name") for x in specs or []}
-                    fix = (open_claim(ask0, step_text, called) if "open_url" in names_ else "") \
-                        or (url_unread(ask0, step_text, called) if "read_webpage" in names_ else "") \
+                    # №1286 (03.12, «два раза утренняя сводка»): в данных сводки — напоминание «…для домена dvr.com», и
+                    # проверка «в вопросе ссылка, а страницу не прочитала» заставила переделать ответ. Служебное поручение
+                    # (сводка, дело по расписанию) — ссылки ищем только в словах самого человека
+                    ask_u = think_ask(ask0, True) if (getattr(turn, "raw", False) or getattr(turn, "via_job", False)) else ask0
+                    fix = (open_claim(ask_u, step_text, called) if "open_url" in names_ else "") \
+                        or (url_unread(ask_u, step_text, called) if "read_webpage" in names_ else "") \
                         or (invented_numbers(text, step_text, called, known=text + "\n" + "\n".join(c for c in ctx if c))
                             if names_ & {"weather", "web_search"} else "") \
                         or (writing_missing(ask0, step_text, called) if "writing_today" in names_ else "") \

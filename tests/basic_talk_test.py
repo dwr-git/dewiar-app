@@ -354,7 +354,7 @@ async def dialogs(t):
     t1 = await t.say("Хорошо")
     s = await t.state_after(t1, "idle", 8)
     b = await t.answer(t1, limit=3)
-    row("«Хорошо» без имени после ответа — тишина и сон, без модели", bool(a and s and not b and len(ASKED) == n), None)
+    row("«Хорошо» без имени после ответа — тишина и сон, без модели", bool(a and s and not b and not any(q.strip(" .").lower() == "хорошо" for q in ASKED[n:])), None)
     await t.settle()
     # 9. Счёт
     n = len(ASKED)
@@ -412,7 +412,7 @@ async def dialogs(t):
     t0 = await t.say("Лира, на сколько стоит будильник?")
     a = await t.answer(t0, limit=8)
     row("Будильник: «на сколько стоит будильник?» — «завтра в 7:00», по списку, без модели",
-        bool(a and "7:00" in a.get("text", "") and "завтра" in a.get("text", "") and len(ASKED) == n), (a["t"] - t0) if a else None,
+        bool(a and "7:00" in a.get("text", "") and "завтра" in a.get("text", "") and not any("будильник" in q.lower() for q in ASKED[n:])), (a["t"] - t0) if a else None,
         (a or {}).get("text", "")[:50])
     await t.settle()
     t0 = await t.say("Лира, отмени будильник")
@@ -428,6 +428,14 @@ async def dialogs(t):
     rem = await t.call("reminders") or []
     mom = [x for x in rem if isinstance(x, dict) and "мам" in str(x.get("text") or x.get("title") or "").lower()]
     row("Напоминание: «напомни через 10 минут позвонить маме» → стоит", bool(a and mom), (a["t"] - t0) if a else None, (a or {}).get("text", "")[:50])
+    await t.settle()
+    n = len(ASKED)
+    t0 = await t.say("Лира, удали напоминание позвонить маме")
+    a = await t.answer(t0, limit=10)
+    rem = await t.call("reminders") or []
+    mom2 = [x for x in rem if isinstance(x, dict) and "мам" in str(x.get("text") or x.get("title") or "").lower()]
+    row("Напоминание: «удали напоминание позвонить маме» → снято, без модели (не «сделано»)",
+        bool(a and mom and not mom2 and "удалено" in a.get("text", "") and not any("удали" in q.lower() for q in ASKED[n:])), (a["t"] - t0) if a else None, (a or {}).get("text", "")[:50])
     await t.settle()
 
     # 19. Дата

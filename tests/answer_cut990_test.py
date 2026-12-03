@@ -26,6 +26,12 @@ class H(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         got.append(body)
         first = len(got) == 1
+        if MODE[0] == "gemini":                                 # №1284: скрытые размышления съели лимит — пусто, finish length
+            self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+            d = {"content": "Сейчас 23:42."} if body.get("reasoning_effort") == "low" else {"role": "assistant"}
+            self.wfile.write(("data: " + json.dumps({"choices": [{"delta": d, "finish_reason": "stop" if "content" in d else "length"}]}, ensure_ascii=False) + "\n\n").encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+            return
         if MODE[0] == "tool":                                   # №1044: лимит съел вызов действия на 27-м знаке
             return self.tool(first)
         if MODE[0] == "greet":                                  # 01.12: короткое приветствие сказано целиком, лимит съели размышления
@@ -78,5 +84,11 @@ ok(len(got) == 2 and "tools" in got[1] and "Продолжи" not in json.dumps(
 MODE[0] = "greet"; got.clear()
 text = "".join(v for k, v in llm.stream_events(prof, "Ты помощник.", [{"role": "user", "content": "Человек вернулся"}]) if k == "text")
 ok(text == "Привет, Миша. Скоро обед, не забудь взять карту." and len(got) == 1, f"короткий законченный ответ на лимите — один раз, один запрос: {text!r} ({len(got)})")
+# №1284 (02.12): Gemini через совместимый вход — пусто с finish «length» и без размышлений; повтор — reasoning_effort=low
+MODE[0] = "gemini"; got.clear()
+gp = dict(prof, base_url=f"http://127.0.0.1:{srv.server_address[1]}/googleapis/v1beta/openai")
+text = "".join(v for k, v in llm.stream_events(gp, "Ты помощник.", [{"role": "user", "content": "Который час?"}]) if k == "text")
+ok(text == "Сейчас 23:42." and "reasoning_effort" not in got[0] and got[1].get("reasoning_effort") == "low",
+   f"Gemini: пустой ответ из-за размышлений — повтор с коротким размышлением, есть ответ: {text!r} ({len(got)})")
 print("ИТОГ: " + ("всё прошло" if not fails else f"провалов {len(fails)}"))
 sys.exit(1 if fails else 0)

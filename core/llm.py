@@ -1036,6 +1036,11 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
             # chat_template_kwargs понимают vLLM/SGLang (Qwen3 и др.); облачные API на незнакомое поле отвечают ошибкой
             if no_think and not p.get("_no_kwargs") and base not in _no_kw and not re.search(r"openai\.com|openrouter|deepseek\.com|anthropic|googleapis", base):
                 body["chat_template_kwargs"] = {"enable_thinking": False}
+            # №1284 (02.12, Gemini через совместимый вход): размышления скрыты и съедают лимит — пустой ответ с finish
+            # «length» и 0 знаков размышлений, а повтор с бо́льшим лимитом — снова пустой (у Gemini 3 и 2.5 Pro размышления
+            # не выключить). Повтор — с reasoning_effort=low: короткое размышление, остальное — ответу
+            if _retry > 0 and re.search(r"googleapis", base) and not p.get("_no_effort"):
+                body["reasoning_effort"] = "low"
             if tools:
                 body["tools"] = [{"type": "function", "function": t} for t in tools]
                 # Опыт 9 (аудит Fable 25.11, llm.force_call): после «пообещала и не сделала» повторный шаг — обязательно с действием
@@ -1177,6 +1182,10 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
                     log.info("Сервер %s не принимает функции полем — описываю их в тексте запроса", base)
                     _no_tools.add(base)
                     yield from stream_events(p, system, messages, cancel, tools, _retry)
+                    return
+                if "reasoning_effort" in body and r.status_code in (400, 422):
+                    log.info("Сервер не принял reasoning_effort — повторяю без него")
+                    yield from stream_events(dict(p, _no_effort=True), system, messages, cancel, tools, _retry)
                     return
                 if "chat_template_kwargs" in body and r.status_code in (400, 422):
                     log.info("Сервер не понимает chat_template_kwargs — повторяю без него")

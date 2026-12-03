@@ -524,7 +524,7 @@ class QuickMixin:
         now = datetime.now()
         items = []
         for x in self.reminders.items:
-            if x.get("paused") or x.get("kind") in ("job", "brief") or (alarm and x.get("kind") != "alarm"):
+            if x.get("paused") or x.get("kind") in ("job", "brief", "timer") or (alarm and x.get("kind") != "alarm"):
                 continue
             try:
                 at = datetime.fromisoformat(x["at"])
@@ -545,6 +545,92 @@ class QuickMixin:
             near = "; ".join(f"{human(a)} — {x.get('text') or ''}".rstrip(" —") for a, x in items[:4])
             msg = (f"Одно напоминание: {near}." if len(items) == 1 else f"Напоминаний: {len(items)}. Ближайшие: {near}.")
         log.info("⏰ Список %s без модели: %d", "будильников" if alarm else "напоминаний", len(items))
+        self._say_quick(msg, text, via)
+        return True
+
+    REM_DEL_RX = re.compile(r"(?:удали|отмени|убери|сними)(?:те)?\s+(?:мо[её]\s+|это\s+)?напоминани[еяй]\s+(?:(?:про|о|об|что(?:\s+надо)?)\s+)?(?P<what>.+)")
+
+    def _rem_del_cmd(self, text, via=None):
+        """«Удали напоминание позвонить врачу», «отмени напоминание про подарок» — снять это напоминание без модели
+        (03.12: «удали» принималось за «сделано» — «Отметила… Сегодня это первое дело»). Одно подходящее по словам —
+        снимаем; ни одного или два равных — решает модель (спросит, какое)."""
+        import done as D
+        t = re.sub(r"[?!.]+$", "", re.sub(r"\s+", " ", (text or "").strip().lower().replace("ё", "е")))
+        t = re.sub(r"^[а-я]+,?\s+(?=(?:удали|отмени|убери|сними))", "", t)
+        m = self.REM_DEL_RX.fullmatch(t)
+        if not m:
+            return False
+        w = D.stems(m.group("what"))
+        if not w:
+            return False
+        sc = sorted(((D._hit_ok(x.get("text"), w), x) for x in self.reminders.items
+                     if x.get("kind") not in ("alarm", "timer", "job", "brief") and not x.get("paused")), key=lambda p: -p[0])
+        if not sc or sc[0][0] < 0.5 or (len(sc) > 1 and sc[1][0] == sc[0][0]):
+            return False
+        x = sc[0][1]
+        self.reminders.remove(x["id"])
+        from when import human
+        try:
+            at = " (" + human(datetime.fromisoformat(x["at"])) + ")"
+        except (KeyError, ValueError):
+            at = ""
+        name = str(x.get("text") or "").strip()
+        self.emit("tool", name="cancel_reminder", title="Напоминание: снять", status="done", args={"text": name}, detail=name, result="снято")
+        log.info("🗑 Напоминание снято (без модели): %s", name)
+        self._say_quick(f"Напоминание «{name}»{at} удалено.", text, via, acts=["cancel_reminder"])
+        return True
+
+    LIST_READ_RX = re.compile(r"(?:(?:что|чего)\s+(?:у\s+меня\s+|есть\s+)?(?:в|во)\s+|прочитай\s+|прочти\s+|покажи\s+|открой\s+|зачитай\s+|"
+                              r"назови\s+|какой\s+у\s+меня\s+)?(?:мой\s+|мои\s+)?(?:список|списк[еаиу])\s+(?P<name>[а-я]+)(?:\s+(?:у\s+меня|есть))?"
+                              r"|что\s+(?:мне\s+)?(?:нужно\s+|надо\s+)?(?P<buy>купить)(?:\s+(?:в\s+магазине|сегодня))?")
+
+    def _list_read_cmd(self, text, via=None):
+        """«Что в списке покупок?», «прочитай список дел», «что купить?» — пункты списка сразу, без модели (03.12: у
+        компьютера не было чтения списка — модель искала по заметкам). Списка-файла нет — решает модель (поищет)."""
+        from capture import _list_name
+        t = re.sub(r"[?!.]+$", "", re.sub(r"\s+", " ", (text or "").strip().lower().replace("ё", "е")))
+        t = re.sub(r"^(?:[а-я]+,|(?:лира|лера|эва|патрик))\s+", "", t)       # «Лира, …» — но не «составь список…»
+        m = self.LIST_READ_RX.fullmatch(t)
+        if not m:
+            return False
+        title = _list_name("покупки" if m.group("buy") else "список " + m.group("name"))
+        try:
+            p = self.workspace.safe("Заметки") / f"{title}.md"
+            body = p.read_text(encoding="utf-8") if p.is_file() else None
+        except (OSError, WorkspaceError, UnicodeDecodeError):
+            body = None
+        if body is None:
+            return False
+        items = []
+        for ln in body.splitlines():
+            mm = re.match(r"\s*[-*•]\s+(?:\[( |x|X)\]\s+)?(.+)", ln)
+            if mm and not (mm.group(1) or " ").strip() and mm.group(2).strip():
+                items.append(mm.group(2).strip())
+        if not items:
+            msg = f"«{title}» пуст."
+        else:
+            msg = f"{title} — {len(items)}: " + ", ".join(items[:12]) + (" и другие." if len(items) > 12 else ".")
+        log.info("📋 Список «%s» без модели: %d", title, len(items))
+        self._say_quick(msg, text, via)
+        return True
+
+    PLAYING_RX = re.compile(r"(?:(?:а|скажи|подскажи)\s+)*(?:что\s+(?:сейчас\s+|это\s+|у\s+нас\s+)*(?:играет|звучит|за\s+(?:музыка|песня|станция|радио)(?:\s+играет)?)"
+                            r"|какая\s+(?:сейчас\s+|это\s+)*(?:станция|радиостанция|музыка|песня)(?:\s+(?:играет|звучит))?|какое\s+(?:сейчас\s+|это\s+)*радио(?:\s+играет)?)(?:\s+сейчас)?")
+
+    def _playing_cmd(self, text, via=None):
+        """«Что сейчас играет?», «какая это станция?» — по плееру, без модели (03.12: уходило модели, а та не знает станции).
+        Ничего не играет и не на паузе — False (решает модель: может, спрашивают про музыку в другой программе)."""
+        t = re.sub(r"[?!.]+$", "", re.sub(r"\s+", " ", (text or "").strip().lower().replace("ё", "е")))
+        t = re.sub(r"^(?:[а-я]+,|(?:лира|лера|эва|патрик))\s+", "", t)
+        if not self.PLAYING_RX.fullmatch(t):
+            return False
+        st = self.radio.status() if getattr(self, "radio", None) is not None else {}
+        if st.get("playing") and st.get("station"):
+            msg = f"Играет «{st['station']}»."
+        elif st.get("paused"):
+            msg = f"На паузе «{st['paused']}». Скажите «играй» — продолжу."
+        else:
+            return False
         self._say_quick(msg, text, via)
         return True
 

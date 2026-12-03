@@ -552,7 +552,8 @@ def parse(text, now=None):
         if clock:
             spans.append(clock[3])
             # «каждое утро… в 5:30», «встаю рано… в 5:30» — утро сказано словами (экзамен 20.11, №857: ставили 17:30)
-            if not clock[2] and rep["kind"] != "interval" and 1 <= hh <= 6 and not MORNING_RX.search(rest):
+            # будильник — не сюда: «будильник на 6:30 по будням» ставился на 18:30 (03.12, как разовый — уже давно утро)
+            if not clock[2] and rep["kind"] != "interval" and 1 <= hh <= 6 and kind != "alarm" and not MORNING_RX.search(rest):
                 guessed = (f"{hh:02d}:{mi:02d}", f"{hh + 12:02d}:{mi:02d}")
                 hh += 12                                   # «каждый день в 3» — скорее днём
         rep["time"] = f"{hh:02d}:{mi:02d}"
