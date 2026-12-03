@@ -898,6 +898,30 @@ class Workspace:
                 f.write(old.rstrip("\n") + "\n" + "".join(f"- {i}\n" for i in new))
         return p.relative_to(self.root).as_posix(), new
 
+    def list_remove(self, name, items):
+        """«Вычеркни молоко из списка покупок» — убрать пункты «- молоко» (и «- [ ] молоко») из заметки-списка. Совпадение —
+        без учёта регистра, по началу слова («молоко» снимает «молоко 2 л»). -> (путь, вычеркнутые) или None — списка нет."""
+        title = _clean_name(name, "Список")
+        p = self.safe("Заметки") / f"{title}.md"
+        if not p.is_file():
+            return None
+        if _locked(p):
+            raise WorkspaceError(f"«{title}» — {LOCKED_MSG}")
+        lines, gone = p.read_text(encoding="utf-8").splitlines(), []
+        want = [re.sub(r"\s+", " ", i.strip().lower().replace("ё", "е")) for i in items if i.strip()]
+        keep = []
+        for ln in lines:
+            m = re.match(r"\s*[-*•]\s+(?:\[[ xX]\]\s+)?(.+)", ln)
+            it = re.sub(r"\s+", " ", m.group(1).strip().lower().replace("ё", "е")) if m else ""
+            hit = next((w for w in want if it == w or it.startswith(w + " ")), None) if m else None
+            if hit:
+                gone.append(m.group(1).strip())
+            else:
+                keep.append(ln)
+        if gone:
+            p.write_text("\n".join(keep).rstrip("\n") + "\n", encoding="utf-8")
+        return p.relative_to(self.root).as_posix(), gone
+
     def find(self, query, limit=8):
         """Простой поиск по .md/.txt папки: слово ищется по основе (без двух последних букв — грубо снимает
         окончания). -> [{path, snippet}] по убыванию числа совпадений."""

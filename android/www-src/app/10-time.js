@@ -499,7 +499,7 @@ function basicQuick(t) {
       return { say: `Будильник ${repRu(w.repeat) ? repRu(w.repeat) + ", " : ""}${whenText(w.at)}.`, card: alarmCard(x) };
     }
   }
-  const m = t.match(/^(?:отмени|выключи|удали|убери|сними)(?: (все))? будильник[а-я]*(?: (?:на )?(.+))?$/);
+  const m = t.match(/^(?:отмени|выключи|отключи|удали|убери|сними)(?: (все))? будильник[а-я]*(?: (?:на )?(.+))?$/);
   if (m) {
     const list = alarmsNow().filter(a => a.kind === "alarm").sort((a, b) => a.at - b.at);
     if (!list.length) return null;                                  // будильников нет — пусть ответит модель

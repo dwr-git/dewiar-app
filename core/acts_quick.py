@@ -472,9 +472,9 @@ class QuickMixin:
         02.12: уходило модели, а та могла ответить «Хорошо» и ничего не снять). Звенит сейчас — это alarm_finish, не сюда.
         Будильников нет — False (решает модель)."""
         t = re.sub(r"[?!.,]+", " ", (text or "").lower().replace("ё", "е"))
-        t = re.sub(r"^\s*[а-я]+\s+(?=(?:отмени|выключи|удали|убери|сними)\b)", "", t.strip())    # «Лира, …»
+        t = re.sub(r"^\s*[а-я]+\s+(?=(?:отмени|выключи|отключи|удали|убери|сними)\b)", "", t.strip())    # «Лира, …»
         t = re.sub(r"\s+", " ", t).strip()
-        m = re.fullmatch(r"(?:отмени|выключи|удали|убери|сними)(?: (?P<all>все))? будильник[а-я]*(?: (?:на )?(?P<when>.+))?", t)
+        m = re.fullmatch(r"(?:отмени|выключи|отключи|удали|убери|сними)(?: (?P<all>все))? будильник[а-я]*(?: (?:на )?(?P<when>.+))?", t)
         if not m or self.alarm:
             return False
         alarms = sorted((x for x in self.reminders.items if x.get("kind") == "alarm" and not x.get("paused")), key=lambda x: x["at"])
@@ -511,9 +511,9 @@ class QuickMixin:
         на телефоне с 0.4x; «Базовый разговор» 03.12: на компьютере уходило модели — та могла сказать «чистый лист», не
         посмотрев). Будильник — только будильники; напоминания — и будильники среди них (как на телефоне). Дела по расписанию и
         утренняя сводка — не события, их не перечисляем."""
-        t = re.sub(r"[?!.,]+", " ", (text or "").lower().replace("ё", "е"))
-        t = re.sub(r"^\s*(?!(?:отмени|выключи|удали|убери|сними|поставь|заведи|включи|перенеси|измени)\s)[а-я]+\s+(?=(?:а |скажи |подскажи )?(?:покажи|открой|прочитай|назови|перечисли|какие|какой|что|есть|на сколько|"
-                   r"во сколько|когда|мои|все|напоминан|будильник)\b)", "", t.strip())                       # «Лира, …»
+        # «Лира, …» — имя снимаем только с запятой или известное: глагол («отключи будильник», 03.12) — не имя
+        t = re.sub(r"^\s*(?:[а-я]+,|(?:лира|лера|эва|патрик)\s)\s*", "", (text or "").lower().replace("ё", "е"))
+        t = re.sub(r"[?!.,]+", " ", t)
         t = re.sub(r"^(?:а |скажи |подскажи )+|(?: (?:пожалуйста|подскажи|скажи))+$", "", re.sub(r"\s+", " ", t).strip()).strip()
         m = self.LIST_RX.fullmatch(t)
         if not m:
@@ -632,6 +632,90 @@ class QuickMixin:
         else:
             return False
         self._say_quick(msg, text, via)
+        return True
+
+    REM_MOVE_RX = re.compile(r"(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?\s+(?:мо[её]\s+)?(?:напоминание\s+)?(?:(?:про|о|об)\s+)?"
+                             r"(?P<what>.+?)\s+(?P<when>(?:на|в|во|к)\s+.*\d.*)")
+
+    def _rem_move_cmd(self, text, via=None):
+        """«Перенеси напоминание забрать ребёнка на 19:00», «перенеси звонок маме на завтра в 10» — без модели (03.12:
+        уходило модели). Только когда названо время цифрами и подходит ровно одно напоминание; иначе — модели
+        (у неё change_reminder и вопрос «какое?»). Повтор сохраняется — меняется только время этого раза."""
+        import done as D
+        from when import human, parse
+        t = re.sub(r"[?!.]+$", "", re.sub(r"\s+", " ", (text or "").strip()))
+        t = re.sub(r"^(?:[А-ЯЁа-яё]+,|(?:[Лл]ира|[Лл]ера|[Ээ]ва|[Пп]атрик))\s+", "", t)
+        m = self.REM_MOVE_RX.fullmatch(t.lower().replace("ё", "е"))
+        if not m:
+            return False
+        w = D.stems(m.group("what"))
+        if not w:
+            return False
+        sc = sorted(((D._hit_ok(x.get("text"), w), x) for x in self.reminders.items
+                     if x.get("kind") not in ("alarm", "timer", "job", "brief") and not x.get("paused")), key=lambda p: -p[0])
+        if not sc or sc[0][0] < 0.5 or (len(sc) > 1 and sc[1][0] == sc[0][0]):
+            return False
+        x = sc[0][1]
+        r = parse("напомни " + m.group("when") + " " + str(x.get("text") or ""))
+        if not r or r.get("repeat") or r.get("kind") != "reminder" or r["at"] <= datetime.now():
+            return False
+        y = self.reminders.update(x["id"], {"at": r["at"].replace(microsecond=0).isoformat(timespec="seconds")})
+        name = str((y or x).get("text") or "").strip()
+        self.emit("tool", name="change_reminder", title="Напоминание: изменить", status="done", args={"text": name, "when": m.group("when")},
+                  detail=name, result=human(r["at"]))
+        log.info("⏰ Напоминание перенесено (без модели): %s → %s", name, r["at"])
+        self._say_quick(f"Перенесла: «{name}» — {human(r['at'])}.", text, via, acts=["change_reminder"])
+        return True
+
+    NOTES_SHOW_RX = re.compile(r"(?:(?:покажи|открой|прочитай|выведи|какие|что)\s+)?(?:(?:у\s+меня\s+)?(?:есть\s+)?(?:в\s+)?)?(?:мои\s+|все\s+)?"
+                               r"(?:заметк(?:и|ах))(?:\s+(?:у\s+меня|есть))?")
+
+    def _notes_show_cmd(self, text, via=None):
+        """«Что у меня в заметках?», «покажи заметки» — сколько и последние три названия, без модели (как на телефоне;
+        03.12: на компьютере уходило модели). Заметки — файлы папки «Заметки», новые сверху."""
+        t = re.sub(r"[?!.]+$", "", re.sub(r"\s+", " ", (text or "").strip().lower().replace("ё", "е")))
+        t = re.sub(r"^(?:[а-я]+,|(?:лира|лера|эва|патрик))\s+", "", t)
+        if not self.NOTES_SHOW_RX.fullmatch(t):
+            return False
+        try:
+            base = self.workspace.safe("Заметки")
+            fs = sorted((p for p in base.rglob("*") if p.is_file() and p.suffix.lower() in (".md", ".txt")
+                         and not any(x.startswith(".") for x in p.relative_to(base).parts)), key=lambda p: -p.stat().st_mtime)
+        except (OSError, WorkspaceError):
+            return False
+        k = len(fs)
+        if not k:
+            msg = "Заметок пока нет. Скажите: «запиши в заметки…»"
+        else:
+            w = "заметка" if k % 10 == 1 and k % 100 != 11 else "заметки" if k % 10 in (2, 3, 4) and k % 100 not in (12, 13, 14) else "заметок"
+            names = [" ".join(p.stem.split()[:5]) for p in fs[:3]]
+            msg = f"Вот ваши заметки — {k} {w}, новые сверху: " + ", ".join(f"«{x}»" for x in names) + (" и другие." if k > 3 else ".")
+        self._say_quick(msg, text, via)
+        return True
+
+    LIST_DEL_RX = re.compile(r"(?:вычеркни|удали|убери|сотри)(?:те)?\s+(?P<items>.+?)\s+из\s+(?:(?P<buy>покупок)|списк[аеу]\s+(?P<name>[а-я]+))")
+
+    def _list_del_cmd(self, text, via=None):
+        """«Вычеркни молоко из списка покупок», «удали хлеб и сыр из покупок» — пункты из списка сразу, без модели (03.12:
+        уходило модели, а та правила файл как придётся). Списка или пункта нет — решает модель."""
+        from capture import _items, _list_name
+        t = re.sub(r"[?!.]+$", "", re.sub(r"\s+", " ", (text or "").strip()))
+        t = re.sub(r"^(?:[А-ЯЁа-яё]+,|(?:[Лл]ира|[Лл]ера|[Ээ]ва|[Пп]атрик))\s+", "", t)
+        m = self.LIST_DEL_RX.fullmatch(t.lower().replace("ё", "е"))
+        if not m:
+            return False
+        title = _list_name("покупки" if m.group("buy") else "список " + m.group("name"))
+        items = _items(t[m.start("items"):m.end("items")])
+        try:
+            r = self.workspace.list_remove(title, items)
+        except WorkspaceError as e:
+            self._say_quick(str(e)[:1].upper() + str(e)[1:] + ".", text, via)
+            return True
+        if not r or not r[1]:
+            return False
+        self.emit("note_saved", kind="list", title=title, path=r[0], text=", ".join(r[1]))
+        log.info("✂ Вычеркнула из «%s»: %s", title, "; ".join(r[1]))
+        self._say_quick(f"Вычеркнула из «{title}»: {', '.join(r[1])}.", text, via)
         return True
 
     def _capture(self, c, said, via=None):

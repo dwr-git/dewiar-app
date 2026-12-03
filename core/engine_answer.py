@@ -202,8 +202,14 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return                                       # «удали задачу „Исследование“» — сразу, без модели
         if not raw and not quiet and not images and "\n\nВложения:" not in text and self._playing_cmd(text, via):
             return                                       # «что сейчас играет?» — по плееру, без модели
+        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._notes_show_cmd(text, via):
+            return                                       # «что у меня в заметках?» — сколько и последние, без модели
+        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._list_del_cmd(text, via):
+            return                                       # «вычеркни молоко из списка покупок» — сразу, без модели
         if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._list_read_cmd(text, via):
             return                                       # «что в списке покупок?» — пункты сразу, без модели
+        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._rem_move_cmd(text, via):
+            return                                       # «перенеси напоминание забрать ребёнка на 19:00» — без модели
         if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._rem_del_cmd(text, via):
             return                                       # «удали напоминание позвонить врачу» — снято, без модели
         if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._mark_cmd(text, via):
