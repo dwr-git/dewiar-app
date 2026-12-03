@@ -212,6 +212,13 @@ class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
                     self.note("Длинную фразу без имени я приняла за разговор рядом и не ответила. Если это было мне — "
                               "начните с имени или попросите: «расскажи…», «найди…».", ttl=45)   # №981: не висит весь день
                 return
+            if not named and ack_phrase(text) and ack_closes(getattr(self, "history", None)):
+                log.info("👌 «%s» без имени после ответа — разговор закрыт, сплю до имени (без модели)", text)
+                self.emit("heard", text=text)
+                self.follow_up_until = 0.0
+                self.set_state("idle")
+                self.play_tone("sleep")
+                return
             if long_:
                 log.info("Продолжение разговора: длинная фраза — %s", "имя внутри фразы" if named else
                          "вопрос после имени" if invited else "просьба ко мне")

@@ -210,6 +210,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return                                       # «поставь будильник» — «на какое время?» — «на 7:30»
         if not raw and not quiet and not images and "\n\nВложения:" not in text and self._alarm_off_cmd(text, via):
             return                                       # «отмени будильник» — снят сразу, без модели
+        if not raw and not quiet and not images and "\n\nВложения:" not in text and not self.alarm and self._alarm_list_cmd(text, via):
+            return                                       # «какие у меня будильники?», «покажи напоминания» — по списку
         if not raw and not quiet and not images:
             from when import parse as parse_when
             r = parse_when(text)

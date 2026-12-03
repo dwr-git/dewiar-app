@@ -80,6 +80,13 @@ d = tm.detail(t.id)
 ok([x["status"] for x in d["todos"]] == ["done", "done", "blocked", "in_progress"], "студии — список дел со статусами")
 tm._tool_raw(t, "todo_update", {"items": [{"text": "проверить отчёт", "status": "in_progress"}]})
 ok([x["status"] for x in t.todos()][3:] == ["pending", "in_progress"], "«в работе» — один пункт за раз")
+# Карта, п. 6 («задача застряла»): todo_update без items — частый тупик; пункт прямо в аргументах или под другим именем
+r = tm._tool_raw(t, "todo_update", {"id": 5, "status": "done", "evidence": "outputs/отчёт.md"})
+ok(not r.startswith("Ошибка") and t.todos()[4]["status"] == "done", f"{{id, status, evidence}} без items — один пункт: {r[:100]}")
+r = tm._tool_raw(t, "todo_update", {"todos": [{"text": "сообщить итог"}]})
+ok(not r.startswith("Ошибка") and t.todos()[-1]["text"] == "сообщить итог", f"«todos» вместо items — принят: {r[:100]}")
+r = tm._tool_raw(t, "todo_update", {})
+ok(r.startswith("Ошибка: нужен items"), "совсем пусто — прежняя подсказка, как исправить")
 t2 = tm.create("Старый план", "x", start=False)
 r = tm._tool_raw(t2, "update_plan", {"plan": "**Готово, когда:** файл есть\n\n- [x] шаг один — 120 строк\n- [x] шаг полтора\n- [ ] шаг два"})
 ok([(x["text"].split(" —")[0], x["status"]) for x in t2.todos()] == [("шаг один", "done"), ("шаг полтора", "in_progress"), ("шаг два", "pending")]

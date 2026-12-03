@@ -289,6 +289,12 @@ class PlanMixin:
 
     def _todo_update(self, t, args):
         raw = args.get("items")
+        if raw in (None, "", []):                            # частый тупик (Карта, п. 6): модель пишет пункт без items —
+            raw = next((args[k] for k in ("todos", "tasks", "list", "plan", "steps", "item", "todo") if args.get(k)), None)
+            if raw is None and any(args.get(k) not in (None, "") for k in ("id", "text", "status", "evidence", "title")):
+                raw = {k: args[k] for k in ("id", "text", "status", "evidence") if args.get(k) not in (None, "")}
+                if not raw.get("text") and args.get("title"):
+                    raw["text"] = args["title"]               # {id, status, evidence} или {text} прямо в аргументах — один пункт
         if isinstance(raw, str):
             try:
                 raw = json.loads(raw)

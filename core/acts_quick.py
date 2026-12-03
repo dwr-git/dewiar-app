@@ -499,6 +499,55 @@ class QuickMixin:
             self._say_quick(f"Сняла будильники: {len(gone)}.", text, via)
         return True
 
+    LIST_RX = re.compile(
+        r"(?:(?:покажи|открой|прочитай|назови|перечисли|какие|какой|что|есть ли|скажи)\s+)?(?:у меня\s+)?(?:есть\s+)?(?:мои\s+|все\s+)?"
+        r"(?P<what>напоминани[еяй]|будильник(?:и|ов)?)(?:\s+(?:у меня|есть|стоят|стоит|поставлены|поставлен|заведены))*"
+        r"(?:\s+на\s+(?P<day>сегодня|завтра))?(?:\s+(?:у меня|есть|стоят|стоит))*"
+        r"|(?:на сколько|во сколько|когда)\s+(?:у меня\s+)?(?:стоит|поставлен|заведен|зазвонит|прозвенит)?\s*(?P<what2>будильник)"
+        r"(?:\s+(?:стоит|поставлен|заведен|зазвонит|прозвенит))?(?:\s+на\s+(?P<day2>сегодня|завтра))?")
+
+    def _alarm_list_cmd(self, text, via=None):
+        """«Какие у меня будильники?», «на сколько стоит будильник?», «покажи напоминания» — по списку, без модели (как
+        на телефоне с 0.4x; «Базовый разговор» 03.12: на компьютере уходило модели — та могла сказать «чистый лист», не
+        посмотрев). Будильник — только будильники; напоминания — и будильники среди них (как на телефоне). Дела по расписанию и
+        утренняя сводка — не события, их не перечисляем."""
+        t = re.sub(r"[?!.,]+", " ", (text or "").lower().replace("ё", "е"))
+        t = re.sub(r"^\s*(?!(?:отмени|выключи|удали|убери|сними|поставь|заведи|включи|перенеси|измени)\s)[а-я]+\s+(?=(?:а |скажи |подскажи )?(?:покажи|открой|прочитай|назови|перечисли|какие|какой|что|есть|на сколько|"
+                   r"во сколько|когда|мои|все|напоминан|будильник)\b)", "", t.strip())                       # «Лира, …»
+        t = re.sub(r"^(?:а |скажи |подскажи )+|(?: (?:пожалуйста|подскажи|скажи))+$", "", re.sub(r"\s+", " ", t).strip()).strip()
+        m = self.LIST_RX.fullmatch(t)
+        if not m:
+            return False
+        alarm = (m.group("what") or m.group("what2") or "").startswith("будильник")
+        day = m.group("day") or m.group("day2")
+        from when import human
+        now = datetime.now()
+        items = []
+        for x in self.reminders.items:
+            if x.get("paused") or x.get("kind") in ("job", "brief") or (alarm and x.get("kind") != "alarm"):
+                continue
+            try:
+                at = datetime.fromisoformat(x["at"])
+            except (KeyError, ValueError):
+                continue
+            if day and at.date() != (now.date() if day == "сегодня" else (now + timedelta(days=1)).date()):
+                continue
+            items.append((at, x))
+        items.sort(key=lambda p: p[0])
+        when = f" на {day}" if day else ""
+        if not items:
+            msg = (f"Будильников{when} нет." if alarm else
+                   f"Напоминаний{when} нет. Скажите: «напомни завтра в 9 позвонить маме».")
+        elif alarm:
+            msg = (f"Будильник — {human(items[0][0])}." if len(items) == 1 else
+                   f"Будильников: {len(items)} — " + "; ".join(human(a) for a, _ in items[:5]) + ".")
+        else:
+            near = "; ".join(f"{human(a)} — {x.get('text') or ''}".rstrip(" —") for a, x in items[:4])
+            msg = (f"Одно напоминание: {near}." if len(items) == 1 else f"Напоминаний: {len(items)}. Ближайшие: {near}.")
+        log.info("⏰ Список %s без модели: %d", "будильников" if alarm else "напоминаний", len(items))
+        self._say_quick(msg, text, via)
+        return True
+
     def _capture(self, c, said, via=None):
         """Заметка, пункт списка или факт о пользователе — сразу в папку ассистента, без модели."""
         try:

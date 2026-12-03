@@ -348,6 +348,14 @@ async def dialogs(t):
     a = await t.answer(t0, limit=8)
     row("Время: «сколько времени?» — по часам, без модели", bool(a and re.search(r"\d", a.get("text", "")) and not any("времени" in q for q in ASKED[n:])),
         (a["t"] - t0) if a else None, (a or {}).get("text", "")[:60])
+    # 8б. «Хорошо» без имени сразу после ответа — у колонки тишина: разговор закрыт, модель не зовём (03.12)
+    await t.state_after(t0, "listening", 8)
+    n = len(ASKED)
+    t1 = await t.say("Хорошо")
+    s = await t.state_after(t1, "idle", 8)
+    b = await t.answer(t1, limit=3)
+    row("«Хорошо» без имени после ответа — тишина и сон, без модели", bool(a and s and not b and len(ASKED) == n), None)
+    await t.settle()
     # 9. Счёт
     n = len(ASKED)
     t0 = await t.say("Лира, сколько будет семнадцать процентов от двух тысяч трёхсот пятидесяти?", "Лира, сколько будет 17% от 2350?")
@@ -399,6 +407,14 @@ async def dialogs(t):
     rem = await t.call("reminders") or []
     al = [x for x in rem if isinstance(x, dict) and x.get("at_hm") == "07:00"]
     row("Будильник: «разбуди завтра в семь» → стоит на 07:00", bool(a and al), (a["t"] - t0) if a else None, (a or {}).get("text", "")[:50])
+    await t.settle()
+    n = len(ASKED)
+    t0 = await t.say("Лира, на сколько стоит будильник?")
+    a = await t.answer(t0, limit=8)
+    row("Будильник: «на сколько стоит будильник?» — «завтра в 7:00», по списку, без модели",
+        bool(a and "7:00" in a.get("text", "") and "завтра" in a.get("text", "") and len(ASKED) == n), (a["t"] - t0) if a else None,
+        (a or {}).get("text", "")[:50])
+    await t.settle()
     t0 = await t.say("Лира, отмени будильник")
     a = await t.answer(t0, limit=10)
     rem = await t.call("reminders") or []
