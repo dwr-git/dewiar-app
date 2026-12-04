@@ -23,7 +23,17 @@ ok("Что нового" in h and top["pc"] in h and top["items"][0]["title"] in
 h = guide.hint(f"что изменилось в версии {top['pc']}")
 ok(top["items"][0]["title"] in h, "«что изменилось в версии X» — её пункты")
 h = guide.hint("что за новая опция тема каждый день")
-ok("Тема" in h and "каждый день" in h, f"вопрос о конкретной новинке — её пункт с объяснением: {h[:160]!r}")
+import datetime as _dt  # noqa: E402
+_old = next((r for r in wn if r.get("date", "") < (_dt.date.today() - _dt.timedelta(days=30)).isoformat() and
+             any("каждый день" in it.get("title", "") for it in r.get("items") or [])), None)
+if _old is None:
+    ok("Тема" in h and "каждый день" in h, f"вопрос о конкретной новинке — её пункт с объяснением: {h[:160]!r}")
+# новинка за последние 30 дней, но дальше 40 выпусков от верха — тоже находится (полный прогон 04.12)
+_since = (_dt.date.today() - _dt.timedelta(days=30)).isoformat()
+_far = next((r for r in wn[40:] if r.get("date", "") >= _since and r.get("items") and r.get("pc")), None)
+if _far:
+    h2 = guide.news(f"что изменилось в версии {_far['pc']}")
+    ok(_far["items"][0]["title"] in h2, f"выпуск месячной давности (дальше 40 от верха) — находится: {_far['pc']}")
 ok(guide.hint("Лира, что нового в мире?") == "" and guide.hint("что нового у Маши?") == "", "«что нового в мире» — не про приложение")
 a = guide.answer("что нового в обновлении")
 ok("ЧТО НОВОГО" in a and top["items"][0]["title"] in a, "app_help — и руководство, и «Что нового»")

@@ -158,9 +158,14 @@ def news(query, n=3):
     «что нового?», «что в обновлении?», «что за „новая тема каждый день“?» — из того же «Что нового» (data/whatsnew.json),
     что видит человек: пункты, похожие на вопрос, а на общий вопрос — последние выпуски. -> текст или ""."""
     try:
-        rel = json.loads((DATA_DIR / "whatsnew.json").read_text(encoding="utf-8"))[:40]
+        rel = json.loads((DATA_DIR / "whatsnew.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ""
+    # последние 30 дней (не меньше 40 выпусков): выпусков бывает несколько в день — «Тема каждый день» (29.11) через неделю
+    # уже не входила в 40 последних, и Лира её «не знала» (полный прогон 04.12)
+    import datetime as _dt
+    since = (_dt.date.today() - _dt.timedelta(days=30)).isoformat()
+    rel = rel[:40] + [r for r in rel[40:300] if str(r.get("date") or "") >= since]
     q = [_stem(w) for w in _words(query) if len(w) > 2 and w not in STOP and not w.isdigit()
          and not re.match(r"(?:нов|обнов|верс|измен|добав|появ|функц|опци|настрой|случ|прил|тебя|тебе|лир)", w)]   # слова самого вопроса «что нового» — не тема
     v = re.search(r"\d+\.\d+(?:\.\d+)?", str(query or ""))
