@@ -22,7 +22,7 @@ fc = re.search(r"not failed_checked and getattr\(turn, \"tools_err\", None\)[^\n
 ok(bool(fc), "failed_claim при gate_only молчит")
 ok("if saved_checked and not called" in src and "if failed_checked and not turn.cancel.is_set()" in src,
    "честные замены после хода — только если каскад сработал (при gate_only — нет)")
-ok("bad_ = ledger.check(text, turn.full, acts_, _ask_)" in src, "ворота журнала на месте")
+ok("bad_ = ledger.check(text, turn.full, acts_, _ask_" in src, "ворота журнала на месте")
 ok('"gate_only": False' in (ROOT / "core/settings.py").read_text(encoding="utf-8"), "переключатель по умолчанию выключен")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 print("ALL OK" if not fails else "")

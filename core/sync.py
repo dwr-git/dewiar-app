@@ -537,7 +537,7 @@ class HomeSync(Sync):
             d = dict(d, **{"from": str(ph.get("name") or "телефон")[:40]})
             to = str(d.get("to") or "")
             self._q_seen(iid, add=True)
-            if not to or to == self.state.get("device"):
+            if self._for_me(to):
                 self._start_task(d, iid)
             else:
                 # id — тот же, что дал телефон, и время одно на все повторы: если телефон успел отдать задачу и облаком

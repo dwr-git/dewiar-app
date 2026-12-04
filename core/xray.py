@@ -289,6 +289,24 @@ def get(xid, full=False):
     return rec
 
 
+def earlier(minutes=15, n=6):
+    """Что программа сделала раньше в этом разговоре (последние ходы за minutes мин) — для ворот ответа (ledger): №1303,
+    «поставь будильник» сделала быстрая команда, а через минуту на «ты будильник не поставила?» проверка сочла правдивое
+    «Поставила» неправдой — в журнале было только текущее."""
+    now = time.time()
+    out = []
+    with _lock:
+        for r in list(_mem)[-n:]:
+            if now - float(r.get("ts") or 0) > minutes * 60:
+                continue
+            acts = [a for a in (r.get("acts") or []) if a.get("ok")]
+            quick = (r.get("route") or {}).get("kind") == "cmd" and (r.get("answer") or {}).get("text")
+            if acts or quick:
+                out.append({"ts": r.get("ts"), "q": str(r.get("q") or "")[:160], "acts": acts[:6],
+                            "answer": str((r.get("answer") or {}).get("text") or "")[:200] if quick and not acts else ""})
+    return out
+
+
 def recent(n=20):
     with _lock:
         return [{"id": r["id"], "ts": r["ts"], "q": r["q"][:120], "route": (r.get("route") or {}).get("label"),

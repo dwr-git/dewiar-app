@@ -361,6 +361,29 @@ def t_system(a, ctx):
     return "; ".join(parts)
 
 
+def _bash(cmd, timeout, env):
+    """bash -lc с тайм-аутом, который действительно обрывает: вывод — в файлы, на тайм-ауте — вся группа процессов (№1309:
+    subprocess.run убивал только оболочку, а запущенная ею программа держала трубу вывода — шаг задачи висел час)."""
+    import os
+    import signal
+    import tempfile
+    with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
+        pr = subprocess.Popen(["bash", "-lc", cmd], stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, env=env, cwd=str(Path.home()),
+                              start_new_session=True)
+        try:
+            rc = pr.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(pr.pid, signal.SIGKILL)
+            except OSError:
+                pr.kill()
+            pr.wait(timeout=10)
+            raise
+        fo.seek(0)
+        fe.seek(0)
+        return subprocess.CompletedProcess(["bash", "-lc", cmd], rc, fo.read().decode("utf-8", "replace"), fe.read().decode("utf-8", "replace"))
+
+
 def t_run_command(a, ctx):
     """Команда терминала в домашней папке (30 с, с sudo — 180 с). Безопасность: guard.check_command отсекает опасное,
     пароль sudo в команде запрещён — sudo переписывается в sudo -A, и пароль спрашивает системное окно (askpass),
@@ -395,8 +418,7 @@ def t_run_command(a, ctx):
         timeout = 180                                      # человеку нужно время ввести пароль
     try:
         # №1281 (02.12, Mac): «head -c 600» разрезал русскую букву пополам — UnicodeDecodeError и автоотчёт вместо вывода
-        r = subprocess.run(["bash", "-lc", cmd], capture_output=True, text=True, timeout=timeout, env=env,
-                           cwd=str(Path.home()), encoding="utf-8", errors="replace")
+        r = _bash(cmd, timeout, env)
     except subprocess.TimeoutExpired:
         return f"команда не закончилась за {timeout} с — остановил. Если она долгая, запусти её в фоне или раздели на части"
     out = (r.stdout + ("\n" + r.stderr if r.stderr else "")).strip()

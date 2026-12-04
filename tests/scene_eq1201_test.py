@@ -34,7 +34,7 @@ class R:
     station = None; paused = None; vol = 0.8; sought = None
     def vis(self): return {"playing": False, "bands": [0.0] * 8}
     def seek(self, t): self.sought = t
-    def set_volume(self, v): self.vol = v; return v
+    def set_volume(self, v, floor=0.1): self.vol = v; return v
 
 
 class FakeSM:
@@ -64,7 +64,7 @@ e.radio.station = {"name": "Моё", "_mine": True}
 e.dj = type("D", (), {"current": lambda self: None})()
 e._mine_playing = lambda: False
 e.mine_command("mm_key", {"act": "seek", "t": 30}); e.mine_command("mm_key", {"act": "vol", "v": 0.05})
-ok(e.radio.sought == 30 and e.radio.vol == 0.1, f"свой плеер: перемотка и громкость — ему (не тише 10 %): {e.radio.sought}, {e.radio.vol}")
+ok(e.radio.sought == 30 and e.radio.vol == 0.05, f"свой плеер: перемотка и громкость — ему (руками и 5 %, №532): {e.radio.sought}, {e.radio.vol}")
 try:
     e.mine_command("mm_key", {"act": "vol", "v": "громко"}); ok(False, "громкость не числом — отказ")
 except ValueError:

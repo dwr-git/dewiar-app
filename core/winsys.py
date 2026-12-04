@@ -285,8 +285,33 @@ def system_parts():
     return parts
 
 
-def shell(cmd, timeout=30, cwd=None):
-    """Команда в PowerShell (аналог bash -lc в Linux) -> CompletedProcess с текстом stdout/stderr."""
+def kill_tree(pid):
+    """Процесс и всё, что он запустил (taskkill /T): PowerShell убит, а pip, которого он вызвал, жил бы дальше."""
+    try:
+        run_hidden(["taskkill", "/PID", str(int(pid)), "/T", "/F"], capture_output=True, timeout=15)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def shell(cmd, timeout=30, cwd=None, popen=None, killer=None):
+    """Команда в PowerShell (аналог bash -lc в Linux) -> CompletedProcess с текстом stdout/stderr.
+    №1309 (04.12, «задачи как становились на паузу, так и становятся»): «pip install …» висел час вместо 30 с —
+    subprocess.run на тайм-ауте убивает только PowerShell, а запущенный им pip держит трубу вывода, и чтение ждёт вечно;
+    шаг задачи молчал 60 минут, и задача вставала на паузу. Вывод — в файлы (не трубы), на тайм-ауте — всё дерево процессов."""
+    import tempfile
     cmd = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + cmd     # кириллица без «кракозябр»
-    return run_hidden(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd], capture_output=True, text=True,
-                      timeout=timeout, cwd=cwd, stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace")
+    args = ["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd]
+    with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
+        pr = (popen or popen_hidden)(args, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, cwd=cwd)
+        try:
+            rc = pr.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            (killer or kill_tree)(pr.pid)
+            try:
+                pr.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pr.kill()
+            raise subprocess.TimeoutExpired(args, timeout) from None
+        fo.seek(0)
+        fe.seek(0)
+        return subprocess.CompletedProcess(args, rc, fo.read().decode("utf-8", "replace"), fe.read().decode("utf-8", "replace"))

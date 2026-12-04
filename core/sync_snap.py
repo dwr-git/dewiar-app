@@ -250,6 +250,16 @@ class SnapMixin:
                 rs = None
             if rs:
                 out["mind:radar"] = rs
+            # №1299 (03.12, «Это фиаско»: «что у меня в радаре?» — на телефоне Лира рассказывала про «Рядом» в «Близких»):
+            # бриф дня Радара и главное — телефону, коротко; рассказать — там, подробнее и ссылки — в студии на компьютере
+            try:
+                hl = _radar(h).highlights() if rs else None
+            except Exception:  # noqa: BLE001
+                hl = None
+            if hl and (hl.get("headline") or hl.get("items")):
+                out["mind:radarhl"] = {"day": dt.date.today().isoformat(), "headline": str(hl.get("headline") or "")[:200],
+                                       "items": [{"title": str(x.get("title") or "")[:140], "why": str(x.get("why") or "")[:160],
+                                                  "url": str(x.get("url") or "")[:300]} for x in (hl.get("items") or [])[:4]]}
         if "diary" in ok:
             d = h.workspace.ensure() / "Дневник"
             titles = (diary.data.get("titles") if diary is not None else None) or {}

@@ -428,7 +428,7 @@ class MyMusicMixin:
             elif act == "stop":
                 self.radio.stop()
             elif act == "vol":                           # ползунок громкости в плеере студии (27.10)
-                v = self.radio.set_volume(0.8 if a.get("v") is None else float(a.get("v")))
+                v = self.radio.set_volume(0.8 if a.get("v") is None else float(a.get("v")), floor=0.01)   # руками — и 5% (№532)
                 if v > 0:                                # «без звука» не запоминаем: после перезапуска — прежняя громкость
                     self.s.update({"audio": {"radio_volume": v}})
                 return dict(self.mine_status(), vis=self._mm_vis())
@@ -473,7 +473,7 @@ class MyMusicMixin:
                     else:
                         self._sysmusic().seek(x)
                 elif own:                                # свой плеер — его громкость (как ползунок в «Музыке»)
-                    self.s.update({"audio": {"radio_volume": self.radio.set_volume(max(0.1, min(1.0, x)))}})
+                    self.s.update({"audio": {"radio_volume": self.radio.set_volume(max(0.01, min(1.0, x)), floor=0.01)}})
                 else:                                    # чужой плеер — громкость системы: то, что человек слышит
                     self._sysmusic().volume(max(0.0, min(1.0, x)))
                 return self.mine_command("mm_np", {})

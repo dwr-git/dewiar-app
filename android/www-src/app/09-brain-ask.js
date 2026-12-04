@@ -264,6 +264,7 @@ async function ask(text, opts = {}) {
         if (again && again.tool === "make_app") { plog("warn", "✋ make_app так и не вызван после просьбы — честно говорим"); sink.own(" Но программа так и не собралась — скажите «попробуй ещё раз»."); }
         // №1294 (03.12, владелец): «столовой покушал на 8 руб 19 коп» — «Записала: 8.19 BYN», а money_add не было и после
         // просьбы; повтор «Записала» скрыт как уже сказанное — и человек верил, что трата есть. Честно: не записалась
+        else if (again && again.honest) { plog("warn", "✋ " + again.tool + ": not called after the nudge"); sink.own(window.t(again.honest)); }
         else if (again && again.tool === "money_add") { plog("warn", "✋ money_add: not called after the nudge"); sink.own(window.t("ask.money_unsaved")); }
       }
       const fix = !r.calls.length && !numChecked ? numberMismatch(r.text || "", doneCalls) : "";

@@ -7,6 +7,7 @@
     → "Ядро шесть точка семнадцать, порт ю-эс-би три, в шестнадцать тридцать — сорок пять процентов"
 """
 
+import os
 import re
 
 _ONES = ["ноль", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять", "одиннадцать",
@@ -129,6 +130,78 @@ def latin_word(w):
             out += _TR1.get(low[i], low[i])
             i += 1
     return out + tail
+
+
+# Владелец 04.12: «английские слова [голос ESpeech] читает просто сильно плохо — может, переложить на транскрипцию?»
+# ESpeech обучен только на русской речи: латиницу он угадывает побуквенно. Английское слово — русскими буквами так, как его
+# произносят (словарь CMU: 134 тыс. слов с ударением, BSD; в службе голосов — /opt/cmudict.dict), ударение — «+» перед
+# гласной (его понимает ESpeech, RUAccent такое слово не трогает). Нет в словаре — правила latin_word; имена программ — _KNOWN.
+CMUDICT = os.getenv("TTS_CMUDICT", "/opt/cmudict.dict")
+_CMU = None
+_ARPA_V = {"AA": "а", "AE": "э", "AH": "а", "AO": "о", "AW": "ау", "AY": "ай", "EH": "э", "ER": "эр", "EY": "эй", "IH": "и",
+           "IY": "и", "OW": "оу", "OY": "ой", "UH": "у", "UW": "у"}
+_ARPA_C = {"B": "б", "CH": "ч", "D": "д", "DH": "з", "F": "ф", "G": "г", "HH": "х", "JH": "дж", "K": "к", "L": "л", "M": "м",
+           "N": "н", "NG": "нг", "P": "п", "R": "р", "S": "с", "SH": "ш", "T": "т", "TH": "с", "V": "в", "W": "в", "Y": "й",
+           "Z": "з", "ZH": "ж"}
+_YOT = {"а": "я", "у": "ю", "э": "е", "о": "ё", "ау": "яу", "оу": "ёу"}
+
+
+def _cmu():
+    global _CMU
+    if _CMU is None:
+        _CMU = {}
+        try:
+            with open(CMUDICT, encoding="utf-8") as f:
+                for ln in f:
+                    w, _, ph = ln.partition(" ")
+                    if w and ph and "(" not in w and w not in _CMU:
+                        _CMU[w] = ph.split("#")[0].split()
+        except OSError:
+            pass
+    return _CMU
+
+
+def en_ru(word):
+    """Английское слово -> русскими буквами с ударением «+» (словарь CMU) или правилами (latin_word), если в словаре нет."""
+    low = word.lower()
+    if low == "dewiar":
+        return "Дэви+ар"                                   # как пишет программа для серверных голосов (Дэвиа́р)
+    if low in _KNOWN or low in _WORDS or (word.isupper() and len(word) <= 6) or len(word) == 1:
+        return latin_word(word)
+    ph = _cmu().get(low)
+    if not ph:
+        return latin_word(word)
+    out, i = [], 0
+    while i < len(ph):
+        p = ph[i]
+        base, st = p.rstrip("012"), p[-1] if p[-1] in "012" else ""
+        if base in _ARPA_V:
+            v = _ARPA_V[base]
+            if base == "AA" and "o" in low and "a" not in low:
+                v = "о"                                   # top, rock, doctor — по-русски «о», а не американское «а»
+            if base == "AH" and st == "0":
+                last = i == len(ph) - 1
+                nxt = ph[i + 1] if i + 1 < len(ph) else ""
+                if not last and nxt in ("L", "N", "M") and i + 2 == len(ph) and out:
+                    v = ""                                # google — «гугл», button — «батн»
+                else:
+                    v = "э" if not last else "а"
+            if out and out[-1] == "й" and v in _YOT:      # Y + гласная — ю, я, е, ё: computer — «компьютер»
+                out.pop()
+                v = _YOT[v]
+                if out and out[-1] and out[-1][-1] in "бвгдзклмнпрстф":
+                    out[-1] += "ь"
+            out.append(("+" if st == "1" else "") + v)
+        else:
+            out.append(_ARPA_C.get(base, ""))
+        i += 1
+    r = "".join(out)
+    return (r[:1].upper() + r[1:]) if word[:1].isupper() else r
+
+
+def en_ru_text(text):
+    """Все английские слова фразы — русскими буквами (для ESpeech: он читает только по-русски)."""
+    return re.sub(r"[A-Za-z]+(?:['’][A-Za-z]+)?", lambda m: en_ru(m.group(0).replace("’", "'")), str(text or ""))
 
 
 def _num(m):

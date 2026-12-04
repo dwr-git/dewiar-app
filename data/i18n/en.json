@@ -804,5 +804,8 @@
  "ask.money_unsaved": " But the expense was not actually saved — please say it again: the amount and what it was for.",
  "apps.share": "Share",
  "apps.share_d": "invite a friend",
- "apps.share_text": "Try Dewiar — Lira, an assistant for your phone and computer: hears her name, answers by voice, remembers and reminds. {link}"
+ "apps.share_text": "Try Dewiar — Lira, an assistant for your phone and computer: hears her name, answers by voice, remembers and reminds. {link}",
+ "ask.screen_unsaved": " But I didn't actually tap anything on the screen — tell me where to go and I'll really go there, or open it yourself.",
+ "mind.radar": "\n\nCOMPUTER RADAR — the user's own news feed on their field (this is “Radar” in the studio on the computer, not the family “Nearby” radar). {head}Top: {items}. If asked what's in Radar or what's new in their field — tell briefly from here; more and links — on the computer: Studio → “Radar”.",
+ "mind.radar_head": "Brief of the day — “{h}”. "
 }

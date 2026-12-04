@@ -3465,6 +3465,7 @@ async function ask(text, opts = {}) {
         if (again && again.tool === "make_app") { plog("warn", "✋ make_app так и не вызван после просьбы — честно говорим"); sink.own(" Но программа так и не собралась — скажите «попробуй ещё раз»."); }
         // №1294 (03.12, владелец): «столовой покушал на 8 руб 19 коп» — «Записала: 8.19 BYN», а money_add не было и после
         // просьбы; повтор «Записала» скрыт как уже сказанное — и человек верил, что трата есть. Честно: не записалась
+        else if (again && again.honest) { plog("warn", "✋ " + again.tool + ": not called after the nudge"); sink.own(window.t(again.honest)); }
         else if (again && again.tool === "money_add") { plog("warn", "✋ money_add: not called after the nudge"); sink.own(window.t("ask.money_unsaved")); }
       }
       const fix = !r.calls.length && !numChecked ? numberMismatch(r.text || "", doneCalls) : "";
@@ -4845,6 +4846,11 @@ const CLAIMS = [
   // «Открыла Gmail и создала новое письмо» — а ни приложения, ни письма (отзыв 13.10): без open_app ничего не открылось
   { rx: /(?:открыл[аи]?|открываю|запустил[аи]?|запускаю)(?![а-яё])\s+(?:тебе\s+|вам\s+)?(?:приложени|gmail|джимейл|почт|telegram|телеграм|whatsapp|ватсап|вайбер|viber|youtube|ютуб|настройк|галере|календар|браузер|chrome|хром|яндекс|госуслуг)/i,
     tool: "open_app|open_url|phone_nav", what: "открыл(а) приложение" },
+  // №1307 (04.12, Дмитрий: «заходи в Мой день → Сделанное») — «Открываю „Напоминания и заметки“… Смотрю экран… Нажимаю на
+  // него» — рассказ о нажатиях, а за ход только list_reminders: экран не менялся. Просили пройти по экранам — без phone_nav /
+  // phone_tap / phone_screen «нажимаю, захожу, смотрю экран» неправда
+  { rx: /(?:^|[.!?—–-]\s*|,\s*)(?:сейчас\s+)?(?:нажимаю|нажал[аи]?|захожу|зашл[аи]|зашёл|перехожу|переш[её]л|перешл[аи]|открыл[аи]?|открываю|смотрю\s+(?:на\s+)?экран)(?![а-яё])/i,
+    tool: "phone_nav|phone_tap|phone_screen|open_app|open_url|open_made", what: "нажимаешь и открываешь экраны телефона", user: /(?:зайд|заход|перейд|откро|открой|нажм|ткни)/i, honest: "ask.screen_unsaved" },
   { rx: /(?:создал[аи]?|написал[аи]?|составил[аи]?|набрал[аи]?)(?![а-яё])\s+(?:тебе\s+|вам\s+)?(?:нов(?:ое|ый)\s+)?(?:письмо|черновик)/i,
     tool: "phone_type|send_message|send_sms|close_send|save_note", what: "создал(а) письмо" },
   // «Достаю календарь и напоминания — одну секунду», «Сейчас гляну, что по плану» — и ход кончился без данных (отчёт 14.10)
@@ -5765,7 +5771,9 @@ async function runTool(name, a) {
       if (!pcs.length || !(S.sync.on && syncChan())) return local ? `В «Моих файлах» (${docN(local)}) об этом ничего не нашлось. Скажи об этом честно одной фразой.` : "Ошибка: компьютер с Dewiar не найден — документы ищет программа на компьютере.";
       if (local && !pcOnline()) return `В «Моих файлах» (${docN(local)}) об этом ничего не нашлось, а компьютер «${pcs[0].name}» сейчас не на связи. Скажи об этом честно одной фразой.`;
       try { taskToPc("Документы: " + q.slice(0, 50), "Ответь на вопрос по моим документам на этом компьютере: найди нужное в моих папках (search_documents), "
-        + "ответь коротко, процитируй главное место и назови файл. Не нашёл — так и скажи. Вопрос: " + q, pcs[0].name); } catch (e) { return "Не получилось: " + e.message; }
+        + "ответь коротко, процитируй главное место и назови файл. Не нашёл — так и скажи. Вопрос: " + q,
+        // №1306: адрес — номер компьютера (pc-…), а не имя: по имени компьютер задачу не узнавал и не брал
+        ((syncStatus.all || []).find(x => x.app === "pc" && x.name === pcs[0].name) || {}).id || pcs[0].name); } catch (e) { return "Не получилось: " + e.message; }
       return (pcOnline() ? `Спросила компьютер «${pcs[0].name}» — он ищет в своих папках; ответ придёт через минуту в «Мой день» → «Сделанное», пришлю уведомление.`
         : `Компьютер «${pcs[0].name}» сейчас не на связи — вопрос дождётся, когда он включится; ответ придёт в «Сделанное».`) + " Ответа ЕЩЁ НЕТ — скажи об этом одной фразой.";
     }
@@ -9590,6 +9598,10 @@ function mindPrompt() {
   const ins = m.insights;
   if (ins && (ins.lines || []).length && (Date.now() - new Date(ins.day + "T12:00").getTime()) < 3 * 864e5)
     out += "\n\nТвои выводы после прошлого дня (ты записал их ночью в дневник" + (ins.title ? `, «${ins.title}»` : "") + "):\n" + ins.lines.map(x => "- " + x).join("\n") + "\nУчитывай их естественно; не пересказывай без повода.";
+  const rh = m.radarhl;
+  if (rh && ((rh.items || []).length || rh.headline) && (Date.now() - new Date(rh.day + "T12:00").getTime()) < 2 * 864e5)
+    out += window.t("mind.radar", { head: rh.headline ? window.t("mind.radar_head", { h: rh.headline }) : "",
+      items: (rh.items || []).map(x => `«${x.title}»` + (x.why ? ` — ${x.why}` : "")).join("; ") });
   return out;
 }
 /* Всё, что телефон синхронизирует, в виде {"вид:id": данные} — тот же формат, что snapshot() в core/sync.py.
@@ -9686,6 +9698,10 @@ function syncApply(it) {
     // душа и конституция идут в подсказку модели: из облака — только текст разумной длины без невидимых знаков (как sync._mind_text)
     if (it.kind === "soul") { const t = mindText(d); if (!t) return false; m.souls[it.id] = { text: t, u: it.updated }; }
     else if (it.kind === "mind" && it.id === "constitution") { const t = mindText(d); if (!t) return false; m.constitution = t; }
+    else if (it.kind === "mind" && it.id === "radarhl") {          // №1299: бриф Радара компьютера — Лире в подсказку (mindPrompt)
+      m.radarhl = { day: String(d.day || ""), headline: String(d.headline || "").slice(0, 200),
+        items: (Array.isArray(d.items) ? d.items : []).slice(0, 4).map(x => ({ title: String(x.title || "").slice(0, 140), why: String(x.why || "").slice(0, 160) })) };
+      saveMind(m); return false; }
     else if (it.kind === "mind" && it.id === "insights") { m.insights = { day: d.day || "", title: d.title || "", lines: d.lines || [] }; saveMind(m); return false; }
     else if (it.kind === "mind" && it.id.startsWith("jobs")) {        // дела по расписанию компьютеров (jobs-<устройство>) — только показать
       m.jobs_by = Object.assign({}, m.jobs_by || {}, { [it.id]: del ? [] : (Array.isArray(d.items) ? d.items : []) });

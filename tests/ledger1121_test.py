@@ -53,7 +53,7 @@ for raw, want in (({"llm": {"ledger": False}}, "auto"), ({"llm": {"ledger": Fals
     _s = SET.Settings.__new__(SET.Settings); _s.path = _d / "settings.json"; _s._lock = __import__("threading").RLock(); _s.load()
     ok(_s.data["llm"]["ledger"] == want, f"перевод настроек: {raw} → {want!r} (было выключено пробой — «auto» один раз; выключили сами — не трогаем)")
 src = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok('if ledger.on(self.s.get("llm", "ledger"), prof)' in src and "ledger.check(text, turn.full, acts_, _ask_)" in src and "✋ Ответ утверждает сделанное" in src,
+ok('if ledger.on(self.s.get("llm", "ledger"), prof)' in src and "ledger.check(text, turn.full, acts_, _ask_" in src and "✋ Ответ утверждает сделанное" in src,
    "ход: ворота в конце, поправка — проверкой «✋» (видна в рентгене и в замере по мозгам)")
 # телефон, «Руки» (группа 21.11: «находит контакт, но не пишет текст в поле», а Лира — «Написала, готово»): ввод сверяется с экраном
 import re as _re, shutil as _sh, subprocess as _sp, json as _js  # noqa: E402

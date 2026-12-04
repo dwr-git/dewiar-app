@@ -675,6 +675,9 @@ void main(){
       return [cx + c * d, cy + s * d, nx, ny];
     }
     // обложка в фигуре: прошлая плавно уступает новой; нет обложки — пластинка в цветах трека с дорожками
+    // круглая обложка не крутится по кругу, а слегка покачивается (владелец 04.12: «крутится, часто переворачивая обложку
+    // вверх ногами… может, лёгкое покачивание»): ±3,5°, полный взмах — за 15–19 с
+    const sway = (t, f) => Math.sin(t * f) * 0.06;
     function drawArt(kind, cx, cy, r, a, rot, spin, flat) {
       const A = pal.art, O = pal.artOld, e = clamp((performance.now() - pal.artAt) / 1100, 0, 1), d = kind === "circle" ? r : kind === "square" ? r * 1.02 : r / Math.cos(Math.PI / (kind === "hex" ? 6 : 8));
       g.save(); g.globalCompositeOperation = "source-over";
@@ -735,7 +738,7 @@ void main(){
         }
         const gl = g.createRadialGradient(cx, cy, r * 0.9, cx, cy, r * 1.5); gl.addColorStop(0, pal.rgb(1, 0.35 + bass * 0.3, 0.3)); gl.addColorStop(1, pal.rgb(0, 0, 0));
         g.globalAlpha = a; g.fillStyle = gl; g.fillRect(cx - r * 1.5, cy - r * 1.5, r * 3, r * 3);
-        drawArt("circle", cx, cy, r, a, 0, T * 0.05);
+        drawArt("circle", cx, cy, r, a, 0, sway(T, 0.4));
         rim("circle", cx, cy, r, a, 0);
         for (let i = 0; i < 12; i++) { const an = i / 12 * TAU; tips.push({ x: cx + Math.cos(an) * r, y: cy + Math.sin(an) * r, dx: Math.cos(an) * 1.2, dy: Math.sin(an) * 1.2 }); }
       },
@@ -792,7 +795,7 @@ void main(){
           g.globalAlpha = a * 0.25; g.fillStyle = pal.rgb(p.c, 1, 0.3); g.beginPath(); g.arc(t[n - 2], t[n - 1], s * 2.6, 0, TAU); g.fill();
           g.globalAlpha = a; g.fillStyle = pal.rgb(p.c, 1, 0.6); g.beginPath(); g.arc(t[n - 2], t[n - 1], s, 0, TAU); g.fill(); } };
         dots(back);
-        drawArt("circle", cx, cy, r, a, 0, T * 0.04);
+        drawArt("circle", cx, cy, r, a, 0, sway(T, 0.33));
         rim("circle", cx, cy, r, a * 0.7, 0);
         g.globalCompositeOperation = "lighter"; dots(front);
       },
@@ -815,7 +818,7 @@ void main(){
           glowStroke(1.6 - k * 0.3, pal.rgb(ci, 1, 0.4), pal.rgb(ci, 0.8, 0.2), a * (0.9 - k * 0.22), 3.6);
           if (!k) for (let i = 0; i < n; i += 10) tips.push({ x: P[i][0], y: P[i][1], dx: (P[i][0] - cx) / r, dy: (P[i][1] - cy) / r });
         }
-        drawArt("circle", cx, cy, r, a, 0, T * 0.05);
+        drawArt("circle", cx, cy, r, a, 0, sway(T, 0.4));
         rim("circle", cx, cy, r, a * 0.5, 0, "rgba(255,255,255,.6)", 1);
       },
       // точки: восьмиугольник, вокруг — кольца точек, точка тем крупнее и ярче, чем громче её полоса; кольца вращаются навстречу
@@ -858,7 +861,7 @@ void main(){
             if (!layer && v > 0.25) tips.push({ x: x1, y: y1, dx: c, dy: s });
           }
         }
-        drawArt("circle", cx, cy, r, a, 0, T * 0.04);
+        drawArt("circle", cx, cy, r, a, 0, sway(T, 0.33));
         rim("circle", cx, cy, r, a * 0.6, 0);
       },
       // неон: вокруг квадрата — три неоновые рамки, по каждой бежит огонёк, на сильной доле рамки вспыхивают

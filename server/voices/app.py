@@ -67,6 +67,10 @@ except ImportError:
         from speechnorm import speech_norm
     except ImportError:
         speech_norm = None                 # без модуля цифры уйдут в модель как есть — видно в /health и в панели
+try:                                   # английские слова для ESpeech — русскими буквами (владелец 04.12)
+    from speechnorm import en_ru_text
+except ImportError:
+    en_ru_text = None
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s voices %(levelname)s %(message)s")
 log = logging.getLogger("voices")
@@ -603,7 +607,10 @@ class Engine:
         return self.prompts[key]
 
     def accentize(self, e, text):
-        """Ударения для ESpeech: свои («+» или а́) — как есть, остальные слова — RUAccent."""
+        """Ударения для ESpeech: свои («+» или а́) — как есть, остальные слова — RUAccent. Английские слова — русскими
+        буквами с ударением (владелец 04.12: «английские слова читает просто сильно плохо»; ESpeech знает только русский)."""
+        if en_ru_text is not None and re.search(r"[A-Za-z]", text):
+            text = en_ru_text(text)
         text = stress_fix(stress_marks(text))
         if e.accent is None:
             return text
@@ -1049,6 +1056,7 @@ class H(BaseHTTPRequestHandler):
                     "instruct_ok": "0.6B" not in MODELS["custom"],          # манеру встроенным дикторам понимает только 1.7B
                     "clone_engine": CLONE_ENGINE, "builtin_on": BUILTIN_ON, "espeech_nfe": ESPEECH_NFE,
                     "numbers": speech_norm is not None,                      # цифры словами (speechnorm.py в образе)
+                    "english_words": len(__import__("speechnorm")._cmu()) if en_ru_text is not None else 0,   # словарь CMU
                     "ttfa_ms_avg": int(STATE["ttfa_ms_sum"] / STATE["ttfa_n"]) if STATE["ttfa_n"] else 0}
             info.pop("ttfa_ms_sum", None)
             try:

@@ -35,6 +35,10 @@ RUN pip freeze | grep -iE '^(torch|torchaudio)==' > /tmp/keep.txt \
 # Словари и модели ударений — в образ: не качаются при каждом запуске
 RUN python -c "from ruaccent import RUAccent; a = RUAccent(); a.load(omograph_model_size='turbo3.1', use_dictionary=True, workdir='/opt/ruaccent'); print(a.process_all('Привет, я голос Девиара.'))"
 
+# Английские слова в русской речи ESpeech — русскими буквами по словарю произношения CMU (134 тыс. слов, BSD):
+# speechnorm.en_ru. Нет сети при сборке — словаря нет, слова идут по правилам, служба работает
+RUN curl -fsSL https://raw.githubusercontent.com/cmusphinx/cmudict/master/cmudict.dict -o /opt/cmudict.dict || true
+
 WORKDIR /opt/voices
 COPY *.py ./
 

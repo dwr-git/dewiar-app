@@ -251,6 +251,10 @@ function mindPrompt() {
   const ins = m.insights;
   if (ins && (ins.lines || []).length && (Date.now() - new Date(ins.day + "T12:00").getTime()) < 3 * 864e5)
     out += "\n\nТвои выводы после прошлого дня (ты записал их ночью в дневник" + (ins.title ? `, «${ins.title}»` : "") + "):\n" + ins.lines.map(x => "- " + x).join("\n") + "\nУчитывай их естественно; не пересказывай без повода.";
+  const rh = m.radarhl;
+  if (rh && ((rh.items || []).length || rh.headline) && (Date.now() - new Date(rh.day + "T12:00").getTime()) < 2 * 864e5)
+    out += window.t("mind.radar", { head: rh.headline ? window.t("mind.radar_head", { h: rh.headline }) : "",
+      items: (rh.items || []).map(x => `«${x.title}»` + (x.why ? ` — ${x.why}` : "")).join("; ") });
   return out;
 }
 /* Всё, что телефон синхронизирует, в виде {"вид:id": данные} — тот же формат, что snapshot() в core/sync.py.
@@ -347,6 +351,10 @@ function syncApply(it) {
     // душа и конституция идут в подсказку модели: из облака — только текст разумной длины без невидимых знаков (как sync._mind_text)
     if (it.kind === "soul") { const t = mindText(d); if (!t) return false; m.souls[it.id] = { text: t, u: it.updated }; }
     else if (it.kind === "mind" && it.id === "constitution") { const t = mindText(d); if (!t) return false; m.constitution = t; }
+    else if (it.kind === "mind" && it.id === "radarhl") {          // №1299: бриф Радара компьютера — Лире в подсказку (mindPrompt)
+      m.radarhl = { day: String(d.day || ""), headline: String(d.headline || "").slice(0, 200),
+        items: (Array.isArray(d.items) ? d.items : []).slice(0, 4).map(x => ({ title: String(x.title || "").slice(0, 140), why: String(x.why || "").slice(0, 160) })) };
+      saveMind(m); return false; }
     else if (it.kind === "mind" && it.id === "insights") { m.insights = { day: d.day || "", title: d.title || "", lines: d.lines || [] }; saveMind(m); return false; }
     else if (it.kind === "mind" && it.id.startsWith("jobs")) {        // дела по расписанию компьютеров (jobs-<устройство>) — только показать
       m.jobs_by = Object.assign({}, m.jobs_by || {}, { [it.id]: del ? [] : (Array.isArray(d.items) ? d.items : []) });

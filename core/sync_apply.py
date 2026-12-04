@@ -13,6 +13,18 @@ import sync_base as SB  # подменяемые в проверках имен�
 
 
 class ApplyMixin:
+    def _for_me(self, to):
+        """Задача с телефона — этому компьютеру: адреса нет, или он — номер этого компьютера, или его имя. №1306 (04.12):
+        «Мои документы» на телефоне (pc_documents) слали имя («LIRA_DOM»), а сверяли с номером («pc-…») — вопросы по документам
+        не брал ни один компьютер, хотя он был на связи; телефоны 1.0.19 шлют имя — принимаем и его."""
+        to = str(to or "").strip()
+        if not to or to == self.state.get("device"):
+            return True
+        try:
+            return to.casefold() == str(self.host.device_name() or "").strip().casefold()
+        except Exception:  # noqa: BLE001
+            return False
+
     # ---------- задачи с телефона по Wi-Fi (04.11: раньше терялись молча) ----------
     # Облачная Sync сначала занимает задачу в облаке (taken_by), потому что взяться могут два компьютера. По Wi-Fi узел —
     # этот компьютер, занимать не у кого: задача без to (или с to = этот) — сразу в «Задачи»; с to другого компьютера —
@@ -238,7 +250,7 @@ class ApplyMixin:
                 return None
             if d.get("taken_by") and d.get("taken_by") != self.state.get("device"):
                 return False
-            if d.get("to") and d.get("to") != self.state.get("device") and not self.HOME:   # задача другому компьютеру («на рабочем…», 0.56)
+            if not self._for_me(d.get("to")) and not self.HOME:   # задача другому компьютеру («на рабочем…», 0.56)
                 return False                       # (по Wi-Fi её берём — HomeSync перешлёт её тому через облако)
             if str(d.get("goal") or d.get("title") or "").strip() and not d.get("taken_by"):
                 self._claims[iid] = (dict(d), int(it_updated or 0))      # взятую уже по Wi-Fi тоже занимаем (другому не взять), но не начинаем

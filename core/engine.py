@@ -283,7 +283,7 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         import tools as _tools
         self.radio = Radio(lambda: Player(device=self.player.device if self.player else "", null=self.null_player), ffmpeg_path)
         try:
-            self.radio.set_volume(self.s.get("audio", "radio_volume", default=0.8))
+            self.radio.set_volume(self.s.get("audio", "radio_volume", default=0.8), floor=0.01)   # сохранённое руками (№532)
         except (TypeError, ValueError):
             pass
         self.toolbox.hooks["radio"] = self.radio

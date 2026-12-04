@@ -1520,7 +1520,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         if kind_ == "text":
                             out_ += val_
                     return out_
-                bad_ = ledger.check(text, turn.full, acts_, _ask_)
+                from xray import earlier as _earlier_
+                bad_ = ledger.check(text, turn.full, acts_, _ask_, [e for e in _earlier_() if e.get("ts") != (xr_ or {}).get("ts")])
                 if bad_ and not turn.cancel.is_set():
                     fix_ = ledger.honest(bad_, acts_)
                     log.warning("✋ Ответ утверждает сделанное, которого нет в журнале хода (%s) — говорю правду", "; ".join(bad_))
