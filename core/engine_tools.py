@@ -23,6 +23,34 @@ from acts_alarm import AlarmMixin
 from acts_devices import DevicesMixin
 from acts_day import DayMixin
 
+def cancel_mismatch(rem, asked, args):
+    """№1312 (04.12, Миша): «через 35 минут уточнение по поводу мероприятий в субботу, я уже уточнил, отмени» — модель
+    отменила «16:38 — пора выключать комп и бежать на автобус», а «Уточнить по поводу мероприятия на субботу» на 16:00
+    осталось; сказала «отменила». Отменяем то, о чём просят: выбранное не делит с просьбой ни одного слова, а другое
+    напоминание делит хотя бы два — не отменяем, подсказываем подходящее. -> текст для модели или "" (всё в порядке)."""
+    if rem is None:
+        return ""
+    import done as D
+    try:
+        picked = rem.find(str(args.get("id") or args.get("text") or ""))
+        items = list(getattr(rem, "items", []) or [])
+    except Exception:  # noqa: BLE001
+        return ""
+    ask = set(D.stems(asked))
+    if not picked or not ask:
+        return ""
+    over = lambda x: len(ask & set(D.stems(x.get("text") or "")))
+    if any(over(x) for x in picked):
+        return ""
+    best = max((x for x in items if x not in picked), key=over, default=None)
+    if best is None or over(best) < 2:
+        return ""
+    names = ", ".join("«" + str(x.get("text") or "")[:60] + "»" for x in picked[:2])
+    return (f"Не отменено: {names} — не то, о чём просит человек. По его словам подходит «{str(best.get('text') or '')[:80]}» "
+            f"(id {best.get('id')}, {str(best.get('at') or '')[:16].replace('T', ' ')}) — отмени его (cancel_reminder с этим id), "
+            "а если сомневаешься — коротко спроси.")
+
+
 # поручение дела по расписанию само просит фоновую задачу («запусти задачу…», «в фоне») — только тогда start_task (№1295)
 TASK_JOB_RX = re.compile(r"(?:запуст|начн|начина|постав|созда|заведи)\w*\s+(?:[а-яё]+\s+){0,2}задач|в\s+фоне|фонов\w*\s+задач|start_task", re.I)
 
@@ -93,6 +121,11 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
                     "говори, просто ответь на вопрос прямо в чате (список — пунктами в самом ответе).")
         if name == "set_reminder" and asked and isinstance(args, dict):
             args = self._reminder_time_guard(asked, args)
+        if name == "cancel_reminder" and asked and isinstance(args, dict):
+            why = cancel_mismatch(getattr(self, "reminders", None), asked, args)
+            if why:
+                log.warning("✋ cancel_reminder: %s", why[:160])
+                return why
         if name in ("run_command", "server_run") and not str((args or {}).get("command") or "").strip():
             # экзамен 0.99 (15.11): run_command {} — пустой вызов, а человеку «Выполнить?» с пустой командой и «жду вашего
             # да»; «сколько места на диске» так и не узнали. Пустой вызов — не вопрос человеку, а подсказка модели

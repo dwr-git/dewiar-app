@@ -1679,21 +1679,41 @@ class Api:
             return
         self._gtk(lambda: self._gw(self.mode).hide())
 
-    def _remember_pos(self):
+    def _remember_pos(self, why=""):
         """Идея №155 (07.11: «должны помнить размер и место, где закрылись»): положение карточки — в настройки (ui.hud_x,
         hud_y) перед тем, как её спрятать или выйти: окно могли сдвинуть не только перетаскиванием (система, масштаб,
-        «вернуть на экран»). Размер помнится сам — при растягивании за угол (ui.hud_w, hud_h)."""
+        «вернуть на экран»). Размер помнится сам — при растягивании за угол (ui.hud_w, hud_h).
+        №1313 (04.12, третий раз: «положение после обновления так и не сохраняется»; в отчёте — виджет встал «на месте из
+        настроек», но настройки были старые): ядро занято (запуск, распознавание) — 2 с не хватало, и ошибка уходила в
+        никуда. Теперь 6 с; ядро не ответило — правим файл настроек сами; и что запомнили — строкой в ui.log."""
         try:
             if getattr(self, "in_tray", False) or self.mode not in SIZES:
                 return
             x, y = self.save_pos(self.mode)
             pos = {"hud_x": int(x), "hud_y": int(y)}
+        except Exception as e:  # noqa: BLE001
+            _ui_log(f"виджет: место не узнать ({why or 'сохранение'}): {e}")
+            return
+        try:
             if WIN:
-                winshell.core_call(WS_PORT, self.token, "settings_save", {"patch": {"ui": pos}}, timeout=2)
+                winshell.core_call(WS_PORT, self.token, "settings_save", {"patch": {"ui": pos}}, timeout=6)
             else:
                 _core_save_ui(self.token, pos)
-        except Exception as e:  # noqa: BLE001 — не запомнили — не беда
-            print(f"Положение виджета не запомнено: {e}", file=sys.stderr)
+            _ui_log(f"виджет: место запомнено {pos['hud_x']},{pos['hud_y']}" + (f" ({why})" if why else ""))
+        except Exception as e:  # noqa: BLE001 — ядро не ответило: в файл настроек сами (ядро прочтёт при запуске)
+            try:
+                from settings import SETTINGS_PATH
+                d = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+                d.setdefault("ui", {}).update(pos)
+                SETTINGS_PATH.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+                _ui_log(f"виджет: место запомнено {pos['hud_x']},{pos['hud_y']} в файл — ядро не ответило ({e})" + (f" ({why})" if why else ""))
+            except Exception as e2:  # noqa: BLE001
+                _ui_log(f"виджет: место {pos['hud_x']},{pos['hud_y']} не запомнено: {e}; {e2}")
+
+    def remember_pos(self):
+        """Из виджета после перетаскивания (hud.html): запомнить место — тем же путём, что перед обновлением."""
+        self._remember_pos("перетащили")
+        return True
 
     def to_tray(self, quiet=False):
         """Кнопка «В трей»: виджет прячется, ассистент слушает. Вернётся сам — на имя, напоминание, уведомление."""
@@ -2031,7 +2051,7 @@ class Api:
         except Exception:  # noqa: BLE001
             here = None
         admin = bool(here and (here / "app" / "ui" / "app.py").is_file() and not winshell.can_write(here))
-        self._remember_pos()                     # №1270: «положение Лиры не сохранила» — установщик гасит окна без «Выхода»
+        self._remember_pos("перед обновлением")   # №1270: «положение Лиры не сохранила» — установщик гасит окна без «Выхода»
         CORE_EXPECTED[0] = time.time() + 600                 # ядро останавливает обновление — сторож не поднимает
         if admin:
             from settings import STATE_DIR
@@ -2085,7 +2105,7 @@ class Api:
         allowed = STATE_DIR.resolve() / "updates"
         if not WIN or allowed not in p.parents or p.suffix.lower() != ".exe" or not p.is_file():
             return {"ok": False, "error": "это не скачанное обновление Dewiar"}
-        self._remember_pos()                                 # №1270: установщик закроет окна — место виджета сохраним сейчас
+        self._remember_pos("перед установщиком")             # №1270: установщик закроет окна — место виджета сохраним сейчас
         CORE_EXPECTED[0] = time.time() + 600                 # установщик остановит ядро — сторож не поднимает
         try:
             here = Path(winshell.pythonw()).resolve().parent.parent
@@ -3988,7 +4008,7 @@ JS_API = (
     "install_codec", "install_update", "move_to", "native_drag", "open_note", "open_prompter", "open_settings",
     "open_skills_folder", "open_url", "pad_flip", "pad_full", "pad_hide", "pad_mode_mark", "pad_resize", "pad_size",
     "pad_toggle", "pick_file", "pick_folder", "play_open", "quit_all", "resize_card", "rest_note", "rest_toggle", "restart",
-    "restart_core", "run_installer", "save_copy", "save_file", "save_file_b64", "save_pos", "set_mode", "set_on_top", "set_zoom", "shot_hide",
+    "restart_core", "run_installer", "save_copy", "save_file", "save_file_b64", "remember_pos", "save_pos", "set_mode", "set_on_top", "set_zoom", "shot_hide",
     "scene_close", "scene_open", "scene_show", "show", "show_alarm", "show_capture", "snip_close", "snip_open", "snip_show", "studio_close", "studio_max", "studio_min",
     "to_tray", "toggle_settings", "tray_back", "update_progress",
 )

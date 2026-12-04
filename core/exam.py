@@ -460,6 +460,9 @@ async def check_state(core, state, t_start):
         hit = [x for x in fresh if fits(x)]
         out.append({"name": "напоминание поставлено как надо", "ok": bool(hit),
                     "detail": "; ".join(f"{x.get('text')} — {x.get('at')}" for x in fresh[:4]) or "напоминаний нет"})
+        if want.get("gone"):                              # №1312: отменено то, о чём просили (а нужное — на месте)
+            left = [x for x in items if any(w.lower() in (x.get("text") or "").lower() for w in want["gone"])]
+            out.append({"name": "отменено именно то напоминание", "ok": not left, "detail": "; ".join(x.get("text", "") for x in left)})
         if want.get("all"):                               # план дня: на каждое дело — своё напоминание (17.10)
             miss = [w for w in want["all"] if not any(w.lower() in (x.get("text") or "").lower() and fits(dict(x, text=w)) for x in fresh)]
             out.append({"name": "на каждое дело — своё напоминание", "ok": not miss, "detail": ("нет: " + ", ".join(miss)) if miss else ""})

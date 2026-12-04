@@ -1838,7 +1838,8 @@ card.addEventListener("pointerup", () => {
   const d = drag; drag = null; card.classList.remove("dragging");
   if (hold && hold.by === "mouse" && holdFinish(false)) return;   // отпустили после удержания — отправили (или отмена)
   if (d.moved && d.native) return;                     // Wayland: место окна знает только композитор — не сохраняем
-  if (d.moved) { const a = api(); if (a) a.save_pos(mode).then(p => core.call("settings_save", { patch: { ui: { hud_x: p[0], hud_y: p[1] } } })).catch(() => {}); return; }
+  // №1313: запоминает сама программа окна (ждёт занятое ядро, иначе — в файл, и пишет в ui.log), а не тихий вызов отсюда
+  if (d.moved) { const a = api(); if (a && a.remember_pos) a.remember_pos().catch(() => {}); else if (a) a.save_pos(mode).then(p => core.call("settings_save", { patch: { ui: { hud_x: p[0], hud_y: p[1] } } })).catch(() => {}); return; }
   if (!d.orb || state === "offline") return;
   tapOrb();
 });
@@ -1874,12 +1875,24 @@ $("cloudlow").onclick = () => { const a = api(); if (a) a.open_settings("brain")
 let annHidden = 0;
 function annSet(it) {
   const el = $("annb"); if (!it || it.id <= annHidden) { el.className = ""; return; }
-  el.dataset.id = it.id; el.className = "on" + (it.level === "warn" ? " warn" : "");
+  el.dataset.id = it.id; el.dataset.upd = annUpd(it) ? "1" : ""; el.className = "on" + (it.level === "warn" ? " warn" : "");
   $("annb-t").textContent = (it.level === "warn" ? "⚠️ " : "📣 ") + (it.title || it.text || "Новость Dewiar");
 }
 core.on("ann", e => annSet(e.item));
 core.on("hello", () => setTimeout(() => core.call("ann").then(r => annSet((r.items || []).find(i => i.id > (r.seen || 0)))).catch(() => {}), 1500));
-$("annb").onclick = () => { const a = api(); if (a) a.open_settings(); };        // студия при появлении сама покажет непрочитанное
+/* владелец 04.12: «нажал на „Вышла новая версия“ — оказался в студии, там ещё раз „Обновить“, а значок у жучка ставит
+   сразу». Объявление об обновлении — то же, что значок: ставит новую версию здесь же (Linux спросит пароль, как и у значка) */
+const annUpd = it => it && (it.kind === "update" || /^Вышла новая версия Dewiar/.test(it.title || ""));
+$("annb").onclick = () => {
+  const el = $("annb"), id = +(el.dataset.id || 0);
+  if (el.dataset.upd === "1") {
+    annHidden = id; el.className = "";
+    core.call("ann_seen", { id }).catch(() => {});
+    $("b-upd").click();
+    return;
+  }
+  const a = api(); if (a) a.open_settings();        // студия при появлении сама покажет непрочитанное
+};
 $("annb-x").onclick = (e) => { e.stopPropagation(); annHidden = +($("annb").dataset.id || 0); $("annb").className = ""; };
 /* письма близких (core/close.py: события close_msg — новое, close — непрочитанное): строка держится, пока есть непрочитанное */
 const CLB = { pid: "", hid: 0 };

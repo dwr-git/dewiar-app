@@ -589,7 +589,13 @@ def t_list_reminders(a, ctx):
 
 
 def t_cancel_reminder(a, ctx):
-    return "Отменил." if ctx["reminders"].cancel(a.get("id") or a.get("text") or "") else "Не нашёл такого напоминания."
+    """№1312: в ответе — что именно отменено (было «Отменил.» — и модель сказала «отменила» про другое напоминание)."""
+    q = a.get("id") or a.get("text") or ""
+    gone = ctx["reminders"].find(q)
+    if not gone or not ctx["reminders"].cancel(q):
+        return "Не нашёл такого напоминания."
+    return "Отменено: " + "; ".join(f"«{x.get('text') or ''}» ({str(x.get('at') or '')[:16].replace('T', ' ')})" for x in gone[:3]) \
+        + ". Скажи человеку, что именно отменено."
 
 
 def _items_arg(v):

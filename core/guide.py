@@ -174,8 +174,10 @@ def news(query, n=3):
         for it in r.get("items") or []:
             words = _words(f"{it.get('title', '')} {it.get('text', '')}")
             hit = sum(any(x.startswith(w) for x in words) for w in q)
-            if (v and str(r.get("pc", "")).startswith(v.group(0))) or hit >= max(2, (len(q) + 1) // 2):
-                picked.append((hit, r, it))
+            # «версия 1.1.1» — это 1.1.1, а не 1.1.10–1.1.19 (те новее и вытесняли её из ответа); «1.1» — все 1.1.x
+            pc = str(r.get("pc", ""))
+            if (v and (pc == v.group(0) or pc.startswith(v.group(0) + "."))) or hit >= max(2, (len(q) + 1) // 2):
+                picked.append((hit + (100 if v and pc == v.group(0) else 0), r, it))
     if picked:
         picked = sorted(picked, key=lambda x: -x[0])[:5]
     elif NEWS_RX.search(str(query or "")):

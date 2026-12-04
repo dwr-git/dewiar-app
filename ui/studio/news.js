@@ -42,7 +42,9 @@ function annShow(it) {
   if (!go.hidden && /dewiar\.pro\/(dwrapp\/)?download/i.test(it.link)) {
     go.textContent = "Обновить"; go.removeAttribute("href");
     go.onclick = (e) => { e.preventDefault(); $("#an-ok").click(); const b = $('nav button[data-p="about"]'); if (b) b.click();
-      setTimeout(() => { const c = $("#up-check"); if (c) c.click(); }, 150); };
+      // 04.12 (владелец: «в студии ещё раз нажать „Обновить“»): скачана — ставим сразу, иначе — проверка, как раньше
+      setTimeout(() => core.call("update_check").then(u => { renderUpdate(u); if (u && u.available) $("#up-install").click(); })
+        .catch(() => { const c = $("#up-check"); if (c) c.click(); }), 150); };
   }
   d.dataset.id = it.id; if (!d.open) d.showModal(); $("#an-title").focus();
   return true;

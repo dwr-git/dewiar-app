@@ -40,7 +40,10 @@ def _one(name, result):
         if what.lower() in ("будильник", "напоминание", "таймер"):
             return f"{what} — {when}{rep}." + rings
         return f"Напомню {when}{rep}: {_low(what)}." + rings
-    if name == "cancel_reminder":
+    if name == "cancel_reminder":                     # №1312: вслух — что именно отменено
+        m = re.match(r"^Отменено: «([^»]{1,80})» \(([^)]*)\)\. Скажи человеку", r)
+        if m:
+            return f"Отменил: «{m.group(1)}»."
         return "Отменил." if r == "Отменил." else None
     if name == "play_radio":
         m = re.match(r"^Играет радио «(?P<st>[^»]+)»\.", r)

@@ -73,6 +73,7 @@ def _pulsectl_ok():
 # не виден, а номер отключённого даёт «device ID out of range» (MME 2) или «Undefined external error» (MME 1) —
 # отчёты 21.10 (№165, сбои аудиопотока). sd_refresh перечитывает список, когда ни один наш поток PortAudio не открыт.
 _SD_LOCK, _SD_OPEN, _SD_AT = threading.RLock(), [0], [0.0]
+_DEF_REFRESHED = [None]   # отпечаток микрофона по умолчанию при последнем перезапуске PortAudio (№1311)
 
 
 def _sd_open(n):
@@ -521,9 +522,16 @@ class Capture:
         label = self.device or "микрофон по умолчанию"
         if not self.device and (os.name == "nt" or os.environ.get("DEWIAR_FAKE_DEFMIC") is not None):
             # №134: «по умолчанию» — каждый раз заново спросить Windows, какой он сейчас (PortAudio помнит список с запуска:
-            # переподключённая гарнитура для него — не главная, и поток вставал на прежний микрофон)
-            sd_refresh(force=True)
-            self.def_sig = win_default_input()
+            # переподключённая гарнитура для него — не главная, и поток вставал на прежний микрофон).
+            # №1311 (04.12, Windows 10, «нет связи с ядром»): ядро падало с 0xC0000374 (порча памяти) — 25 раз за три дня,
+            # в последний раз на «удержании»: микрофон выключен, и каждое нажатие открывало его заново, а открытие каждый раз
+            # перезапускало PortAudio (Pa_Terminate/Pa_Initialize). Перезапуск — только когда Windows сменила микрофон по
+            # умолчанию (отпечаток winmm), а не на каждое открытие
+            sig = win_default_input()
+            if sig is None or sig != _DEF_REFRESHED[0]:
+                if sd_refresh(force=True) or sig is None:
+                    _DEF_REFRESHED[0] = sig
+            self.def_sig = sig
         with _SD_LOCK:
             try:
                 idx = _sd_index(self.device, "source")
