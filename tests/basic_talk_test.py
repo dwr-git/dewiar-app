@@ -412,7 +412,7 @@ async def dialogs(t):
     t0 = await t.say("Лира, на сколько стоит будильник?")
     a = await t.answer(t0, limit=8)
     row("Будильник: «на сколько стоит будильник?» — «завтра в 7:00», по списку, без модели",
-        bool(a and "7:00" in a.get("text", "") and "завтра" in a.get("text", "") and not any("будильник" in q.lower() for q in ASKED[n:])), (a["t"] - t0) if a else None,
+        bool(a and "7:00" in a.get("text", "") and ("завтра" in a.get("text", "") or (time.localtime().tm_hour < 4 and "утром" in a.get("text", ""))) and not any("будильник" in q.lower() for q in ASKED[n:])), (a["t"] - t0) if a else None,
         (a or {}).get("text", "")[:50])
     await t.settle()
     t0 = await t.say("Лира, отмени будильник")

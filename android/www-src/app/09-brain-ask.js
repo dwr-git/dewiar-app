@@ -352,7 +352,19 @@ async function ask(text, opts = {}) {
         if (SANDBOX) SANDBOX.dev.push({ name: "remember", args: mf, argsObj: { fact: mf }, t: Date.now() });
         const shown = mf.slice(FACT_LEAD.length).replace(/\.$/, "");
         sink.own(" " + window.t("mem.saved", { f: shown.length > 160 ? shown.slice(0, 157) + "…" : shown }));
+        doneCalls.push({ name: "remember", args: { fact: mf }, result: "ok" });
       }
+      // «Каркас хода» (24-ledger.js): ответ не утверждает сделанного, которого нет в журнале хода — иначе правда «Поправлюсь: …»
+      const acts_ = lgActs(doneCalls);
+      if (lgOn() && turnAbort === ctl) {
+        const bad_ = await lgCheck(text, sink.text(), acts_, (sys, user) =>
+          llmStream([{ role: "system", content: sys }, { role: "user", content: user }], null, null, ctl.signal, { think: false, max: 400 }).then(r => r.text || ""));
+        if (bad_.length && turnAbort === ctl) {
+          plog("warn", "✋ ledger: " + clip(bad_.join("; "), 160));
+          sink.own(" " + lgHonest(bad_, acts_));
+        }
+      }
+      lgRemember(text, acts_);
     }
     sink.flush();
     // модель сделала дело и ничего не сказала: говорим, что сделано (а не «Готово») — и пишем это в историю. Пустой ответ из
@@ -419,8 +431,9 @@ async function ask(text, opts = {}) {
   } finally {
     if (turnAbort === ctl) { busy = false; turnAbort = null; }
   }
-  if (switchTo) afterSpeak = () => { markHandoff(switchTo); S.persona = switchTo; saveS(); applyPersona(); ask("(Тебя позвали в разговор. Откликнись одной-двумя фразами от себя и продолжи то, о чём просил пользователь.)", { hidden: true }); };
-  else if (!tgTurn && (S.follow === "always" || (S.follow === "ask" && /\?\s*$/.test(sink.text()))) && (D.recognizer() || (S.stt.engine === "server" && S.stt.url)))
+  if (switchTo) afterSpeak = () => { markHandoff(switchTo); S.persona = switchTo; saveS(); applyPersona(); ask("(Тебя позвали в разговор. Откликнись одной-двумя фразами от себя и продолжи то, о чём просил пользователь.)", { hidden: true, heard: opts.heard }); };
+  // №1340: микрофон сам — только если спросили голосом и голос не выключен; написал в чат — пишет и дальше, чужая речь рядом в чат не попадёт
+  else if (!tgTurn && opts.heard && !S.textMode && (S.follow === "always" || (S.follow === "ask" && /\?\s*$/.test(sink.text()))) && (D.recognizer() || (S.stt.engine === "server" && S.stt.url)))
     afterSpeak = () => listen();
   if (sayLeft === 0 && state !== "listening") finishTurn();
 }

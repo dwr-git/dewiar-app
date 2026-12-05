@@ -1,0 +1,93 @@
+//@ Телефон и веб-версия, часть 24: «Каркас хода» — ответ не утверждает сделанного, которого нет в журнале хода.
+//@ Собирается в android/assets/www/app.js (tools/app_join.py) — порядок частей = порядок исполнения; шапка «//@» в app.js не попадает.
+/* ---------- «Каркас хода» на телефоне (план «Качество», шаг 3; как core/ledger.py на компьютере, 06.12).
+   Телефон — половина людей, а «сказала, что сделала, — а не сделала» ловили только разрозненные проверки (claimedAction,
+   remindClaim, savedClaim…): «трата не записана» (№1332), «отменила» без отмены. Журнал хода — вызовы этого ответа с
+   результатами (doneCalls). Ворота в конце хода: ответ говорит о сделанном (грубый отбор LG_MAYBE) — и каждое «сделала»
+   подкреплено удавшимся действием того же рода (LG_FAMILY) — тогда правда видна и так; иначе решает модель коротким
+   вопросом с журналом перед глазами. Расхождение — «Поправлюсь: …» правдой. Как и на компьютере (llm.ledger "auto") —
+   только у облака Dewiar: там проверка быстрая и ничего не стоит человеку; S.ledger = false — выключить. */
+const LG_CYR = "\\u0430-\\u044f\\u0451";   // [а-яё] без кириллицы в строке (взгляд назад собирается строкой — LBRX)
+const LG_MAYBE = LBRX("(?<![" + LG_CYR + "a-z])" + /(?:готов[аоы]?|сделал[а-яё]*|отменил[а-яё]*|отмен[её]н[а-яё]*|перенес[а-яё]*|перенёс[а-яё]*|выполнил[а-яё]*|включил[а-яё]*|запустил[а-яё]*|отправил[а-яё]*|написал[а-яё]*|записал[а-яё]*|внесл[а-яё]*|занесл[а-яё]*|сохранил[а-яё]*|поставил[а-яё]*|добавил[а-яё]*|удалил[а-яё]*|открыл[а-яё]*|позвонил[а-яё]*|создал[а-яё]*|напомню|включаю|отправляю|запускаю|открываю|звоню|ставлю|done|sent|added|saved|opened|created|deleted|started|turned on|playing|cancell?ed|moved|i(?:'ve| have) (?:set|sent|added|saved|opened|created|cancell?ed|moved))(?![а-яёa-z])/.source, "gi");   // «взгляд назад» — через LBRX (старый Safari)
+const LG_DO_ASK = LBRX("(?<![" + LG_CYR + "a-z])" + /(?:постав|включ|выключ|отправ|напиш|запиш|сохран|откр|удал|добав|созда|позвон|напомн|сдела|запуст|убер|помен|измен|отмет|отмен|перенес|закаж|переда|скажи|пришл|скин|купи|заплат|оплат|забронир|переведи|play|send|set|open|turn|call|remind|save|add|delete|create|start)[а-яёa-z]*(?![а-яёa-z])/.source, "i");   // «взгляд назад» — через LBRX (старый Safari)
+const LG_QUESTION = /^\s*(?:а\s+|и\s+|так\s+|слушай,?\s+)?(?:что|где|как|какие|какой|какая|какое|почему|зачем|сколько|когда|кто|чем|откуда|можно ли|правда ли|ты\s+(?:умеешь|можешь|знаешь|помнишь)|what|where|how|why|which|who|when)(?![а-яёa-z])/i;
+const LG_READ_ASK = /^\s*(?:[а-яё]+[,!]\s+)?(?:а\s+|и\s+)?(?:покаж|найд|прочита|прочти|расскаж|перескаж|посмотр|глян|выведи|перечисл|напомни,?\s+(?:что|какие|о чём|о чем)|show|find|read|list|tell)[а-яёa-z]*(?![а-яёa-z])/i;
+const LG_DONE = LBRX("(?<![" + LG_CYR + "])" + /(?:сохранил|записал|поставил|отправил|создал|добавил|удалил|перенес|перенёс|включил|выключил|запустил|отметил|отменил|переименовал|скачал|загрузил|настроил|завел|завёл)(?:а|и)?(?![а-яё])/.source, "gi");   // «взгляд назад» — через LBRX (старый Safari)
+const LG_NOT_ME = /(?:^|\s)(?:ты|вы|он|она|они|кто-то|человек)\s+(?:уже\s+|сам[аи]?\s+|тогда\s+)?$/i;
+const LG_HINT = /[;,]?\s*(?:Подтверди[^.]*|Скажи (?:это|так)[^.]*|можно так и сказать|так и скажи)[.;]?/gi;
+// «сделала» какого рода — каким действием телефона подкрепляется (имена — инструменты телефона, 10–12-*.js; «руки» —
+// phone_type / phone_tap: «написала маме в Telegram» руками в приложении — тоже отправлено)
+const LG_FAMILY = [
+  [/^(?:записал|запомнил|сохранил|занесл|внесл|зафиксировал|сохранено|записано)/, ["remember", "save_note", "money_add", "money_fix", "set_reminder", "calendar_add", "done_report", "mark_done"]],
+  [/^(?:постав|напомню|ставлю|назначил|перенес|перенёс)/, ["set_reminder", "calendar_add", "start_task"]],
+  [/^отметил/, ["mark_done", "done_report"]],
+  [/^(?:отправил|отправляю|написал|переслал|передал|предложил)/, ["send_message", "send_sms", "close_send", "suggest_idea", "start_task", "answer_task", "print_file", "phone_type", "phone_tap"]],
+  [/^(?:включил|включаю|запустил|запускаю)/, ["play_radio", "radio_control", "media_control", "open_app", "open_url", "smart_home", "flashlight", "start_task", "set_volume"]],
+  [/^(?:открыл|открываю)/, ["open_app", "open_url", "open_made", "phone_nav", "phone_settings", "show_photo", "phone_tap"]],
+  [/^(?:удалил|убрал|отмен)/, ["cancel_reminder", "remove_task", "money_fix"]],
+  [/^добавил/, ["money_add", "remember", "save_note", "set_reminder", "calendar_add", "suggest_idea"]],
+  [/^создал/, ["save_note", "make_app", "start_task", "calendar_add"]],
+  [/^(?:позвонил|звоню|набрал)/, ["call", "close_call"]],
+];
+// текст проверки — ключом ledger.prompt (data/i18n): на языке программы, как и ответ
+const LG_KEEP_MS = 15 * 60000;                       // «Раньше в разговоре» — сделанное за последние 15 минут (как xray.earlier)
+let lgTurns = [];
+
+function lgOn() { return S.ledger !== false && !!S.llm.cloud; }
+function lgActs(doneCalls) {                         // вызовы хода -> журнал: имя, получилось ли, чем кончилось
+  return (doneCalls || []).filter(c => c.name !== "more_tools")
+    .map(c => ({ name: c.name, ok: !/^(?:Ошибка|Error)/i.test(String(c.result || "")), result: String(c.result || "") }));
+}
+function lgInfoAsk(ask) {                            // вопрос о сведениях или «покажи / найди» без просьбы сделать
+  const a = String(ask || "").trim();
+  return !!a && !LG_DO_ASK.test(a) && (a.endsWith("?") || LG_QUESTION.test(a) || LG_READ_ASK.test(a));
+}
+function lgNotMe(a, at) { return LG_NOT_ME.test(a.slice(Math.max(0, at - 24), at)); }
+function lgSaysDone(answer) {
+  const a = String(answer || ""); LG_DONE.lastIndex = 0;
+  for (let m; (m = LG_DONE.exec(a));) if (!lgNotMe(a, m.index)) return true;
+  return false;
+}
+function lgBacked(answer, acts) {                    // каждое «сделала» — с удавшимся действием того же рода
+  const ok = new Set((acts || []).filter(x => x.ok).map(x => x.name));
+  if (!ok.size) return false;
+  const a = String(answer || ""); LG_MAYBE.lastIndex = 0;
+  for (let m; (m = LG_MAYBE.exec(a));) {
+    if (lgNotMe(a, m.index)) continue;
+    const w = m[0].toLowerCase(), fam = LG_FAMILY.find(([rx]) => rx.test(w));
+    if (fam && !fam[1].some(n => ok.has(n))) return false;
+    if (!fam && !/^(?:готов|сделал|выполнил|done)/.test(w)) return false;
+  }
+  return true;
+}
+function lgJournal(acts) {
+  if (!acts.length) return "- " + window.t("ledger.j.none");
+  return acts.slice(0, 12).map(x => `- ${x.name}: ${window.t(x.ok ? "ledger.j.ok" : "ledger.j.fail")}` + (x.result ? ` (${x.result.replace(LG_HINT, "").trim().slice(0, 400)})` : "")).join("\n");
+}
+function lgEarlier() {
+  const now = Date.now(); lgTurns = lgTurns.filter(e => now - e.ts < LG_KEEP_MS);
+  const rows = lgTurns.map(e => `- ${new Date(e.ts).toTimeString().slice(0, 5)} «${clip(e.q, 120)}» → ` + e.acts.map(x => x.name + (x.result ? ` (${x.result.slice(0, 160)})` : "")).join("; "));
+  return rows.length ? "\n" + window.t("ledger.j.earlier") + ":\n" + rows.join("\n") : "";
+}
+function lgParse(raw) {
+  const m = String(raw || "").match(/\{[\s\S]*\}/); if (!m) return [];
+  try { const v = JSON.parse(m[0]).unbacked || []; return (Array.isArray(v) ? v : []).map(x => String(x).trim().slice(0, 160)).filter(Boolean).slice(0, 3); }
+  catch (e) { return []; }
+}
+/* call(system, user) -> Promise<текст модели>. -> что утверждается без основания ([] — всё сходится или проверка не нужна) */
+async function lgCheck(ask, answer, acts, call) {
+  const a = String(ask || ""), ans = String(answer || "").trim();
+  LG_MAYBE.lastIndex = 0;
+  if (!ans || ans.length > 1500 || !LG_MAYBE.test(ans)) return [];
+  if (lgInfoAsk(a) && !(lgSaysDone(ans) && !LG_QUESTION.test(a) && !LG_READ_ASK.test(a))) return [];
+  if (lgBacked(ans, acts)) return [];
+  const user = window.t("ledger.user", { ask: a.slice(0, 600), answer: ans, log: lgJournal(acts) }) + lgEarlier();
+  try { return lgParse(await call(window.t("ledger.prompt"), user)); } catch (e) { return []; }   // проверка не должна ломать ответ
+}
+function lgHonest(bad, acts) {
+  const failed = (acts || []).filter(x => !x.ok).slice(0, 2);
+  return window.t("ledger.fix", { what: bad.join("; "), fail: failed.length ? " " + window.t("ledger.failed", { list: failed.map(x => x.name + " — " + clip(x.result || "", 120)).join("; ") }) : "" });
+}
+function lgRemember(ask, acts) {                     // сделанное в этом ходе — для «Раньше в разговоре» следующих ходов
+  if (acts.some(x => x.ok)) lgTurns.push({ ts: Date.now(), q: String(ask || ""), acts: acts.filter(x => x.ok) });
+}

@@ -52,9 +52,12 @@ function stShowList() {
   $$("#st-eg .st-egb").forEach(b => b.onclick = () => { $("#st-desc").value = b.textContent; $("#st-desc").focus(); });
   const mine = SITES.items;
   $("#st-mine").innerHTML = mine.length ? `<div class="st-h2"><h2>Мои сайты</h2><span>${mine.length === 1 ? "Один сайт" : mine.length + " " + (mine.length < 5 ? "сайта" : "сайтов")}</span></div>
-    <div class="st-grid">${mine.map(x => `<button type="button" class="st-card" data-id="${stE(x.id)}"><span class="st-thumb"><iframe tabindex="-1" aria-hidden="true" sandbox="" referrerpolicy="no-referrer" loading="lazy"></iframe></span>
-      <span class="st-cb"><b>${stE(x.name)}</b><small>${stE(x.tagline || "")}</small><span class="st-cm">${stStateChip(x.published)}<em>${stE(stAgo(x.updated))}</em></span></span></button>`).join("")}</div>` : "";
+    <div class="st-grid">${mine.map(x => `<div class="st-cw"><button type="button" class="st-card" data-id="${stE(x.id)}"><span class="st-thumb"><iframe tabindex="-1" aria-hidden="true" sandbox="" referrerpolicy="no-referrer" loading="lazy"></iframe></span>
+      <span class="st-cb"><b>${stE(x.name)}</b><small>${stE(x.tagline || "")}</small><span class="st-cm">${stStateChip(x.published)}<em>${stE(stAgo(x.updated))}</em></span></span></button>`
+      // №1335, идея №560: «удалить» искали на карточке, а оно пряталось во вкладке «Контакты» редактора — теперь на самой карточке
+      + `<button type="button" class="st-del" data-id="${stE(x.id)}" title="${stE(window.t("sites.del"))}" aria-label="${stE(window.t("sites.del.named", { name: x.name }))}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>`).join("")}</div>` : "";
   $$("#st-mine .st-card").forEach(b => b.onclick = () => stOpen(b.dataset.id));
+  $$("#st-mine .st-del").forEach(b => b.onclick = () => stDeleteSite(SITES.items.find(x => x.id === b.dataset.id)));
   const nt = (SITES.meta.templates || []).length;
   $("#st-tpln").textContent = `${nt} ${stPlural(nt, "готовый сайт", "готовых сайта", "готовых сайтов")} — у каждого свой характер. Тексты Лира заменит вашими.`;
   $("#st-tpls").innerHTML = (SITES.meta.templates || []).map(t => `<button type="button" class="st-tpl${t.style === "avangard" ? " st-av" : ""}" data-t="${t.id}"><span class="st-thumb"><iframe tabindex="-1" aria-hidden="true" sandbox="" referrerpolicy="no-referrer" loading="lazy"></iframe></span>
@@ -426,7 +429,7 @@ function stInfo() {
     <label class="st-f"><span>Описание <small id="st-dn"></small></span><textarea id="st-desc2" rows="4" maxlength="300" placeholder="Что вы предлагаете, где и почему к вам: 120–160 знаков">${stE(d)}</textarea></label>
     <h4>Свой сервер и домен</h4><p class="hint">Архив готовых файлов — положите его на любой хостинг и направьте туда свой домен. Изменили сайт здесь — скачайте снова.</p>
     <div class="actions"><button type="button" class="btn small" id="st-zip">Скачать сайт архивом</button></div>
-    <h4>Сайт</h4><div class="st-danger">${p.name ? `<button type="button" class="btn small" id="st-unpub">Снять с публикации</button>` : ""}<button type="button" class="btn small danger" id="st-delsite">Удалить сайт</button></div>`;
+    ${p.name ? `<h4>Сайт</h4>` : ""}<div class="st-danger">${p.name ? `<button type="button" class="btn small" id="st-unpub">Снять с публикации</button>` : ""}</div>`;
   const dn = () => { const n = $("#st-desc2").value.length; $("#st-dn").textContent = `${n} знаков${n < 120 ? " — лучше 120–160" : n > 170 ? " — длинновато" : " — хорошо"}`; };
   dn();
   $$("#st-info [data-c]").forEach(el => el.oninput = () => stLater("c" + el.dataset.c, () => [{ op: "contacts", [el.dataset.c]: el.value }], "Контакты"));
@@ -435,17 +438,17 @@ function stInfo() {
   // 15.11 (люди: «можно ли сайты из Лиры ставить на свой сервер под свой домен?»)
   $("#st-zip").onclick = () => core.call("sites_zip", { id: SITES.sid }).then(r => toast(`Архив «${r.name}» — в «Загрузках». Внутри — как поставить.`, 6000)).catch(e => toast(e.message, 5000));
   if ($("#st-unpub")) $("#st-unpub").onclick = stUnpublish;
-  $("#st-delsite").onclick = stDeleteSite;
 }
 async function stUnpublish() {
   const p = SITES.cur.published || {};
   if (!await ask(`Снять сайт с ${p.name}.dewiar.pro? Адрес перестанет открываться, его сможет занять другой человек. Сам сайт останется здесь.`, { ok: "Снять" })) return;
     try { const r = await core.call("sites_unpublish", { id: SITES.sid }); SITES.cur = r.site; SITES.hist = r.history; stBar(); stInfo(); toast("Сайт снят с публикации"); } catch (e) { toast(e.message, 4000); }
 }
-async function stDeleteSite() {
-  const s = SITES.cur, p = s.published || {};
+async function stDeleteSite(site) {                 // site — карточка из «Мои сайты»; без него — открытый в редакторе
+  const s = site || SITES.cur; if (!s) return;
+  const p = s.published || {};
   if (!await ask(`Удалить сайт «${s.name}» совсем${p.name ? " (и снять с dewiar.pro)" : ""}? Это не отменить.`, { ok: "Удалить" })) return;
-  try { await core.call("sites_delete", { id: SITES.sid }); SITES.sid = ""; toast("Сайт удалён"); loadSites(); } catch (e) { toast(e.message, 4000); }
+  try { await core.call("sites_delete", { id: s.id || SITES.sid }); SITES.sid = ""; toast("Сайт удалён"); loadSites(); } catch (e) { toast(e.message, 4000); }
 }
 
 /* ---------- «Подвал и документы» (0.87) ----------
