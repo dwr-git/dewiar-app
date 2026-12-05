@@ -51,6 +51,38 @@ def cancel_mismatch(rem, asked, args):
             "а если сомневаешься — коротко спроси.")
 
 
+# «перенеси», «сдвинь», «на 10 минут раньше», «поменяй время» — просьба изменить уже поставленное, а не поставить новое
+MOVE_ASK_RX = re.compile(r"(?:перенес|передвин|сдвин|перемест|отодвин)\w*|(?:поменя|измени)\w*\s+(?:\w+\s+)?время|\bраньше\b|\bпозже\b", re.I)
+_TXT = lambda t: re.sub(r"[^\wа-яё]+", " ", str(t or "").lower().replace("ё", "е")).strip()
+
+
+def move_instead(rem, asked, args):
+    """Владелец 05.12: «перенеси время выхода на автобус сегодня с 14:55 на 14:45» — модель вызвала set_reminder (с выдуманным
+    cancel_id), и в «Делах» стало два «Выйти на автобус». Просьба — перенести, а вызов — поставить новое с тем же текстом:
+    переносим то, что есть (change_reminder). -> аргументы change_reminder или None (ставить новое, как раньше)."""
+    if rem is None or not MOVE_ASK_RX.search(str(asked or "")) or args.get("repeat"):
+        return None
+    try:                                               # время — тем же разбором, что у set_reminder (when / at / in_minutes)
+        from tools_remind import _when
+        dt, rep, _t, kind = _when(dict(args))
+    except Exception:  # noqa: BLE001
+        return None
+    if rep or kind != "reminder" or dt <= datetime.now():
+        return None
+    mon = ("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
+    when = f"{dt.day} {mon[dt.month - 1]} в {dt:%H:%M}"
+    try:
+        items = [x for x in (getattr(rem, "items", []) or []) if x.get("kind") not in ("alarm", "timer", "job", "brief") and not x.get("paused")]
+    except Exception:  # noqa: BLE001
+        return None
+    for k in ("cancel_id", "replace_id", "old_id", "id"):            # модель сама назвала, какое заменить
+        hit = [x for x in items if str(x.get("id")) == str(args.get(k) or "")]
+        if hit:
+            return {"id": hit[0]["id"], "when": when}
+    same = [x for x in items if _TXT(x.get("text")) and _TXT(x.get("text")) == _TXT(args.get("text"))]
+    return {"id": same[0]["id"], "when": when} if len(same) == 1 else None
+
+
 # поручение дела по расписанию само просит фоновую задачу («запусти задачу…», «в фоне») — только тогда start_task (№1295)
 TASK_JOB_RX = re.compile(r"(?:запуст|начн|начина|постав|созда|заведи)\w*\s+(?:[а-яё]+\s+){0,2}задач|в\s+фоне|фонов\w*\s+задач|start_task", re.I)
 
@@ -121,6 +153,10 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
                     "говори, просто ответь на вопрос прямо в чате (список — пунктами в самом ответе).")
         if name == "set_reminder" and asked and isinstance(args, dict):
             args = self._reminder_time_guard(asked, args)
+            ch = move_instead(getattr(self, "reminders", None), asked, args)
+            if ch:                                     # просили перенести — переносим то, что есть, а не ставим второе
+                log.warning("✋ set_reminder при «перенеси» — переношу имеющееся %s: %s", ch["id"], ch["when"])
+                name, args = "change_reminder", ch
         if name == "cancel_reminder" and asked and isinstance(args, dict):
             why = cancel_mismatch(getattr(self, "reminders", None), asked, args)
             if why:

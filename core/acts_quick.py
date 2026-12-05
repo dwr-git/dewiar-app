@@ -669,6 +669,8 @@ class QuickMixin:
         from when import human, parse
         t = re.sub(r"[?!.]+$", "", re.sub(r"\s+", " ", (text or "").strip()))
         t = re.sub(r"^(?:[А-ЯЁа-яё]+,|(?:[Лл]ира|[Лл]ера|[Ээ]ва|[Пп]атрик))\s+", "", t)
+        if self._rem_from_to(t, text, via):
+            return True
         m = self.REM_MOVE_RX.fullmatch(t.lower().replace("ё", "е"))
         if not m:
             return False
@@ -689,6 +691,49 @@ class QuickMixin:
                   detail=name, result=human(r["at"]))
         log.info("⏰ Напоминание перенесено (без модели): %s → %s", name, r["at"])
         self._say_quick(f"Перенесла: «{name}» — {human(r['at'])}.", text, via, acts=["change_reminder"])
+        return True
+
+    REM_FROM_TO_RX = re.compile(r"(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?\s+(?P<what>.*?)\s*"
+                                r"с\s+(?P<a>\d{1,2})[:.](?P<am>\d{2})\s+на\s+(?P<b>\d{1,2})[:.](?P<bm>\d{2})")
+
+    def _rem_from_to(self, t, text, via):
+        """Владелец 05.12: «перенеси время выхода на автобус сегодня с 14:55 на 14:45» — старое время само говорит, какое
+        напоминание: ближайшее в 14:55 (за сутки вперёд). Одно такое (или одно из них подходит по словам) — переносим на 14:45
+        того же дня, без модели. Иначе — False (решает модель; set_reminder при «перенеси» и там станет переносом)."""
+        import done as D
+        from when import human
+        m = self.REM_FROM_TO_RX.fullmatch(t.lower().replace("ё", "е"))
+        if not m:
+            return False
+        a, b = (int(m.group("a")), int(m.group("am"))), (int(m.group("b")), int(m.group("bm")))
+        if not (a[0] < 24 and a[1] < 60 and b[0] < 24 and b[1] < 60):
+            return False
+        now = datetime.now()
+        near = []
+        for x in self.reminders.items:
+            if x.get("kind") in ("alarm", "timer", "job", "brief") or x.get("paused"):
+                continue
+            try:
+                at = datetime.fromisoformat(str(x.get("at")))
+            except (TypeError, ValueError):
+                continue
+            if (at.hour, at.minute) == a and now - timedelta(minutes=1) <= at <= now + timedelta(days=1):
+                near.append((x, at))
+        w = D.stems(m.group("what"))
+        if len(near) > 1 and w:
+            near = [p for p in near if D._hit_ok(p[0].get("text"), w) >= 0.5] or near
+        if len(near) != 1:
+            return False
+        x, at = near[0]
+        new = at.replace(hour=b[0], minute=b[1], second=0, microsecond=0)
+        if new <= now:
+            return False
+        y = self.reminders.update(x["id"], {"at": new.isoformat(timespec="seconds")})
+        name = str((y or x).get("text") or "").strip()
+        self.emit("tool", name="change_reminder", title="Напоминание: изменить", status="done", args={"text": name, "when": human(new)},
+                  detail=name, result=human(new))
+        log.info("⏰ Напоминание перенесено (без модели, «с … на …»): %s %s → %s", name, at, new)
+        self._say_quick(f"Перенесла: «{name}» — {human(new)}.", text, via, acts=["change_reminder"])
         return True
 
     NOTES_SHOW_RX = re.compile(r"(?:(?:покажи|открой|прочитай|выведи|какие|что)\s+)?(?:(?:у\s+меня\s+)?(?:есть\s+)?(?:в\s+)?)?(?:мои\s+|все\s+)?"

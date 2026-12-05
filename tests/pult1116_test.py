@@ -169,6 +169,14 @@ with sync_playwright() as p:
     shot(pg, "think")
     pg.evaluate('core.emit("tool", { name: "calendar", title: "Нашла в календаре", status: "done" }); core.emit("state", { state: "speaking" })'); pg.wait_for_timeout(200)
     ok("Нашла в календаре" in pg.inner_text("#pu-steps") and "Смотрю календарь" not in pg.inner_text("#pu-steps"), "шаг обновился на месте, а не продублировался")
+    # владелец 05.12: «когда думает — центр часов на несколько секунд съезжает вниз»: время и «что дальше» оставались под мыслью
+    # (их прятал только поминутный dial). Мысль и центр часов — взаимоисключающие, по одному условию, без ожидания минуты
+    pg.evaluate('core.emit("state", { state: "idle" })'); pg.wait_for_timeout(300)
+    pg.evaluate('core.emit("heard", { text: "Перенеси время выхода на автобус" })'); pg.wait_for_timeout(250)   # круг нарисован, пока «слушает»
+    pg.evaluate('core.emit("state", { state: "thinking" })'); pg.wait_for_timeout(60)
+    ok(pg.is_visible("#pu-q") and not pg.is_visible("#pu-center"), "мысль появилась — время и «что дальше» спрятаны сразу, а не через минуту")
+    pg.evaluate('core.emit("state", { state: "speaking" })'); pg.wait_for_timeout(60)
+    ok(not pg.is_visible("#pu-center"), "и пока отвечает — центр часов не вылезает под мысль")
     pg.evaluate('core.emit("state", { state: "listening" })'); pg.wait_for_timeout(4600)
     ok(pg.is_visible("#pult"), "сами открыли пульт — он остаётся и после ответа")
 

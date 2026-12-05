@@ -1,4 +1,5 @@
 # сборки и кэш
+.tests-running
 dist/
 __pycache__/
 *.pyc

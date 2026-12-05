@@ -165,6 +165,8 @@ function chatRender(keep) {
     html += `<div class="ch-who"><i style="background:${escH((p && p.color) || "#8A9BFF")}"></i>${escH((p && p.name) || "Ассистент")}</div>` + chatLiveHtml();
   }
   $("#ch-empty").style.display = CH.items.length || CH.live ? "none" : "";
+  // №547 (04.12, Сергей: «переписка — четверть экрана»): пояснение над лентой нужно, пока беседа пустая; дальше — место ленте
+  const sec = $("#p-chat"); if (sec) sec.classList.toggle("ch-busy", !!(CH.items.length || CH.live));
   box.innerHTML = html;
   if (keep === "older") box.scrollTop = box.scrollHeight - oldH + oldTop;   // подгрузили раньше — лента не прыгает
   else if (keep !== "stay" || atBottom) box.scrollTop = box.scrollHeight;

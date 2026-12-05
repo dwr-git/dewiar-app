@@ -821,7 +821,8 @@ class RemoteTTS:
         headers = {"Content-Type": "application/json"}
         if c.get("api_key"):
             headers["Authorization"] = f"Bearer {c['api_key']}"
-        return httpx.stream("POST", c["base_url"].rstrip("/") + "/audio/speech", json=body, headers=headers,
+        from llm import api_base                       # №1325: адрес сайта сервиса -> его API (как в «Слухе» и «Мозге»)
+        return httpx.stream("POST", api_base(c["base_url"]) + "/audio/speech", json=body, headers=headers,
                             timeout=httpx.Timeout(30, read=60))
 
     def _learn_rate(self, body, key):

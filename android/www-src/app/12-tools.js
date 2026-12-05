@@ -278,22 +278,22 @@ function toolSpecs() {
     { name: "open_made", description: "Открыть на экране то, что ты уже сделал на телефоне (make_app: калькулятор, игра, страница): «покажи калькулятор», «где программа, которую ты сделал». title — часть названия; пусто — последнее.", parameters: O({ title: STR }) },
     { name: "show_photo", description: "Снова показать на экране последний снимок с камеры (take_photo), с кнопкой «Сохранить».", parameters: O({}) },
     { name: "remember", description: "Запомнить надолго факт о пользователе одной фразой в третьем лице.", parameters: O({ fact: STR }, ["fact"]) },
-    { name: "money_add", description: `Записать уже сделанный расход или полученный доход. Бюджет, лимит, план («бюджет на мебель — 50 тысяч», «заложим 70») — не расход: это remember. kind expense|income, amount — число, currency (по умолчанию ${CUR}), category по-русски, note.`,
-      parameters: O({ kind: { type: "string", enum: ["expense", "income"] }, amount: NUM, currency: STR, category: STR, note: STR }, ["kind", "amount"]) },
+    { name: "money_add", description: `Записать уже сделанный расход или полученный доход. Бюджет, лимит, план («бюджет на мебель — 50 тысяч», «заложим 70») — не расход: это remember. kind expense|income, amount — число, currency (по умолчанию ${CUR}), category по-русски, note, date — ГГГГ-ММ-ДД (пусто — сегодня; «в среду», «вчера» — тот день).`,
+      parameters: O({ kind: { type: "string", enum: ["expense", "income"] }, amount: NUM, currency: STR, category: STR, note: STR, date: STR }, ["kind", "amount"]) },
     { name: "month_summary", description: "Итоги месяца пользователя («Мой месяц с Лирой»): сделанные дела и траты — когда спрашивают «как прошёл мой месяц», «итоги октября», «что я сделал за месяц». month — 2026-10, prev — прошлый, пусто — текущий.", parameters: O({ month: STR }) },
     { name: "money_report", description: "Итоги по деньгам: period today|week|month|year.", parameters: O({ period: { type: "string", enum: ["today", "week", "month", "year"] } }) },
     // идея №75 (30.10): «убрать ошибочную запись или дубль, поменять валюту — голосом нельзя»
     { name: "money_find", description: "Найти записи о деньгах, чтобы удалить или исправить («удали вчерашний кофе», «такси записалось дважды», «это было в гривнах»). date или from/to — ГГГГ-ММ-ДД (пусто — последний месяц), amount — сумма, text — слова из заметки или категории, currency — код. Потом — money_fix с id.",
       parameters: O({ date: STR, from: STR, to: STR, amount: NUM, text: STR, currency: STR }) },
-    { name: "money_fix", description: "Удалить (action delete) или исправить (action update: amount, currency, category, note) записи по id из money_find. Первый вызов ничего не меняет — скажет, о чём спросить; после «да» пользователя вызови снова с теми же данными и confirmed: true.",
-      parameters: O({ ids: { type: "array", items: STR }, action: { type: "string", enum: ["delete", "update"] }, amount: NUM, currency: STR, category: STR, note: STR, confirmed: { type: "boolean" } }, ["ids", "action"]) },
+    { name: "money_fix", description: "Удалить (action delete) или исправить (action update: amount, currency, category, note) записи по id из money_find (и date — ГГГГ-ММ-ДД: «это было вчера»). Первый вызов ничего не меняет — скажет, о чём спросить; после «да» пользователя вызови снова с теми же данными и confirmed: true.",
+      parameters: O({ ids: { type: "array", items: STR }, action: { type: "string", enum: ["delete", "update"] }, amount: NUM, currency: STR, category: STR, note: STR, date: STR, confirmed: { type: "boolean" } }, ["ids", "action"]) },
     { name: "call_persona", description: "Позвать другого персонажа команды по имени (он ответит своим голосом).", parameters: O({ name: STR }, ["name"]) },
     { name: "make_app", description: "Сделать мини-программу или страницу прямо на телефоне: калькулятор, игра, таймер, конвертер, викторина, шпаргалка, открытка, презентация (слайды листаются кнопками и свайпом). html — ОДИН самодостаточный HTML-файл: CSS и JS внутри, без внешних файлов и библиотек, компактный код; под экран телефона (крупные кнопки), тёмная тема, по-русски. title — короткое название. Программа сразу откроется на экране и сохранится в «Мой день» → «Сделанное».",
       parameters: O({ title: STR, html: STR }, ["title", "html"]) },
     ...(clLoad().people.length ? [{ name: "close_send", description: "Написать человеку из «Близких» (переписка между помощниками Dewiar: дойдёт в его приложение, его помощник скажет вслух). Только когда пользователь прямо просит написать, передать или сказать кому-то из близких. to — имя, как сказал пользователь («Андрею», «маме»); text — само сообщение от лица пользователя («Задержусь на полчаса»), без «передай». «Напомни всем в группе Семья в субботу в 10 про дачу» — to: группа, text: о чём («Едем на дачу»), remind_when: когда («в субботу в 10») — напоминание встанет у всех.",
       parameters: O({ to: STR, text: STR, remind_when: STR }, ["to", "text"]) },
       { name: "close_call", description: "Позвонить человеку из «Близких» через Dewiar (аудио или видео — video true). Только когда пользователь прямо просит позвонить кому-то из близких.", parameters: O({ to: STR, video: { type: "boolean" } }, ["to"]) },
-      { name: "close_where", description: "Где сейчас близкий — по радару «Рядом» (только если он сам показывает вам своё место): сколько до него, в какую сторону, когда обновлено. «где мама?», «далеко ли Андрей?». who — имя.", parameters: O({ who: STR }, ["who"]) },
+      { name: "close_where", description: "Где сейчас близкий — по «Рядом» в «Близких» (только если он сам показывает вам своё место): сколько до него, в какую сторону, когда обновлено. «где мама?», «далеко ли Андрей?». who — имя. «Что в радаре?» — это НЕ сюда: «Радар» — лента новостей с компьютера (она в подсказке).", parameters: O({ who: STR }, ["who"]) },
       { name: "close_wave", description: "Помахать близкому 👋 — у него на экране волны и голос «… машет вам». «помаши маме», «помаши Андрею рукой». to — имя.", parameters: O({ to: STR }, ["to"]) },
       { name: "close_read", description: "Последние сообщения от близких (и мои им): «что мне писали», «что ответила мама»; группа — «что ответили в группе Семья», «кто что берёт?» (собери ответы по людям). who — имя, группа или пусто — все.", parameters: O({ who: STR }) }] : []),
     { name: "app_help", description: "Руководство Dewiar — как пользоваться самим этим приложением: где кнопка или раздел, как настроить, как пригласить близкого или друга, сканер, стили, напоминания на часах, синхронизация, данные. Вызывай ПЕРВЫМ, когда спрашивают про Dewiar и его функции («как…», «где…», «есть ли у тебя…», «что ты умеешь…»: семейный бюджет, видеоуроки, близкие, устройства), — не выдумывай меню и не говори «такого нет», не проверив. query — о чём спросили.", parameters: O({ query: STR }, ["query"]) },
@@ -608,11 +608,13 @@ async function runTool(name, a) {
       memAdd(f); return "Запомнил."; }
     case "money_add": {
       if (isPlanMoney(`${a.category || ""} ${a.note || ""}`)) return "Не записано: это план (бюджет, лимит), а не трата или доход. Запомни его как факт (remember), например «Бюджет на мебель — 65 тысяч рублей».";
-      const m = money(); const x = { id: uid("m"), date: isoLocal(new Date()).slice(0, 10), kind: a.kind === "income" ? "income" : "expense", amount: +a.amount || 0,
+      // №549 / №1314 (04.12: «в среду получил зарплату» — calc узнал среду, а запись легла на сегодня): день — из date, как на компьютере
+      const day = moneyDay(a.date); if (day && day.err) return day.err;
+      const m = money(); const x = { id: uid("m"), date: day || isoLocal(new Date()).slice(0, 10), kind: a.kind === "income" ? "income" : "expense", amount: +a.amount || 0,
         currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "" };
       if (!x.amount) return "Ошибка: нет суммы."; m.push(x); saveMoney(m);
       try { famShareSpend(x); } catch (e) { plog("warn", "семья: " + e.message); }   // общий бюджет: расход — семье
-      return `Записано: ${x.kind === "income" ? "+" : "−"}${x.amount} ${x.currency}, ${x.category}.`;
+      return `Записано: ${x.kind === "income" ? "+" : "−"}${x.amount} ${x.currency}, ${x.category}${day ? ", " + day : ""}.`;
     }
     case "money_report": return moneyReport(a.period || "month").text;
     case "money_find": {
@@ -629,10 +631,11 @@ async function runTool(name, a) {
       const ids = (a.ids || []).map(String), m = money(), rows = m.filter(x => ids.includes(String(x.id)));
       if (!rows.length) return "Ошибка: таких записей нет — найди заново money_find.";
       const del = (a.action || "delete") === "delete", patch = {};
+      if (a.date) { const d = moneyDay(a.date); if (d && d.err) return d.err; if (d) patch.date = d; }
       ["amount", "currency", "category", "note"].forEach(k => { if (a[k] != null && a[k] !== "") patch[k] = k === "currency" ? String(a[k]).toUpperCase().slice(0, 6) : k === "amount" ? +a[k] : String(a[k]); });
       const what = rows.slice(0, 5).map(moneyLine).join("; ");
-      if (!del && !Object.keys(patch).length) return "Ошибка: что поменять — amount, currency, category или note?";
-      if (!a.confirmed) return `Спроси пользователя: «${del ? "Удалить" : "Исправить (" + Object.entries(patch).map(([k, v]) => ({ amount: "сумма", currency: "валюта", category: "категория", note: "что" })[k] + " → " + v).join(", ") + ")"} ${what}?» Только после «да» вызови money_fix снова с теми же данными и confirmed: true.`;
+      if (!del && !Object.keys(patch).length) return "Ошибка: что поменять — amount, currency, category, note или date?";
+      if (!a.confirmed) return `Спроси пользователя: «${del ? "Удалить" : "Исправить (" + Object.entries(patch).map(([k, v]) => ({ amount: "сумма", currency: "валюта", category: "категория", note: "что", date: "день" })[k] + " → " + v).join(", ") + ")"} ${what}?» Только после «да» вызови money_fix снова с теми же данными и confirmed: true.`;
       if (del) saveMoney(m.filter(x => !ids.includes(String(x.id)))); else { rows.forEach(x => Object.assign(x, patch)); saveMoney(m); }
       return del ? `Удалено записей: ${rows.length}.` : "Исправлено: " + rows.map(moneyLine).join("; ") + ".";
     }
@@ -684,6 +687,11 @@ async function runTool(name, a) {
       const pcs = (syncStatus.devices || []).filter(x => x.pc && x.name !== "Облако Dewiar").sort((x, y) => (y.seen || 0) - (x.seen || 0));
       if (!pcs.length || !(S.sync.on && syncChan())) return local ? `В «Моих файлах» (${docN(local)}) об этом ничего не нашлось. Скажи об этом честно одной фразой.` : "Ошибка: компьютер с Dewiar не найден — документы ищет программа на компьютере.";
       if (local && !pcOnline()) return `В «Моих файлах» (${docN(local)}) об этом ничего не нашлось, а компьютер «${pcs[0].name}» сейчас не на связи. Скажи об этом честно одной фразой.`;
+      // №1324/№1326 (05.12): «уже прошло больше 4 минут» — модель спрашивала компьютер снова и снова, и там копились задачи
+      // «Документы…», одна «ждёт ответа». Вопрос по документам уже у компьютера и не закончен — второй не шлём: что с ним
+      const busy = docTaskBusy();
+      if (busy) return busy.status === "waiting" ? window.t("tool.doc_busy_ask", { title: busy.title, q: clip(busy.question || "", 300) })
+        : window.t("tool.doc_busy", { title: busy.title, status: TASK_RU[busy.status] || busy.status || window.t("tool.doc_queued") });
       try { taskToPc("Документы: " + q.slice(0, 50), "Ответь на вопрос по моим документам на этом компьютере: найди нужное в моих папках (search_documents), "
         + "ответь коротко, процитируй главное место и назови файл. Не нашёл — так и скажи. Вопрос: " + q,
         // №1306: адрес — номер компьютера (pc-…), а не имя: по имени компьютер задачу не узнавал и не брал

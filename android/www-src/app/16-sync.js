@@ -234,6 +234,16 @@ function taskToPc(title, goal, to, extra) {
     to ? { to, from: devMyName() } : { cloud: true }, extra || {}));       // to — названный компьютер (0.56): облако и другие компьютеры её не берут
   qSet("taskq", q); syncSoon();
 }
+/* №1324: вопрос по документам («Документы: …») уже у компьютера и не закончен (последние 20 минут) -> {title, status, question}
+   или null; ещё не взят компьютером (в очереди taskq) — тоже занят */
+function docTaskBusy() {
+  const fresh = (ms) => Date.now() - (ms || 0) < 20 * 60e3;
+  const q = (qGet("taskq") || []).find(x => /^Документы:/.test(x.title || "") && fresh(x.ts));
+  if (q) return { title: q.title, status: "" };
+  const t = Object.values(mind().tasks || {}).find(x => /^Документы:?/.test(x.title || "") && !["done", "failed", "stopped"].includes(x.status)
+    && fresh(Date.parse(x.updated || x.created || "") || 0));
+  return t ? { title: t.title, status: t.status, question: t.question } : null;
+}
 const pcOnline = () => (syncStatus.devices || []).some(x => x.pc && x.name !== "Облако Dewiar" && Date.now() / 1000 - (x.seen || 0) < 180);
 const pcSeen = () => (syncStatus.devices || []).some(x => x.pc && Date.now() / 1000 - (x.seen || 0) < 14 * 86400);   // компьютер на связи (за 2 недели)
 const mindBody = (t) => String(t || "").replace(/^\s*#[^\n]*\n+/, "").replace(/^_[^\n]*_\s*\n+/gm, "").trim();

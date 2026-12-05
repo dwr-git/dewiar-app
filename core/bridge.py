@@ -192,9 +192,11 @@ class Bridge:
                 log.warning("Команда %s: %s", msg.get("cmd"), e)
             err = str(e)
             try:                              # №844: «[Errno 28] No space left on device» — человеку понятнее, что делать
-                from engine_base import disk_full, disk_full_note
+                from engine_base import disk_full, disk_full_note, folder_blocked, folder_blocked_note
                 if disk_full(e):
                     err = disk_full_note()
+                elif folder_blocked(e):                # №1321: Защитник не даёт писать в «Документы» — сказать это и что делать
+                    err = folder_blocked_note(folder_blocked(e))
             except Exception:  # noqa: BLE001
                 pass
             out = {"type": "reply", "id": mid, "ok": False, "error": err}

@@ -249,7 +249,11 @@ def stt_error_text(stt, e, spare=None):
         fix = "обычно это ненадолго"
     elif isinstance(stt, RemoteSTT):
         host = re.sub(r"^https?://", "", str(cfg.get("base_url") or "")).split("/")[0] or "сервер"
-        if st and st >= 500:
+        own = bool(re.match(r"^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$", host)) or "dewiar" in host
+        if st and st >= 500 and not own:               # №1325: у чужого сервиса (Groq…) нет «службы dewiar-speech»
+            what = f"Сервис распознавания {host} ответил ошибкой {st}"
+            fix = "проверьте адрес API в студии → «Слух» (нужен адрес API сервиса, а не сайта) или попробуйте позже — у сервиса бывают сбои"
+        elif st and st >= 500:
             what = f"Ваш сервер распознавания {host} ответил ошибкой {st} — на нём сбой"
             fix = ("проверьте службу на сервере (журнал: sudo journalctl -u dewiar-speech -n 50); если сервер переустанавливали — "
                    "поставьте службу заново (sudo ./install-server.sh из архива Dewiar Server)")
@@ -288,7 +292,8 @@ class RemoteSTT:
             headers["Authorization"] = f"Bearer {self.cfg['api_key']}"
         data = {"model": self.cfg.get("model") or "whisper-1", "language": self.cfg.get("language") or "ru",
                 "response_format": "json"}
-        r = httpx.post(self.cfg["base_url"].rstrip("/") + "/audio/transcriptions", headers=headers, data=data,
+        from llm import api_base                       # №1325: «console.groq.com» — сайт, а не API: -> api.groq.com/openai/v1
+        r = httpx.post(api_base(self.cfg["base_url"]) + "/audio/transcriptions", headers=headers, data=data,
                        files={"file": ("speech.wav", pcm_to_wav(pcm), "audio/wav")}, timeout=30)
         r.raise_for_status()
         try:

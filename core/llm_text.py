@@ -202,6 +202,42 @@ def dsml_calls(text):
     return "".join(out)
 
 
+# №1322 (05.12, телефон, «OpenCode Go / hy4-flash»): вызовы — как у GLM, но у каждого тега свой номер:
+# «<tool_calls:6124c78e><tool_call:6124c78e>web_search<arg_key:6124c78e>query</arg_key:6124c78e><arg_value:…>…» —
+# не разбирались, человек видел их текстом. Номер у тега убираем (обёртку <tool_calls> — целиком), дальше — как GLM.
+_TAG_NAMES = ("tool_calls", "tool_call", "arg_key", "arg_value")
+_TAG_ID = re.compile(r"<(/?)(tool_calls?|arg_key|arg_value)\s*:\s*[0-9A-Za-z_-]{1,40}\s*>")
+_TAG_WRAP = re.compile(r"</?tool_calls>")
+
+
+def _tag_part(t):
+    """«<tool_ca», «</arg_value:61» — может оказаться тегом с номером: придержать до следующего куска."""
+    m = re.match(r"^<(/?)([a-z_]*)(\s*:\s*[0-9A-Za-z_-]*\s*)?$", t)
+    return bool(m) and len(t) < 64 and any(n.startswith(m.group(2)) or (m.group(3) is not None and n == m.group(2)) for n in _TAG_NAMES)
+
+
+class TagIdFilter:
+    """Поток текста -> тот же поток, где теги вызовов с номером («<tool_call:6124c78e>») — обычные; начало тега,
+    разрезанное между кусками, придерживается."""
+
+    def __init__(self):
+        self.buf, self.seen = "", False
+
+    def feed(self, s):
+        self.buf += s
+        i = self.buf.rfind("<")
+        keep = len(self.buf) - i if i >= 0 and ">" not in self.buf[i:] and _tag_part(self.buf[i:]) else 0
+        out, self.buf = self.buf[:len(self.buf) - keep], self.buf[len(self.buf) - keep:]
+        if _TAG_ID.search(out):
+            self.seen = True                       # этот ответ пишет теги с номером: и обёртку <tool_calls> убираем
+        out = _TAG_ID.sub(lambda m: f"<{m.group(1)}{m.group(2)}>", out)
+        return _TAG_WRAP.sub("", out) if self.seen else out
+
+    def tail(self):
+        t, self.buf = self.buf, ""
+        return t
+
+
 class DSMLFilter:
     """Поток текста -> тот же поток, где блоки DSML заменены на <tool_call>. Начало «<｜DSML…», разрезанное между
     кусками, придерживается."""
@@ -356,6 +392,54 @@ class BracketCallFilter:
         return conv or t
 
 
+# Стенд 05.12: модель повторяла служебные пометки истории как свой ответ — «[До этого пользователь говорил не с тобой, а с
+# коллегой — Лирой…]» (privacy), «[Пользователь согласился выполнить действие: Напоминание]» (confirm_cut_yes); человек
+# увидел и услышал бы их. Пометки программы (answer_rules.team_window и др.) — не слова Лиры: вырезаем из потока, а если
+# больше ничего нет — пустой ответ, и его спасает повтор, как прочие пустые.
+_SVC_HEADS = ("до этого пользователь", "здесь сменилась модель", "здесь был вопрос программы", "пользователь согласился",
+              "пользователь отказался", "в этом ответе выполнено", "узнано инструментами")
+SVC_MAX = 600
+
+
+def _svc_norm(t):
+    return re.sub(r"\s+", " ", t.lstrip().lower().replace("ё", "е"))
+
+
+class ServiceNoteFilter:
+    """Поток -> тот же поток без «[служебной пометки …]». С «[» и начала одной из пометок поток придерживается до «]»."""
+
+    def __init__(self):
+        self.buf = ""
+
+    def feed(self, s):
+        self.buf += s
+        out = ""
+        while True:
+            i = self.buf.find("[")
+            if i < 0:
+                out, self.buf = out + self.buf, ""
+                return out
+            out, self.buf = out + self.buf[:i], self.buf[i:]
+            j = self.buf.find("]")
+            head = _svc_norm(self.buf[1:j if j >= 0 else len(self.buf)])
+            full = any(head.startswith(h) for h in _SVC_HEADS)
+            maybe = full or any(h.startswith(head) for h in _SVC_HEADS)
+            if not maybe or len(self.buf) > SVC_MAX:
+                out, self.buf = out + self.buf[0], self.buf[1:]    # обычная скобка — дальше как текст
+                continue
+            if j < 0:
+                return out                                          # ждём конца пометки
+            if full:
+                log.warning("✋ Модель повторила служебную пометку — вырезаю: %s", self.buf[:j + 1][:120])
+                self.buf = self.buf[j + 1:].lstrip(" ")
+                continue
+            out, self.buf = out + self.buf[0], self.buf[1:]
+
+    def tail(self):
+        t, self.buf = self.buf, ""
+        return "" if any(_svc_norm(t[1:]).startswith(h) for h in _SVC_HEADS) and t.startswith("[") else t
+
+
 class ToolTagStripper:
     """Вызовы функций прямо в тексте ответа — <tool_call>{json}</tool_call> (родной формат Qwen/Hermes).
     Нужен, когда сервер сам их не разбирает (vLLM без --tool-call-parser) или функции описаны в тексте
@@ -370,6 +454,8 @@ class ToolTagStripper:
         self.buf, self.inside, self.found, self.after, self.dropped = "", False, [], False, ""
         self.known = set()          # имена функций этого запроса: голый JSON с другим именем (или без функций) — текст
         self.dsml = DSMLFilter()    # вызовы DeepSeek (DSML) — сначала в <tool_call>
+        self.ids = TagIdFilter()    # №1322: «<tool_call:6124c78e>» (теги с номером) — сначала в обычные
+        self.svc = ServiceNoteFilter()   # стенд 05.12: «[До этого пользователь…]» — пометки программы, не ответ
         self.br = BracketCallFilter(self)   # «[Вызов инструмента: …]» текстом (№603) — тоже в <tool_call>
 
     def _bare_end(self):
@@ -381,7 +467,7 @@ class ToolTagStripper:
             return -1
 
     def feed(self, s):
-        self.buf += self.dsml.feed(self.br.feed(s))
+        self.buf += self.dsml.feed(self.br.feed(self.ids.feed(self.svc.feed(s))))
         out = ""
         while True:
             if self.inside == "bare":
@@ -455,7 +541,8 @@ class ToolTagStripper:
 
     def tail(self):
         """Конец потока: придержанное на случай разрезанного «<tool_call>» — оказалось обычным текстом."""
-        br = self.br.tail()
+        idt = self.ids.feed(self.svc.tail()) + self.ids.tail()
+        br = (self.br.feed(idt) if idt else "") + self.br.tail()
         rest = self.dsml.feed(br) + self.dsml.tail() if br else self.dsml.tail()
         if rest:
             out = self.feed("")

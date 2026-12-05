@@ -111,9 +111,23 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     }
     return o;
   };
+  /* №1322 (05.12, «OpenCode Go / hy4-flash»): теги вызовов с номером — «<tool_call:6124c78e>web_search<arg_key:6124c78e>…» —
+     человек видел текстом. Номер убираем (обёртку <tool_calls> — целиком), дальше — как GLM; начало тега между кусками придерживаем */
+  const TAG_ID = /<(\/?)(tool_calls?|arg_key|arg_value)\s*:\s*[0-9A-Za-z_-]{1,40}\s*>/g, TAG_NAMES = ["tool_calls", "tool_call", "arg_key", "arg_value"];
+  let idBuf = "", idSeen = false;
+  const tagPart = (t) => { const m = /^<(\/?)([a-z_]*)(\s*:\s*[0-9A-Za-z_-]*\s*)?$/.exec(t);
+    return !!m && t.length < 64 && TAG_NAMES.some(n => n.startsWith(m[2]) || (m[3] !== undefined && n === m[2])); };
+  const idFeed = (piece, last) => {
+    idBuf += piece; const i = idBuf.lastIndexOf("<");
+    const keep = !last && i >= 0 && !idBuf.slice(i).includes(">") && tagPart(idBuf.slice(i)) ? idBuf.length - i : 0;
+    let out = idBuf.slice(0, idBuf.length - keep); idBuf = idBuf.slice(idBuf.length - keep);
+    if (TAG_ID.test(out)) idSeen = true; TAG_ID.lastIndex = 0;
+    out = out.replace(TAG_ID, "<$1$2>");
+    return idSeen ? out.replace(/<\/?tool_calls>/g, "") : out;
+  };
   let thBuf = "";
   const feedInner = (piece, last) => {    // вырезаем <think>…</think> «думающих» моделей (тег может прийти по кусочкам)
-    thBuf += piece;
+    thBuf += idFeed(piece, last);
     let out = "";
     for (;;) {
       if (inThink) { const i = thBuf.indexOf("</think>"); if (i < 0) { thBuf = last ? "" : thBuf.slice(-8); break; } inThink = false; thBuf = thBuf.slice(i + 8); continue; }

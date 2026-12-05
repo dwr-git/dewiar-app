@@ -159,7 +159,7 @@
       setTimeout(load, 1500);                           // ответила — в дневнике и «Дальше» могло появиться новое
     }
     head();
-    if (PU.active) drawQ(); else live();
+    if (PU.active) draw(); else live();                 // и круг: свет «думает» и центр — сразу, а не через минуту (05.12)
   });
   core.on("diary", () => { if (PU.active) load(); else PU.at = 0; });
   // Jira: задачу закрыли — точка на круге сразу (26.11); владелец 26.11: «событие проходит слишком незаметно» — свежее
@@ -258,7 +258,7 @@
     }
     PU.nodes = ev;
     const [nx, ny] = pt(an, R), [hx, hy] = pt(an, RP - 6);
-    const think = busy() && cfg().thoughts;
+    const think = thinking();
     svg.innerHTML = `<circle class="pu-face" cx="${cx}" cy="${cy}" r="${R - 4}"/>
       <g class="pu-past">${past}</g><g class="pu-fut">${fut}</g>
       <g class="pu-ticks">${ticks}</g><g class="pu-hours">${labels}</g>
@@ -312,10 +312,15 @@
   el("#pu-stage").addEventListener("click", (e) => goEv(e.target.closest(".pu-ev .e")));
   el("#pu-stage").addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.closest(".pu-ev .e")) { e.preventDefault(); goEv(e.target.closest(".pu-ev .e")); } });
   setInterval(() => { if (PU.active && !document.hidden) dial(); }, 60000);   // стрелка «сейчас» идёт
+  // Лира думает и мысль показана (настройка «мысли»): центр часов — мысль и шаги, иначе — время и «что дальше»
+  function thinking() { return !!(busy() && cfg().thoughts && PU.q); }
   function drawQ() {
     head();
-    const q = el("#pu-q"), think = busy() && cfg().thoughts && PU.q;
+    const q = el("#pu-q"), think = thinking();
     q.hidden = !think;
+    // владелец 05.12: «иногда, когда думает, центр часов на несколько секунд съезжает вниз» — время и «что дальше» оставались
+    // под мыслью: их прятал только dial(), а он рисуется раз в минуту. Прячем и показываем вместе, по одному условию
+    const c = el("#pu-center"); if (c) c.hidden = !!think;
     box.classList.toggle("thinking", !!think);
     if (!think) return;
     el("#pu-qt").textContent = PU.q;

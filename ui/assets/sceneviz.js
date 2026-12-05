@@ -40,6 +40,9 @@
         const w = im.naturalWidth, h = im.naturalHeight, s = Math.min(w, h), c = document.createElement("canvas"); c.width = c.height = 512;
         c.getContext("2d").drawImage(im, (w - s) / 2, (h - s) / 2, s, s, 0, 0, 512, 512);
         const b = document.createElement("canvas"); b.width = b.height = 8; b.getContext("2d").drawImage(c, 0, 0, 8, 8);
+        // широкая обложка — кадр видео (YouTube в браузере, владелец 04.12: «круглая обрезает края»): ещё и целиком, без обрезки
+        const wide = w / h >= 1.3 ? Math.min(2.4, w / h) : 0;
+        if (wide) { const v = document.createElement("canvas"); v.width = 640; v.height = Math.round(640 / wide); v.getContext("2d").drawImage(im, 0, 0, v.width, v.height); return { im: c, amb: b, wide, wim: v }; }
         return { im: c, amb: b };
       } catch (e) { return null; }
     }
@@ -658,6 +661,7 @@ void main(){
     function shp(kind, cx, cy, r, rot) {
       g.beginPath();
       if (kind === "circle") { g.arc(cx, cy, r, 0, TAU); return; }
+      if (kind === "wide") { const w = r * (rot || 1.78), q = r * 0.08; g.roundRect(cx - w, cy - r, w * 2, r * 2, q); return; }   // кадр видео: rot — ширина к высоте
       const n = kind === "square" ? 4 : kind === "hex" ? 6 : 8, a0 = (rot || 0) + (kind === "square" ? Math.PI / 4 : kind === "hex" ? -Math.PI / 2 : Math.PI / 8);
       const R = kind === "square" ? r * Math.SQRT2 : r / Math.cos(Math.PI / n), q = kind === "square" ? r * 0.1 : r * 0.05;   // r — до середины стороны
       const P = []; for (let i = 0; i < n; i++) P.push([cx + Math.cos(a0 + i / n * TAU) * R, cy + Math.sin(a0 + i / n * TAU) * R]);
@@ -686,6 +690,11 @@ void main(){
       shp(kind, cx, cy, r, rot); g.clip();
       const one = (X, al) => {
         g.globalAlpha = a * al;
+        if (X && kind === "wide") {                     // кадр видео — целиком; прошлая квадратная — по ширине кадра
+          const w = r * (rot || 1.78);
+          if (X.wim) g.drawImage(X.wim, cx - w, cy - r, w * 2, r * 2); else g.drawImage(X.im, cx - w, cy - w, w * 2, w * 2);
+          return;
+        }
         if (X) { g.save(); g.translate(cx, cy); g.rotate(spin || 0); g.drawImage(X.im, -d, -d, d * 2, d * 2); g.restore(); return; }
         const lb = g.createRadialGradient(cx - r * 0.3, cy - r * 0.35, 0, cx, cy, r * 1.2);
         lb.addColorStop(0, pal.rgb(3, 1, 0.1)); lb.addColorStop(0.45, pal.rgb(1, 1, 0)); lb.addColorStop(1, pal.rgb(0, 1, 0)); g.fillStyle = lb; g.fillRect(cx - d, cy - d, d * 2, d * 2);
@@ -708,10 +717,28 @@ void main(){
       v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,.55)"); g.globalAlpha = a; g.fillStyle = v; g.fillRect(0, 0, W, H);
     }
     const ctr = (W, H) => [W / 2, H * 0.46, Math.min(W, H)];
+    // «просто обложка» для кадра видео: тот же вид (парит, блик, отражение), только рамка — по кадру, а не квадрат
+    function stillWide(W, H, a, cx, cy, m, asp) {
+      const r = Math.min(m * 0.27, W * 0.4 / asp) * (1 + bass * 0.015), w = r * asp;
+      tips = [];
+      const y0 = cy + r * 1.03, hh = r * 0.5, K = 8;
+      for (let i = 0; i < K; i++) {
+        g.save(); g.beginPath(); g.rect(cx - w * 1.1, y0 + hh * i / K, w * 2.2, hh / K + 0.5); g.clip();
+        g.translate(0, y0 * 2); g.scale(1, -1); drawArt("wide", cx, cy + r * 0.03, r, a * 0.18 * Math.pow(1 - i / K, 1.6), asp, 0, true); g.restore();
+      }
+      drawArt("wide", cx, cy, r, a, asp, 0);
+      const ph = (T * 0.09) % 1, sx = cx - w * 2 + ph * w * 4;
+      if (ph < 0.6) { g.save(); shp("wide", cx, cy, r, asp); g.clip(); const bl = g.createLinearGradient(sx - w * 0.3, cy - r, sx + w * 0.3, cy + r);
+        bl.addColorStop(0, "rgba(255,255,255,0)"); bl.addColorStop(0.5, "rgba(255,255,255,.12)"); bl.addColorStop(1, "rgba(255,255,255,0)");
+        g.globalCompositeOperation = "lighter"; g.globalAlpha = a; g.fillStyle = bl; g.fillRect(cx - w, cy - r, w * 2, r * 2); g.restore(); }
+      rim("wide", cx, cy, r, a * 0.35, asp, "rgba(255,255,255,.5)", 1);
+    }
     const C = {
       // просто обложка: чуть парит и дышит басом, по ней изредка проходит блик, снизу — отражение
       still(W, H, a) {
-        const [cx, cy0, m] = ctr(W, H), cy = cy0 - m * 0.02 + Math.sin(T * 0.35) * m * 0.008, r = m * 0.25 * (1 + bass * 0.02);
+        const [cx, cy0, m] = ctr(W, H), cy = cy0 - m * 0.02 + Math.sin(T * 0.35) * m * 0.008, A = pal.art;
+        if (A && A.wide) return stillWide(W, H, a, cx, cy, m, A.wide);
+        const r = m * 0.25 * (1 + bass * 0.02);
         tips = [];
         const y0 = cy + r * 1.03, hh = r * 0.6, K = 8;                                                                      // отражение тает книзу
         for (let i = 0; i < K; i++) {
@@ -929,8 +956,10 @@ void main(){
           // «Обложка» сама меняет вид раз в ~35 с (выбрали руками — держим минуту)
           if (on && playing && now - cAt > (now - cMan < 60000 ? 60000 : 35000)) nextCover(false);
           const k = cFade ? clamp((now - cFade) / 1400, 0, 1) : 1, e = k * k * (3 - 2 * k);
-          if (cFade && cprev && k < 1) { const keep = tips; C[cprev](W, H, 1 - e); tips = keep; } else cFade = 0;
-          C[cst](W, H, cFade ? e : 1);
+          // кадр видео — всегда целиком («просто обложка» в рамке по кадру); выбранный вид вернётся с квадратной обложкой
+          const vw = pal.art && pal.art.wide ? "still" : null;
+          if (cFade && cprev && k < 1 && !vw) { const keep = tips; C[cprev](W, H, 1 - e); tips = keep; } else cFade = 0;
+          C[vw || cst](W, H, cFade ? e : 1);
         } else {
           // сам меняет вид раз в ~25 с (выбрали руками — держим минуту)
           if (on && playing && now - styleAt > (now - manualAt < 60000 ? 60000 : 25000)) next(false);

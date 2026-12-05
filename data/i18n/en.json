@@ -807,5 +807,14 @@
  "apps.share_text": "Try Dewiar — Lira, an assistant for your phone and computer: hears her name, answers by voice, remembers and reminds. {link}",
  "ask.screen_unsaved": " But I didn't actually tap anything on the screen — tell me where to go and I'll really go there, or open it yourself.",
  "mind.radar": "\n\nCOMPUTER RADAR — the user's own news feed on their field (this is “Radar” in the studio on the computer, not the family “Nearby” radar). {head}Top: {items}. If asked what's in Radar or what's new in their field — tell briefly from here; more and links — on the computer: Studio → “Radar”.",
- "mind.radar_head": "Brief of the day — “{h}”. "
+ "mind.radar_head": "Brief of the day — “{h}”. ",
+ "tool.doc_busy_ask": "The computer is already searching the documents (task “{title}”) and is asking the person: “{q}”. No new request was sent. Pass this question on to the person in their own words and wait for the answer; reply to the task with answer_task. Do not answer for the person.",
+ "tool.doc_busy": "The computer is already searching the documents (task “{title}”, {status}). No new request was sent — the answer will arrive in My day → Done, with a notification. There is NO answer YET — say so in one sentence.",
+ "tool.doc_queued": "waiting for the computer to pick it up",
+ "tool.money_day_bad": "Error: date must be a day as YYYY-MM-DD, but got “{d}”. Work out the day (calc) and call again.",
+ "tool.money_day_future": "Error: {d} has not come yet; I record expenses and income for past days. A future payment is a reminder.",
+ "radar.none": "Radar — your news feed on your topic — lives on the computer: studio → Radar. Its brief comes here by itself when the computer is online; there is none yet today.",
+ "radar.brief": "{head}Top in Radar: {items}. More and links on the computer: studio → Radar.",
+ "radar.head": "Brief of the day — “{h}”. ",
+ "money.saved_lead": "Saved: "
 }

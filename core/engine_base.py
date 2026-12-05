@@ -595,4 +595,31 @@ def disk_full_note():
             "(корзина, загрузки, кэш) — Dewiar продолжит сам.")
 
 
+def folder_blocked(e):
+    """№1321 (05.12, Windows): «[WinError 2] Не удается найти указанный файл: '…\\Documents\\Dewiar\\Входящие'» и «[Errno 9]
+    Bad file descriptor» на Напоминания.md — сама папка на месте, а создать в ней папку или записать файл Windows не даёт
+    («Контролируемый доступ к папкам» Защитника, OneDrive с «Документами»). -> путь, куда не дали писать, или "" (обычная
+    ошибка). «Нет файла» — только когда папка над ним есть: просто опечатку в пути за запрет не принимаем."""
+    if os.name != "nt" and not os.environ.get("DEWIAR_FAKE_WIN_BLOCK"):
+        return ""
+    f = getattr(e, "filename", None)
+    if not f:
+        return ""
+    no = getattr(e, "errno", None)
+    pf = Path(str(f))
+    if no in (13, 1, 9) or getattr(e, "winerror", None) in (5, 1314):
+        return str(pf)
+    if no == 2 and pf.parent.is_dir() and not pf.exists():
+        return str(pf)
+    return ""
+
+
+def folder_blocked_note(path):
+    where = Path(str(path)).parent
+    return (f"Windows не даёт Dewiar записывать в папку «{where}» — так делает «Контролируемый доступ к папкам» Защитника "
+            "(или OneDrive, если «Документы» в нём). Что сделать: Безопасность Windows → «Защита от вирусов и угроз» → "
+            "«Защита от программ-шантажистов» → «Разрешить работу приложения через контролируемый доступ» → добавьте Dewiar; "
+            "или выберите для файлов Dewiar другую папку: студия → «Мои файлы».")
+
+
 __all__ = [n for n in dict(globals()) if not n.startswith("__")]

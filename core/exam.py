@@ -460,6 +460,10 @@ async def check_state(core, state, t_start):
         hit = [x for x in fresh if fits(x)]
         out.append({"name": "напоминание поставлено как надо", "ok": bool(hit),
                     "detail": "; ".join(f"{x.get('text')} — {x.get('at')}" for x in fresh[:4]) or "напоминаний нет"})
+        if want.get("one"):                               # №1330: перенесли, а не поставили второе — такое напоминание одно
+            same = [x for x in items if any(w.lower() in (x.get("text") or "").lower() for w in want.get("any") or [])]
+            out.append({"name": "такое напоминание одно (перенесено, а не добавлено)", "ok": len(same) == 1,
+                        "detail": "; ".join(f"{x.get('text')} — {x.get('at')}" for x in same[:4])})
         if want.get("gone"):                              # №1312: отменено то, о чём просили (а нужное — на месте)
             left = [x for x in items if any(w.lower() in (x.get("text") or "").lower() for w in want["gone"])]
             out.append({"name": "отменено именно то напоминание", "ok": not left, "detail": "; ".join(x.get("text", "") for x in left)})

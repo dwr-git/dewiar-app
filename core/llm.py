@@ -129,10 +129,36 @@ def ctx_full(e):
     return bool(CTX_RX.search(str(e) or ""))
 
 
+# №1325 (05.12): в «Слухе» стоял адрес https://console.groq.com/ — это сайт-кабинет сервиса, а не его API: на каждую
+# фразу 500, и Лира «перестала отвечать». Адрес кабинета (или главной) известного сервиса -> адрес его API; остальное — как есть
+SITE_API = {"console.groq.com": "https://api.groq.com/openai/v1", "groq.com": "https://api.groq.com/openai/v1",
+            "www.groq.com": "https://api.groq.com/openai/v1", "platform.openai.com": "https://api.openai.com/v1",
+            "openai.com": "https://api.openai.com/v1", "chatgpt.com": "https://api.openai.com/v1",
+            "openrouter.ai": "https://openrouter.ai/api/v1", "www.openrouter.ai": "https://openrouter.ai/api/v1",
+            "platform.deepseek.com": "https://api.deepseek.com/v1", "deepseek.com": "https://api.deepseek.com/v1",
+            "console.mistral.ai": "https://api.mistral.ai/v1", "mistral.ai": "https://api.mistral.ai/v1",
+            "console.x.ai": "https://api.x.ai/v1", "x.ai": "https://api.x.ai/v1"}
+
+
+def api_base(url):
+    """Адрес из настроек -> адрес API: «https://console.groq.com/» -> «https://api.groq.com/openai/v1»; openrouter.ai
+    без /api/v1 — с ним. Свои серверы, прокси и уже верные адреса API (api.…) не трогаем — в таблице только сайты."""
+    b = str(url or "").strip().rstrip("/")
+    m = re.match(r"^(https?)://([^/:?#]+)(/[^?#]*)?$", b, re.I)
+    if not m:
+        return b
+    host, path = m.group(2).lower(), (m.group(3) or "").rstrip("/")
+    api = SITE_API.get(host)
+    if not api:
+        return b
+    return b if host.endswith("openrouter.ai") and path.startswith("/api") else api   # у OpenRouter сайт и API — один адрес
+
+
 def _base(p):
     """Адрес сервера профиля. Пусто (профиль из старой копии настроек, студия до связи с ядром) — понятная ошибка, а не
-    KeyError в журнале (пакет 22.10: «Команда llm_test упала: 'base_url'», «'NoneType' object has no attribute 'rstrip'»)."""
-    b = str((p or {}).get("base_url") or "").strip().rstrip("/")
+    KeyError в журнале (пакет 22.10: «Команда llm_test упала: 'base_url'», «'NoneType' object has no attribute 'rstrip'»).
+    Адрес сайта известного сервиса вместо API — подменяем на API (№1325)."""
+    b = api_base((p or {}).get("base_url"))
     if not b:
         raise LLMError("не указан адрес сервера модели — «Мозг» → профиль → «Адрес сервера»")
     return b

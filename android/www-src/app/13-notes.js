@@ -585,6 +585,14 @@ function openMonth(ym) {
   $("#mon-prev").onclick = () => go(-1); $("#mon-next").onclick = () => go(1);
   if ($("#mon-say")) $("#mon-say").onclick = () => { closeSheets(); ask(`Как прошёл мой ${d.title} ${d.y}?`); };
 }
+/* день записи о деньгах из date модели: «2026-12-02» -> «2026-12-02»; пусто — "" (сегодня); не день или дальше завтра —
+   {err} с подсказкой (№549, №1314: «в среду получил зарплату» ложилось на сегодня) */
+function moneyDay(v) {
+  const d = String(v || "").trim(); if (!d) return "";
+  if (!/^\d{4}-\d\d-\d\d$/.test(d) || isNaN(Date.parse(d + "T12:00:00"))) return { err: window.t("tool.money_day_bad", { d: d.slice(0, 20) }) };
+  if (d > isoLocal(new Date(Date.now() + 864e5)).slice(0, 10)) return { err: window.t("tool.money_day_future", { d }) };
+  return d;
+}
 function moneyLine(x) { return `${String(x.date).slice(8, 10)}.${String(x.date).slice(5, 7)} ${x.kind === "income" ? "+" : "−"}${x.amount} ${x.currency} ${x.note || x.category || ""}`.trim(); }
 function moneyReport(p) {
   const from = periodStart(p), items = money().filter(x => x.date >= from), by = {};

@@ -1429,6 +1429,9 @@ dialog.anndlg { width: min(560px, calc(100% - 32px)); }
 
 /* «Чат» — переписка с персонажами (studio/chat.js); пузыри — те же .cl-m, что в «Близких» */
 .ch-chat { position: relative; height: max(480px, calc(100vh - 230px)); }
+/* №547: в беседе — пояснения над лентой нет, лента выше на его место */
+#p-chat.ch-busy > .lead { display: none; }
+#p-chat.ch-busy .ch-chat { height: max(480px, calc(100vh - 150px)); }
 /* текстовый режим и шаги хода (27.10): что сделано — под ответом, «Выполнить?» — над полем ввода */
 .ch-tm { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; user-select: none; }
 .ch-tm input { position: absolute; opacity: 0; pointer-events: none; }
@@ -4589,8 +4592,9 @@ html.st-light .hmm-acts .btn:not(.primary):hover { background: rgba(20,30,60,.11
 @media (max-width: 560px) { .hmm-ic span { display: none; } .hmm-ic { padding: 8px 11px; } }
 
 /* «Текстовый режим» в «Чате» (30.10, №421): заметная строка с кнопкой «Включить голос» */
-.ch-tmbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 12px 14px 4px;
-  padding: 8px 8px 8px 16px; border-radius: 16px; font-size: 13.5px; color: var(--ink); background: rgba(255,190,90,.12); }
+.ch-tmbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 6px 14px 0;
+  padding: 3px 4px 3px 12px; border-radius: 12px; font-size: 12.5px; color: var(--ink); background: rgba(255,190,90,.12); }   /* №547: тонкая строка, а не панель */
+.ch-tmbar .btn.small { padding: 4px 10px; min-height: 0; }
 .ch-tmbar .btn { flex: none; }
 .ch-tmbar[hidden] { display: none; }
 .ch-tmbar b { color: #c77f12; }

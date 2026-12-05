@@ -220,6 +220,12 @@ class PromptMixin:
         self.conv.archive(self.history)
         self.history = []
         self.conv.reset()
+        # «Короткая подсказка» (tools.short): новый разговор — и набор действий с чистого листа. Стенд 05.12: группы прошлых
+        # разговоров держались 20 минут, и за экзамен копились почти все — 54 действия вместо ядра, подсказка короче на 4 %
+        tb = getattr(self, "toolbox", None)
+        if tb is not None and getattr(tb, "_short", None) and tb._short():
+            for k in ("_used", "_offered", "_first"):
+                tb.__dict__.pop(k, None)
         self.emit("conversation", **self.conv.public(self.history))
 
     def ctx_view(self):
@@ -383,12 +389,7 @@ class PromptMixin:
         if with_tools:
             lean = self.s.get("llm", "lean_prompt") if lean is None else lean
             base += IDEA_RULE                          # «Идеи Лиры» (0.61): чего не умеешь — предложить разработчику
-            try:
-                import done as _done
-                base += _done.rules()                  # «Дела»: как отмечать сделанное (сколько сегодня — в личном)
-            except Exception:  # noqa: BLE001
-                log.debug("дела: подсказка", exc_info=True)
-            base += self._tool_rules()
+            base += self._tool_rules()             # «Дела» — в начале правил действий (_tool_rules)
             base += self.skills.prompt_lean() if (lean or self._slim_prompt(with_tools)) else self.skills.prompt()
         return base
 
@@ -404,7 +405,14 @@ class PromptMixin:
         """Правила действий (TOOL_RULES, музыка, «разобраться с компьютером») — одним куском подсказки: все или только те, чьи
         действия есть в этом ходе (Опыт 2). Одним куском — чтобы пришедшая посреди хода группа (more_tools) заменила его на
         месте, не пересобирая всю подсказку (окно своей модели, справки к роду просьбы)."""
-        out = "".join(text for keys, text in TOOL_RULES if self._rule_on(keys))
+        out = ""
+        try:                                           # «Дела»: планы — делами, отметки «сделано» (сколько сегодня — в личном);
+            import done as _done                       # с llm.rules_with_tools — каждая часть со своими действиями (1.1.42)
+            on_plan, on_done = self._rule_on(("set_reminder",)), self._rule_on(("mark_done", "done_report"))
+            out += _done.rules() if on_plan and on_done else (_done.rules("plan") if on_plan else "") + (_done.rules("done") if on_done else "")
+        except Exception:  # noqa: BLE001
+            log.debug("дела: подсказка", exc_info=True)
+        out += "".join(text for keys, text in TOOL_RULES if self._rule_on(keys))
         sv = self._music_service()
         out += "" if not self._rule_on(MUSIC_TOOLS) else ("\n\nМУЗЫКА: " + {"yandex": "пользователь слушает Яндекс Музыку — музыку включай там (yandex_music), не открывай YouTube.",
                                      "youtube": "музыку включай в YouTube Music (play_music).",
