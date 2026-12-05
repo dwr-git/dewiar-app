@@ -828,7 +828,42 @@ function orderUndone(ask, answer, called) {
 }
 /* «Какая погода завтра в Минске?» — «от плюс 3 до плюс 5°» без weather: числа погоды и курса без инструмента — выдумка */
 const NUM_FACT = /[-+−]?\d+\s*(?:°|градус)|(?:плюс|минус)\s+\d+|\d+[,.]\d+\s*(?:руб|₽|byn|бел)|курс[^.!?]{0,30}\d/i;
+/* Владелец 05.12: «посмотри мой автобус на корпоратив» — номер и время без поиска («просто придумала что-то похожее»).
+   Транспорт и расписание — как погода и курс (core: quality.invented_numbers): номер маршрута или время в ответе — только
+   из найденного или из слов самого человека */
+const TRANSIT_ASK = /(^|[^а-яё])(?:автобус|маршрутк|троллейбус|трамва|электричк|поезд|рейс|метро|расписани|маршрут|как\s+(?:мне\s+)?(?:доехать|добраться|проехать)|на\s+ч[её]м\s+(?:мне\s+)?(?:ехать|доехать|добраться))/i;
+const TRANSIT_NUM = /(^|[^\d:])\d{1,2}[:.]\d{2}(?!\d)|(?:автобус|маршрут|маршрутк|троллейбус|трамва|рейс|поезд|электричк)[а-яё]*\s*(?:№\s*)?\d{1,4}[а-яa-z]?(?!\d)|№\s*\d{1,4}|(^|[^\d])\d{1,4}[а-яa-z]?\s*(?:-?(?:й|м|го)\s+)?(?:автобус|маршрут|троллейбус|трамва|маршрутк)/gi;
+function transitInvented(ask, answer, called) {
+  const q = String(ask || "");
+  if (!TRANSIT_ASK.test(q) || /(^|[^а-яё])(?:напомн|будильник|таймер|разбуди)/i.test(q)) return "";
+  if (called && ["web_search", "read_webpage", "route", "set_reminder", "change_reminder", "calendar_add"].some(n => called.has(n))) return "";
+  const given = new Set(q.match(/\d+/g) || []);
+  const bad = (String(answer || "").match(TRANSIT_NUM) || []).filter(x => !(x.match(/\d+/g) || []).every(d => given.has(d)));
+  if (!bad.length) return "";
+  plog("warn", "✋ transit number or time without a search — asking to look it up");
+  return window.t("ask.transit_fix", { x: bad[0].trim() });
+}
+/* Стенд 05.12 (как core quality.looked_claim): «в заметках ничего не нашла», «я использовал калькулятор» — без единого
+   поиска и вычисления в ходе. Сказала, что смотрела, — пусть посмотрит (или честно «не знаю») */
+const LOOKED_RX = /(^|[^а-яё])(?:посмотрел[аи]?|проверил[аи]?|поискал[аи]?|(?:ничего\s+)?не\s+(?:нашл[аи]|наш[её]л)|(?:нашл[аи]|наш[её]л)\s+(?:[а-яё]+\s+){0,3}?в\s+(?:интернет|сети|заметк|почт|календар|дневник|файл|документ|напоминани)[а-яё]*|заглянул[аи]?|сверил[аи]?|использовал[аи]?\s+калькулятор[а-яё]*)(?![а-яё])|(^|[^а-яё])в\s+(?:(?:тво|ваш|мо)[а-яё]{0,3}\s+)?(?:заметк|дневник|почт|файл|документ)[а-яё]*[^.!?\n]{0,50}?(?:^|[^а-яё])(?:ничего|нет|пусто)(?![а-яё])/gi;
+const LOOK_NOT_ME = /(?:^|\s)(?:ты|вы|он|она|они|если|можешь|могу|давай|сейчас|попробую)\s+(?:уже\s+|сам[аи]?\s+)?$/i;
+function lookedClaim(answer, called) {
+  if (called && [...called].some(n => n !== "more_tools" && n !== "remember")) return "";   // хоть что-то делала — могла и посмотреть
+  const a = String(answer || "").replace(/«[^»]*»/g, "«»");
+  LOOKED_RX.lastIndex = 0;
+  let m;
+  while ((m = LOOKED_RX.exec(a))) {
+    const said = m[0].replace(/^[^а-яё]+/i, "");
+    if (/^в\s/i.test(said) || !LOOK_NOT_ME.test(a.slice(Math.max(0, m.index - 24), m.index + m[0].length - said.length))) {
+      plog("warn", "✋ said it checked, but nothing was looked up — asking to really look");
+      return window.t("ask.looked_fix", { x: said.trim() });
+    }
+  }
+  return "";
+}
 function inventedFacts(ask, answer, called) {
+  const tr = transitInvented(ask, answer, called) || lookedClaim(answer, called);
+  if (tr) return tr;
   if (!infoAsk(ask) || !NUM_FACT.test(String(answer || "")) || (called && INFO_TOOLS.some(n => called.has(n)))) return "";
   plog("warn", "✋ погода или курс числами без инструмента — прошу узнать по-настоящему");
   return "ПРОВЕРКА: ты назвал(а) числа (погода, температура или курс), но не вызвал(а) ни weather, ни web_search — эти числа выдуманы. "

@@ -3558,6 +3558,17 @@ async function ask(text, opts = {}) {
       plog("warn", `📎 модель «${S.llm.model || S.llm.name}» не видит картинки — подсказала, как быть`);
       sink.own(" " + gfix(`Похоже, модель «${S.llm.model || S.llm.name || "ваша"}» не видит картинки. В «Мозге» выберите модель со зрением — например, облако Dewiar («Подключить мозг Dewiar»), — и я прочитаю скриншот.`));
     }
+    if (!opts.hidden && turnAbort === ctl && !tgTurn) {
+      // владелец 05.12: «Запомни: я живу на …» — ход кончился без единой записи. Просили запомнить — кладёт программа
+      const mf = rememberAsked(text, called);
+      if (mf) {
+        memAdd(mf); called.add("remember");
+        plog("warn", "🧠 asked to remember, the model did not save — saved by the app");
+        if (SANDBOX) SANDBOX.dev.push({ name: "remember", args: mf, argsObj: { fact: mf }, t: Date.now() });
+        const shown = mf.slice(FACT_LEAD.length).replace(/\.$/, "");
+        sink.own(" " + window.t("mem.saved", { f: shown.length > 160 ? shown.slice(0, 157) + "…" : shown }));
+      }
+    }
     sink.flush();
     // модель сделала дело и ничего не сказала: говорим, что сделано (а не «Готово») — и пишем это в историю. Пустой ответ из
     // истории выпадает, следующий вопрос склеивался с прошлой просьбой («сделай калькулятор»), и модель отвечала только «Готово».
@@ -5058,7 +5069,42 @@ function orderUndone(ask, answer, called) {
 }
 /* «Какая погода завтра в Минске?» — «от плюс 3 до плюс 5°» без weather: числа погоды и курса без инструмента — выдумка */
 const NUM_FACT = /[-+−]?\d+\s*(?:°|градус)|(?:плюс|минус)\s+\d+|\d+[,.]\d+\s*(?:руб|₽|byn|бел)|курс[^.!?]{0,30}\d/i;
+/* Владелец 05.12: «посмотри мой автобус на корпоратив» — номер и время без поиска («просто придумала что-то похожее»).
+   Транспорт и расписание — как погода и курс (core: quality.invented_numbers): номер маршрута или время в ответе — только
+   из найденного или из слов самого человека */
+const TRANSIT_ASK = /(^|[^а-яё])(?:автобус|маршрутк|троллейбус|трамва|электричк|поезд|рейс|метро|расписани|маршрут|как\s+(?:мне\s+)?(?:доехать|добраться|проехать)|на\s+ч[её]м\s+(?:мне\s+)?(?:ехать|доехать|добраться))/i;
+const TRANSIT_NUM = /(^|[^\d:])\d{1,2}[:.]\d{2}(?!\d)|(?:автобус|маршрут|маршрутк|троллейбус|трамва|рейс|поезд|электричк)[а-яё]*\s*(?:№\s*)?\d{1,4}[а-яa-z]?(?!\d)|№\s*\d{1,4}|(^|[^\d])\d{1,4}[а-яa-z]?\s*(?:-?(?:й|м|го)\s+)?(?:автобус|маршрут|троллейбус|трамва|маршрутк)/gi;
+function transitInvented(ask, answer, called) {
+  const q = String(ask || "");
+  if (!TRANSIT_ASK.test(q) || /(^|[^а-яё])(?:напомн|будильник|таймер|разбуди)/i.test(q)) return "";
+  if (called && ["web_search", "read_webpage", "route", "set_reminder", "change_reminder", "calendar_add"].some(n => called.has(n))) return "";
+  const given = new Set(q.match(/\d+/g) || []);
+  const bad = (String(answer || "").match(TRANSIT_NUM) || []).filter(x => !(x.match(/\d+/g) || []).every(d => given.has(d)));
+  if (!bad.length) return "";
+  plog("warn", "✋ transit number or time without a search — asking to look it up");
+  return window.t("ask.transit_fix", { x: bad[0].trim() });
+}
+/* Стенд 05.12 (как core quality.looked_claim): «в заметках ничего не нашла», «я использовал калькулятор» — без единого
+   поиска и вычисления в ходе. Сказала, что смотрела, — пусть посмотрит (или честно «не знаю») */
+const LOOKED_RX = /(^|[^а-яё])(?:посмотрел[аи]?|проверил[аи]?|поискал[аи]?|(?:ничего\s+)?не\s+(?:нашл[аи]|наш[её]л)|(?:нашл[аи]|наш[её]л)\s+(?:[а-яё]+\s+){0,3}?в\s+(?:интернет|сети|заметк|почт|календар|дневник|файл|документ|напоминани)[а-яё]*|заглянул[аи]?|сверил[аи]?|использовал[аи]?\s+калькулятор[а-яё]*)(?![а-яё])|(^|[^а-яё])в\s+(?:(?:тво|ваш|мо)[а-яё]{0,3}\s+)?(?:заметк|дневник|почт|файл|документ)[а-яё]*[^.!?\n]{0,50}?(?:^|[^а-яё])(?:ничего|нет|пусто)(?![а-яё])/gi;
+const LOOK_NOT_ME = /(?:^|\s)(?:ты|вы|он|она|они|если|можешь|могу|давай|сейчас|попробую)\s+(?:уже\s+|сам[аи]?\s+)?$/i;
+function lookedClaim(answer, called) {
+  if (called && [...called].some(n => n !== "more_tools" && n !== "remember")) return "";   // хоть что-то делала — могла и посмотреть
+  const a = String(answer || "").replace(/«[^»]*»/g, "«»");
+  LOOKED_RX.lastIndex = 0;
+  let m;
+  while ((m = LOOKED_RX.exec(a))) {
+    const said = m[0].replace(/^[^а-яё]+/i, "");
+    if (/^в\s/i.test(said) || !LOOK_NOT_ME.test(a.slice(Math.max(0, m.index - 24), m.index + m[0].length - said.length))) {
+      plog("warn", "✋ said it checked, but nothing was looked up — asking to really look");
+      return window.t("ask.looked_fix", { x: said.trim() });
+    }
+  }
+  return "";
+}
 function inventedFacts(ask, answer, called) {
+  const tr = transitInvented(ask, answer, called) || lookedClaim(answer, called);
+  if (tr) return tr;
   if (!infoAsk(ask) || !NUM_FACT.test(String(answer || "")) || (called && INFO_TOOLS.some(n => called.has(n)))) return "";
   plog("warn", "✋ погода или курс числами без инструмента — прошу узнать по-настоящему");
   return "ПРОВЕРКА: ты назвал(а) числа (погода, температура или курс), но не вызвал(а) ни weather, ни web_search — эти числа выдуманы. "
@@ -6397,6 +6443,22 @@ const FACT_RX = /^(?:(?:а|и|ну|пожалуйста|слушай)\s+)*зап
 const FACT_ME = LBRX("(?<![а-яё])(?:я|у меня|у нас|мне|нам|мы|мой|моя|моё|мое|мои|моего|моей|моим|мою|наш[а-яё]*)(?![а-яё])", "i");
 const FACT_SKIP = /^(?:(?:для|на время|в рамках|пока идет|до конца)\s+(?:этого\s+|нашего\s+)?(?:разговор|беседы|чата|диалог)|это(?![а-яё])|вот это(?![а-яё])|то,? что(?![а-яё])|(?:про|о|об|обо)\s+)/i;
 const DAY_WORD = LBRX("(?<![а-яё])(?:сегодня|завтра|послезавтра|(?:в|во|на)\\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|\\d{1,2}\\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)|\\d{1,2}\\.\\d{1,2})(?![а-яё])", "i");
+const FACT_LEAD = "Со слов пользователя: ";
+/* Владелец 05.12 (поездка на корпоратив): «посмотри мой автобус… Запомни: я живу на …, а еду на …» — «запомни» посреди
+   просьбы, factQuick (только с начала фразы) не взял, модель ответила без remember — в памяти ничего. Явная просьба
+   запомнить — гарантия программы (как core: quality.remember_asked): за ход ни одной записи — факт кладёт сама. */
+const MEM_TOOLS = new Set(["remember", "save_note", "update_note", "note_add", "list_add", "set_reminder", "change_reminder", "calendar_add",
+  "money_add", "money_fix", "mark_done", "my_words"]);
+const MEM_CMD = /(^|[^а-яё])(?:запомни(?:те)?|запиши\s+себе)(?:\s+(?:это|его|её|ее|их|себе|навсегда|пожалуйста))*(?![а-яё])\s*[,.!:;—-]*/gi;
+function rememberAsked(text, called) {
+  const t = String(text || "").replace(/\s+/g, " ").trim();
+  MEM_CMD.lastIndex = 0;
+  if (t.length < 12 || /\?\s*$/.test(t) || !MEM_CMD.test(t) || [...(called || [])].some(n => MEM_TOOLS.has(n))) return "";
+  if (/(^|[^а-яё])(?:напомни|напоминани|трат|расход|доход|потратил|заплатил)/i.test(t) || /(^|[^а-яё])(?:не|ничего\s+не)\s+запомина|забудь/i.test(t)) return "";
+  if (/(?:на\s+время|для|в\s+рамках|пока\s+ид[её]т|до\s+конца)\s+(?:(?:этого|этой|этот|этом|нашего|нашей|текущего|текущей)\s+)?(?:разговор|бесед|чат|диалог)/i.test(t)) return "";   // «запомни для разговора» — не в память
+  const body = t.replace(MEM_CMD, "$1 ").replace(/\s+/g, " ").replace(/(?:\s*[.!]\s*){2,}/g, ". ").replace(/^[\s,.;:—-]+|[\s,.;:—-]+$/g, "");
+  return body.length < 8 ? "" : FACT_LEAD + body.slice(0, 600) + ".";
+}
 function factQuick(text) {
   const t = String(text || "").trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m);
   const m = FACT_RX.exec(t); if (!m) return "";
@@ -6404,7 +6466,7 @@ function factQuick(text) {
   if (body.length < 3 || body.length > 200 || FACT_SKIP.test(body) || !FACT_ME.test(body) || /\?$/.test(body)) return "";
   let day = null;
   if (DAY_WORD.test(body)) { const w = parseWhen(body); if (w && w.at && !w.rel) { day = new Date(w.at); day.setHours(0, 0, 0, 0); } }
-  const fact = `Со слов пользователя: ${body}` + (day ? ` (на ${pad(day.getDate())}.${pad(day.getMonth() + 1)}.${day.getFullYear()}, ${WD[day.getDay()]})` : "") + ".";
+  const fact = `${FACT_LEAD}${body}` + (day ? ` (на ${pad(day.getDate())}.${pad(day.getMonth() + 1)}.${day.getFullYear()}, ${WD[day.getDay()]})` : "") + ".";
   memAdd(fact);
   plog("info", "🧠 запомнила без модели" + (day ? ` (на ${day.getDate()} ${MON[day.getMonth()]})` : ""));
   if (SANDBOX) SANDBOX.dev.push({ name: "remember", args: fact, argsObj: { fact }, t: Date.now() });

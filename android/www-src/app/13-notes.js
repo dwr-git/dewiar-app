@@ -16,6 +16,22 @@ const FACT_RX = /^(?:(?:а|и|ну|пожалуйста|слушай)\s+)*зап
 const FACT_ME = LBRX("(?<![а-яё])(?:я|у меня|у нас|мне|нам|мы|мой|моя|моё|мое|мои|моего|моей|моим|мою|наш[а-яё]*)(?![а-яё])", "i");
 const FACT_SKIP = /^(?:(?:для|на время|в рамках|пока идет|до конца)\s+(?:этого\s+|нашего\s+)?(?:разговор|беседы|чата|диалог)|это(?![а-яё])|вот это(?![а-яё])|то,? что(?![а-яё])|(?:про|о|об|обо)\s+)/i;
 const DAY_WORD = LBRX("(?<![а-яё])(?:сегодня|завтра|послезавтра|(?:в|во|на)\\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|\\d{1,2}\\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)|\\d{1,2}\\.\\d{1,2})(?![а-яё])", "i");
+const FACT_LEAD = "Со слов пользователя: ";
+/* Владелец 05.12 (поездка на корпоратив): «посмотри мой автобус… Запомни: я живу на …, а еду на …» — «запомни» посреди
+   просьбы, factQuick (только с начала фразы) не взял, модель ответила без remember — в памяти ничего. Явная просьба
+   запомнить — гарантия программы (как core: quality.remember_asked): за ход ни одной записи — факт кладёт сама. */
+const MEM_TOOLS = new Set(["remember", "save_note", "update_note", "note_add", "list_add", "set_reminder", "change_reminder", "calendar_add",
+  "money_add", "money_fix", "mark_done", "my_words"]);
+const MEM_CMD = /(^|[^а-яё])(?:запомни(?:те)?|запиши\s+себе)(?:\s+(?:это|его|её|ее|их|себе|навсегда|пожалуйста))*(?![а-яё])\s*[,.!:;—-]*/gi;
+function rememberAsked(text, called) {
+  const t = String(text || "").replace(/\s+/g, " ").trim();
+  MEM_CMD.lastIndex = 0;
+  if (t.length < 12 || /\?\s*$/.test(t) || !MEM_CMD.test(t) || [...(called || [])].some(n => MEM_TOOLS.has(n))) return "";
+  if (/(^|[^а-яё])(?:напомни|напоминани|трат|расход|доход|потратил|заплатил)/i.test(t) || /(^|[^а-яё])(?:не|ничего\s+не)\s+запомина|забудь/i.test(t)) return "";
+  if (/(?:на\s+время|для|в\s+рамках|пока\s+ид[её]т|до\s+конца)\s+(?:(?:этого|этой|этот|этом|нашего|нашей|текущего|текущей)\s+)?(?:разговор|бесед|чат|диалог)/i.test(t)) return "";   // «запомни для разговора» — не в память
+  const body = t.replace(MEM_CMD, "$1 ").replace(/\s+/g, " ").replace(/(?:\s*[.!]\s*){2,}/g, ". ").replace(/^[\s,.;:—-]+|[\s,.;:—-]+$/g, "");
+  return body.length < 8 ? "" : FACT_LEAD + body.slice(0, 600) + ".";
+}
 function factQuick(text) {
   const t = String(text || "").trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m);
   const m = FACT_RX.exec(t); if (!m) return "";
@@ -23,7 +39,7 @@ function factQuick(text) {
   if (body.length < 3 || body.length > 200 || FACT_SKIP.test(body) || !FACT_ME.test(body) || /\?$/.test(body)) return "";
   let day = null;
   if (DAY_WORD.test(body)) { const w = parseWhen(body); if (w && w.at && !w.rel) { day = new Date(w.at); day.setHours(0, 0, 0, 0); } }
-  const fact = `Со слов пользователя: ${body}` + (day ? ` (на ${pad(day.getDate())}.${pad(day.getMonth() + 1)}.${day.getFullYear()}, ${WD[day.getDay()]})` : "") + ".";
+  const fact = `${FACT_LEAD}${body}` + (day ? ` (на ${pad(day.getDate())}.${pad(day.getMonth() + 1)}.${day.getFullYear()}, ${WD[day.getDay()]})` : "") + ".";
   memAdd(fact);
   plog("info", "🧠 запомнила без модели" + (day ? ` (на ${day.getDate()} ${MON[day.getMonth()]})` : ""));
   if (SANDBOX) SANDBOX.dev.push({ name: "remember", args: fact, argsObj: { fact }, t: Date.now() });

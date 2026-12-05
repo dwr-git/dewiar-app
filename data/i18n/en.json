@@ -816,5 +816,8 @@
  "radar.none": "Radar — your news feed on your topic — lives on the computer: studio → Radar. Its brief comes here by itself when the computer is online; there is none yet today.",
  "radar.brief": "{head}Top in Radar: {items}. More and links on the computer: studio → Radar.",
  "radar.head": "Brief of the day — “{h}”. ",
- "money.saved_lead": "Saved: "
+ "money.saved_lead": "Saved: ",
+ "mem.saved": "Saved to memory: “{f}”.",
+ "ask.transit_fix": "CHECK: you named a route or a time (“{x}”) without finding anything — that is made up. Look it up: web_search (from where to where, city, kind of transport) or route, and answer only from what you found, adding that the timetable is best checked in the carrier's app. Nothing found — say so honestly, without numbers or times. Do not repeat what you made up.",
+ "ask.looked_fix": "CHECK: you said “{x}”, but nothing was looked up or checked this turn — that is not true. If it can be found out, do it now (notes — find_notes, reminders — list_reminders, a calculation — calc, the internet — web_search) and answer from what you found. If not — honestly say you don't know, without “I checked / found”. Do not repeat what was already said."
 }

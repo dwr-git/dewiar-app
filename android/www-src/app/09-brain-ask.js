@@ -343,6 +343,17 @@ async function ask(text, opts = {}) {
       plog("warn", `📎 модель «${S.llm.model || S.llm.name}» не видит картинки — подсказала, как быть`);
       sink.own(" " + gfix(`Похоже, модель «${S.llm.model || S.llm.name || "ваша"}» не видит картинки. В «Мозге» выберите модель со зрением — например, облако Dewiar («Подключить мозг Dewiar»), — и я прочитаю скриншот.`));
     }
+    if (!opts.hidden && turnAbort === ctl && !tgTurn) {
+      // владелец 05.12: «Запомни: я живу на …» — ход кончился без единой записи. Просили запомнить — кладёт программа
+      const mf = rememberAsked(text, called);
+      if (mf) {
+        memAdd(mf); called.add("remember");
+        plog("warn", "🧠 asked to remember, the model did not save — saved by the app");
+        if (SANDBOX) SANDBOX.dev.push({ name: "remember", args: mf, argsObj: { fact: mf }, t: Date.now() });
+        const shown = mf.slice(FACT_LEAD.length).replace(/\.$/, "");
+        sink.own(" " + window.t("mem.saved", { f: shown.length > 160 ? shown.slice(0, 157) + "…" : shown }));
+      }
+    }
     sink.flush();
     // модель сделала дело и ничего не сказала: говорим, что сделано (а не «Готово») — и пишем это в историю. Пустой ответ из
     // истории выпадает, следующий вопрос склеивался с прошлой просьбой («сделай калькулятор»), и модель отвечала только «Готово».

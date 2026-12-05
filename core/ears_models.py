@@ -150,6 +150,11 @@ class ModelsMixin:
         """Поток loader: загрузка GigaAM (до готовности распознаёт Vosk, см. current_stt) и голоса персонажа."""
         low_priority()
         self._names_note()
+        if self.s.get("tts", "engine") == "vosk":
+            # №1334 (05.12, Windows): Hugging Face обрывался, GigaAM пытался скачаться 17 минут — и всё это время Лира
+            # говорила аварийным голосом, хотя её голос Vosk лежит на сайте Dewiar. Голос — первым (он грузится в своём
+            # потоке), точное распознавание — следом; до него слушает запасная модель или сервер
+            self.ensure_vosk_tts()
         text_only = bool(self.s.get("ui", "text_mode"))         # №876: микрофона нет — распознавание не нужно, запуск быстрее
         if text_only and isinstance(self.stt, GigaAMSTT) and not self.stt.ready:
             log.info("⌨ Текстовый режим — точное распознавание не загружаю (включится вместе с голосом)")
@@ -362,6 +367,8 @@ class ModelsMixin:
         vid = self.personas.get(pid)["voice"].get("piper", "ru_RU-denis-medium")
         if self.piper.has(vid):
             return
+        if time.monotonic() < getattr(self, "_piper_retry_at", 0.0):
+            return                       # №1334: не скачался — снова через полчаса, а не трижды в минуту при каждом поводе
         try:
             self.note(f"Скачиваю голос {PIPER_VOICES.get(vid, vid)}…")
             self._load("voice", f"Скачиваю голос {PIPER_VOICES.get(vid, vid)}")
@@ -370,7 +377,13 @@ class ModelsMixin:
             self.note("")
         except Exception as e:  # noqa: BLE001
             log.warning("Голос не скачался: %s", e)
-            self.note("Голос не скачался — пока говорю аварийным голосом eSpeak")
+            self._piper_retry_at = time.monotonic() + 30 * 60
+            if self.s.get("tts", "engine") == "vosk" and (self.vosk_tts.ready or getattr(self, "_vosk_loading", False)):
+                # №1334: основной голос — Vosk, а Piper только запасной: «говорю аварийным голосом» было неправдой и
+                # висело в окне, хотя Лира уже говорила своим голосом
+                self.note("" if self.vosk_tts.ready else "Загружаю голос персонажа — пока говорю голосом системы")
+            else:
+                self.note("Голос не скачался — пока говорю голосом системы; попробую снова через полчаса")
         finally:
             self._loaded("voice")
 

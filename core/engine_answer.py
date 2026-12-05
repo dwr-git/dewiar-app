@@ -1289,7 +1289,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         continue
                 if not calls and not turn.cancel.is_set() and step < 5 and specs and not deed_checked:
                     from quality import agenda_invented, council_missing, feature_deny, invented_numbers, open_claim, poem_check, \
-                        songs_count, url_unread, writing_missing, agenda_missed, weather_invented, system_invented, plugin_offer_missed, habit_said
+                        songs_count, url_unread, writing_missing, agenda_missed, weather_invented, system_invented, plugin_offer_missed, habit_said, \
+                        looked_claim, LOOK_TOOLS
                     names_ = {x.get("name") for x in specs or []}
                     # №1286 (03.12, «два раза утренняя сводка»): в данных сводки — напоминание «…для домена dvr.com», и
                     # проверка «в вопросе ссылка, а страницу не прочитала» заставила переделать ответ. Служебное поручение
@@ -1312,7 +1313,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         or songs_count(ask0, step_text) \
                         or month_year_wrong(ask0, step_text) \
                         or (poem_unsourced(ask0, step_text, called) if "web_search" in names_ else "") \
-                        or (law_unsourced(ask0, step_text, called) if "web_search" in names_ else "")
+                        or (law_unsourced(ask0, step_text, called) if "web_search" in names_ else "") \
+                        or (looked_claim(step_text, called) if names_ & LOOK_TOOLS else "")
                     if fix:                                  # экзамен ПК 0.81.1: сказала, но не сделала; числа без инструмента
                         deed_checked = True
                         log.info("✋ %s — прошу переделать", fix.split(" — ")[0].split(":", 1)[-1].strip()[:90])
@@ -1506,6 +1508,25 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             if meta_ != turn.full:
                 log.warning("✋ В ответ попал спор с проверкой — убираю: %s", turn.full[:160])
                 turn.full = meta_
+            from quality import MEMORY_TOOLS, remember_asked
+            fact_ = remember_asked(think_ask(ask0, True) if getattr(turn, "raw", False) else ask0) \
+                if not called & MEMORY_TOOLS and not turn.cancel.is_set() and not getattr(turn, "via_job", False) else ""
+            if fact_:
+                # владелец 05.12: «запомни мой адрес …» — ход кончился без единой записи. Просили запомнить — кладёт программа
+                try:
+                    said_ = self.workspace.remember(fact_)
+                    called.add("remember")
+                    # в журнал хода — как действие: рентген, ворота «сказала — сделала» и экзамен видят, что записано
+                    self.emit("tool", name="remember", title="Запомнить", status="done", args={"fact": fact_}, result=said_)
+                    log.warning("🧠 Просили запомнить, а модель не записала — записала сама: «%s»", fact_[:80])
+                    shown_ = fact_.replace("Со слов пользователя: ", "", 1).rstrip(".")
+                    note_ = "Записано в память: «" + (shown_ if len(shown_) <= 160 else shown_[:157] + "…") + "»." \
+                        if said_ != "Это я уже знаю." else ""
+                    if note_:
+                        turn.full = (turn.full.rstrip() + " " + note_).strip()
+                        sentences.put(note_)
+                except Exception:  # noqa: BLE001
+                    log.debug("запомнить за модель", exc_info=True)
             import ledger
             if ledger.on(self.s.get("llm", "ledger"), prof) and not turn.cancel.is_set() and turn.full.strip():
                 # «Каркас хода» (план «Качество», шаг 3; отзыв Alex 21.11: «сказала, что сделала, а на самом деле нет»): ответ

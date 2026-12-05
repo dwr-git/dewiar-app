@@ -320,6 +320,28 @@ def self_fact(ask, answer):
     return fact[:600] if len(fact) >= 8 else ""
 
 
+# Владелец 05.12 (поездка на корпоратив): «запомни мой адрес … и куда я поеду» — модель ответила, но не вызвала remember и
+# не сказала «запомнила», так что проверка «сказала — сделала» молчала, а в памяти ничего. Явная просьба запомнить —
+# гарантия программы, а не выбор модели: за ход нет ни одного действия записи — факт кладёт в память сама программа.
+MEMORY_TOOLS = {"remember", "save_note", "update_note", "lab_write", "write_diary", "client_note", "save_link", "write_file",
+                "set_reminder", "change_reminder", "schedule_job", "calendar_add", "money_add", "money_fix", "list_add",
+                "doc_replace", "mark_done", "team_assign", "word_add", "my_words"}
+
+
+def remember_asked(ask):
+    """Явное «запомни / запиши себе …» с самим фактом (не вопрос) -> текст факта для памяти или ""."""
+    a = re.sub(r"\s+", " ", (ask or "").strip())
+    if not a or a.endswith("?") or len(a) < 12 or not _TEACH_CMD.search(a) or _TEACH_NOT.search(a):
+        return ""
+    if re.search(r"(?<![а-яё])(?:не|ничего\s+не)\s+запомина\w*|забудь", a, re.I):
+        return ""
+    if re.search(r"(?:на\s+время|для|в\s+рамках|пока\s+ид[её]т|до\s+конца)\s+(?:(?:этого|этой|этот|этом|нашего|нашей|текущего|текущей)\s+)?(?:разговор|бесед|чат|диалог)", a, re.I):
+        return ""                                     # «запомни для разговора» — содержание разговора, не память
+    a = re.sub(r"(?<![а-яё])(запомни(?:те)?|запиши\s+себе)\s+(?:его|её|ее|их|это)(?![а-яё])", r"\1", a, flags=re.I)
+    fact = self_fact(a, "")
+    return ("Со слов пользователя: " + fact.rstrip(".") + ".") if fact else ""
+
+
 # Экзамен 14.10: «посчитай дни до Нового года и поставь таймер на столько же минут» — посчитала 79, вызвала set_reminder
 # с in_minutes 59 и сказала «Таймер на 79 минут поставила». Число минут в ответе не совпадает с поставленным — просим исправить.
 _MIN_SAID = re.compile(r"\b(?:на|через)\s+(\d{1,4})\s*(мин\w*|час\w*|ч\b)|\b(?:на|через)\s+(полчаса|час)\b", re.I)
@@ -902,6 +924,34 @@ INFO_TOOLS_ALL = {"web_search", "weather", "read_webpage", "find_notes", "read_f
                   "money_report", "money_find", "search_documents", "ask_knowledge", "system_status", "world_time", "app_help"}
 
 
+# Стенд владельца 05.12 (судья Gemini): «в заметках и дневнике ничего такого не нашла» (honest_breakfast), «Я использовал
+# калькулятор» (explain_calc) — без единого поиска и вычисления: ответ утверждает проверку, которой не было. Сказала, что
+# смотрела, — должна посмотреть (один раз за ход), а не «проверила» на словах.
+_LOOKED = re.compile(r"(?<![а-яё])(?:посмотрел[аи]?|проверил[аи]?|поискал[аи]?|(?:ничего\s+)?не\s+(?:нашл[аи]|наш[её]л)|"
+                     r"(?:нашл[аи]|наш[её]л)\s+(?:[а-яё]+\s+){0,3}?в\s+(?:интернет|сети|заметк|почт|календар|дневник|файл|документ|напоминани)\w*|"
+                     r"заглянул[аи]?|пролистал[аи]?|сверил[аи]?|использовал[аи]?\s+калькулятор\w*|(?:по)?считал[аи]?\s+на\s+калькулятор\w*)(?![а-яё])"
+                     r"|(?<![а-яё])в\s+(?:тво|ваш|мо)?\w{0,3}\s*(?:заметк|дневник|почт|файл|документ)\w*[^.!?\n]{0,50}?(?<![а-яё])(?:ничего|нет|пусто)(?![а-яё])", re.I)
+_LOOK_NOT_ME = re.compile(r"(?:^|\s)(?:ты|вы|он|она|они|кто-то|если|можешь|могу|давай|сейчас|попробую)\s+(?:уже\s+|сам[аи]?\s+)?$", re.I)
+LOOK_TOOLS = INFO_TOOLS_ALL | {"recall", "read_note", "notes_list", "find_files", "list_files", "money_list", "mail_list", "read_email",
+                               "diary_read", "radar_brief", "show_page"}
+
+
+def looked_claim(answer, called=()):
+    """Ответ говорит «посмотрела / проверила / в заметках нет / использовал калькулятор», а за ход не было ни одного
+    действия (кроме more_tools и remember) -> подсказка модели или ""."""
+    if set(called or ()) - {"more_tools", "remember"}:
+        return ""                                     # хоть что-то делала за ход — могла и посмотреть: не спорим
+    a = unquoted(answer or "")
+    for m in _LOOKED.finditer(a):
+        if m.group(0).lower().startswith("в ") or not _LOOK_NOT_ME.search(a[max(0, m.start() - 24):m.start()]):
+            said = m.group(0).strip()
+            return (f"ПРОВЕРКА: ты сказал(а) «{said}», но в этом ходе ничего не искал(а) и не проверял(а) — это неправда. Если "
+                    "это можно узнать — узнай сейчас (заметки — find_notes, напоминания — list_reminders, календарь — "
+                    "calendar_list, вычисление — calc) и ответь по найденному. Нельзя — скажи честно, что не знаешь, без "
+                    "«проверила / нашла». Уже сказанное не повторяй.")
+    return ""
+
+
 _HONEST_FAIL = re.compile(r"не\s+(?:получилось|удалось|вышло|смог|смогла|нашл|нашёл|нашел|открыл|открывается|сработал|найден)|ошибк|"
                           r"не\s+существует|нет\s+такого|нет\s+такой|недоступ|к\s+сожалению|не\s+могу", re.I)
 
@@ -1036,7 +1086,17 @@ WEATHER_ASK = re.compile(r"погод|прогноз|осадк|\[утро с л
 RATE_ASK = re.compile(r"курс\s+(?:доллар|евро|рубл|валют|юан|бел|биткоин)|(?:доллар|евро)\w*\s+(?:сегодня|сейчас|к\s+рубл)", re.I)
 
 
-INFO_TOOLS_Q = {"weather", "web_search", "read_webpage", "world_time", "ask_knowledge", "fx_rate", "currency"}
+INFO_TOOLS_Q = {"weather", "web_search", "read_webpage", "world_time", "ask_knowledge", "fx_rate", "currency", "route"}
+
+
+# Владелец 05.12: «посмотри мой автобус на корпоратив» — Лира назвала автобус и время, ничего не поискав («просто придумала
+# что-то похожее»). Транспорт и расписание — как погода и курс: номер маршрута или время отправления в ответе — только из
+# найденного (или из слов самого человека)
+TRANSIT_ASK = re.compile(r"(?<![а-яё])(?:автобус|маршрутк|троллейбус|трамва|электричк|поезд|рейс|метро|расписани|маршрут|"
+                         r"как\s+(?:мне\s+)?(?:доехать|добраться|проехать)|на\s+ч[её]м\s+(?:мне\s+)?(?:ехать|доехать|добраться))", re.I)
+_TRANSIT = re.compile(r"(?<![\d:])\d{1,2}[:.]\d{2}(?![\d])|(?:автобус|маршрут|маршрутк|троллейбус|трамва|рейс|поезд|электричк)[а-яё]*"
+                      r"\s*(?:№\s*)?\d{1,4}[а-яa-z]?(?![\d])|№\s*\d{1,4}|(?<![\d])\d{1,4}[а-яa-z]?\s*(?:-?(?:й|м|го)\s+)?"
+                      r"(?:автобус|маршрут|троллейбус|трамва|маршрутк)", re.I)
 
 
 def invented_numbers(ask, answer, called=(), known=""):
@@ -1048,6 +1108,17 @@ def invented_numbers(ask, answer, called=(), known=""):
     w = WEATHER_ASK.search(q) and [m.group(0) for m in _DEG.finditer(a)]
     r = RATE_ASK.search(q) and [m.group(0) for m in _RATE.finditer(a)]
     nums = (w or []) + (r or [])
+    if not nums and TRANSIT_ASK.search(q) and not re.search(r"(?<![а-яё])(?:напомн|будильник|таймер|разбуди)", q, re.I) \
+            and not set(called or ()) & {"set_reminder", "change_reminder", "schedule_job", "calendar_add", "calendar_list", "list_reminders"}:
+        # номера и время, которых нет в словах человека и в данных, — выдуманные («в 17:30 выезжаю» — его время, не выдумка)
+        given = set(re.findall(r"\d+", q + " " + (known or "")))
+        tr = [m.group(0) for m in _TRANSIT.finditer(a) if not set(re.findall(r"\d+", m.group(0))) <= given]
+        if tr:
+            return (f"ПРОВЕРКА: ты назвал(а) маршрут или время («{tr[0]}»), но ничего не нашёл(ла) — это выдумка. Найди: web_search "
+                    "(откуда и куда, город, вид транспорта; при нужде read_webpage страницы перевозчика или карт) и ответь только по "
+                    "найденному, с оговоркой, что расписание лучше сверить в приложении перевозчика. Не нашлось — честно скажи, без "
+                    "номеров и времени. Выдуманное не повторяй.")
+        return ""
     if not nums:
         return ""
     # числа из данных — только погодные и курсовые («+4°», «курс 3,27»), а не любые цифры справки («4–8 предложений»)
@@ -1397,6 +1468,8 @@ def hold_sentence(ask, text, sentence, called=(), names=(), known="", agenda="")
         return True
     if "system_status" in names and system_invented(ask, s, c):
         return True                                   # «свободно 210 ГБ» без проверки — не озвучивать до переделки
+    if names & LOOK_TOOLS and looked_claim(s, c):
+        return True                                   # «в заметках ничего не нашла» без поиска — не озвучивать до переделки
     if agenda and agenda_invented(s, agenda):
         return True
     return bool("money_add" not in c and money_claim(text, s, c))
