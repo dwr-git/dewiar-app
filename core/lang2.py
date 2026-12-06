@@ -40,15 +40,41 @@ def is_english(text):
     if not words:
         return False
     common = sum(1 for w in words if w in _EN_COMMON)
-    return common >= 1 and len(words) >= 2 or len(words) >= 3
+    return common >= 1 and len(words) >= 2 or len(words) >= 3 and common * 5 >= len(words)
 
 
 EN_HINT = ("Собеседник говорит по-английски — ответь по-английски, простым разговорным языком (если он сам не просит "
            "по-русски).")
+# 1.1.46 (владелец 06.12, письмо из Израиля: «насколько сложно сделать иврит»): интерфейс на 14 тысяч строк и письмо справа
+# налево — не сейчас, а ответ на языке вопроса — сразу: написали на иврите, по-польски, по-украински — ответ на нём же
+OTHER_HINT = ("Собеседник пишет не по-русски — ответь на том же языке, на котором написан вопрос, простым разговорным языком "
+              "(если он сам не просит по-русски).")
+_FOREIGN_SCRIPT = re.compile(r"[\u0590-\u05FF\u0600-\u06FF\u0370-\u03FF\u10A0-\u10FF\u0530-\u058F\u0E00-\u0E7F"
+                             r"\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]")
+_UA = re.compile(r"[іїєґІЇЄҐ]")
+_BY = re.compile(r"[ўЎ]")
+_RU_ONLY = re.compile(r"[ыэъЫЭЪ]")
+_DIACR = re.compile(r"[ąćęłńśźżäöüßàâçéèêëîïôûùÿñáíóúãõşğçőűřšžčďťňěůåøæ]", re.I)
+
+
+def other_lang(text):
+    """Фраза на третьем языке (не русский и не английский): иврит, арабский, греческий, грузинский, армянский, восточные;
+    украинский (і, ї, є, ґ и нет ы, э, ъ), белорусский (ў); латиница с буквами других языков (ą, ü, ñ…)."""
+    t = str(text or "")
+    if not t.strip():
+        return False
+    if _FOREIGN_SCRIPT.search(t):
+        return True
+    if _CYR.search(t) or _UA.search(t):
+        return bool(_BY.search(t)) or (bool(_UA.search(t)) and not _RU_ONLY.search(t))
+    words = _LAT.findall(t)
+    return len(words) >= 2 and len(_DIACR.findall(t)) >= 1 or len(words) >= 3 and not is_english(t)
 
 
 def en_hint(text):
-    """Подсказка к вопросу: спросили по-английски — отвечать по-английски. Иначе ""."""
+    """Подсказка к вопросу: спросили по-английски — отвечать по-английски; на другом языке — на нём. Иначе ""."""
+    if other_lang(text):
+        return OTHER_HINT
     return EN_HINT if is_english(text) else ""
 
 

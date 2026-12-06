@@ -142,6 +142,8 @@ DEFAULTS = {
                                     # (money/saved/note/call/action/task_claim, failed_claim) и их честных замен. Проба — по стенду
         "key_fallback": True,       # сервис по ключу (Gemini, Kimi…) не ответил — мозг Dewiar (15.11, «Кто чем думает»)
         "own_fallback": False,      # своя модель не отвечает — мозг Dewiar (по согласию; engine_answer._own_fallback)
+        "expert": False,            # 06.12, docs/CORE2.md: «куда вопрос» → эксперт со своими действиями (стенд: llm.expert=true)
+        "recall_past": "ask",       # 1.1.46: архивы разговоров и дневник к вопросу — только о прошлом ("always" — как раньше)
         "scene": False,             # «Ум Лиры», шаг 1: проба сцены разговора (экзамен --scene) — True включает всегда
         "scene_on": None,           # сцена разговора в справке к вопросу (conversation.py): None — у облака Dewiar да (1.0.54)
         "scene_wait": 0,            # сек.: ждать дописанную сцену перед ответом (экзамен; людям — 0, голос не ждёт)

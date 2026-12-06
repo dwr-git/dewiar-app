@@ -433,6 +433,36 @@ class HealthMixin:
         except Exception:  # noqa: BLE001
             log.debug("качество по мозгам", exc_info=True)
 
+    def dom_note(self, rec):
+        """План 06.12 «Лира умная и надёжная», шаг 1 — замер «куда вопрос» (domains.py): ходы модели — сколько с действиями,
+        сколько уложились в одно направление, угадали ли его слова вопроса (и первым ли), сколько действий предложено и вызвано;
+        ходы без действий — сколько действий было предложено зря. Только числа: {n, one, hit, top, off, use, t0, off0, by}."""
+        try:
+            if (rec.get("route") or {}).get("kind") != "model" or rec.get("cancelled") or self._health_lock is None:
+                return
+            import domains
+            offered = list(((rec.get("prompt") or {}).get("tools")) or [])
+            called = [a.get("name") for a in rec.get("acts") or [] if a.get("name")]
+            m = domains.measure(rec.get("q") or "", offered, called)
+            with self._health_lock:
+                d = self._h.setdefault("dom", {})
+                if not m["dom"]:
+                    d["t0"] = int(d.get("t0", 0)) + 1
+                    d["off0"] = int(d.get("off0", 0)) + m["off"]
+                    return
+                for k in ("one", "hit", "top"):
+                    d[k] = int(d.get(k, 0)) + (1 if m[k] else 0)
+                d["n"] = int(d.get("n", 0)) + 1
+                d["off"] = int(d.get("off", 0)) + m["off"]
+                d["use"] = int(d.get("use", 0)) + m["use"]
+                by = d.setdefault("by", {})
+                for x in m["dom"]:
+                    v = by.setdefault(x[:16], [0, 0])
+                    v[0] += 1
+                    v[1] += 0 if x in m["pred"] else 1       # вызвали, а слова вопроса это направление не угадали
+        except Exception:  # noqa: BLE001
+            log.debug("куда вопрос", exc_info=True)
+
     def health_cache(self, u, prof=None):
         """«Голос без пауз» (04.11): запрос к модели — сколько токенов в подсказке и сколько сервер взял из кэша начала
         запроса (llm.last_usage). Для пульса — суммы: n — запросов с подсчётом, k — из них сервер сказал про кэш, ptok и
@@ -590,6 +620,7 @@ class HealthMixin:
                 "lat": self._lat_summary(), "uses": self._uses(), "pcache": h.get("pcache") or {}, "first": h.get("first") or {},
                 "misses": {k[5:]: v for k, v in h.items() if k.startswith("miss_") and isinstance(v, int)},   # «Ум Лиры», шаг 3: замер
                 "qual": h.get("qual") or {},                     # «Качество», шаг 4: по «где думает» [ходов, поправлено, пусто]
+                "dom": h.get("dom") or {},                       # 06.12: «куда вопрос» — замер направлений (dom_note)
                 "lag": h.get("lag") or {}}                       # №507: секунды от телефона до компьютера (health_lag)
 
     def _lat_how(self):
@@ -683,6 +714,15 @@ class HealthMixin:
                     q[kind] = [max(0, int(q[kind][i]) - int(v[i])) for i in range(3)]
                     if not q[kind][0]:
                         del q[kind]
+            dm, sent_dm = self._h.get("dom") or {}, body.get("dom") or {}
+            for k in ("n", "one", "hit", "top", "off", "use", "t0", "off0"):   # «куда вопрос» — вычесть отправленное
+                if k in dm:
+                    dm[k] = max(0, int(dm[k]) - int(sent_dm.get(k, 0)))
+            for k, v in (sent_dm.get("by") or {}).items():
+                if k in (dm.get("by") or {}):
+                    dm["by"][k] = [max(0, int(dm["by"][k][i]) - int(v[i])) for i in range(2)]
+                    if not dm["by"][k][0]:
+                        del dm["by"][k]
             lg = self._h.get("lag") or {}
             for kind, v in (body.get("lag") or {}).items():            # задержки доставки — убрать отправленные
                 if kind in lg:

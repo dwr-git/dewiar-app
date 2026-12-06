@@ -197,6 +197,12 @@ WORK_TOOLS = {
     "file_glob": ("Список файлов по шаблону (**/*.pdf, отчёты/*.md, *) с размерами: в папке задачи или в данной ей папке "
                   "(path). Вместо обхода папок по одной.",
                   S({"pattern": {"type": "string"}, "path": {"type": "string"}})),
+    "file_dupes": ("Найти файлы-дубликаты — одинаковые по СОДЕРЖИМОМУ (не по имени), надёжно, без своего кода: в папке задачи или "
+                   "в данной ей папке (path — полный путь), pattern — какие файлы (**/*, *.jpg). Ответ — сколько групп и лишних "
+                   "копий, сколько места освободится, первые группы; полный список — outputs/дубликаты.csv (в группе один файл "
+                   "«оставить» — самый старый, остальные «лишний»). Удалить лишние — delete_files с их путями: Dewiar сам спросит "
+                   "человека и удалит только после «да», в Корзину (можно вернуть).",
+                   S({"path": {"type": "string"}, "pattern": {"type": "string"}, "min_size": {"type": "integer"}})),
     "read_file": ("То же, что file_read (старое имя).",
                   S({"path": {"type": "string"}, "start": {"type": "integer"}, "end": {"type": "integer"}}, ["path"])),
     "list_files": ("Файлы в папке задачи (что уже сделано, что скачано).", S({})),
@@ -246,7 +252,7 @@ CODE_TOOLS = {
 }
 # что показать в карточке задачи, пока идёт вызов (если модель не написала своих слов)
 ACT_RU = {"write_file": "пишу файл", "read_file": "читаю файл", "file_read": "читаю файл", "file_edit": "правлю файл",
-          "file_grep": "ищу в файлах", "file_glob": "смотрю файлы", "list_files": "смотрю файлы", "run_python": "запускаю Python",
+          "file_grep": "ищу в файлах", "file_glob": "смотрю файлы", "file_dupes": "ищу дубликаты", "list_files": "смотрю файлы", "run_python": "запускаю Python",
           "show": "показываю результат", "run_shell": "выполняю команду", "rewind": "откатываю результаты", "transcribe": "расшифровываю запись", "download": "скачиваю файл",
           "web_search": "ищу в интернете", "read_webpage": "читаю страницу", "update_plan": "обновляю план", "log": "пишу журнал",
           "finish": "подвожу итог", "code_run": "запускаю в проекте", "code_edit": "правлю код", "code_read": "читаю код",
@@ -260,8 +266,10 @@ PROFILE_TASK = ("todo_update", "set_criteria", "ask_user", "finish", "remember",
                                                    # list_files, read_file — по имени (совместимость)
 BY_NAME = ("update_plan", "log", "list_files", "read_file")   # не в профиле, но вызов по имени (и текстом) — выполняется
 PROFILE_WORK = ("write_file", "file_read", "file_edit", "file_grep", "file_glob", "run_python", "show", "download")
+# Задача с навыком-сценарием (skills.for_task, 06.12): база — план, вопрос, итог, память, файлы; дальше — инструменты навыка
+SKILL_BASE = ("todo_update", "ask_user", "finish", "remember", "notify", "file_read", "file_glob")
 PROFILE_CHAT = ("web_search", "read_webpage", "use_skill")      # read_skill_file — подключается сам, когда навык его назовёт
-RETRY_SAFE = {"web_search", "read_webpage", "download", "file_read", "read_file", "file_grep", "file_glob", "use_skill", "read_skill_file"}
+RETRY_SAFE = {"web_search", "read_webpage", "download", "file_read", "read_file", "file_grep", "file_glob", "file_dupes", "use_skill", "read_skill_file"}
 RETRY_SEC = float(os.environ.get("DEWIAR_TASK_TOOL_RETRY_SEC") or 3)    # безопасный инструмент упал на сбое сети — пауза и ещё раз
 LIST_MAX = 200                                     # строк в ответе поиска и списка файлов — дальше «сузь: …»
 FIND_TOOL = {"find_tool": ("Найти инструмент, которого нет в списке (напоминания, погода, расчёты, почта, расшифровка записи, "
@@ -454,6 +462,11 @@ class Task:
         b = d.get("budget") or {}
         if b.get("tokens"):                                # выпуск 7: сколько бюджета потрачено (%)
             d["budget_pct"] = round(100 * task_spent(d) / max(1, int(b["tokens"])))
+        if d.get("status") in ("running", "waiting", "paused"):   # Пульт (Лира 2, глубокая дорожка): план идущей задачи — на виду
+            try:
+                d["todos"] = [{"text": str(x.get("text") or "")[:120], "status": str(x.get("status") or "pending")} for x in self.todos()[:12]]
+            except Exception:  # noqa: BLE001
+                pass
         if d.get("status") == "sleeping" and d.get("wake_at"):
             try:
                 w = dt.datetime.fromisoformat(d["wake_at"])

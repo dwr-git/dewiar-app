@@ -98,13 +98,21 @@ const EN_COMMON = new Set(`the a an is are was were be been am i you he she it w
 how why when where who which can could would should will do does did don't dont not no yes please thanks thank hello hi hey
 tell me about this that these those there here and or but with for from to of in on at by it's its let's lets
 weather time today tomorrow good morning evening night play music turn set remind reminder call open stop`.split(/\s+/));
-const EN_HINT = "Собеседник говорит по-английски — ответь по-английски, простым разговорным языком (если он сам не просит по-русски).";
+// подсказки модели — ключами (data/i18n): talk.lang.en — по-английски; talk.lang.other — на третьем языке (1.1.46, как core/lang2)
+function otherLang(text) {                        // иврит, арабский, украинский, польский… — ответ на языке вопроса
+  const t = String(text || "");
+  if (!t.trim()) return false;
+  if (/[\u0590-\u05FF\u0600-\u06FF\u0370-\u03FF\u10A0-\u10FF\u0530-\u058F\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(t)) return true;
+  if (/[А-Яа-яЁёіїєґІЇЄҐ]/.test(t)) return /[ўЎ]/.test(t) || (/[іїєґІЇЄҐ]/.test(t) && !/[ыэъЫЭЪ]/.test(t));
+  const w = t.match(/[A-Za-z][A-Za-z'’]*/g) || [];
+  return (w.length >= 2 && /[ąćęłńśźżäöüßàâçéèêëîïôûùÿñáíóúãõşğőűřšžčďťňěůåøæ]/i.test(t)) || (w.length >= 3 && !isEnglish(t));
+}
 function isEnglish(text) {
   const t = String(text || "");
   if (!t.trim() || /[А-Яа-яЁё]/.test(t)) return false;
   const w = (t.match(/[A-Za-z][A-Za-z'’]*/g) || []).map(x => x.toLowerCase().replace("’", "'"));
   const common = w.filter(x => EN_COMMON.has(x)).length;
-  return (common >= 1 && w.length >= 2) || w.length >= 3;
+  return (common >= 1 && w.length >= 2) || (w.length >= 3 && common * 5 >= w.length);
 }
 /* 0.96: приложение по-английски — распознавание телефона слушает английский (D.sttLang1), «второй язык» — тогда русский */
 function lang2Apply() {
@@ -118,7 +126,8 @@ function turnContext(text) {
     const week = [1, 2, 3, 4, 5, 6, 7].map(i => { const d = new Date(Date.now() + i * 864e5); return `${WD[d.getDay()]} — ${d.getDate()} ${MON[d.getMonth()]}`; }).join("; ");
     t += ` Ближайшие дни: ${week}. Сколько дней до даты и какая дата ближе — считай calc days_until, не в уме.`;
   }
-  if (isEnglish(text)) t += " " + EN_HINT;          // спросили по-английски — ответ по-английски (второй язык)
+  if (otherLang(text)) t += " " + window.t("talk.lang.other");   // на третьем языке — ответ на нём же (1.1.46)
+  else if (isEnglish(text)) t += " " + window.t("talk.lang.en");   // спросили по-английски — ответ по-английски (второй язык)
   try { const pc = payContext(text); if (pc) t += " " + pc; } catch (e) { }   // №891: «Платежи» с компьютера — Лира на телефоне знает
   let mp = []; try { mp = memPick(text); } catch (e) { }
   return (rp ? rp.trim() + "\n\n" : "") + t + (n ? " " + n : "")

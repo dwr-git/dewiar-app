@@ -37,15 +37,22 @@ class ToolsMixin:
         Лёгкий режим (маленькое окно) — без частей и навыков."""
         cat = self._catalog(t)
         light = bool(t.data.get("light"))
-        names = list(PROFILE_TASK) + list(PROFILE_WORK)
-        names += [n for n in PROFILE_CHAT if not (light and n in ("use_skill", "read_skill_file"))]
-        if t.data.get("project"):
-            names += list(CODE_TOOLS)
-        names.append("explore")                            # выпуск 6: разведчик — и в лёгком режиме (маленькому окну он нужнее всего)
-        if not light:
-            names.append("verify")
-            names += list(PART_TOOLS)
-        names += list(FIND_TOOL)
+        sk = self._task_skill(t)
+        if sk and sk.get("tools"):                         # навык-сценарий (06.12): только нужное — база и инструменты навыка
+            names = list(TB.SKILL_BASE) + list(sk["tools"])
+            if t.data.get("project"):
+                names += list(CODE_TOOLS)
+            names += list(FIND_TOOL)
+        else:
+            names = list(PROFILE_TASK) + list(PROFILE_WORK)
+            names += [n for n in PROFILE_CHAT if not (light and n in ("use_skill", "read_skill_file"))]
+            if t.data.get("project"):
+                names += list(CODE_TOOLS)
+            names.append("explore")                        # выпуск 6: разведчик — и в лёгком режиме (маленькому окну он нужнее всего)
+            if not light:
+                names.append("verify")
+                names += list(PART_TOOLS)
+            names += list(FIND_TOOL)
         tiny = int(t.data.get("win") or WIN_DEFAULT) < TINY_WIN
         if tiny:                                           # окно меньше 6 тыс.: самое нужное, остальное — find_tool
             names = [n for n in names if n not in TINY_DROP]
@@ -54,6 +61,22 @@ class ToolsMixin:
         if tiny:                                           # …и описания — до первой фразы
             out = [dict(x, description=self._first(x.get("description") or "")) for x in out]
         return out
+
+    def _skills(self):
+        """Навыки хозяина (ядро: engine.skills; облако: функция skills()) -> объект Skills или None."""
+        sk = getattr(self.host, "skills", None)
+        if sk is not None and not hasattr(sk, "for_task") and callable(sk):
+            try:
+                sk = sk()
+            except Exception:  # noqa: BLE001
+                return None
+        return sk if hasattr(sk, "for_task") else None
+
+    def _task_skill(self, t):
+        """Навык-сценарий этой задачи (t.data["skill"], выбран при создании) -> навык или None."""
+        name = t.data.get("skill")
+        sks = self._skills() if name else None
+        return (getattr(sks, "items", {}) or {}).get(name) if sks else None
 
     @staticmethod
     def _first(d):
@@ -399,9 +422,32 @@ class ToolsMixin:
             if name == "web_search" and t.data.get("search_url"):     # свой поиск задачи (экзамен Б1: «интернет» из заготовки)
                 from tools import search_text, searx_results
                 return search_text(searx_results(t.data["search_url"], str(args.get("query") or "")))
-            return self.host.toolbox.run(name, args)
+            out = self.host.toolbox.run(name, args)
+            if name == "delete_files":
+                out = self._check_deleted(t, args, out)
+            return out
         except Exception as e:  # noqa: BLE001
             return f"Ошибка: {e}"
+
+    def _check_deleted(self, t, args, out):
+        """Проверка кодом после шага (Лира 2, глубокая дорожка): delete_files сказал «в корзине» — смотрим сами, что этих
+        путей больше нет; остались — так и пишем модели (и в журнал), а не верим словам. Удаляли найденные file_dupes
+        лишние копии — в задаче счёт: сколько удалено, сколько осталось (t.data["dupes"]["removed"])."""
+        from pathlib import Path as _P
+        paths = [str(x) for x in (args.get("paths") or []) if str(x).strip() and not str(x).startswith("@")]
+        if not paths:
+            return out
+        left = [x for x in paths if _P(x).expanduser().exists()]
+        gone = len(paths) - len(left)
+        d = t.data.get("dupes")
+        if isinstance(d, dict) and d.get("extra"):
+            ex = set(d["extra"])
+            d["removed"] = sorted(set(d.get("removed") or []) | {x for x in paths if x in ex and x not in left})[:5000]
+        t.journal(f"✔ Проверено: удалено {gone} из {len(paths)}" + (f"; на месте: {', '.join(_P(x).name for x in left[:5])}" if left else ""))
+        if left:
+            return (f"{out}\n⚠ Проверка: {len(left)} из {len(paths)} файлов всё ещё на месте ({', '.join(left[:5])}"
+                    + (" …" if len(left) > 5 else "") + "). Не говори, что удалено всё: назови, что осталось.")
+        return f"{out}\n✔ Проверено: всех {len(paths)} файлов в папке больше нет."
 
     def _permit(self, t, key, question):
         """Спросить человека разрешение на действие задачи -> (да?, текст для модели при «нет»).

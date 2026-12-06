@@ -30,7 +30,7 @@ class ExecMixin:
                     self._snap(t, f"{name} {p0.relative_to(t.dir.resolve()).as_posix()}")
             except (ValueError, OSError):
                 pass                                       # путь плохой — скажет сам инструмент
-        if name in ("file_read", "read_file", "file_edit", "file_grep", "file_glob"):
+        if name in ("file_read", "read_file", "file_edit", "file_grep", "file_glob", "file_dupes"):
             return self._file_tools(t, name, args)
         if name == "write_file":
             p, f = self._area(t, args.get("path"), write=True)

@@ -102,6 +102,23 @@ def _chunks(text, limit=600):
     return out
 
 
+# 1.1.46 (владелец 06.12: «дневники… не гоняются ли туда-сюда?»): в 7 отчётах «вспомнила из записей» было в 40 % ходов,
+# и из 221 куска 173 — архивы старых разговоров, 39 — дневник (проза для чтения), 9 — заметки. Один архив цеплялся к
+# десятку вопросов подряд, а утренний «дайджест» поднимал вчерашние дайджесты. Архивы и дневник — к вопросу о прошлом
+PAST_PATH = re.compile(r"(?:.*/)?(?:Память/Разговоры|Дневник)/")
+PAST_ASK = re.compile(r"(?<![а-яё])(?:помнишь|помните|вспомни|напомни,?\s+(?:что|как|о\s|про)|вчера|позавчера|на\s+прошлой\s+неделе|"
+                      r"в\s+прошлый\s+раз|прошлый\s+разговор|раньше\s+(?:мы|ты|я)|мы\s+(?:с\s+тобой\s+)?(?:говорили|обсуждали|решили|договорились)|"
+                      r"(?:ты|я)\s+(?:говорил|говорила|обещал|обещала|писал|писала|рассказывал|рассказывала)|дневник|"
+                      r"что\s+было\s+(?:вчера|утром|днём|днем|вечером|на\s+неделе)|о\s+ч[её]м\s+мы)", re.I)
+JOB_ASK = re.compile(r"\[Дело по расписанию\]|Поручение пользователя: «")
+
+
+def past_ok(question):
+    """Можно ли подмешать к вопросу архивы прошлых разговоров и дневник: спросили о прошлом и это не дело по расписанию."""
+    q = str(question or "")
+    return not JOB_ASK.search(q) and bool(PAST_ASK.search(q))
+
+
 class Recall:
     def __init__(self, root_fn, extra_fn=None):
         self.root_fn = root_fn                   # → Path папки ассистента (может смениться)
@@ -229,10 +246,17 @@ class Recall:
         out.sort(key=lambda x: -x["score"])
         return out[:limit]
 
-    def context(self, question, budget=1600):
+    def context(self, question, budget=1600, past="ask"):
         """Подсказка модели перед ответом: только явно относящееся к вопросу (иначе пусто — не сбиваем модель).
         «Явно» — нашлось слово короткого вопроса или хотя бы два слова длинного и счёт не ниже 1.2.
+        past — архивы прошлых разговоров и дневник: "ask" — только когда спрашивают о прошлом («помнишь», «вчера»,
+        «что мы решили»), в делах по расписанию — никогда; "always" — как до 1.1.46 (llm.recall_past).
         -> строки «[путь] кусок» общим объёмом около budget знаков."""
+        if past != "always" and not past_ok(question):
+            return self._context(question, budget, skip_past=True)
+        return self._context(question, budget, skip_past=False)
+
+    def _context(self, question, budget, skip_past):
         q = list(dict.fromkeys(words(question)))
         if not q:
             return ""
@@ -242,7 +266,9 @@ class Recall:
         spec = [w for w in q if w not in GENERIC]
         if not spec:
             return ""
-        res = self.search(question, limit=4)
+        res = self.search(question, limit=12 if skip_past else 4)
+        if skip_past:
+            res = [r for r in res if not PAST_PATH.match(r["path"])][:4]
         need = 1 if len(spec) <= 2 else 2
         res = [r for r in res if r["score"] >= 1.2 and len(set(spec) & set(words(r["title"] + " " + r["snippet"]))) >= need]
         if not res:

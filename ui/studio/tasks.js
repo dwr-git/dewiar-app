@@ -350,7 +350,14 @@ function renderUpdate(u) {
   $("#up-notes").innerHTML = a && a.notes ? md(a.notes) : "";
   $("#up-install").style.display = a ? "" : "none";
   $("#up-install").onclick = async () => {
-    const x = api(); if (!x) return toast("Обновление запускается из окна студии");
+    const x = api();
+    if (!x) {                                     // №1349: студия в браузере (окон нет) — ставит интерфейс Dewiar сам
+      try { const r = await core.call("update_install");
+            if (!r || !r.ok) return toast((r && r.error) || "Обновление запускается из окна студии");
+            $("#up-state").textContent = `Ставлю ${a.version} — Dewiar закроется и через минуту-две откроется сам.`; }
+      catch (e) { toast(e.message); }
+      return;
+    }
     // у окна нет install_update: оно запущено из ui/app.py без этого метода — нужен перезапуск интерфейса
     if (typeof x.install_update !== "function") { $("#up-state").textContent = "Закройте Dewiar (и виджет) и откройте снова — затем нажмите «Обновить»."; return; }
     updShow(a.version, "auth");

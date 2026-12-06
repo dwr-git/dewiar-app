@@ -307,6 +307,12 @@ class SnapMixin:
                                        "updated": dd.get("updated", ""), "created": dd.get("created", ""),
                                        "outputs": [str(o.get("path", ""))[-80:] for o in (dd.get("outputs") or [])][:8],
                                        "files": dd.get("files") or []}
+                if dd.get("status") in ("running", "waiting", "paused"):   # карта задачи в кружке телефона (Лира 2, 06.12)
+                    try:
+                        out["task:" + t.id]["todos"] = [{"text": str(x.get("text") or "")[:100], "status": str(x.get("status") or "pending")}
+                                                        for x in t.todos()[:12]]
+                    except Exception:  # noqa: BLE001
+                        pass
 
     def _facts(self):
         try:

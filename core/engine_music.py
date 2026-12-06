@@ -1060,6 +1060,9 @@ class MusicMixin:
         self._auto_upd_ver = a.get("version")
         log.info("⬆ Обновление %s — вас нет %d мин: ставлю сама", a.get("version"), int((idle or 0) // 60))
         self.emit("update_auto", version=a.get("version"), path=a.get("path"))
+        d = getattr(up, "dir", None)
+        if d is not None and U.nowin(d.parent):         # №1349: окон нет — ставит интерфейс по файлу-просьбе
+            U.want_install(d.parent, a)
         return True
 
     def _listen_watchdog(self):

@@ -1,5 +1,6 @@
 """Фоновые задачи, часть «файлы» (примесь TaskManager, core/tasks.py; чистое ядро 1.0.10 — docs/CORE_PLAN.md):
 пути и папки задачи, чтение и запись, поиск по маске и обход, файловые действия."""
+import datetime as dt
 import os
 import re
 from pathlib import Path
@@ -12,6 +13,16 @@ from tasks_base import LIST_MAX
 DOC_EXT = {".pdf", ".docx", ".doc", ".odt", ".xlsx", ".pptx"}   # file_read и file_grep читают их текст (Б10, 17.11)
 DOC_MAX = 60 << 20                                       # больше — не разбираем целиком
 DOC_PAGES = 600                                          # страниц PDF — не больше
+
+
+def _mb(n):
+    """Байты по-человечески: «340 КБ», «1,2 ГБ»."""
+    n = float(n or 0)
+    for unit, k in (("ГБ", 1 << 30), ("МБ", 1 << 20), ("КБ", 1 << 10)):
+        if n >= k:
+            v = n / k
+            return (f"{v:.1f}".rstrip("0").rstrip(".") if v < 10 else f"{v:.0f}").replace(".", ",") + " " + unit
+    return f"{int(n)} байт"
 
 
 class FilesMixin:
@@ -280,6 +291,81 @@ class FilesMixin:
                 break
         return sorted(out)
 
+    def _dupes(self, t, args):
+        """file_dupes (Лира 2, глубокая дорожка, 06.12; стенд: «почисти Загрузки от дубликатов» — 0 из 6): одинаковые по
+        содержимому файлы — сначала по размеру, потом SHA-256 кусками; в группе «оставить» — самый старый (при равенстве —
+        короче путь). Полный список — outputs/дубликаты.csv; в задачу — t.data["dupes"] (лишние пути: по ним ворота
+        проверяют, что удалено именно найденное). Ничего не удаляет."""
+        import csv
+        import hashlib
+        root, f = self._scan_root(t, args)
+        pat = str(args.get("pattern") or "**/*").strip() or "**/*"
+        files = [root] if root.is_file() else self._walk(t, root, pat if "/" in pat or "**" in pat else "**/" + pat)
+        try:
+            mn = max(1, int(args.get("min_size") or 1))
+        except (TypeError, ValueError):
+            mn = 1
+        out_r = (t.dir / "outputs").resolve()
+        by_size = {}
+        for p in files:
+            try:
+                if out_r == p.resolve() or out_r in p.resolve().parents:
+                    continue                                   # свои результаты (тот же список) — не дубликаты человека
+                st = p.stat()
+            except OSError:
+                continue
+            if st.st_size >= mn:
+                by_size.setdefault(st.st_size, []).append((p, st.st_mtime))
+
+        def sha(p):
+            h = hashlib.sha256()
+            with open(p, "rb") as fh:
+                for chunk in iter(lambda: fh.read(1 << 20), b""):
+                    h.update(chunk)
+            return h.hexdigest()
+        groups = []
+        for size, items in by_size.items():
+            if len(items) < 2:
+                continue
+            by_h = {}
+            for p, mt in items:
+                try:
+                    by_h.setdefault(sha(p), []).append((p, mt))
+                except OSError:
+                    continue
+            for h, g in by_h.items():
+                if len(g) > 1:
+                    g.sort(key=lambda x: (x[1], len(str(x[0])), str(x[0])))
+                    groups.append((size, h, g))
+        base = t.dir.resolve() if f is None else None
+        shown = lambda p: p.relative_to(base).as_posix() if base is not None and base in p.parents else str(p)   # noqa: E731
+        if not groups:
+            t.data["dupes"] = {"groups": 0, "extra": [], "csv": ""}
+            return f"Дубликатов нет: просмотрено файлов {len(files)}" + (f" в {root}" if f else "") + ". Так и скажи человеку."
+        groups.sort(key=lambda g: -g[0] * (len(g[2]) - 1))
+        out_r.mkdir(parents=True, exist_ok=True)
+        extra, rows = [], []
+        for i, (size, h, g) in enumerate(groups, 1):
+            for k, (p, mt) in enumerate(g):
+                rows.append([i, "оставить" if k == 0 else "лишний", str(p), size, dt.datetime.fromtimestamp(mt).strftime("%d.%m.%Y %H:%M")])
+                if k:
+                    extra.append(str(p))
+        csvp = out_r / "дубликаты.csv"
+        with open(csvp, "w", encoding="utf-8-sig", newline="") as fh:
+            w = csv.writer(fh, delimiter=";")
+            w.writerow(["группа", "что", "путь", "размер, байт", "изменён"])
+            w.writerows(rows)
+        free = sum(g[0] * (len(g[2]) - 1) for g in groups)
+        t.data["dupes"] = {"groups": len(groups), "extra": extra[:5000], "csv": "outputs/дубликаты.csv", "free": free}
+        t.journal(f"🔎 Дубликаты: групп {len(groups)}, лишних копий {len(extra)}, освободится {_mb(free)} — outputs/дубликаты.csv")
+        top = "\n".join(f"{i}. {_mb(size)} × {len(g)}: оставить {shown(g[0][0])}; лишние: " + ", ".join(shown(x[0]) for x in g[1:4])
+                         + (f" и ещё {len(g) - 4}" if len(g) > 4 else "") for i, (size, h, g) in enumerate(groups[:8], 1))
+        return (f"Найдено групп одинаковых файлов: {len(groups)}, лишних копий: {len(extra)}, освободится {_mb(free)} "
+                f"(просмотрено файлов {len(files)}). Полный список — outputs/дубликаты.csv (покажи его: show).\n{top}"
+                + (f"\n… ещё групп: {len(groups) - 8}" if len(groups) > 8 else "")
+                + "\nДальше, если цель — почистить: delete_files с путями «лишних» из списка — Dewiar сам покажет человеку, что "
+                  "удаляется, и удалит только после «да», в Корзину. Человек сказал «нет» — ничего не удаляй, итог — список.")
+
     def _file_tools(self, t, name, args):
         """file_read, file_edit, file_grep, file_glob (выпуск 2 «Руки задачи»)."""
         if name in ("file_read", "read_file"):
@@ -378,4 +464,6 @@ class FilesMixin:
             if not hits:
                 return f"Совпадений с «{pat}» нет (просмотрено файлов: {len(files)}). Как исправить: другое слово или шаблон шире, glob пустой."
             return self._limit(t, hits, f"совпадений в {nfiles} файлах", "pattern точнее, glob (*.csv) или path — подпапка")
+        if name == "file_dupes":
+            return self._dupes(t, args)
         return "неизвестный инструмент"

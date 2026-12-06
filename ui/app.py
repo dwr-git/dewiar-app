@@ -4227,6 +4227,56 @@ def _raise_idle_priority():
         print(f"Приоритет окон не поднят: {e}", file=sys.stderr)
 
 
+def nowin_mark(on):
+    """Метка «интерфейс без окон» (STATE_DIR/ui.nowin) — ядро по ней знает, что плашки «Доступна версия…» нет и
+    поставить обновление некому, кроме самого интерфейса (core/updater.want_install)."""
+    try:
+        from settings import STATE_DIR
+        f = STATE_DIR / "ui.nowin"
+        if on:
+            f.write_text(str(int(time.time())), encoding="utf-8")
+        elif f.exists():
+            f.unlink()
+    except OSError:
+        pass
+
+
+def nowin_updates(api, every=3.0):
+    """№1349 (06.12, Windows без окон — виджет дважды не загрузился, студия в браузере): Dewiar 1.1.9 неделю не мог
+    обновиться — «Доступна версия… — нажмите» показывает только виджет, а его нет. Теперь интерфейс без окон сам ставит
+    скачанное, когда ядро попросит (updates/install.want: «обнови» голосом или в чате, «Обновить» в студии, или вас 10 минут
+    нет — как update_auto у виджета). Просьба свежая (15 мин) и файл на месте — тот же install_update, что у кнопки."""
+    import threading
+    if getattr(nowin_updates, "on", False):
+        return
+    nowin_updates.on = True
+    nowin_mark(True)
+
+    def loop():
+        from settings import STATE_DIR
+        want = STATE_DIR / "updates" / "install.want"
+        while True:
+            time.sleep(every)
+            try:
+                if not want.exists():
+                    continue
+                d = json.loads(want.read_text(encoding="utf-8") or "{}")
+                want.unlink()
+            except (OSError, ValueError):
+                continue
+            if time.time() - float(d.get("ts") or 0) > 900 or not d.get("path"):
+                continue
+            _ui_log(f"обновление без окон: ставлю {d.get('version')}")
+            try:
+                r = api.install_update(d["path"])
+            except Exception as e:  # noqa: BLE001
+                r = {"ok": False, "error": str(e)}
+            if not (r or {}).get("ok"):
+                _ui_log(f"обновление без окон не встало: {(r or {}).get('error')}")
+                _notify(f"Dewiar: обновление не встало — {(r or {}).get('error') or 'ошибка'}")
+    threading.Thread(target=loop, name="nowin-update", daemon=True).start()
+
+
 def _ui_log(text):
     """Строка в журнал интерфейса STATE_DIR/logs/ui.log (он попадает в отчёт разработчику). -> путь или None."""
     try:
@@ -4919,8 +4969,10 @@ def main_win(args, extra):
         else:
             _notify("Окно виджета недоступно (нет Microsoft Edge WebView2). Ассистент слушает, настройки — в браузере.")
             studio_in_browser()
+        nowin_updates(api)                              # №1349: обновления ставим и без окон — по просьбе ядра
         threading.Event().wait()
         return
+    nowin_mark(False)
 
     set_card_base(uis.get("hud_w") or CARD_DEFAULT[0], uis.get("hud_h") or CARD_DEFAULT[1])   # свой размер карточки
     set_zoom_sizes(uis.get("zoom"))                          # окна виджета — под масштаб интерфейса
@@ -5062,6 +5114,7 @@ def main_win(args, extra):
         winshell.message_box("Окно виджета Dewiar не загрузилось, поэтому оно скрыто. Ассистент работает и слушает; "
                              "настройки открываются в браузере.\n\nЕсли так повторяется — меню «Пуск» → «Dewiar — диагностика» "
                              "и пришлите снимок отчёта. Выйти из Dewiar — значок в трее (возле часов) → «Выход».")
+        nowin_updates(api)                             # №1349: окон нет — обновления ставит интерфейс сам
         studio_in_browser()
 
     def wv2_broken():
@@ -5072,6 +5125,7 @@ def main_win(args, extra):
         студия — в браузере, ассистент слушает."""
         print("WebView2 не запустился (среда повреждена или удалена) — окна скрыты, студия в браузере", file=sys.stderr)
         remember_fail(int(uis.get("widget_fail2") or 0) + 1)    # дважды — дальше без окна и без вопроса; в студии — почему
+        nowin_updates(api)                             # №1349: окон нет — обновления ставит интерфейс сам
         for w in list(api.wins.values()):
             try:
                 w.hide()

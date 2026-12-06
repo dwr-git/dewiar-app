@@ -1210,13 +1210,21 @@ const EN_COMMON = new Set(`the a an is are was were be been am i you he she it w
 how why when where who which can could would should will do does did don't dont not no yes please thanks thank hello hi hey
 tell me about this that these those there here and or but with for from to of in on at by it's its let's lets
 weather time today tomorrow good morning evening night play music turn set remind reminder call open stop`.split(/\s+/));
-const EN_HINT = "Собеседник говорит по-английски — ответь по-английски, простым разговорным языком (если он сам не просит по-русски).";
+// подсказки модели — ключами (data/i18n): talk.lang.en — по-английски; talk.lang.other — на третьем языке (1.1.46, как core/lang2)
+function otherLang(text) {                        // иврит, арабский, украинский, польский… — ответ на языке вопроса
+  const t = String(text || "");
+  if (!t.trim()) return false;
+  if (/[\u0590-\u05FF\u0600-\u06FF\u0370-\u03FF\u10A0-\u10FF\u0530-\u058F\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(t)) return true;
+  if (/[А-Яа-яЁёіїєґІЇЄҐ]/.test(t)) return /[ўЎ]/.test(t) || (/[іїєґІЇЄҐ]/.test(t) && !/[ыэъЫЭЪ]/.test(t));
+  const w = t.match(/[A-Za-z][A-Za-z'’]*/g) || [];
+  return (w.length >= 2 && /[ąćęłńśźżäöüßàâçéèêëîïôûùÿñáíóúãõşğőűřšžčďťňěůåøæ]/i.test(t)) || (w.length >= 3 && !isEnglish(t));
+}
 function isEnglish(text) {
   const t = String(text || "");
   if (!t.trim() || /[А-Яа-яЁё]/.test(t)) return false;
   const w = (t.match(/[A-Za-z][A-Za-z'’]*/g) || []).map(x => x.toLowerCase().replace("’", "'"));
   const common = w.filter(x => EN_COMMON.has(x)).length;
-  return (common >= 1 && w.length >= 2) || w.length >= 3;
+  return (common >= 1 && w.length >= 2) || (w.length >= 3 && common * 5 >= w.length);
 }
 /* 0.96: приложение по-английски — распознавание телефона слушает английский (D.sttLang1), «второй язык» — тогда русский */
 function lang2Apply() {
@@ -1230,7 +1238,8 @@ function turnContext(text) {
     const week = [1, 2, 3, 4, 5, 6, 7].map(i => { const d = new Date(Date.now() + i * 864e5); return `${WD[d.getDay()]} — ${d.getDate()} ${MON[d.getMonth()]}`; }).join("; ");
     t += ` Ближайшие дни: ${week}. Сколько дней до даты и какая дата ближе — считай calc days_until, не в уме.`;
   }
-  if (isEnglish(text)) t += " " + EN_HINT;          // спросили по-английски — ответ по-английски (второй язык)
+  if (otherLang(text)) t += " " + window.t("talk.lang.other");   // на третьем языке — ответ на нём же (1.1.46)
+  else if (isEnglish(text)) t += " " + window.t("talk.lang.en");   // спросили по-английски — ответ по-английски (второй язык)
   try { const pc = payContext(text); if (pc) t += " " + pc; } catch (e) { }   // №891: «Платежи» с компьютера — Лира на телефоне знает
   let mp = []; try { mp = memPick(text); } catch (e) { }
   return (rp ? rp.trim() + "\n\n" : "") + t + (n ? " " + n : "")
@@ -14279,7 +14288,7 @@ document.addEventListener("click", async (e) => {
    вопросом с журналом перед глазами. Расхождение — «Поправлюсь: …» правдой. Как и на компьютере (llm.ledger "auto") —
    только у облака Dewiar: там проверка быстрая и ничего не стоит человеку; S.ledger = false — выключить. */
 const LG_CYR = "\\u0430-\\u044f\\u0451";   // [а-яё] без кириллицы в строке (взгляд назад собирается строкой — LBRX)
-const LG_MAYBE = LBRX("(?<![" + LG_CYR + "a-z])" + /(?:готов[аоы]?|сделал[а-яё]*|отменил[а-яё]*|отмен[её]н[а-яё]*|перенес[а-яё]*|перенёс[а-яё]*|выполнил[а-яё]*|включил[а-яё]*|запустил[а-яё]*|отправил[а-яё]*|написал[а-яё]*|записал[а-яё]*|внесл[а-яё]*|занесл[а-яё]*|сохранил[а-яё]*|поставил[а-яё]*|добавил[а-яё]*|удалил[а-яё]*|открыл[а-яё]*|позвонил[а-яё]*|создал[а-яё]*|напомню|включаю|отправляю|запускаю|открываю|звоню|ставлю|done|sent|added|saved|opened|created|deleted|started|turned on|playing|cancell?ed|moved|i(?:'ve| have) (?:set|sent|added|saved|opened|created|cancell?ed|moved))(?![а-яёa-z])/.source, "gi");   // «взгляд назад» — через LBRX (старый Safari)
+const LG_MAYBE = LBRX("(?<![" + LG_CYR + "a-z])" + /(?:готов[аоы]?|сделал[а-яё]*|отменил[а-яё]*|отмен[её]н[а-яё]*|перенес[а-яё]*|перенёс[а-яё]*|выполнил[а-яё]*|включил[а-яё]*|запустил[а-яё]*|отправил[а-яё]*|написал[а-яё]*|записал[а-яё]*|внесл[а-яё]*|занесл[а-яё]*|передал[а-яё]*|переслал[а-яё]*|нашл[аи]?(?![а-яё])|сохранил[а-яё]*|поставил[а-яё]*|добавил[а-яё]*|удалил[а-яё]*|открыл[а-яё]*|позвонил[а-яё]*|создал[а-яё]*|напомню|включаю|отправляю|запускаю|открываю|звоню|ставлю|done|sent|added|saved|opened|created|deleted|started|turned on|playing|cancell?ed|moved|i(?:'ve| have) (?:set|sent|added|saved|opened|created|cancell?ed|moved))(?![а-яёa-z])/.source, "gi");   // «взгляд назад» — через LBRX (старый Safari)
 const LG_DO_ASK = LBRX("(?<![" + LG_CYR + "a-z])" + /(?:постав|включ|выключ|отправ|напиш|запиш|сохран|откр|удал|добав|созда|позвон|напомн|сдела|запуст|убер|помен|измен|отмет|отмен|перенес|закаж|переда|скажи|пришл|скин|купи|заплат|оплат|забронир|переведи|play|send|set|open|turn|call|remind|save|add|delete|create|start)[а-яёa-z]*(?![а-яёa-z])/.source, "i");   // «взгляд назад» — через LBRX (старый Safari)
 const LG_QUESTION = /^\s*(?:а\s+|и\s+|так\s+|слушай,?\s+)?(?:что|где|как|какие|какой|какая|какое|почему|зачем|сколько|когда|кто|чем|откуда|можно ли|правда ли|ты\s+(?:умеешь|можешь|знаешь|помнишь)|what|where|how|why|which|who|when)(?![а-яёa-z])/i;
 const LG_READ_ASK = /^\s*(?:[а-яё]+[,!]\s+)?(?:а\s+|и\s+)?(?:покаж|найд|прочита|прочти|расскаж|перескаж|посмотр|глян|выведи|перечисл|напомни,?\s+(?:что|какие|о чём|о чем)|show|find|read|list|tell)[а-яёa-z]*(?![а-яёa-z])/i;
@@ -14362,3 +14371,35 @@ function lgHonest(bad, acts) {
 function lgRemember(ask, acts) {                     // сделанное в этом ходе — для «Раньше в разговоре» следующих ходов
   if (acts.some(x => x.ok)) lgTurns.push({ ts: Date.now(), q: String(ask || ""), acts: acts.filter(x => x.ok) });
 }
+/* ---------- Орбита задачи в кружке (владелец 06.12: «на мобильном… пиксельная анимация вместо фото Лиры в кружочке, там
+   можно нечто подобное показывать, где это уместно, в том же самом блоке… главное, не поломать ничего»).
+   Большая задача идёт на компьютере или в облаке (mind().tasks, приходит синхронизацией; план — todos, core/sync_snap.py),
+   а Лира молчит — вместо лица орбита задачи (рисует ui/assets/taskorb.js — тот же файл, что в виджете компьютера).
+   Заговорили, слушает, отвечает, «Лира показывает», набор текста, длинный ответ — сразу лицо; задача кончилась или давно
+   не обновлялась (компьютер уснул) — лицо. Нажатие на кружок — как всегда: говорить. */
+const TKO_FRESH = 60 * 60e3;                       // запись задачи старше часа — компьютер, видно, уснул: не показываем
+let tkoOn = false;
+function tkoWhen() {                               // уместно: Лира в покое и кружок — её обычный, полноразмерный
+  return state === "idle" && !holoP && !document.body.classList.contains("typing") && !document.body.classList.contains("holo-on")
+    && !$("#stage").classList.contains("long") && S.taskorb !== false;
+}
+function tkoShow(on) {
+  if (on === tkoOn) return;
+  tkoOn = on;
+  $("#orbwrap").classList.toggle("tasking", on);
+  const box = $("#orbtask"); if (box) box.setAttribute("aria-hidden", on ? "false" : "true");
+  if (orb) { orb.paused = on; if (!on && orb._wake) orb._wake(); }      // лицо спрятано — не рисуем его зря
+}
+function tkoTick() {
+  const wrap = $("#orbwrap"); if (!wrap || !window.TaskOrb) return;
+  const t = document.hidden ? null : TaskOrb.pick(mind().tasks, TKO_FRESH), show = !!t && tkoWhen();
+  if (show) {
+    let box = $("#orbtask");
+    if (!box) { box = document.createElement("div"); box.id = "orbtask"; wrap.appendChild(box); }
+    TaskOrb.paint(box, t, { lite: typeof liteOn === "function" && liteOn() });
+    TaskOrb.tick(box);
+  }
+  tkoShow(show);
+  if (show && orb && !orb.paused) orb.paused = true;                        // прокрутка листа будит облик — снова усыпить
+}
+setInterval(tkoTick, 1000);

@@ -51,8 +51,18 @@ def parse_skill(path: Path):
             if k.strip() and v.strip():
                 meta[k.strip().lower()] = v.strip().strip("'\"")
     name = meta.get("name") or path.parent.name
+    # Навык-сценарий для фоновой задачи (Лира 2, 06.12: «готовые планы — это скилы?» — да): task — по каким словам цели
+    # задача берёт его сама (регулярное выражение), allowed-tools — какие инструменты ей нужны (поле Agent Skills), раздел
+    # «## План» — готовые шаги (строки «- …»): задача начинает с них, а не придумывает порядок заново
+    plan = []
+    pm = re.search(r"^##\s*План\s*\n(.*?)(?=^##\s|\Z)", body, re.M | re.S)
+    if pm:
+        plan = [re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", ln).strip() for ln in pm.group(1).splitlines()
+                if re.match(r"^\s*(?:[-*•]|\d+[.)])\s+\S", ln)]
+    tools = [x for x in re.split(r"[\s,]+", meta.get("allowed-tools", "")) if re.match(r"^[a-z_][a-z0-9_]*$", x)]
     return {"name": re.sub(r"[^\w.-]+", "-", name.lower()).strip("-"), "title": meta.get("name", name),
-            "description": meta.get("description", "")[:600], "body": body.strip(), "dir": path.parent}
+            "description": meta.get("description", "")[:600], "body": body.strip(), "dir": path.parent,
+            "task": meta.get("task", ""), "tools": tools, "plan": plan[:12]}
 
 
 # Кладётся в папку навыков как «О папке.md» — для человека, который откроет папку.
@@ -128,6 +138,19 @@ class Skills:
     def enabled(self):
         off = set(self.s.get("skills", "disabled") or [])
         return [sk for n, sk in sorted(self.items.items()) if n not in off]
+
+    def for_task(self, text):
+        """Навык-сценарий для фоновой задачи по её названию и цели (поле task — регулярное выражение) -> навык или None."""
+        for sk in self.enabled():
+            rx = sk.get("task") or ""
+            if not rx:
+                continue
+            try:
+                if re.search(rx, text or "", re.I):
+                    return sk
+            except re.error:
+                log.warning("навык %s: task — не регулярное выражение", sk["name"])
+        return None
 
     def catalog(self):
         off = set(self.s.get("skills", "disabled") or [])

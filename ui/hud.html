@@ -115,6 +115,8 @@
   #card.holo-on #orb canvas, #card.holo-on #orb #tarc { opacity: 0; }
   #orb::before { transition: opacity .35s ease; }
   #card.holo-on #orb::before { opacity: 0; }
+  #orb.tasking canvas { opacity: 0; }   /* орбита идущей задачи вместо лица (ui/assets/taskorb.js), пока Пульт скрыт */
+  #card.tko-run #task:not(.done) { display: none; }   /* та же задача — уже в кружке; вопрос задачи (ждёт ответа) — остаётся строкой */
   /* строка «Лира · Стоп» на время показа съезжает к ответу — над ней открывается экран образа */
   #card.holo-on #bubble { z-index: 4; transform: translateY(var(--holo-dy, 0px)); }
   /* на тёмном экране светлая «неоморфная» тень строки — белым ореолом (владелец 29.11): пока показ — мягкая тёмная тень
@@ -800,6 +802,7 @@
 
 <script src="assets/entities.js"></script>
 <script src="assets/holo.js"></script>
+<script src="assets/taskorb.js"></script>
 <script src="assets/skins.js"></script>
 <script src="assets/dewiar.js"></script>
 <script src="assets/rich.js"></script>
@@ -2190,7 +2193,32 @@ addEventListener("resize", orbScale); orbScale();
   });
 })();
 document.body.classList.toggle("mini", mode === "mini");
-window.hudActive = (on) => { entity.paused = !on; if (on && entity._wake) entity._wake(); };     // зовёт app.py (_activate): спрятанное окно не анимирует облик
+let hudVis = true;
+window.hudActive = (on) => { hudVis = !!on; entity.paused = !on || hkoOn; if (on && !hkoOn && entity._wake) entity._wake(); };     // зовёт app.py (_activate): спрятанное окно не анимирует облик
+/* Орбита задачи вместо лица (владелец 06.12: «если Пульт скрыт, а используется виджет… показывать вместо аватарки, как на
+   телефоне»). Идёт большая задача, Лира молчит, в карточке нет ответа, Пульт не на виду — в кружке схема задачи (тот же
+   ui/assets/taskorb.js, что на телефоне); строка задачи под обликом прячется, вопрос задачи («ждёт ответа») — остаётся.
+   Заговорили, ответ, «Лира показывает», открыли Пульт — сразу лицо. Нажатие на кружок — как всегда, говорить. */
+let hkoOn = false, padMode = "";
+function hkoTick() {
+  if (!window.TaskOrb) return;
+  const orb = $("orb"), card = $("card");
+  const t = TaskOrb.pick(tasks), pult = padOn && padMode === "pult";
+  const show = !!t && hudVis && state === "idle" && !holoP && !card.classList.contains("busy") && !card.classList.contains("holo-on")
+    && !pult && mode !== "mini" && !(hold && hold.on);
+  if (show) {
+    let box = $("hko");
+    if (!box) { box = document.createElement("div"); box.id = "hko"; orb.appendChild(box); }
+    TaskOrb.paint(box, t, {}); TaskOrb.tick(box);
+  }
+  const run = show && t.status !== "waiting";
+  if (show !== hkoOn || card.classList.contains("tko-run") !== run) {
+    hkoOn = show; orb.classList.toggle("tasking", show); card.classList.toggle("tko-run", run);
+    entity.paused = !hudVis || show; if (!show && hudVis && entity._wake) entity._wake();
+    requestAnimationFrame(fitCap);
+  }
+}
+setInterval(hkoTick, 1000);
 function setMode(m, auto = false) {
   const a = api(); if (!a || m === mode) return;
   a.set_mode(m, auto).then(p => { if (p && !auto) core.call("settings_save", { patch: { ui: { hud_mode: m, hud_x: p[0], hud_y: p[1] } } }).catch(() => {}); }).catch(() => {});
@@ -2239,7 +2267,7 @@ const featuresSet = (f) => { gamesFeature = !(f && f.games === false); padCheck(
 let padFailUntil = 0;
 window.padFail = (t) => { padFailUntil = Date.now() + 12000; health(t, true); };
 // значок пульта у виджета убран (владелец 16.11: «иконок стало много») — пульт открыт: подсвечен блокнот
-window.padMark = (on, m) => { padOn = !!on; const play = !!on && m === "play"; $("b-pad").classList.toggle("on", !!on && !play); $("b-play").classList.toggle("on", play);
+window.padMark = (on, m) => { padOn = !!on; padMode = on ? String(m || "notes") : ""; const play = !!on && m === "play"; $("b-pad").classList.toggle("on", !!on && !play); $("b-play").classList.toggle("on", play);
   $("corner").classList.toggle("pinned", !!on); };
 $("b-tray").onclick = () => { const a = api(); if (!a || !a.to_tray) return; a.to_tray();
   core.call("settings_save", { patch: { ui: { hud_tray: true } } }).catch(() => {}); };

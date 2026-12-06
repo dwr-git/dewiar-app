@@ -218,6 +218,33 @@ def auto_due(s, available, idle, state="idle", busy=False, tasks_running=False, 
     return not tasks_running or idle >= 3 * AUTO_IDLE
 
 
+WANT = "install.want"          # №1349: просьба поставить скачанное — для интерфейса без окон (ui/app.py nowin_updates)
+
+
+def want_install(state_dir, available):
+    """Попросить интерфейс поставить скачанное обновление (№1349, 06.12: Windows без окон — WebView2 нет или виджет дважды
+    не загрузился; студия в браузере, плашки «Доступна версия…» нет, и Dewiar 1.1.9 неделю не мог обновиться). Окна есть —
+    ставит виджет по событию update_auto; окон нет — интерфейс видит этот файл и ставит сам. -> True, если записали."""
+    if not available or not available.get("path"):
+        return False
+    try:
+        d = Path(state_dir) / "updates"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / WANT).write_text(json.dumps({"version": available.get("version"), "path": available.get("path"),
+                                          "ts": time.time()}), encoding="utf-8")
+        return True
+    except OSError:
+        return False
+
+
+def nowin(state_dir):
+    """Интерфейс работает без окон (ui/app.py nowin_mark: WebView2 нет или виджет не загрузился)? -> True/False."""
+    try:
+        return (Path(state_dir) / "ui.nowin").is_file()
+    except OSError:
+        return False
+
+
 def vtuple(v):
     """«0.10.11» -> (0, 10, 11): версии сравниваем числами, а не строками («0.9» < «0.10»)."""
     return tuple(int(x) for x in re.findall(r"\d+", str(v or "0")))

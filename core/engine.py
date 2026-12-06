@@ -65,6 +65,7 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
             xray.setup(STATE_DIR, on=self.s.get("llm", "xray") is not False)
             xray.instrument(self)                          # быстрые команды — путь хода в «Рентгене»
             xray.on_finish(self.qual_note)                 # шаг 4 «Качества»: замер по «где думает» — в пульс
+            xray.on_finish(self.dom_note)                  # 06.12: «куда вопрос» — сколько ходов укладывается в одно направление
         except Exception:  # noqa: BLE001
             logging.getLogger("dewiar").debug("рентген", exc_info=True)
         personas.look_pref = lambda: self.s.get("looks") or {}      # образы: выбор человека — в настройках

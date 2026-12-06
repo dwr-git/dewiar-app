@@ -22,13 +22,14 @@
   const tab = document.createElement("button");
   tab.id = "pt-tab"; tab.className = "tab pt"; tab.type = "button"; tab.setAttribute("role", "tab"); tab.setAttribute("aria-selected", "false");
   tab.title = "Пульт — чем Лира занята прямо сейчас";
-  tab.innerHTML = '<i class="pt-dot" aria-hidden="true"></i><span>Пульт</span>';
+  // настройки — прямо на вкладке (владелец 06.12: «„Лира на связи“ — нефункционально… настройки появлялись бы прямо в кнопке
+  // „Пульт“ — чище экран, не теряем целую полосу»): значок у открытого пульта, как «×» у открытой заметки; состояние — точка
+  tab.innerHTML = '<i class="pt-dot" aria-hidden="true"></i><span>Пульт</span><span class="pt-gear" id="pu-gear" role="button" tabindex="0" title="Что показывать на пульте" aria-label="Что показывать на пульте" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></span>';
   el("#top").insertBefore(tab, el("#tabs"));
   const box = document.createElement("section");
   box.id = "pult"; box.setAttribute("aria-label", "Пульт Лиры");
   box.innerHTML = `
-    <div class="pu-head"><p class="pu-st" aria-live="polite"><i class="pu-orb" aria-hidden="true"></i><b id="pu-who">Лира</b><span id="pu-what">на связи</span></p>
-      <button class="ib" id="pu-gear" type="button" title="Что показывать на пульте" aria-label="Что показывать на пульте" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button></div>
+    <p class="pu-sr" id="pu-live" aria-live="polite"></p>
     <div class="pu-lead" id="pu-lead" hidden></div>
     <div class="pu-stage" id="pu-stage">
       <svg id="pu-sky" aria-label="Циферблат дня: прошедшее слева, впереди справа"></svg>
@@ -36,8 +37,10 @@
       <div class="pu-feed" id="pu-feed" hidden></div>
       <div id="pu-names"></div>
       <article class="pu-q" id="pu-q" hidden><p id="pu-qt"></p><ol id="pu-steps"></ol></article>
+      <div class="pu-map" id="pu-map" hidden></div>
       <p class="pu-empty" id="pu-empty" hidden></p>
     </div>
+    <article class="pu-task" id="pu-task" hidden></article>
     <div class="pu-cards" id="pu-cards"></div>
     <div class="pu-pop" id="pu-pop" role="dialog" aria-label="Что показывать на пульте" hidden></div>
     <div class="pu-ob" id="pu-ob" role="dialog" aria-labelledby="pu-ob-h" hidden>
@@ -161,6 +164,109 @@
     head();
     if (PU.active) draw(); else live();                 // и круг: свет «думает» и центр — сразу, а не через минуту (05.12)
   });
+  /* Лира 2, глубокая дорожка (06.12, владелец: «рисуется схема задачи, пишется план и подзадачи, ведётся дневник статуса —
+     готов ждать и 20 минут»): идущая фоновая задача — карточкой на Пульте: что делает, план с отметками, сколько идёт.
+     Данные — событие task (TaskManager._emit → public(): status_ru, todos). Задача кончилась — карточка уходит. */
+  PU.tasks = {};
+  const TK_MARK = { done: "ok", in_progress: "run", pending: "", blocked: "err", failed: "err", skipped: "" };
+  /* Карта задачи (владелец 06.12: «как в фантастических фильмах… визуализация блоков и сигналов»): пока идёт задача, вместо
+     циферблата — тёмный экран с платой: шаги плана — узлы на дорожках, по пройденным дорожкам бегут сигналы, текущий узел
+     дышит и крутит кольцо, впереди — тусклые узлы; сверху — что за задача, живой таймер и «3 из 7», снизу — «сейчас: …».
+     Только настоящее: узлы — пункты плана задачи (todos), отметки — их статусы. Меньше движения — «спокойно» и reduced-motion. */
+  const svgT = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+  function taskMap(t, W, H) {
+    const todos = (Array.isArray(t.todos) ? t.todos : []).slice(0, 24);
+    const doneN = todos.filter(x => x.status === "done").length;
+    let shown = todos, hidden = 0;
+    if (todos.length > 7) {                               // длинный план: сделанное в начале — одним узлом «+N сделано»
+      const cur = Math.max(0, todos.findIndex(x => x.status !== "done"));
+      hidden = Math.max(0, Math.min(cur - 1, todos.length - 7));
+      shown = hidden ? [{ text: `ещё ${hidden} сделано`, status: "done", fold: true }].concat(todos.slice(hidden, hidden + 6)) : todos.slice(0, 7);
+    }
+    const n = Math.max(1, shown.length), top = 104, bot = 88;
+    const step = n > 1 ? Math.min(72, (H - top - bot) / (n - 1)) : 0;
+    const y0 = n > 1 ? top + Math.max(0, ((H - top - bot) - step * (n - 1)) / 2) : (top + H - bot) / 2;
+    const xs = [W * 0.15, W * 0.25];                     // хребет слева, лёгкий зигзаг; подписи — справа, во всю ширину
+    const pts = shown.map((x, i) => [xs[i % 2], y0 + i * step]);
+    const curI = shown.findIndex(x => x.status === "in_progress") >= 0 ? shown.findIndex(x => x.status === "in_progress") : shown.findIndex(x => x.status !== "done");
+    const trace = (a, b) => { const my = (a[1] + b[1]) / 2; return `M${a[0]},${a[1]} V${my} H${b[0]} V${b[1]}`; };
+    const labX = W * 0.25 + 26, labN = Math.max(18, Math.floor((W - labX - 14) / 6.6));
+    const calmM = calm();
+    let defs = `<defs><radialGradient id="tm-bg" cx="50%" cy="35%" r="80%"><stop offset="0" style="stop-color:var(--tm-bg1)"/><stop offset=".6" style="stop-color:var(--tm-bg2)"/><stop offset="1" style="stop-color:var(--tm-bg3)"/></radialGradient>
+      <pattern id="tm-grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".9" style="fill:var(--tm-sig)" fill-opacity=".12"/></pattern>
+      <linearGradient id="tm-scan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--tm-sig)" stop-opacity="0"/><stop offset=".5" style="stop-color:var(--tm-sig)" stop-opacity=".16"/><stop offset="1" style="stop-color:var(--tm-sig)" stop-opacity="0"/></linearGradient>
+      <filter id="tm-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+    let g = `<rect width="${W}" height="${H}" style="fill:var(--tm-bg3)"/><rect class="tm-grid" width="${W}" height="${H}" fill="url(#tm-grid)"/>`;   // ровный фон, без градиента
+    if (!calmM) g += `<rect class="tm-scan" x="0" y="-60" width="${W}" height="60" fill="url(#tm-scan)"><animate attributeName="y" from="-60" to="${H}" dur="6s" repeatCount="indefinite"/></rect>`;
+    // дорожки: пройденные — светлые с сигналами, впереди — пунктир
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const d = trace(pts[i], pts[i + 1]), lit = curI < 0 || i < curI, into = i + 1 === curI;
+      g += `<path d="${d}" fill="none" style="stroke:var(--tm-${lit ? "sig" : "dim"})" stroke-opacity="${lit ? .55 : .5}" stroke-width="${lit ? 1.6 : 1.2}" ${lit ? "" : 'stroke-dasharray="3 5"'} stroke-linejoin="round"/>`;
+      if (lit && !calmM)                                  // по пройденному течёт поток — живо и без свечения (и в светлой)
+        g += `<path d="${d}" fill="none" style="stroke:var(--tm-sig)" stroke-width="2" stroke-linecap="round" stroke-dasharray="1.5 10" stroke-opacity=".9"><animate attributeName="stroke-dashoffset" from="23" to="0" dur="1.1s" repeatCount="indefinite"/></path>`;
+      if ((lit || into) && !calmM) {
+        const col = into ? "var(--tm-hot)" : "var(--tm-sig)", dur = into ? 1.4 : 2.6;
+        g += `<circle r="${into ? 3.2 : 2.2}" style="fill:${col}" filter="url(#tm-glow)"><animateMotion dur="${dur}s" repeatCount="indefinite" path="${d}" begin="${(i * .37) % 2}s"/></circle>`;
+      }
+    }
+    if (pts.length) {                                     // ввод: от заголовка к первому узлу
+      const d0 = `M${pts[0][0]},${top - 18} V${pts[0][1]}`;
+      g += `<path d="${d0}" style="stroke:var(--tm-sig)" stroke-opacity=".5" stroke-width="1.4"/>`
+        + (calmM ? "" : `<circle r="2.2" style="fill:var(--tm-sig)" filter="url(#tm-glow)"><animateMotion dur="1.8s" repeatCount="indefinite" path="${d0}"/></circle>`);
+    }
+    if (curI >= 0 && pts[curI] && !calmM) {               // волны от текущего шага
+      const [cx, cy] = pts[curI];
+      g += [0, 1, 2].map(k => `<circle cx="${cx}" cy="${cy}" r="12" fill="none" style="stroke:var(--tm-cur)" stroke-width="1"><animate attributeName="r" values="12;46" dur="3s" begin="${k}s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values=".5;0" dur="3s" begin="${k}s" repeatCount="indefinite"/></circle>`).join("");
+    }
+    // узлы
+    shown.forEach((x, i) => {
+      const [cx, cy] = pts[i], cur = i === curI, done = x.status === "done", err = x.status === "blocked" || x.status === "failed";
+      const r = cur ? 11 : 8, col = `var(--tm-${err ? "err" : done ? "done" : cur ? "cur" : "dim"})`;
+      const hex = [0, 1, 2, 3, 4, 5].map(k => { const a = Math.PI / 3 * k + Math.PI / 6; return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`; }).join(" ");
+      if (cur) g += `<circle cx="${cx}" cy="${cy}" r="${r + 9}" fill="none" style="stroke:var(--tm-cur)" stroke-opacity=".7" stroke-width="1.3" stroke-dasharray="4 6">${calmM ? "" : `<animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="360 ${cx} ${cy}" dur="5s" repeatCount="indefinite"/>`}</circle>`
+        + `<circle cx="${cx}" cy="${cy}" r="${r + 4}" style="fill:var(--tm-cur)" fill-opacity=".18">${calmM ? "" : `<animate attributeName="r" values="${r + 3};${r + 8};${r + 3}" dur="1.8s" repeatCount="indefinite"/><animate attributeName="fill-opacity" values=".25;.05;.25" dur="1.8s" repeatCount="indefinite"/>`}</circle>`;
+      g += `<polygon points="${hex}" style="fill:${done || cur ? col : "var(--tm-hole)"};stroke:${col}" fill-opacity="${done ? .9 : cur ? .95 : 1}" stroke-width="1.4" ${done || cur ? 'filter="url(#tm-glow)"' : ""}/>`;
+      if (done) g += `<path d="M${cx - 3.6},${cy + .2} l2.4,2.4 l4.6,-4.8" fill="none" style="stroke:var(--tm-check)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`;
+      g += `<path d="M${cx + r + 3},${cy} H${labX - 8}" style="stroke:${col}" stroke-opacity="${done || cur ? .45 : .25}" stroke-width="1"/>`
+        + `<text x="${labX}" y="${cy + 4}" class="tm-l${cur ? " cur" : done ? " done" : ""}">${esc(svgT(x.text, cur ? labN - 2 : labN))}</text>`;
+    });
+    if (!shown.length || !todos.length) {                   // плана ещё нет: ядро с орбитами — «составляю план»
+      const cx = W / 2, cy = H / 2 + 6;
+      g += `<circle cx="${cx}" cy="${cy}" r="14" style="fill:var(--tm-cur)" filter="url(#tm-glow)"/>` + [34, 54, 76].map((rr, k) => `<g><circle cx="${cx}" cy="${cy}" r="${rr}" fill="none" style="stroke:var(--tm-sig)" stroke-opacity=".18"/><circle cx="${cx + rr}" cy="${cy}" r="${3 - k * .6}" style="fill:var(--tm-sig)" filter="url(#tm-glow)"/>${calmM ? "" : `<animateTransform attributeName="transform" type="rotate" from="${k * 120} ${cx} ${cy}" to="${k * 120 + (k % 2 ? -360 : 360)} ${cx} ${cy}" dur="${5 + k * 3}s" repeatCount="indefinite"/>`}</g>`).join("");
+    }
+    return { svg: `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Карта задачи">${defs}${g}</svg>`, doneN, total: todos.length, cur: todos.find(x => x.status === "in_progress") || todos.find(x => x.status !== "done") };
+  }
+  const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60;
+    return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(ss).padStart(2, "0"); };
+  function taskLive() {
+    return Object.values(PU.tasks).filter(t => ["running", "waiting", "paused"].includes(t.status))
+      .sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || "")));
+  }
+  function taskDraw() {
+    const card = el("#pu-task"), map = el("#pu-map"); if (!card || !map) return;
+    const live = taskLive(), t = live[0];
+    card.hidden = true;                                    // всё — на карте в окне Пульта
+    box.classList.toggle("tasking", !!t);
+    map.hidden = !t;
+    if (!t) { map.innerHTML = ""; return; }
+    const st = el("#pu-stage").getBoundingClientRect();
+    const W = Math.max(280, Math.round(st.width || 400)), H = Math.max(260, Math.round(st.height || 360));
+    const m = taskMap(t, W, H);
+    const t0 = Date.parse(t.created || "") || Date.now();
+    map.innerHTML = m.svg + `<div class="tm-top"><p class="tm-k"><i aria-hidden="true"></i>Задача · ${esc(t.status_ru || t.status)}${live.length > 1 ? " · ещё " + (live.length - 1) : ""}</p>
+        <b class="tm-title">${esc(svgT(t.title || "Задача", 60))}</b>
+        <p class="tm-meta"><span class="tm-clock" data-t0="${t0}">${mmss(Date.now() - t0)}</span>${m.total ? `<span>${m.doneN} из ${m.total}</span>` : ""}</p></div>
+      <div class="tm-bot"><p class="tm-now">${m.cur ? "Сейчас: " + esc(svgT(m.cur.text, 70)) : t.status === "waiting" ? "Ждёт вашего ответа" : "Составляю план…"}</p>
+        <button type="button" class="tm-go" data-go="tasks">Журнал задачи</button></div>`;
+  }
+  setInterval(() => { const c = document.querySelector("#pu-map .tm-clock"); if (c && !el("#pu-map").hidden) c.textContent = mmss(Date.now() - (+c.dataset.t0 || Date.now())); }, 1000);
+  core.on("task", (e) => {
+    const t = e && e.task; if (!t || !t.id) return;
+    PU.tasks[t.id] = t;
+    taskDraw();
+    if (["running"].includes(t.status) && !PU.active && cfg().auto) live();
+  });
+  setInterval(() => { if (PU.active && Object.keys(PU.tasks).length) taskDraw(); }, 30000);
   core.on("diary", () => { if (PU.active) load(); else PU.at = 0; });
   // Jira: задачу закрыли — точка на круге сразу (26.11); владелец 26.11: «событие проходит слишком незаметно» — свежее
   // ещё и карточкой сверху «Пульта» и строкой над листом (дышит точка на вкладке), пока не открыли или не прошёл час
@@ -195,9 +301,10 @@
 
   /* ---------- рисование ---------- */
   const WHAT = { thinking: "думает над вопросом", speaking: "отвечает", listening: "слушает", muted: "микрофон выключен", idle: "на связи" };
-  function head() {
-    el("#pu-who").textContent = PU.who;
-    el("#pu-what").textContent = WHAT[PU.state] || WHAT.idle;
+  function head() {                                  // полосы «Лира · на связи» больше нет: состояние — точка и подсказка вкладки
+    const what = `${PU.who} ${WHAT[PU.state] || WHAT.idle}`;
+    if (el("#pu-live").textContent !== what) el("#pu-live").textContent = what;
+    tab.title = `Пульт — ${what}`;
     box.dataset.st = PU.state;
   }
   const busy = () => PU.state === "thinking" || PU.state === "speaking";
@@ -279,8 +386,16 @@
       const past = ev.filter(x => x.ts <= now).reverse().slice(0, 5);
       f.innerHTML = `<p class="pu-k">Сегодня</p>` + (past.length ? `<ul>${past.map(x => `<li><button type="button" data-go="${esc(goOf(x))}"><time>${esc(hhmm(x.ts))}</time><i class="${x.k}"></i><span>${esc(x.t)}</span></button></li>`).join("")}</ul>`
         : quiet());
+      fitFeed(f);
     }
     el("#pu-empty").hidden = true;
+  }
+  // лента — только целыми строками (владелец 06.12: «самая нижняя новость обрезается»): что не влезло целиком — прячем
+  function fitFeed(f) {
+    const ul = f.querySelector("ul"); if (!ul) return;
+    const li = [...ul.children]; li.forEach(x => { x.hidden = false; });
+    const bottom = f.getBoundingClientRect().bottom;
+    for (let i = li.length - 1; i > 0 && li[i].getBoundingClientRect().bottom > bottom + 0.5; i--) li[i].hidden = true;
   }
   // тихо — вместо пустой ленты одна находка Радара с «Сутью от Лиры»; нет и её — как раньше
   function quiet() {
@@ -401,7 +516,9 @@
     document.body.classList.toggle("pu-calm", calm());
     draw();
   }
-  el("#pu-gear").onclick = (e) => { e.stopPropagation(); pop(); };
+  const gear = (e) => { e.stopPropagation(); e.preventDefault(); if (!PU.active) enter(false); pop(); };
+  el("#pu-gear").onclick = gear;
+  el("#pu-gear").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") gear(e); });
   el("#pu-pop").addEventListener("change", (e) => { const k = e.target.dataset.o; if (k) setCfg({ [k]: e.target.checked }); });
   el("#pu-pop").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;

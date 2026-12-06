@@ -556,6 +556,23 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 if talk_lean.talk_turn(ask_core(text), self.history, _mods.wanted(ask_core(text))) and not self._plugin_hint(text):
                     specs, turn.lean = talk_lean.lean_specs(specs), True
                     log.info("🍃 Просто разговор — подсказка без правил действий (%d действия)", len(specs))
+            turn.expert, turn.expert_state = None, ""
+            if specs and not turn.lean and self.s.get("llm", "expert") is True and not getattr(turn, "via_job", False) \
+                    and not getattr(turn, "raw", False) and not images:
+                # План 06.12, этап 1 (docs/CORE2.md): «куда вопрос» → эксперт: слова дали одно направление — модель видит только
+                # его действия (и more_tools — выход ко всему), правила — только к ним; надёжно модель выбирает из 4–10, а не из 80
+                import domains as _dom
+                ex_ = _dom.expert_of(ask_core(text))
+                sub_ = _dom.narrow(specs, ex_) if ex_ else None
+                if ex_ and sub_ is None and ex_ in {g["id"] for g in __import__("modules").PACKS}:
+                    # пачка направления не попала в ход по словам («почисти Загрузки» — слов задач нет) — берём её явно
+                    turn.packs = set(getattr(turn, "packs", None) or ()) | {ex_}
+                    sub_ = _dom.narrow(self.toolbox.specs(slim_text, keep=turn.packs), ex_)
+                if sub_:
+                    log.info("🎯 Эксперт «%s»: %d действий вместо %d", ex_, len(sub_), len(specs))
+                    specs, turn.expert = sub_, ex_
+                if ex_:                                    # настоящее состояние направления — к вопросу (видеть, а не догадываться);
+                    turn.expert_state = _dom.state_line(self, ex_)   # и без своих действий: «почта не подключена» — это и есть ответ
             mode = (self.s.get("llm", "tools_modes") or {}).get(self._tools_key(prof))
             if mode in ("native", "prompt"):
                 prof = dict(prof, tools_mode=mode)
@@ -593,10 +610,12 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             recalled = ""
             try:
                 if not self._kb_persona_quiet(text):     # отзыв 19.11: у «знатока книги» заметки человека не подмешиваем
-                    recalled = self.recall.context(text.split("\n\nВложения:")[0])
+                    recalled = self.recall.context(text.split("\n\nВложения:")[0], past=self.s.get("llm", "recall_past") or "ask")
             except Exception as e:  # noqa: BLE001
                 log.info("Поиск по записям: %s", e)
             ctx = [self._turn_context(text)] + ([pdelta] if pdelta else []) + [n.strip() for n in notes]   # меняющееся — в справку к вопросу, подсказка остаётся прежней
+            if getattr(turn, "expert_state", ""):
+                ctx.append(turn.expert_state)          # эксперт: настоящее состояние направления (domains.state_line)
             turn.read = read_mode(text, getattr(turn, "typed", False))
             if turn.read:
                 ctx.append(READ_HINT)                  # длинный разбор — для чтения: подзаголовки, жирное, списки
@@ -1377,6 +1396,13 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     self._rule_names = spec_names(specs)
                     system = self._system(True, personal=not pmsg)
                     log.info("🧰 Из разговора — к делу: полная подсказка и действия (%s)", ", ".join(sorted(more)))
+                elif more and getattr(turn, "expert", None):   # эксперту не хватило своих — дальше со всеми действиями хода
+                    turn.expert = None
+                    turn.packs = set(getattr(turn, "packs", None) or ()) | (set(more) - {"core"})
+                    specs = self.toolbox.specs(slim_text, keep=turn.packs)
+                    self._rule_names = spec_names(specs)
+                    system = self._system(True, personal=not pmsg)
+                    log.info("🧰 Эксперту не хватило действий — дальше со всеми (%s)", ", ".join(sorted(more)))
                 elif more and specs:                    # модель попросила группу действий — следующий шаг уже с ними
                     turn.packs = set(getattr(turn, "packs", None) or ()) | set(more)
                     specs = self.toolbox.specs(slim_text, keep=turn.packs)

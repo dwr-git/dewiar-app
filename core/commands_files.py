@@ -63,7 +63,7 @@ class FilesCommands:
                     "model": {k: act.get(k) for k in ("name", "kind", "model", "cloud", "title", "economy", "disable_thinking",
                                                       "max_tokens", "temperature") if act.get(k) not in (None, "")},
                     "base_host": (act.get("base_url") or "").split("/")[2] if "://" in (act.get("base_url") or "") else "",
-                    "switches": {k: llm_.get(k) for k in ("talk_lean", "lean_prompt", "ledger", "scene", "xray", "think_auto")},
+                    "switches": {k: llm_.get(k) for k in ("talk_lean", "lean_prompt", "ledger", "scene", "xray", "think_auto", "recall_past", "expert")},
                     "tools_slim": (self.s.get("tools") or {}).get("slim", True), "history_turns": len(getattr(self, "history", []) or [])}
             folder = self.workspace.root / "Рентген"
             path = xray.export(str(a.get("id") or ""), folder, meta)
@@ -185,6 +185,16 @@ class FilesCommands:
             return dict(moved, path=str(self.workspace.root)) if moved else str(self.workspace.root)
         if cmd == "update_status":
             return self.updater.public()
+        if cmd == "update_install":
+            # №1349: студия в браузере (окон нет) — «Обновить» ставит интерфейс без окон по файлу-просьбе
+            import updater as U
+            a = self.updater.available
+            if not a or not a.get("path"):
+                return {"ok": False, "error": "скачанного обновления нет — сначала «Проверить»"}
+            if not U.nowin(self.updater.dir.parent):
+                return {"ok": False, "error": "нажмите «Обновить» в окне студии или плашку «Доступна версия…» в виджете"}
+            U.want_install(self.updater.dir.parent, a)
+            return {"ok": True, "started": True}
         if cmd == "self_check":
             return self.self_check()
         if cmd == "update_check":

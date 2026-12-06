@@ -538,6 +538,7 @@
   "tools",
   "tricks",
   "update_check",
+  "update_install",
   "update_status",
   "vault_delete",
   "vault_list",
@@ -934,11 +935,15 @@
    "title": "Руководство"
   },
   "app_update": {
-   "description": "Проверить обновления Dewiar на этом компьютере прямо сейчас: «проверь обновления», «есть новая версия?», «обновись». Ставит обновление человек — нажатием в виджете.",
+   "description": "Обновления Dewiar на этом компьютере: «проверь обновления», «есть новая версия?» — проверить; «обнови», «обновись», «поставь обновление» — install=true: скачанная новая версия ставится сразу (программа перезапустится сама).",
    "fn": "t_app_update",
    "level": "safe",
    "parameters": {
-    "properties": {},
+    "properties": {
+     "install": {
+      "type": "boolean"
+     }
+    },
     "required": [],
     "type": "object"
    },

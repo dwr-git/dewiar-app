@@ -38,9 +38,10 @@
   const tab = document.createElement("button");
   tab.id = "sc-tab"; tab.className = "tab sc"; tab.type = "button"; tab.setAttribute("role", "tab"); tab.setAttribute("aria-selected", "false");
   tab.title = "Образы — частицы под музыку, для покоя, дыхания и игры"; tab.setAttribute("aria-label", "Образы");
-  // созвездие: три точки и искра — тем же тонким штрихом, что облачко и остальные значки блокнота
-  tab.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 3.5l1.1 3 3 1.1-3 1.1-1.1 3-1.1-3-3-1.1 3-1.1z"/>'
-    + '<circle cx="6.5" cy="9" r="1.3"/><circle cx="9" cy="17.5" r="1.6"/><circle cx="17.5" cy="16" r="1.2"/><path d="M7.6 10.1 8.6 16M10.6 17.3l5.7-1.1" opacity=".55"/></svg>';
+  // орбита — ядро, кольцо и спутник одним тонким контуром, как облачко рядом (владелец 06.12: «иконка „образы“ не очень
+  // подходит… нравится, как выглядит иконка флешки рядом»; из семи вариантов выбрал «3 · Орбита»)
+  tab.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.8a8.2 8.2 0 1 1-7.3 4.5"/>'
+    + '<circle cx="6.6" cy="5.6" r="1.4"/></svg>';
   const after = el("#cl-tab") || el("#pt-tab");
   el("#top").insertBefore(tab, after ? after.nextSibling : el("#tabs"));
 

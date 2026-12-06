@@ -829,5 +829,7 @@
  "ledger.failed": "Didn't work: {list}.",
  "mem.saved": "Saved to memory: “{f}”.",
  "ask.transit_fix": "CHECK: you named a route or a time (“{x}”) without finding anything — that is made up. Look it up: web_search (from where to where, city, kind of transport) or route, and answer only from what you found, adding that the timetable is best checked in the carrier's app. Nothing found — say so honestly, without numbers or times. Do not repeat what you made up.",
- "ask.looked_fix": "CHECK: you said “{x}”, but nothing was looked up or checked this turn — that is not true. If it can be found out, do it now (notes — find_notes, reminders — list_reminders, a calculation — calc, the internet — web_search) and answer from what you found. If not — honestly say you don't know, without “I checked / found”. Do not repeat what was already said."
+ "ask.looked_fix": "CHECK: you said “{x}”, but nothing was looked up or checked this turn — that is not true. If it can be found out, do it now (notes — find_notes, reminders — list_reminders, a calculation — calc, the internet — web_search) and answer from what you found. If not — honestly say you don't know, without “I checked / found”. Do not repeat what was already said.",
+ "talk.lang.en": "The user is speaking English — answer in English, in simple conversational language (unless they ask for Russian).",
+ "talk.lang.other": "The user is writing in another language — answer in the same language as the question, in simple conversational language (unless they ask otherwise)."
 }

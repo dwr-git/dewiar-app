@@ -17,7 +17,7 @@ def ok(c, m):
 
 tmp = Path(tempfile.mkdtemp()); www = tmp / "www"
 shutil.copytree(ROOT / "android/assets/www", www)
-for f in ("entities.js", "rich.js", "skins.js", "skins.css", "speechnorm.js"):
+for f in ("entities.js", "rich.js", "skins.js", "skins.css", "speechnorm.js", "i18n.data.js", "i18n.js"):
     if (ROOT / "ui/assets" / f).exists():
         shutil.copy(ROOT / "ui/assets" / f, www / f)
 shutil.copytree(ROOT / "ui/assets/live", www / "live", dirs_exist_ok=True)

@@ -110,6 +110,8 @@ body.radio-on #state.idle { display: none; }      /* в покое вместо 
 #orb { width: 100%; height: 100%; display: block; transform-origin: 50% 50%; }
 #orbwrap.tap { transform: scale(.97); transition: transform .15s; }
 #orbwrap { transition: opacity .35s ease; } body.holo-on #orbwrap { opacity: 0; }   /* «Лира показывает» (holo.js): портрет стал экраном с образом */
+/* орбита идущей задачи в кружке (25-taskorb.js; рисует и оформляет ui/assets/taskorb.js — общий с виджетом): лицо уходит */
+#orbwrap #orb { transition: opacity .35s ease; } #orbwrap.tasking #orb { opacity: 0; }
 body.holo-on #top .ib svg { stroke: #fff; } body.holo-on #top .ib { color: #fff; }       /* значки сверху — светлые на экране */
 /* «Говорю · Стоп» на крае экрана — капсулой, как «Лира · Стоп» в виджете (владелец 29.11: третий «плоховато») */
 body.holo-pill #statebar { background: rgb(255 255 255 / 7%) !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);

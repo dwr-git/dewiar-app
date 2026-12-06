@@ -217,9 +217,19 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
             got = self._inbox_files(d, files)
             if got:
                 data["files"] = got
+        sks = None if parent or project else self._skills()
+        sk = sks.for_task(f"{title} {goal}") if sks else None
+        if sk:                                             # навык-сценарий (06.12): свой план и свои инструменты сразу
+            data["skill"] = sk["name"]
         t = Task(d, data)
         t.save()
         self.tasks[tid] = t
+        if sk:
+            if sk.get("plan"):
+                self._todo_update(t, {"items": [{"text": x} for x in sk["plan"]]})
+            t.journal(f"🧭 Навык «{sk['name']}»: " + (f"план из {len(sk['plan'])} шагов" if sk.get("plan") else "без готового плана")
+                      + (", инструменты: " + ", ".join(sk["tools"]) if sk.get("tools") else ""))
+            t.save()
         if start:
             self.start(tid)
         return t
