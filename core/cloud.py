@@ -380,6 +380,12 @@ class Cloud:
             img = {"gen": bool(im.get("gen")), "edit": bool(im.get("edit"))}
             if img != (self.s.get("cloud", "img") or {}):
                 self.s.update({"cloud": {"img": img}})
+                cb = getattr(self, "on_img", None)          # 1.1.49: облако научилось рисовать — поставить «Фото» (engine)
+                if cb:
+                    try:
+                        cb(img)
+                    except Exception:  # noqa: BLE001
+                        log.exception("облако: картинки")
         self.emit("cloud", **self.status())
         newly = (info.get("empty") and not prev.get("empty")) or (info.get("low") and not prev.get("low") and not info.get("empty"))
         if prev and newly and self.on_low and self.s.get("llm", "active") == PROFILE_ID:

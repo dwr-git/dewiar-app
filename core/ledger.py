@@ -98,7 +98,15 @@ def parse(raw):
         v = json.loads(m.group(0)).get("unbacked") or []
     except (ValueError, AttributeError):
         return []
-    return [str(x).strip()[:160] for x in v if str(x).strip()][:3]
+    return [c for c in (_claim(x) for x in v) if c][:3]
+
+
+def _claim(x):
+    """Утверждение — как часть фразы человеку: модель-проверка пишет «Утверждение о том, что фото готово…» (владелец 07.12:
+    «Поправлюсь: на самом деле это не сделано — Утверждение о том, что фото готово…») -> «фото готово…»."""
+    t = re.sub(r"^(?:утверждени[ея]|заявлени[ея]|фраза|слова)\s+(?:о\s+том,?\s*)?(?:что\s+)?", "", str(x).strip(), flags=re.I)
+    t = t.strip(" .\"").strip()[:160]
+    return (t[0].lower() + t[1:]) if len(t) > 1 and not t[:2].isupper() else t
 
 
 # Стенд В 26.11 (sit_come_back): «Бюджет — 40 тысяч на двоих. Продолжим?» — вопрос лишь по знаку «?», и «Каркас хода» молчал,
@@ -133,6 +141,7 @@ _FAMILY = (
     (r"добавил", {"money_add", "remember", "save_note", "update_note", "suggest_idea", "set_reminder", "client_note", "plugin_enable"}),
     (r"создал", {"save_note", "lab_write", "site_create", "plugin_create", "create_skill", "write_file", "start_task"}),
     (r"позвонил|звоню|набрал", {"close_call"}),
+    (r"нарисовал|сгенерировал|переделал|перерисовал", {"photo", "art_draw", "art_photo"}),
     (r"распечатал|отправил[аи]?\s+на\s+(?:печать|принтер)|напечатал", {"print_file"}),
 )
 

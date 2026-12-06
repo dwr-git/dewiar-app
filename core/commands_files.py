@@ -115,7 +115,28 @@ class FilesCommands:
                     prev = ""
                 out.append({"title": str(w.get("title", "")), "kind": w.get("kind", "picture"), "at": str(w.get("at", "")),
                             "page": "Рисунки/" + str(w.get("page")), "preview": prev})
-            return {"items": out, "folder": str(d)}
+            # «Фото» (1.1.49; владелец 07.12: «сказала, что сохранила в Рисунках, а там только из Художника»): нарисованное и
+            # переделанное генератором — Рисунки/Фото (и PNG прямо в «Рисунках» из 1.1.48) — рядом, открываются картинкой
+            known = {str(w.get("file", "")) for w in works if isinstance(w, dict)}
+            from datetime import datetime as _dt
+            from PIL import Image as _Im
+            import io as _io
+            for f in sorted([*d.glob("*.png"), *(d / "Фото").glob("*.png")], key=lambda f: -f.stat().st_mtime)[:int(a.get("limit") or 60)]:
+                if f.parent == d and f.name in known:
+                    continue
+                try:
+                    with _Im.open(f) as im:
+                        im = im.convert("RGB")
+                        im.thumbnail((360, 360))
+                        b = _io.BytesIO()
+                        im.save(b, "JPEG", quality=82)
+                    prev = "data:image/jpeg;base64," + base64.b64encode(b.getvalue()).decode()
+                except (OSError, ValueError):
+                    continue
+                out.append({"title": f.stem, "kind": "photo", "at": _dt.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds"),
+                            "page": f.relative_to(d.parent).as_posix(), "preview": prev})
+            out.sort(key=lambda x: x.get("at", ""), reverse=True)
+            return {"items": out[:int(a.get("limit") or 60)], "folder": str(d)}
         if cmd == "ws_open":
             from tools import launch
             import export as X

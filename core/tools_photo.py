@@ -25,6 +25,20 @@ ASPECTS = {"1:1": (1024, 1024), "16:9": (1344, 768), "9:16": (768, 1344), "4:3":
 CYR = re.compile(r"[а-яё]", re.I)
 IMG_EXT = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".heic")
 SIDE = 1024                          # фото уходят в облако не больше 1024 по длинной стороне — быстрее и надёжнее по сети
+FRESH = 30 * 60                      # «последняя картинка» для правки без вложения — нарисованная не раньше получаса назад
+LAST = {}                            # {"ts", "path"} — последняя картинка, что нарисовала или переделала Лира (на процесс)
+
+# Владелец 07.12, 00:4x: картинка уже на экране, «сделай в полный рост, а платье — зелёным» — фото не приложено, и Лира
+# ничего не вызвала, а сказала «сделала». Владелец 07.12, 00:52: «Сгенерируй фото … девушки в зелёном платье» — «Готово, фото
+# на экране» без единого действия. Просьба нарисовать (или поправить только что нарисованное) — гарантия программы, не модели
+_MAKE = re.compile(r"(?<![а-яё])(?:нарисуй|нарисовать|сгенерируй|сгенерировать|сгенерь|создай|создать|сделай|сделать|"
+                   r"изобрази|покажи\s+как\s+выглядит|draw|generate|create|make)(?![а-яё])", re.I)
+_PIC = re.compile(r"(?<![а-яё])(?:фото\w*|фотк\w*|картинк\w*|изображени\w*|рисун\w*|портрет\w*|аватар\w*|обо(?:и|ев)|"
+                  r"постер\w*|иллюстраци\w*|picture|image|photo|portrait)(?![а-яё])", re.I)
+_TUNE = re.compile(r"(?<![а-яё])(?:сделай|сделать|поменяй|поменять|перекрась|перекрасить|измени|изменить|замени|заменить|"
+                   r"убери|убрать|добавь|добавить|надень|одень|переодень|перерисуй|переделай|переделать|поправь|исправь|"
+                   r"пусть|а\s+теперь|теперь)(?![а-яё])", re.I)
+_NOT_PIC = re.compile(r"(?<![а-яё])(?:напомин|будильник|таймер|заметк|музык|песн|письм|сообщени|задач|звонок|позвони)", re.I)
 
 
 def caps(s):
@@ -99,6 +113,34 @@ def _mask_b64(path):
     return base64.b64encode(b.getvalue()).decode()
 
 
+def last_picture(ws, now=None):
+    """Последняя картинка Лиры за полчаса (её только что нарисовали — «сделай платье зелёным» про неё) -> Path или None."""
+    now = time.time() if now is None else now
+    p = LAST.get("path")
+    if p and now - LAST.get("ts", 0) <= FRESH and Path(p).is_file():
+        return Path(p)
+    root = Path(ws.root) if ws is not None else None
+    if root is None or not (root / "Рисунки" / "Фото").is_dir():
+        return None
+    pics = [(f.stat().st_mtime, f) for f in (root / "Рисунки" / "Фото").glob("*.png")]
+    pics = [x for x in pics if now - x[0] <= FRESH]
+    return max(pics)[1] if pics else None
+
+
+def photo_asked(ask, ws=None, now=None):
+    """Просьба нарисовать ("make") или поправить только что нарисованное ("edit") -> op или "".
+    Вопрос («можешь нарисовать?») — не просьба; дела, заметки, музыка — не про картинку."""
+    a = re.sub(r"\s+", " ", str(ask or "").split("\n\nВложения:")[0]).strip()
+    if not a or a.endswith("?") or len(a) < 6 or _NOT_PIC.search(a):
+        return ""
+    if _MAKE.search(a) and _PIC.search(a) or re.search(r"(?<![а-яё])(?:нарисуй|нарисуйте|изобрази|сгенерируй)(?![а-яё])", a, re.I):
+        return "edit" if re.search(r"(?<![а-яё])(?:это|эту|этой|на\s+нём|на\s+ней|её|ее)\s+(?:фото|картинк)", a, re.I) \
+            and last_picture(ws, now) else "make"
+    if _TUNE.search(a) and last_picture(ws, now) is not None:
+        return "edit"
+    return ""
+
+
 def _safe(title):
     t = re.sub(r"[\\/:*?\"<>|\n\r\t]+", " ", str(title or "")).strip()[:60]
     return t or "Фото " + datetime.now().strftime("%d.%m %H-%M")
@@ -124,9 +166,13 @@ def t_photo(a, ctx):
         names = a.get("files") or []
         names = [names] if isinstance(names, str) else list(names)
         found = [_find(ws, n) for n in names[:4]]
+        if not names:                                   # «а платье — зелёным»: правим то, что только что нарисовали
+            last = last_picture(ws)
+            found = [last] if last is not None else []
         miss = [str(n) for n, f in zip(names, found) if f is None]
         if miss or not found:
-            raise ToolError(f"не нашла фото: {', '.join(miss) or 'files пуст'} — возьми путь из «Вложения»")
+            raise ToolError(f"не нашла фото: {', '.join(miss) or 'не приложено и недавних картинок нет'} — возьми путь из «Вложения» "
+                            "или попроси человека приложить фото")
         body["images"] = [_jpeg_b64(f) for f in found]
         if a.get("mask"):
             m = _find(ws, a["mask"])
@@ -147,7 +193,7 @@ def t_photo(a, ctx):
     if not pics:
         raise ToolError("облако ответило без картинки — скажи, что не вышло, и предложи попробовать ещё раз")
     root = Path(ws.ensure() if ws is not None and hasattr(ws, "ensure") else (ws.root if ws is not None else Path.home()))
-    out_dir = root / "Рисунки"
+    out_dir = root / "Рисунки" / "Фото"                 # то же место, что у страницы «Фото» (плёнка там их видит)
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = _safe(a.get("title"))
     saved, items = [], []
@@ -158,7 +204,11 @@ def t_photo(a, ctx):
         while dst.exists():
             dst, n = out_dir / f"{stem}{'' if len(pics) == 1 else f' {i + 1}'} ({n}).png", n + 1
         dst.write_bytes(png)
+        dst.with_suffix(".json").write_text(__import__("json").dumps(
+            {"op": op, "prompt": prompt, "prompt_en": body["prompt"], "at": datetime.now().isoformat(timespec="seconds")},
+            ensure_ascii=False), encoding="utf-8")
         saved.append(dst)
+        LAST.update(ts=time.time(), path=str(dst))
         im = Image.open(io.BytesIO(png))
         items.append({"src": "data:image/jpeg;base64," + _jpeg_b64(im, 512, 82), "full": "data:image/jpeg;base64," + _jpeg_b64(im, 1280, 90),
                       "title": dst.stem, "path": dst.relative_to(root).as_posix()})
@@ -168,5 +218,5 @@ def t_photo(a, ctx):
     secs = time.monotonic() - t0
     rel = ", ".join(f"«{p.relative_to(root).as_posix()}»" for p in saved)
     what = "Переделала фото" if op == "edit" else ("Нарисовала картинку" if len(saved) == 1 else f"Нарисовала картинок: {len(saved)}")
-    return (f"{what} за {secs:.0f} с — уже на экране, сохранено: {rel} (папка ассистента → «Рисунки»). Скажи это одной короткой "
+    return (f"{what} за {secs:.0f} с — уже на экране, сохранено: {rel} (папка ассистента → «Рисунки» → «Фото»). Скажи это одной короткой "
             "фразой; что нарисовано — не описывай подробно, человек видит сам.")

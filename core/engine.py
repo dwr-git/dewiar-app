@@ -390,6 +390,7 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         from cloud import low_text
         self.cloud.on_low = lambda c: self.chat.notify(low_text(c))
         from cloud import gift_month_text
+        self.cloud.on_img = self._photo_auto                # 1.1.49: облако рисует — кабинет «Фото» появляется сам (один раз)
         self.cloud.on_gift = lambda g: self.push(self._g("Подарок месяца"), gift_month_text(g, self._ui_lang()), telegram=False)
         from cloud import paid_text
         self.cloud.on_paid = lambda pl, c: self.push(self._g("Счёт пополнен"), paid_text(pl, c, self._ui_lang()), telegram=False)
@@ -948,6 +949,21 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
             del tl[:-12]
         except Exception:  # noqa: BLE001
             pass
+
+    def _photo_auto(self, img):
+        """Облако Dewiar научилось рисовать (cloud.img.gen) — ставим встроенный плагин «Фото» (его кабинет в студии), один раз:
+        удалил человек — сам не вернётся (владелец 06.12: «генерация изображений — постоянный обязательный компонент»)."""
+        if not (img or {}).get("gen") or self.s.get("cloud", "photo_auto"):
+            return
+        self.s.update({"cloud": {"photo_auto": True}})
+        P = getattr(self, "plugins", None)
+        if P is None or "photo" in (self.s.get("plugins", "on") or {}) or "photo" not in getattr(P, "items", {}):
+            return
+        try:
+            self.command("plugin_install", {"id": "photo"})       # как кнопкой в студии: сервер плагина и страница
+            log.info("🖼 Облако рисует — кабинет «Фото» поставлен")
+        except Exception as e:  # noqa: BLE001
+            log.info("🖼 «Фото» не поставился сам: %s", e)
 
     def show_media(self, items, caption=""):
         """Картинки к рассказу (show_images): сразу в виджет и окно чата (событие media), а к готовому ответу — в ленту

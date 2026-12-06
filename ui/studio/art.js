@@ -4,7 +4,8 @@
 const artEsc = (t) => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function artNav() {
   const b = $('nav button[data-p="art"]'); if (!b) return;
-  b.hidden = !((((S && S.plugins) || {}).on || {}).artist);
+  const on = (((S && S.plugins) || {}).on || {});
+  b.hidden = !(on.artist || on.photo);                                  // и «Фото» (1.1.49): его работы — здесь же
 }
 function artWhen(s) { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }); }
 async function loadArt() {
@@ -12,9 +13,9 @@ async function loadArt() {
   let r = null;
   try { r = await core.call("art_list", { limit: 60 }); } catch (e) { g.innerHTML = `<p class="hint">${artEsc(e.message)}</p>`; return; }
   const items = (r && r.items) || [];
-  g.innerHTML = items.length ? items.map((w, i) => `<button class="art-w" type="button" data-i="${i}" title="Открыть в браузере">
+  g.innerHTML = items.length ? items.map((w, i) => `<button class="art-w" type="button" data-i="${i}" title="Открыть">
       <span class="art-pv">${w.preview ? `<img src="${w.preview}" alt="" loading="lazy">` : `<i aria-hidden="true">${w.kind === "animation" ? "▶" : "🎨"}</i>`}</span>
-      <b>${artEsc(w.title)}</b><small>${w.kind === "animation" ? "анимация" : "рисунок"} · ${artEsc(artWhen(w.at))}</small></button>`).join("")
+      <b>${artEsc(w.title)}</b><small>${w.kind === "animation" ? "анимация" : w.kind === "photo" ? "фото" : "рисунок"} · ${artEsc(artWhen(w.at))}</small></button>`).join("")
     : `<p class="hint">Пока пусто. Скажите Лире: «Нарисуй открытку с днём рождения для мамы» — работа появится здесь.</p>`;
   $$("#art-grid .art-w").forEach(b => b.onclick = () => core.call("ws_open", { path: items[+b.dataset.i].page }).catch(e => toast(e.message)));
 }

@@ -198,6 +198,8 @@ class BrainMixin:
                 or img != (self.s.get("cloud", "img") or {"gen": False, "edit": False}):
             self.s.update({"cloud": {"stt_ok": bool(md.get("stt")), "tts_ok": bool(md.get("tts")), "img": img}})
             self.emit("settings", settings=self.s.snapshot())
+        if img.get("gen") and hasattr(self, "_photo_auto"):
+            self._photo_auto(img)
 
     def device_status(self):
         """Мощность компьютера, лёгкий режим, кто распознаёт речь и совет для окна."""
@@ -1210,6 +1212,51 @@ class BrainMixin:
             return ""
         log.warning("⚠ Модель сказала «готово» сразу после запуска задачи: %s", turn.full[:120])
         return "Поправлюсь: задача только началась — результат появится позже, я сообщу, когда всё будет готово."
+
+    # Владелец 07.12 (00:4x и 00:52): «сделай в полный рост, а платье — зелёным» и «Сгенерируй фото девушки в зелёном платье» —
+    # модель ответила «Готово, фото на экране», не вызвав photo. Сказала «сделала / сделаю» про картинку — рисует программа
+    # (как «запомни» за модель): обещание становится правдой, а не поправкой «на самом деле не сделано»
+    PIC_SAID = re.compile(r"(?<![а-яё])(?:готов\w*|сделал\w*|сделаю|нарисовал\w*|нарисую|рисую|сгенерировал\w*|сгенерирую|"
+                          r"переделал\w*|переделаю|на\s+экране|в\s+«?рисунк)", re.I)
+    PIC_NO = re.compile(r"(?<![а-яё])(?:не\s+могу|не\s+буду|не\s+стану|не\s+умею|не\s+получится|не\s+подключ|откажусь|нельзя)", re.I)
+
+    def _photo_for_model(self, said, turn, called, sentences):
+        """-> True, если программа пыталась нарисовать и не вышло (поправка уже сказана — «Каркас хода» молчит)."""
+        if getattr(turn, "raw", False) or getattr(turn, "greet", False):
+            return False
+        try:
+            import tools_photo
+            if not tools_photo.caps(self.s)["gen"]:
+                return False
+            ans = turn.full or ""
+            op = tools_photo.photo_asked(said, self.workspace)
+            if not op or not self.PIC_SAID.search(ans) or self.PIC_NO.search(ans) or ans.rstrip().endswith("?"):
+                return False
+            if op == "edit" and not tools_photo.caps(self.s)["edit"]:
+                return False
+        except Exception:  # noqa: BLE001
+            log.debug("фото за модель: проверка", exc_info=True)
+            return False
+        ask = re.sub(r"\s+", " ", str(said or "").split("\n\nВложения:")[0]).strip()
+        args = {"op": op, "prompt": ask}
+        log.warning("🖼 Просили %s картинку, модель сказала «сделала», но photo не вызвала — рисую сама", "переделать" if op == "edit" else "нарисовать")
+        self.emit("tool", name="photo", title="Фото", status="run", args=args)
+        try:
+            res = tools_photo.t_photo(args, {"settings": self.s, "workspace": self.workspace, "engine": self})
+        except Exception as e:  # noqa: BLE001 — ToolError и сбои сети: честно, одной фразой
+            why = re.sub(r"^облако не нарисовало:\s*", "", str(e).split(" — ")[0].strip()) or "генератор не ответил"
+            self.emit("tool", name="photo", title="Фото", status="error", args=args, result=f"Ошибка: {why}")
+            fix = f"Поправлюсь: картинку я на самом деле не {'переделала' if op == 'edit' else 'нарисовала'} — {why}. Попробовать ещё раз?"
+            turn.full = (ans.rstrip() + " " + fix).strip()
+            sentences.put(fix)
+            return True
+        called.add("photo")
+        self.emit("tool", name="photo", title="Фото", status="done", args=args, result=res)
+        if not re.search(r"на\s+экране|рисунк", ans, re.I):
+            note = "Картинка на экране и в «Рисунках» → «Фото»."
+            turn.full = (ans.rstrip() + " " + note).strip()
+            sentences.put(note)
+        return False
 
     def _fake_reminder(self, said, turn):
         """Модель сказала «поставила напоминание», а инструмент не вызывала (бывает у небольших моделей) — честно

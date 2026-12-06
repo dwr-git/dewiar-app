@@ -12,7 +12,7 @@
  "look.lang.tip": "Language of the studio, the widget and Lira's answers. \"System language\" means Russian if your system is in Russian, otherwise English.",
  "nav.about": "About",
  "nav.art": "Drawings",
- "nav.art.tip": "Drawings and animations from the Artist plugin",
+ "nav.art.tip": "Everything Lira has drawn: “Photo” and “Artist”",
  "nav.brain": "Brain",
  "nav.bug": "Report a problem",
  "nav.bug.tip": "Something's wrong — a screenshot and a few words to the developer",

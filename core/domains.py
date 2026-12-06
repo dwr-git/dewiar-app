@@ -15,7 +15,7 @@ import modules
 CORE = {
     "reminders": ("set_reminder", "list_reminders", "cancel_reminder", "change_reminder", "mark_done", "done_report",
                   "calendar_list", "schedule_job", "dela"),
-    "notes": ("save_note", "find_notes", "update_note"),
+    "notes": ("save_note", "find_notes", "update_note", "notes"),
     "memory": ("remember", "write_diary"),
     "info": ("weather", "web_search", "read_webpage", "calc", "world_time"),
     "apps": ("open_app", "open_url", "set_volume", "widget"),
@@ -129,6 +129,23 @@ def spec_name(x):
 
 
 DELA_REPLACES = frozenset({"set_reminder", "list_reminders", "cancel_reminder", "change_reminder", "mark_done", "done_report"})
+
+
+NOTES_REPLACES = frozenset({"save_note", "find_notes", "update_note"})
+
+
+def with_notes(sub, notes_spec):
+    """Эксперт заметок при llm.notes1 (CORE2, шаг 5): вместо трёх узких — одно «Заметки»."""
+    return [notes_spec] + [x for x in sub if spec_name(x) not in NOTES_REPLACES and spec_name(x) != "notes"]
+
+
+MONEY_REPLACES = frozenset({"money_add", "money_find", "money_report"})
+
+
+def with_money(sub, money_spec):
+    """Эксперт денег при llm.money1 (CORE2, шаг 4): вместо трёх узких — одно «Деньги»; исправление (money_fix — с
+    подтверждением человека), итоги месяца и «Платежи» остаются своими действиями."""
+    return [money_spec] + [x for x in sub if spec_name(x) not in MONEY_REPLACES and spec_name(x) != "money"]
 
 
 def with_dela(sub, dela_spec):

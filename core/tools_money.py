@@ -123,3 +123,40 @@ def t_money_report(a, ctx):
     out.append("Последние: " + "; ".join(f"{x['date']} {'+' if x['kind'] == 'income' else '−'}{x['amount']} "
                                          f"{x['currency']} {x['note'] or x['category']}" for x in last))
     return "\n".join(out)
+
+
+# ---------- «Деньги» одним действием (CORE2, шаг 4, за llm.money1): записать, найти, отчёт + что теперь за месяц ----------
+MONEY_OPS = ("add", "find", "report")
+
+
+def money_state(ctx):
+    """После записи: «За месяц (с 1 декабря): расходы 1 234 BYN, доходы 0 BYN.» — по валюте человека; нет записей — ""."""
+    m = ctx.get("money")
+    if m is None:
+        return ""
+    import datetime as _dt
+    from money import fmt
+    try:
+        sm = m.summary(_dt.date.today().replace(day=1).isoformat(), _dt.date.today().isoformat())
+    except Exception:  # noqa: BLE001
+        return ""
+    if not sm.get("count") or not sm.get("by_currency"):
+        return ""
+    c = sm["by_currency"][0]
+    return f"За этот месяц: расходы {fmt(c['expense'], c['currency'])}, доходы {fmt(c['income'], c['currency'])}".rstrip(".") + "."
+
+
+def t_money(a, ctx):
+    op = str(a.get("op") or "").strip().lower()
+    if op not in MONEY_OPS:
+        raise ToolError("op — что сделать: add (записать расход или доход), find (найти запись, чтобы удалить или исправить — "
+                        "потом money_fix), report (итоги за период)")
+    if op == "find":
+        return t_money_find(a, ctx)
+    if op == "report":
+        return t_money_report(a, ctx)
+    out = t_money_add(a, ctx)
+    if not out.startswith("Записано"):
+        return out
+    st = money_state(ctx)
+    return out + (" " + st if st else "")

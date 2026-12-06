@@ -238,8 +238,9 @@ def seamless(win):
                 cv.setFrameSize_((f.size.width, f.size.height))
             n = _no_insets(win, cv, nw.backgroundColor() if hasattr(nw, "backgroundColor") else None)
             hid = _titlebar_backdrop(nw)
+            drag = _drag_strip(nw)
             log(f"строка заголовка студии: прозрачная (маска {int(nw.styleMask())}; отступ страницы снят у {n}; "
-                f"подложек строки скрыто {hid}); {_frames(nw, win)}")
+                f"подложек строки скрыто {hid}; полоса для перетаскивания: {drag}); {_frames(nw, win)}")
         except Exception as e:  # noqa: BLE001 — старый macOS: остаётся обычная строка заголовка
             log(f"строка заголовка студии: {e}")
     _main(run)
@@ -333,6 +334,56 @@ def _frames(nw, win):
         return "; ".join(out)
     except Exception as e:  # noqa: BLE001
         return f"рамки: {e}"
+
+
+_DRAG_CLS = None
+
+
+def _drag_strip(nw, h=30):
+    """№1361 (06.12, Mac: «студия не тягается — хотел взять за верхнюю плашку, не получается»): страница лежит и под
+    строкой заголовка, а WKWebView нажатия забирает себе — окно не тянулось. Сверху поверх страницы — прозрачная полоса
+    (справа от светофора, в отступе страницы 46 px, где нет кнопок): нажатие — перетаскивание окна, двойное — развернуть,
+    как у обычной строки заголовка. -> True, если поставили."""
+    global _DRAG_CLS
+    try:
+        import objc
+        from AppKit import NSView
+        if _DRAG_CLS is None:
+            class DewiarDragStrip(NSView):              # noqa: D401 — вид Cocoa: строка заголовка для страницы под ней
+                def mouseDownCanMoveWindow(self):
+                    return True
+
+                def acceptsFirstMouse_(self, ev):
+                    return True
+
+                def mouseDown_(self, ev):
+                    w = self.window()
+                    if ev.clickCount() >= 2:
+                        w.performZoom_(None)
+                    else:
+                        w.performWindowDragWithEvent_(ev)
+            _DRAG_CLS = DewiarDragStrip
+        cv = nw.contentView()
+        if cv is None:
+            return False
+        # рамка окна (NSThemeFrame) — над страницей и не «перевёрнута»; нет её — сам вид содержимого (бывает WebKitHost,
+        # у него ось y может идти сверху вниз — считаем по isFlipped)
+        host = cv.superview() or cv
+        for v in list(host.subviews()):
+            if isinstance(v, _DRAG_CLS):                 # уже стоит (окно показали снова)
+                return True
+        f = host.frame()
+        left = 78                                        # светофор: закрыть, свернуть, развернуть
+        flipped = bool(host.isFlipped()) if hasattr(host, "isFlipped") else False
+        y = 0 if flipped else f.size.height - h
+        strip = _DRAG_CLS.alloc().initWithFrame_(((left, y), (max(0, f.size.width - left), h)))
+        strip.setAutoresizingMask_(2 | (32 if flipped else 8))   # по ширине; прижата к верху (MaxY / MinY margin)
+        host.addSubview_positioned_relativeTo_(strip, 1, None)  # NSWindowAbove — поверх страницы
+        del objc
+        return True
+    except Exception as e:  # noqa: BLE001 — нет AppKit или старый macOS: строка как была
+        log(f"полоса перетаскивания студии: {e}")
+        return False
 
 
 def _titlebar_backdrop(nw):

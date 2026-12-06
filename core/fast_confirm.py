@@ -73,6 +73,7 @@ def _one(name, result):
 
 FAST = {"set_reminder", "cancel_reminder", "change_reminder", "set_volume", "media_control", "play_radio", "money_add"}
 DELA_AS = {"add": "set_reminder", "cancel": "cancel_reminder", "move": "change_reminder"}
+MONEY_TAIL = re.compile(r"\s*За этот месяц: .*$", re.S)
 DELA_TAIL = re.compile(r"\s*(?:Теперь впереди: .*|Впереди дел нет\.)\s*$", re.S)
 
 
@@ -90,6 +91,10 @@ def confirm(ask, calls, results, said=""):
         if n == "dela":                               # «Дела» (CORE2, шаг 3): то же, что узкие, плюс «что впереди» — его не говорим
             n = DELA_AS.get(str((c.get("args") or c.get("arguments") or {}).get("op") or ""), "")
             r = DELA_TAIL.sub("", str(r or ""))
+        if n == "money":                              # «Деньги» (CORE2, шаг 4): запись — как money_add; итог месяца вслух не говорим
+            if str((c.get("args") or c.get("arguments") or {}).get("op") or "") != "add":
+                return ""
+            n, r = "money_add", MONEY_TAIL.sub("", str(r or ""))
         if n not in FAST:
             return ""
         s = _one(n, r)

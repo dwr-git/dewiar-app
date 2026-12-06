@@ -50,9 +50,9 @@ from tools_remind import (  # noqa: F401,E402 — прежние имена tool
 from tools_notes import (  # noqa: F401,E402 — прежние имена tools.* на месте
     _chat_hits, _latest_notes, md_html, _memory_hits, NOTES_GENERIC, PAGE_CSS, page_html, t_app_help,
     t_calendar_list, t_council, t_debate, t_find_notes, t_make_podcast, t_month_summary, t_remember, t_save_link,
-    t_save_note, t_show_page, t_suggest_idea, t_update_note, t_watch, t_write_diary, t_writing_today, _ws, _ws_call)
+    t_save_note, t_show_page, t_suggest_idea, t_update_note, t_watch, t_write_diary, t_writing_today, _ws, _ws_call, t_notes)
 from tools_money import (  # noqa: F401,E402 — прежние имена tools.* на месте
-    is_plan, _money_line, PLAN_RX, SPENT_RX, t_money_add, t_money_find, t_money_fix, t_money_report)
+    is_plan, _money_line, PLAN_RX, SPENT_RX, t_money_add, t_money_find, t_money_fix, t_money_report, t_money)
 from tools_people import (  # noqa: F401,E402 — прежние имена tools.* на месте
     _clients, t_client_crm, t_client_deal, t_client_deals, t_client_info, t_client_list, t_client_next,
     t_client_note, t_close_call, t_close_read, t_close_send, t_deal_remind, t_team_assign, t_team_message,
@@ -217,7 +217,7 @@ TOOLS = {
     "photo": ("Нарисовать картинку или переделать фото генератором Dewiar (готовое — сразу на экране и в «Рисунках»). op: make — "
               "новая картинка: prompt — подробно ПО-АНГЛИЙСКИ (что, обстановка, свет, стиль, ракурс; без надписей), aspect — "
               "«1:1», «16:9», «9:16», «4:3», «3:4», count — 1–4. edit — переделать приложенные фото: files — пути из «Вложения» "
-              "(первое — что правим, остальные — образцы: «платье со второго фото»), prompt — что изменить, по-английски "
+              "(первое — что правим, остальные — образцы: «платье со второго фото»); files пусто — правится последняя картинка, которую ты только что нарисовала («а платье — зелёным»), prompt — что изменить, по-английски "
               "(«replace the background with a sunny beach»). Найти готовые картинки в интернете — не это, а show_images.",
               S({"op": {"type": "string", "enum": ["make", "edit"]}, "prompt": {"type": "string"}, "title": {"type": "string"},
                  "aspect": {"type": "string", "enum": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"]},
@@ -391,6 +391,14 @@ TOOLS = {
                   "(необязательно); append=true — дописать в существующую заметку.",
                   S({"title": {"type": "string"}, "text": {"type": "string"}, "folder": {"type": "string"},
                      "append": {"type": "boolean"}}, ["title", "text"]), "safe", t_save_note, "Заметки"),
+    "notes": ("Заметки — одним действием. op: new — новая заметка в папке ассистента (title — короткое название, text — Markdown: "
+              "список, план, конспект; folder — подпапка, необязательно); add — дописать в СУЩЕСТВУЮЩУЮ (note — название или путь "
+              "из find, text, where — end по умолчанию или top: сразу под заголовком); find — найти заметки, дневник, память по "
+              "словам (query). Ответ «Готово, сохранено» — значит записано: так и скажи, повторно не вызывай.",
+              S({"op": {"type": "string", "enum": ["new", "add", "find"]}, "title": {"type": "string"}, "text": {"type": "string"},
+                 "folder": {"type": "string"}, "note": {"type": "string"}, "where": {"type": "string", "enum": ["end", "top"]},
+                 "query": {"type": "string"}}, ["op"]),
+              "safe", t_notes, "Заметки"),
     "update_note": ("Дописать в СУЩЕСТВУЮЩУЮ заметку пользователя: «добавь итог в эту заметку», «сохрани краткое описание в ту же "
                     "заметку», «допиши в заметку про ремонт». note — путь из find_notes (Заметки/….md) или название заметки; "
                     "text — что дописать (Markdown); where — end (в конец, по умолчанию) или top (сразу под заголовком: "
@@ -411,6 +419,16 @@ TOOLS = {
                   S({"kind": {"type": "string", "enum": ["expense", "income"]}, "amount": {"type": "number"},
                      "currency": {"type": "string"}, "category": {"type": "string"}, "note": {"type": "string"},
                      "date": {"type": "string"}}, ["kind", "amount"]), "safe", t_money_add, "Деньги: записать"),
+    "money": ("Деньги — одним действием. op: add — записать уже сделанный расход или доход («купил продукты на 40», «получил "
+              "зарплату»; бюджет, лимит, план — НЕ это, а remember): kind — expense|income, amount — число, currency — код "
+              "(BYN, RUB, USD, EUR; пусто — основная), category — по-русски («Продукты», «Транспорт»), note — что именно, date — "
+              "ГГГГ-ММ-ДД (пусто — сегодня); несколько покупок — несколько вызовов. find — найти запись, чтобы удалить или "
+              "исправить (from/to или date, amount, text), потом money_fix с её id. report — итоги за период (from/to; пусто — "
+              "месяц). В ответе на add — что записано и итог месяца: говори по нему, коротко.",
+              S({"op": {"type": "string", "enum": ["add", "find", "report"]}, "kind": {"type": "string", "enum": ["expense", "income"]},
+                 "amount": {"type": "number"}, "currency": {"type": "string"}, "category": {"type": "string"}, "note": {"type": "string"},
+                 "date": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}, "text": {"type": "string"}}, ["op"]),
+              "safe", t_money, "Деньги"),
     "money_find": ("Найти записи о деньгах, чтобы удалить или исправить («удали вчерашний кофе», «трата на такси записалась "
                    "дважды», «это было в гривнах, а не в рублях»). from/to или date — ГГГГ-ММ-ДД (пусто — последний месяц); "
                    "amount — сумма; text — слова из заметки или категории; currency — код; kind — expense|income. "
@@ -746,6 +764,11 @@ def mcp_outside_hint(text, server):
             f"пересоздать «{server}», указав в нём эту папку). Не говори «доступа нет» без этого пути.")
 
 
+# векторное и анимация — дело «Художника», даже когда облако рисует («Фото»): логотип, значок, открытка с надписью, схема
+VECTOR_RX = re.compile(r"(?i)логотип|лого\b|значок|иконк|эмблем|открытк|svg|вектор|схем|диаграм|анимац|гифк|gif|заставк|"
+                       r"надпис|постер с текстом|баннер")
+
+
 class Toolbox:
     """Что модели доступно и как это выполнить: TOOLS + инструменты навыков + MCP. Пользуются чат (engine_tools.py)
     и задачи (tasks.py)."""
@@ -804,7 +827,7 @@ class Toolbox:
         (modules.groups) — когда вопрос про них, их предлагали или ими пользовались последние 6 часов (SLIM_RECENT) или модель попросила (keep, more_tools);
         отложенные — списком в описании more_tools. text None — весь набор (большие задачи, проверки, справка)."""
         out = [{"name": n, "description": d, "parameters": p} for n, (d, p, *_rest) in TOOLS.items()
-               if n not in ("more_tools", "dela") and self.policy(n)[0]]
+               if n not in ("more_tools", "dela", "money", "notes") and self.policy(n)[0]]
         kids = self.hooks.get("kids")
         kid_on = kids is not None and kids.on()
         # детский режим: набор и так маленький (KIDS_TOOLS) — целиком, без групп и more_tools (kids1027, 19.11)
@@ -858,7 +881,11 @@ class Toolbox:
         out = out + tail                        # подобранное к вопросу — в самом конце (кэш начала запроса)
         # одна функция — одно место (1.1.48): облако рисует — «Фото» ядра; «как фото» у «Художника» тогда не предлагаем
         if self.mcp and self.policy("photo")[0]:
-            out = [x for x in out if not str(x.get("name", "")).endswith("_art_photo")]
+            # 07.12, владелец: «нарисуй рыжую лису» ушло в «Художника» (SVG кодом, 7 минут) — «так и художник должен
+            # работать», как «Фото». Облако рисует — картинки через «Фото»; векторное («Художник») — только когда о нём просят
+            vec = bool(VECTOR_RX.search(text or "")) if text is not None else True
+            out = [x for x in out if not str(x.get("name", "")).endswith("_art_photo")
+                   and (vec or not str(x.get("name", "")).endswith(("_art_draw", "_art_animate")))]
         return out
 
     def _short(self):

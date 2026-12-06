@@ -144,7 +144,7 @@ DEFAULTS = {
         "own_fallback": False,      # своя модель не отвечает — мозг Dewiar (по согласию; engine_answer._own_fallback)
         "expert": True,             # 06.12, docs/CORE2.md: «куда вопрос» → эксперт со своими действиями; всем с 1.1.47 (стенд ×5 не хуже)
         "expert_v": 1,              # переключили всем один раз (load): до 1.1.47 «false» сохранялось из умолчаний
-        "dela": False,              # 1.1.48, CORE2 шаг 3: эксперт дел видит одно «Дела» вместо шести (стенд: llm.dela=true)
+        "dela": False, "money1": False, "notes1": False,              # 1.1.48, CORE2 шаг 3: эксперт дел видит одно «Дела» вместо шести (стенд: llm.dela=true)
         "recall_past": "ask",       # 1.1.46: архивы разговоров и дневник к вопросу — только о прошлом ("always" — как раньше)
         "scene": False,             # «Ум Лиры», шаг 1: проба сцены разговора (экзамен --scene) — True включает всегда
         "scene_on": None,           # сцена разговора в справке к вопросу (conversation.py): None — у облака Dewiar да (1.0.54)
@@ -272,7 +272,7 @@ DEFAULTS = {
                  "search": True,        # искать ответы во всём хранилище
                  "sync_all": False},    # всё хранилище (тексты .md) — одинаковое на всех компьютерах через облако Dewiar
     "calendars": {"items": [], "remind_minutes": 10},   # календари по ссылке iCal (Google, Яндекс…), напомнить за N минут
-    "cloud": {"key": "", "url": "", "account": False, "stt_ok": False, "tts_ok": False, "img": {"gen": False, "edit": False},
+    "cloud": {"key": "", "url": "", "account": False, "stt_ok": False, "tts_ok": False, "img": {"gen": False, "edit": False}, "photo_auto": False,
               "net_share": True, "net_pub": "",   # «Сеть Лиры»: пускать общие вопросы на узлы людей; ключ сети (доверие при первом использовании)
               "join": {}, "gift_seen": "", "paid_seen": None},     # заявка на Dewiar из программы: {id, secret, url} — ждём ключ (engine_brain._join_loop)   # ключ Dewiar Облака (dw-…): модели сервера Dewiar с зарядом в талерах
     "kids": {"on": False},   # детский режим (kids.py): ребёнок, время, что можно; PIN — в STATE_DIR/kids.json

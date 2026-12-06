@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Фото</title>
+<style>
+/* «Фото» — своя страница плагина. Цвета и шрифт — студии (переменные темы приходят от моста), своё — только раскладка.
+   Сцена слева (картинка, кисть, «до/после»), справа — что сделать; внизу — плёнка готового. */
+.ph{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media(max-width:760px){.ph{grid-template-columns:1fr}}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.seg{display:inline-flex;background:rgba(255,255,255,.05);border-radius:16px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.seg button{border:0;background:transparent;padding:7px 16px;border-radius:11px;cursor:pointer;font-weight:600;color:var(--muted)}
+.seg button.on{background:rgba(255,255,255,.13);color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.22)}
+.st{margin-left:auto;font-size:12.5px;color:var(--dim);display:flex;align-items:center;gap:7px}
+.st i{width:8px;height:8px;border-radius:50%;background:var(--dim);display:inline-block}
+.st.ok i{background:var(--good)}.st.bad i{background:var(--bad)}
+.stage{position:relative;border-radius:24px;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.025));min-height:340px;box-shadow:0 18px 48px rgba(0,0,0,.28),0 2px 8px rgba(0,0,0,.12);display:flex;align-items:center;justify-content:center;
+  overflow:hidden;aspect-ratio:var(--ar,1/1);max-height:62vh}
+.stage img,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.stage canvas{touch-action:none}
+.stage.brush canvas{cursor:crosshair}
+.empty{position:relative;text-align:center;color:var(--dim);padding:24px;max-width:300px;font-size:13.5px}
+.empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:6px}
+.drop .empty{border-radius:18px;cursor:pointer;background:rgba(255,255,255,.05);transition:background .2s}
+.drop .empty:hover{background:rgba(255,255,255,.08)}
+.drop.over{background:linear-gradient(160deg,rgba(124,140,255,.22),rgba(176,124,255,.12))}
+.busy{position:absolute;inset:0;background:rgba(10,10,20,.45);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;font-weight:600}
+.busy .spin{width:26px;height:26px;border-width:3px}
+.tools{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none}
+.tools>*{pointer-events:auto}
+.tb{border:0;border-radius:12px;padding:7px 12px;font-size:12.5px;cursor:pointer;background:rgba(15,16,26,.5);color:#fff;backdrop-filter:blur(12px);box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.tb.on{background:var(--brand)}
+.tools input[type=range]{width:96px;accent-color:var(--accent)}
+.side{display:flex;flex-direction:column;gap:16px;padding:18px;border-radius:24px;background:rgba(255,255,255,.045);
+  box-shadow:0 18px 48px rgba(0,0,0,.22);backdrop-filter:blur(14px)}
+.side textarea{box-shadow:none;background:rgba(255,255,255,.06);border-radius:16px;transition:background .2s,box-shadow .2s}
+.side textarea:focus{box-shadow:0 0 0 4px rgba(124,140,255,.16);background:rgba(255,255,255,.08)}
+.chip{transition:background .15s,transform .15s}.chip:hover{transform:translateY(-1px)}
+.go{box-shadow:0 10px 28px rgba(124,140,255,.35);border-radius:16px}
+.lbl{font-size:12px;color:var(--muted);font-weight:600;margin:0 0 6px}
+.magic{display:flex;flex-wrap:wrap;gap:6px}
+.refs{display:flex;gap:8px;flex-wrap:wrap}
+.ref{position:relative;width:62px;height:62px;border-radius:14px;overflow:hidden;background:var(--soft);cursor:pointer;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+.ref img{width:100%;height:100%;object-fit:cover}
+.ref em{position:absolute;left:4px;bottom:4px;font-style:normal;font-size:10.5px;background:var(--brand);color:#fff;border-radius:6px;padding:0 5px}
+.ref .x{position:absolute;right:3px;top:3px;border:0;width:18px;height:18px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:12px;line-height:18px;padding:0;cursor:pointer}
+.add{width:62px;height:62px;border-radius:14px;border:0;background:rgba(255,255,255,.07);color:var(--muted);font-size:22px;cursor:pointer;transition:background .2s}
+.add:hover{background:rgba(255,255,255,.12)}
+.go{width:100%;padding:11px 16px;font-size:15px}
+.note{font-size:12.5px;color:var(--dim);min-height:18px}
+.note.bad{color:var(--bad)}
+.strip{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px;margin-top:16px;scroll-snap-type:x proximity}
+.fr{flex:0 0 auto;width:112px;scroll-snap-align:start;position:relative}
+.fr img{width:112px;height:112px;object-fit:cover;border-radius:16px;display:block;cursor:pointer;background:var(--soft);
+  box-shadow:0 8px 20px rgba(0,0,0,.22);opacity:.78;transition:opacity .2s,transform .2s,box-shadow .2s}
+.fr img:hover{opacity:1}
+.fr.on img{opacity:1;transform:translateY(-3px);box-shadow:0 14px 30px rgba(124,140,255,.35),0 4px 10px rgba(0,0,0,.25)}
+.fr .acts{position:absolute;left:6px;right:6px;bottom:6px;display:flex;gap:4px;opacity:0;transition:opacity .15s}
+.fr:hover .acts,.fr:focus-within .acts{opacity:1}
+.fr .acts button{flex:1;border:0;border-radius:8px;padding:4px 0;font-size:11px;cursor:pointer;background:rgba(15,16,26,.7);color:#fff;backdrop-filter:blur(6px)}
+.fr .acts button[data-a=del]{flex:0 0 24px}
+.cap{display:flex;justify-content:space-between;align-items:baseline;margin-top:18px}
+.cap h3{margin:0}
+.hide{display:none!important}
+</style></head>
+<body>
+<div class="top">
+  <div class="seg" role="tablist"><button id="m-make" class="on">Нарисовать</button><button id="m-edit">Переделать фото</button></div>
+  <span class="st" id="st"><i></i><span>проверяю облако…</span></span>
+</div>
+<div class="ph">
+  <div>
+    <div class="stage" id="stage">
+      <div class="empty" id="empty"><b>Здесь появится картинка</b>Опишите её справа — или выберите готовую внизу.</div>
+      <img id="pic" class="hide" alt="">
+      <canvas id="paint" class="hide"></canvas>
+      <div class="tools hide" id="tools">
+        <button class="tb" id="t-brush" title="Отметьте кистью, где менять — остальное останется как было">Кисть</button>
+        <input type="range" id="t-size" min="8" max="120" value="40" title="Размер кисти" class="hide">
+        <button class="tb hide" id="t-clear">Стереть отметки</button>
+        <button class="tb hide" id="t-before" title="Удерживайте — покажу, что было">До</button>
+      </div>
+      <div class="busy hide" id="busy"><span class="spin"></span><span id="busy-t">Рисую…</span></div>
+    </div>
+  </div>
+  <div class="side">
+    <div id="refs-box" class="hide">
+      <p class="lbl">Фото <span class="hint" style="font-weight:400">· первое правим, остальные — образцы</span></p>
+      <div class="refs" id="refs"><button class="add" id="add" title="Добавить фото (можно несколько)">+</button></div>
+      <input type="file" id="file" accept="image/*" multiple hidden>
+    </div>
+    <div>
+      <p class="lbl" id="ask-l">Что нарисовать</p>
+      <textarea id="ask" rows="4" placeholder="Рыжая лиса в снежном лесу на закате"></textarea>
+    </div>
+    <div><p class="lbl">Волшебные команды</p><div class="magic" id="magic"></div></div>
+    <div id="ar-box"><p class="lbl">Пропорции</p><div class="magic" id="ar"></div></div>
+    <div><p class="lbl">Сколько вариантов</p><div class="magic" id="cnt"></div></div>
+    <button class="btn primary go" id="go">Нарисовать</button>
+    <div class="note" id="note"></div>
+  </div>
+</div>
+<div class="cap"><h3>Готовое</h3><span class="hint">в «Рисунки/Фото» — видно и в «Моих файлах»</span></div>
+<div class="strip" id="strip"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const MAGIC = {
+  make: [["Фотореализм", "фотореалистично, мягкий естественный свет, высокая детализация"], ["Акварель", "в технике акварели, мягкие переходы цвета"],
+         ["Маслом", "как картина маслом, видимые мазки"], ["3D-мульт", "в стиле 3D-мультфильма, мягкий объёмный свет"],
+         ["Аниме", "в стиле аниме"], ["Минимализм", "минимализм, чистый фон, простые формы"], ["Кинокадр", "как кадр из фильма, кинематографичный свет"],
+         ["Ночь и неон", "ночью, неоновые огни, отражения"]],
+  edit: [["Улучшить качество", "улучши качество фото: резкость, детали, естественные цвета, без шума"], ["Убрать фон", "убери фон, оставь главный объект на чистом белом фоне"],
+         ["Фон — море", "замени фон на морской берег в солнечный день"], ["Студийный портрет", "студийный свет, профессиональный портрет, мягкий фон"],
+         ["Зима", "сделай вокруг зиму: снег, морозный воздух"], ["Улыбка", "лёгкая естественная улыбка, остальное без изменений"],
+         ["Маслом", "как картина маслом"], ["Как с образца", "возьми одежду и стиль со второго фото"]]
+};
+const AR = ["1:1", "4:3", "3:4", "16:9", "9:16"];
+const S = { mode: "make", ar: "1:1", n: 1, refs: [], items: [], cur: null, brush: false, caps: null, busy: false };
+
+function chips(box, list, cur, on) {
+  box.innerHTML = list.map(x => `<button class="chip${String(x) === String(cur) ? " on" : ""}" data-v="${esc(x)}">${esc(x)}</button>`).join("");
+  box.querySelectorAll(".chip").forEach(b => b.onclick = () => on(b.dataset.v));
+}
+function note(t, bad) { const n = $("#note"); n.textContent = t || ""; n.className = "note" + (bad ? " bad" : ""); }
+
+function setMode(m) {
+  S.mode = m; $("#m-make").classList.toggle("on", m === "make"); $("#m-edit").classList.toggle("on", m === "edit");
+  $("#refs-box").classList.toggle("hide", m !== "edit"); $("#ar-box").classList.toggle("hide", m !== "make");
+  $("#ask-l").textContent = m === "make" ? "Что нарисовать" : "Что изменить";
+  $("#ask").placeholder = m === "make" ? "Рыжая лиса в снежном лесу на закате" : "Замени фон на вечерний город, остальное не трогай";
+  $("#go").textContent = m === "make" ? "Нарисовать" : "Переделать";
+  $("#magic").innerHTML = MAGIC[m].map(([t]) => `<button class="chip" data-t="${esc(t)}">${esc(t)}</button>`).join("");
+  $("#magic").querySelectorAll(".chip").forEach(b => b.onclick = () => {
+    const add = MAGIC[m].find(x => x[0] === b.dataset.t)[1], a = $("#ask");
+    a.value = a.value.trim() ? a.value.trim().replace(/[.,;]?$/, ", ") + add : add; a.focus();
+  });
+  $("#stage").classList.toggle("drop", m === "edit");
+  if (m === "edit" && S.refs.length) show(S.refs[0].src, true); else if (m === "make" && S.cur) show(S.cur.src); else blank();
+  caps();
+}
+
+function blank() {
+  $("#pic").classList.add("hide"); $("#paint").classList.add("hide"); $("#tools").classList.add("hide"); $("#empty").classList.remove("hide");
+  $("#empty").innerHTML = S.mode === "edit" ? "<b>Перетащите фото сюда</b>или нажмите — выберу с компьютера. Можно несколько: первое правим, остальные — образцы."
+    : "<b>Здесь появится картинка</b>Опишите её справа — или выберите готовую внизу.";
+  document.documentElement.style.setProperty("--ar", S.mode === "make" ? S.ar.replace(":", "/") : "4/3");
+}
+
+function show(src, editable) {
+  const im = $("#pic"); im.onload = () => {
+    document.documentElement.style.setProperty("--ar", `${im.naturalWidth}/${im.naturalHeight}`);
+    sizePaint(); };
+  im.src = src; im.classList.remove("hide"); $("#empty").classList.add("hide");
+  const ed = S.mode === "edit" && editable;
+  $("#tools").classList.toggle("hide", !(ed || (S.cur && S.cur.before)));
+  $("#t-brush").classList.toggle("hide", !ed); $("#paint").classList.toggle("hide", !ed);
+  $("#t-before").classList.toggle("hide", !(S.cur && S.cur.before && !ed));
+  if (!ed) setBrush(false);
+}
+
+/* кисть: рисуем на прозрачном холсте размером с фото (маска — в прозрачности) */
+let painting = false, drew = false;
+function sizePaint() {
+  const c = $("#paint"), im = $("#pic");
+  if (!im.naturalWidth) return;
+  if (c.width !== im.naturalWidth || c.height !== im.naturalHeight) { c.width = im.naturalWidth; c.height = im.naturalHeight; drew = false; }
+}
+function setBrush(on) {
+  S.brush = on; $("#t-brush").classList.toggle("on", on); $("#stage").classList.toggle("brush", on);
+  $("#t-size").classList.toggle("hide", !on); $("#t-clear").classList.toggle("hide", !on && !drew);
+}
+function pos(e) {
+  const c = $("#paint"), r = c.getBoundingClientRect(), k = Math.min(r.width / c.width, r.height / c.height);
+  const ox = (r.width - c.width * k) / 2, oy = (r.height - c.height * k) / 2;
+  return [(e.clientX - r.left - ox) / k, (e.clientY - r.top - oy) / k, k];
+}
+function dot(e) {
+  const c = $("#paint"), g = c.getContext("2d"), [x, y, k] = pos(e);
+  g.fillStyle = "rgba(124,140,255,.55)"; g.beginPath(); g.arc(x, y, +$("#t-size").value / k / 2, 0, Math.PI * 2); g.fill(); drew = true;
+  $("#t-clear").classList.remove("hide");
+}
+$("#paint").addEventListener("pointerdown", e => { if (!S.brush) return; painting = true; $("#paint").setPointerCapture(e.pointerId); dot(e); });
+$("#paint").addEventListener("pointermove", e => { if (painting) dot(e); });
+addEventListener("pointerup", () => { painting = false; });
+$("#t-brush").onclick = () => setBrush(!S.brush);
+$("#t-clear").onclick = () => { const c = $("#paint"); c.getContext("2d").clearRect(0, 0, c.width, c.height); drew = false; $("#t-clear").classList.toggle("hide", !S.brush); };
+function maskData() {
+  if (!drew) return "";
+  const c = $("#paint"), o = document.createElement("canvas"); o.width = c.width; o.height = c.height;
+  const g = o.getContext("2d"); g.drawImage(c, 0, 0);             // прозрачность — маска: сервер возьмёт её
+  return o.toDataURL("image/png");
+}
+/* «До» — удерживать: что было до правки */
+const before = $("#t-before");
+before.addEventListener("pointerdown", () => { if (S.cur && S.cur.before) $("#pic").src = S.cur.before; });
+["pointerup", "pointerleave"].forEach(ev => before.addEventListener(ev, () => { if (S.cur) $("#pic").src = S.cur.src; }));
+
+/* фото: загрузка с компьютера, перетаскивание, вставка (⌘V / Ctrl+V); уменьшаем до 1600 по длинной стороне */
+function shrink(file) {
+  return new Promise((ok, no) => {
+    const r = new FileReader(); r.onerror = () => no(new Error("не прочиталось"));
+    r.onload = () => { const im = new Image(); im.onerror = () => no(new Error("это не картинка")); im.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement("canvas");
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      ok(c.toDataURL("image/jpeg", 0.9)); }; im.src = r.result; };
+    r.readAsDataURL(file);
+  });
+}
+async function addFiles(files) {
+  for (const f of [...files].filter(f => /^image\//.test(f.type)).slice(0, 4 - S.refs.length)) {
+    try { S.refs.push({ src: await shrink(f), name: f.name }); } catch (e) { note(e.message, true); }
+  }
+  if (S.mode !== "edit") setMode("edit"); else { renderRefs(); if (S.refs.length) show(S.refs[0].src, true); }
+}
+function renderRefs() {
+  $("#refs").innerHTML = S.refs.map((r, i) => `<div class="ref" data-i="${i}" title="${i ? "Образец — нажмите, чтобы править его" : "Это фото правим"}"><img src="${r.src}" alt="">`
+    + `${i ? "" : "<em>правим</em>"}<button class="x" data-x="${i}" title="Убрать">×</button></div>`).join("")
+    + (S.refs.length < 4 ? `<button class="add" id="add" title="Добавить фото (можно несколько)">+</button>` : "");
+  $("#refs").querySelectorAll(".ref").forEach(d => d.onclick = (e) => {
+    if (e.target.dataset.x !== undefined) { S.refs.splice(+e.target.dataset.x, 1); renderRefs(); S.refs.length ? show(S.refs[0].src, true) : blank(); return; }
+    const i = +d.dataset.i; if (i) { const [r] = S.refs.splice(i, 1); S.refs.unshift(r); renderRefs(); show(S.refs[0].src, true); }
+  });
+  const a = $("#add"); if (a) a.onclick = () => $("#file").click();
+}
+$("#file").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+const st = $("#stage");
+st.addEventListener("click", (e) => { if (S.mode === "edit" && !S.refs.length && !e.target.closest(".tools")) $("#file").click(); });
+st.addEventListener("dragover", (e) => { e.preventDefault(); st.classList.add("over"); });
+st.addEventListener("dragleave", () => st.classList.remove("over"));
+st.addEventListener("drop", (e) => { e.preventDefault(); st.classList.remove("over"); addFiles(e.dataTransfer.files); });
+addEventListener("paste", (e) => { const fs = [...(e.clipboardData.items || [])].filter(i => i.kind === "file").map(i => i.getAsFile()); if (fs.length) addFiles(fs); });
+
+/* что умеет облако */
+async function caps() {
+  const box = $("#st");
+  try {
+    S.caps = S.caps || await dewiar.run("photo_status", {}).then(r => { if (!r.ok) throw new Error(r.error); return r.data; });
+    const c = S.caps, can = S.mode === "edit" ? c.edit : c.gen;
+    box.className = "st " + (can ? "ok" : "bad");
+    box.querySelector("span").textContent = can ? (S.mode === "edit" ? "облако правит фото" : "облако рисует") + (c.left >= 0 ? ` · сегодня ещё ${c.left}` : "")
+      : (c.error || (S.mode === "edit" && c.gen ? "править фото облако пока не умеет — только рисовать" : "генератор картинок в облаке Dewiar пока не подключён"));
+    $("#go").disabled = !can;
+  } catch (e) { box.className = "st bad"; box.querySelector("span").textContent = e.message; }
+}
+
+/* готовое: плёнка */
+function renderStrip() {
+  $("#strip").innerHTML = S.items.length ? S.items.map((it, i) => `<div class="fr${S.cur === it ? " on" : ""}" data-i="${i}"><img src="${it.thumb}" alt="${esc(it.prompt || it.name)}" title="${esc(it.prompt || it.name)}">`
+    + `<div class="acts"><button data-a="edit" title="Переделать эту картинку">Править</button><button data-a="open" title="Открыть файл">Открыть</button><button data-a="del" title="Убрать">×</button></div></div>`).join("")
+    : `<p class="hint">Пока пусто — нарисуйте что-нибудь.</p>`;
+  $("#strip").querySelectorAll(".fr").forEach(d => d.onclick = async (e) => {
+    const it = S.items[+d.dataset.i], a = e.target.dataset.a;
+    if (a === "open") return dewiar.open(it.path).catch(x => note(x.message, true));
+    if (a === "del") { try { await run("photo_remove", { path: it.path }); S.items.splice(+d.dataset.i, 1); if (S.cur === it) S.cur = null; renderStrip(); } catch (x) { note(x.message, true); } return; }
+    if (a === "edit") { S.refs = [{ src: it.src, name: it.name }]; renderRefs(); return setMode("edit"); }
+    S.cur = it; if (S.mode === "edit") setMode("make"); show(it.src); renderStrip(); if (it.prompt) $("#ask").placeholder = it.prompt;
+  });
+}
+async function run(tool, args) { const r = await dewiar.run(tool, args); if (!r.ok) throw new Error(r.error || "не получилось"); return r.data; }
+
+$("#go").onclick = async () => {
+  if (S.busy) return;
+  const ask = $("#ask").value.trim();
+  if (!ask) { note(S.mode === "make" ? "Опишите, что нарисовать" : "Скажите, что изменить", true); $("#ask").focus(); return; }
+  if (S.mode === "edit" && !S.refs.length) { note("Сначала добавьте фото", true); return; }
+  S.busy = true; $("#busy").classList.remove("hide"); note("");
+  $("#busy-t").textContent = S.mode === "make" ? "Рисую…" : "Переделываю…";
+  const t0 = Date.now(), tick = setInterval(() => { $("#busy-t").textContent = (S.mode === "make" ? "Рисую… " : "Переделываю… ") + Math.round((Date.now() - t0) / 1000) + " с"; }, 1000);
+  try {
+    const src = S.mode === "edit" ? S.refs[0].src : null;
+    const r = S.mode === "make" ? await run("photo_make", { prompt: ask, aspect: S.ar, count: S.n })
+      : await run("photo_edit", { prompt: ask, images: S.refs.map(x => x.src), mask: maskData(), count: S.n });
+    r.items.forEach(it => { if (src) it.before = src; });
+    S.items = r.items.concat(S.items).slice(0, 60); S.cur = r.items[0];
+    if (S.mode === "edit") { S.mode = "make"; setMode("make"); }
+    show(S.cur.src); renderStrip();
+    note(`Готово за ${r.seconds} с` + (r.prompt_en && r.prompt_en !== ask ? " · генератору: «" + r.prompt_en.slice(0, 90) + (r.prompt_en.length > 90 ? "…»" : "»") : ""));
+    if (S.caps && S.caps.left > 0) { S.caps.left -= r.items.length > 0 ? 1 : 0; }
+  } catch (e) { note(e.message, true); }
+  finally { clearInterval(tick); S.busy = false; $("#busy").classList.add("hide"); caps(); }
+};
+
+$("#m-make").onclick = () => setMode("make");
+$("#m-edit").onclick = () => setMode("edit");
+const cntOn = (v) => { S.n = +v; chips($("#cnt"), [1, 2, 3, 4], S.n, cntOn); };
+cntOn(1);
+const arOn = (v) => { S.ar = v; chips($("#ar"), AR, v, arOn); if (!S.cur && S.mode === "make") blank(); };
+arOn("1:1");
+renderRefs(); setMode("make");
+run("photo_history", { limit: 30 }).then(r => { S.items = r.items || []; renderStrip(); }).catch(() => renderStrip());
+</script>
+</body></html>

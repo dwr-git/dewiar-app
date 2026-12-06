@@ -62,7 +62,7 @@ ok(F.confirm("отметь сделанным", [{"name": "dela", "args": {"op":
 import tools as T  # noqa: E402
 ok("dela" in T.TOOLS, "dela есть среди инструментов")
 src = (ROOT / "core" / "tools.py").read_text(encoding="utf-8")
-ok('not in ("more_tools", "dela")' in src, "в общий список dela не попадает (только эксперту)")
+ok('"more_tools", "dela"' in src, "в общий список dela не попадает (только эксперту)")
 import domains as D  # noqa: E402
 spec = {"name": "dela", "description": "d", "parameters": {}}
 sub = [{"name": n} for n in ("set_reminder", "change_reminder", "cancel_reminder", "mark_done", "list_reminders", "done_report", "recall")]

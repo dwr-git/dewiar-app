@@ -485,3 +485,20 @@ def t_write_diary(a, ctx):
     who = ctx["persona_name"]() if ctx.get("persona_name") else ""
     rel = _ws_call(lambda: _ws(ctx).diary(a.get("entry", ""), who))
     return f"Записал в дневник ({rel})."
+
+
+# ---------- «Заметки» одним действием (CORE2, шаг 5, за llm.notes1): новая, дописать, найти ----------
+NOTES_OPS = ("new", "add", "find")
+
+
+def t_notes(a, ctx):
+    op = str(a.get("op") or "").strip().lower()
+    if op not in NOTES_OPS:
+        from tools_base import ToolError
+        raise ToolError("op — что сделать: new (новая заметка: title, text), add (дописать в существующую: note — название или "
+                        "путь, text, where end|top), find (найти: query)")
+    if op == "find":
+        return t_find_notes({"query": a.get("query") or a.get("text") or a.get("title") or ""}, ctx)
+    if op == "add":
+        return t_update_note({"note": a.get("note") or a.get("title") or "", "text": a.get("text", ""), "where": a.get("where")}, ctx)
+    return t_save_note({"title": a.get("title", ""), "text": a.get("text", ""), "folder": a.get("folder", "")}, ctx)

@@ -85,12 +85,12 @@ r = P.t_photo({"op": "make", "prompt": "Рыжая лиса в снежном л
 path, body, auth = SEEN[-1]
 ok(path.endswith("p=/images/generations") and body["size"] == "1344x768" and body["prompt"].startswith("a red fox") and auth == "Bearer dw-test-key",
    f"нарисовать: 16:9, подсказка переведена на английский — {body['prompt'][:40]!r}")
-ok((ws.root / "Рисунки" / "Лиса.png").read_bytes()[:4] == b"\x89PNG" and "Рисунки/Лиса.png" in r and "на экране" in r, f"сохранено в «Рисунки»: {r[:90]}")
+ok((ws.root / "Рисунки" / "Фото" / "Лиса.png").read_bytes()[:4] == b"\x89PNG" and "Рисунки/Фото/Лиса.png" in r and "на экране" in r, f"сохранено в «Рисунки»: {r[:90]}")
 items = shown[-1][0]
-ok(items and items[0]["src"].startswith("data:image/jpeg;base64,") and items[0]["full"].startswith("data:image/jpeg") and items[0]["path"] == "Рисунки/Лиса.png",
+ok(items and items[0]["src"].startswith("data:image/jpeg;base64,") and items[0]["full"].startswith("data:image/jpeg") and items[0]["path"] == "Рисунки/Фото/Лиса.png",
    "и сразу на экране: миниатюра и крупно")
 P.t_photo({"op": "make", "prompt": "a cozy cabin", "title": "Лиса", "count": 2}, ctx)
-ok((ws.root / "Рисунки" / "Лиса 1.png").is_file() and (ws.root / "Рисунки" / "Лиса 2.png").is_file() and SEEN[-1][1]["n"] == 2
+ok((ws.root / "Рисунки" / "Фото" / "Лиса 1.png").is_file() and (ws.root / "Рисунки" / "Фото" / "Лиса 2.png").is_file() and SEEN[-1][1]["n"] == 2
    and SEEN[-1][1]["prompt"] == "a cozy cabin", "две картинки — две файла, прежние не затёрты; английская подсказка — как есть")
 
 # ---------- edit ----------
@@ -106,7 +106,7 @@ path, body, _ = SEEN[-1]
 first = Image.open(io.BytesIO(base64.b64decode(body["images"][0])))
 ok(path.endswith("p=/images/edits") and len(body["images"]) == 2 and first.format == "JPEG" and max(first.size) == 1024 and body.get("mask")
    and "size" not in body, f"правка: два фото (первое ужато до 1024, JPEG) и маска — {first.size}")
-ok("Переделала фото" in r and (ws.root / "Рисунки" / "Я в платье.png").is_file(), "переделанное — в «Рисунки»")
+ok("Переделала фото" in r and (ws.root / "Рисунки" / "Фото" / "Я в платье.png").is_file(), "переделанное — в «Рисунки»")
 try:
     P.t_photo({"op": "edit", "prompt": "x y z", "files": ["Входящие/нет.jpg"]}, ctx); bad = ""
 except ToolError as e:
@@ -126,8 +126,20 @@ tb.mcp = types.SimpleNamespace(specs=lambda: [{"name": "mcp_artist_art_photo", "
                                has=lambda n: n.startswith("mcp_artist"), server_of=lambda n: "artist", needs_confirm=lambda n: False)
 names = [x["name"] for x in tb.specs(None)]
 ok("mcp_artist_art_photo" not in names and "mcp_artist_art_draw" in names, "«Художник»: «как фото» не предлагается — рисует «Фото» ядра")
+tb.mcp.specs = lambda: [{"name": "mcp_artist_art_photo", "description": "", "parameters": {}},
+                        {"name": "mcp_artist_art_draw", "description": "", "parameters": {}},
+                        {"name": "mcp_artist_art_animate", "description": "", "parameters": {}}]
+tb.mcp._index = None
+def names_for(t):
+    tb.s.update({"tools": {"slim": False}})
+    return [x["name"] for x in tb.specs(t)]
+n1 = names_for("Нарисуй рыжую лису в снежном лесу")
+n2 = names_for("Нарисуй логотип для кофейни")
+ok("photo" in n1 and "mcp_artist_art_draw" not in n1, "07.12: «нарисуй лису» — «Фото», не векторный «Художник»")
+ok("mcp_artist_art_draw" in n2 and "mcp_artist_art_animate" in n2, "логотип, открытка, анимация — «Художник» как был")
 s.update({"cloud": {"img": {"gen": False, "edit": False}}})
 names = [x["name"] for x in tb.specs(None)]
 ok("mcp_artist_art_photo" in names, "облако не рисует — «Художник» как был")
+ok("mcp_artist_art_draw" in names_for("Нарисуй рыжую лису"), "облако не рисует — «нарисуй» рисует «Художник»")
 srv.shutdown()
 sys.exit(1 if fails else 0)

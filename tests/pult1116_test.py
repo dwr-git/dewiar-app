@@ -40,8 +40,11 @@ class Rem:
     def __init__(self):
         from datetime import datetime, timedelta
         n = datetime.now()
-        self.items = [{"at": (n + timedelta(hours=2)).isoformat(timespec="minutes"), "text": "Позвонить маме", "kind": "remind"},
-                      {"at": (n - timedelta(hours=2)).isoformat(timespec="minutes"), "text": "Прошлое", "kind": "remind"},
+        # в пределах сегодняшних суток в любое время запуска (07.12: в 00:50 «два часа назад» было вчера — точек на циферблате меньше)
+        day0 = n.replace(hour=0, minute=0, second=0, microsecond=0)
+        ahead, back = min(timedelta(hours=2), (day0 + timedelta(days=1) - n) / 2), min(timedelta(hours=2), (n - day0) / 2)
+        self.items = [{"at": (n + ahead).isoformat(timespec="minutes"), "text": "Позвонить маме", "kind": "remind"},
+                      {"at": (n - back).isoformat(timespec="minutes"), "text": "Прошлое", "kind": "remind"},
                       {"at": (n + timedelta(hours=1)).isoformat(timespec="minutes"), "text": "Пауза", "kind": "remind", "paused": True}]
 
 
@@ -53,7 +56,10 @@ class SC:
 d = Path(tempfile.mkdtemp())
 (d / "Дневник").mkdir()
 import datetime as dt  # noqa: E402
-(d / "Дневник" / f"{dt.date.today():%Y-%m-%d}.md").write_text("# Дневник\n\n### 09:10\n\nУтро.\n\n### 14:20 · Лира\n\nРазобрала почту и\nнапомнила про торт.\n", encoding="utf-8")
+_n = dt.datetime.now()                     # записи дневника — сегодня и не дальше 12 ч от «сейчас» в любое время запуска
+_b = min(dt.timedelta(hours=2), (_n - _n.replace(hour=0, minute=0, second=0, microsecond=0)) / 2)
+T1, T2 = (_n - _b).strftime("%H:%M"), (_n - _b / 2).strftime("%H:%M")
+(d / "Дневник" / f"{dt.date.today():%Y-%m-%d}.md").write_text(f"# Дневник\n\n### {T1}\n\nУтро.\n\n### {T2} · Лира\n\nРазобрала почту и\nнапомнила про торт.\n", encoding="utf-8")
 
 
 class E(EC.CommandsMixin):
@@ -65,7 +71,7 @@ class E(EC.CommandsMixin):
 r = E()._pult_data()
 ok([n["t"] for n in r["notes"]] == ["Рецепт торта", "План на неделю"] and r["notes"][0]["f"] == "Кухня" and r["counts"] == {"notes": 2, "memory": 2},
    f"pult_data: заметки для созвездия и счёт памяти: {r['notes']} {r['counts']}")
-ok(r["diary"] and r["diary"]["at"] == "14:20 · Лира" and r["diary"]["text"] == "Разобрала почту и напомнила про торт.", f"дневник — последняя запись сегодня: {r['diary']}")
+ok(r["diary"] and r["diary"]["at"] == f"{T2} · Лира" and r["diary"]["text"] == "Разобрала почту и напомнила про торт.", f"дневник — последняя запись сегодня: {r['diary']}")
 ok(r["radar"]["trend"]["name"] == "торты без сахара" and r["radar"]["items"][0]["src"] == "РБК", f"Радар — растущая тема и свежее: {r['radar']}")
 ok([x["text"] for x in r["next"]] == ["Позвонить маме"], f"«Дальше» — только будущее и не на паузе: {r['next']}")
 ok([x["name"] for x in r["leads"]] == ["Анна"] and "contact" not in r["leads"][0], f"заявки — за сутки, без контакта на пульте: {r['leads']}")

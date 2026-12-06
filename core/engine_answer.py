@@ -573,6 +573,16 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     import tools as _tools
                     d_, p_ = _tools.TOOLS["dela"][:2]
                     sub_ = _dom.with_dela(sub_, {"name": "dela", "description": d_, "parameters": p_})
+                if sub_ and ex_ == "notes" and self.s.get("llm", "notes1") is True:
+                    # CORE2, шаг 5: «Заметки» одним действием — вместо трёх узких (стенд: llm.notes1=true)
+                    import tools as _tools
+                    d_, p_ = _tools.TOOLS["notes"][:2]
+                    sub_ = _dom.with_notes(sub_, {"name": "notes", "description": d_, "parameters": p_})
+                if sub_ and ex_ == "money" and self.s.get("llm", "money1") is True:
+                    # CORE2, шаг 4: «Деньги» одним действием с итогом месяца — вместо трёх узких (стенд: llm.money1=true)
+                    import tools as _tools
+                    d_, p_ = _tools.TOOLS["money"][:2]
+                    sub_ = _dom.with_money(sub_, {"name": "money", "description": d_, "parameters": p_})
                 if sub_:
                     log.info("🎯 Эксперт «%s»: %d действий вместо %d", ex_, len(sub_), len(specs))
                     specs, turn.expert = sub_, ex_
@@ -1565,8 +1575,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         sentences.put(note_)
                 except Exception:  # noqa: BLE001
                     log.debug("запомнить за модель", exc_info=True)
+            pic_failed_ = False
+            if "photo" not in called and not turn.cancel.is_set() and not getattr(turn, "via_job", False):
+                pic_failed_ = self._photo_for_model(text, turn, called, sentences)
             import ledger
-            if ledger.on(self.s.get("llm", "ledger"), prof) and not turn.cancel.is_set() and turn.full.strip():
+            if ledger.on(self.s.get("llm", "ledger"), prof) and not turn.cancel.is_set() and turn.full.strip() and not pic_failed_:
                 # «Каркас хода» (план «Качество», шаг 3; отзыв Alex 21.11: «сказала, что сделала, а на самом деле нет»): ответ
                 # сверяется с журналом хода — что программа сделала на самом деле (рентген: действия и итог); утверждает
                 # сделанное без основания — правдой из журнала. Решает модель коротким вопросом, не словарь фраз (core/ledger.py)

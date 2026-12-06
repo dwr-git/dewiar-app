@@ -214,7 +214,9 @@
   function gallery(items, opts) {
     const list = (items || []).filter(x => x && x.src).slice(0, (opts && opts.max) || 6);
     if (!list.length) return "";
-    return `<div class="dw-gallery">${list.map(x => `<a class="dw-pic" href="${esc(x.page || x.full || x.src)}" target="_blank" rel="noopener" data-full="${esc(x.full || x.src)}" data-src="${esc(x.src)}" title="${esc(x.title || "")}${x.author ? " — " + esc(x.author) : siteOf(x) ? " — " + esc(siteOf(x)) : ""}">`
+    // своя картинка (Лира нарисовала — «Фото», 1.1.49: «на созданное нажимаю — ничего не происходит»): у неё путь в папке
+    // ассистента — открывается, как приложенная (data-path → ws_open); ссылка на data: браузер в новой вкладке не открывает
+    return `<div class="dw-gallery">${list.map(x => `<a class="dw-pic" ${x.path ? `data-path="${esc(x.path)}" role="button" tabindex="0"` : `href="${esc(x.page || x.full || x.src)}" target="_blank" rel="noopener"`} data-full="${esc(x.full || x.src)}" data-src="${esc(x.src)}" title="${esc(x.title || "")}${x.author ? " — " + esc(x.author) : siteOf(x) ? " — " + esc(siteOf(x)) : ""}">`
       + `<img src="${esc(x.src)}" alt="${esc(x.title || "картинка")}" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"><span>${esc(x.title || "")}</span></a>`).join("")}`
       + `<small class="dw-credit">${esc(credit(list))}</small></div>`;
   }
