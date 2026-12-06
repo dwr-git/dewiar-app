@@ -192,8 +192,11 @@ class BrainMixin:
         except Exception as e:  # noqa: BLE001 — нет связи: остаётся прежнее
             log.info("☁ Что умеет облако — не узнал: %s", e)
             return
-        if bool(md.get("stt")) != bool(self.s.get("cloud", "stt_ok")) or bool(md.get("tts")) != bool(self.s.get("cloud", "tts_ok")):
-            self.s.update({"cloud": {"stt_ok": bool(md.get("stt")), "tts_ok": bool(md.get("tts"))}})
+        im = md.get("images") if isinstance(md.get("images"), dict) else {}
+        img = {"gen": bool(im.get("gen")), "edit": bool(im.get("edit"))}   # 1.1.48 «Фото»: рисует / правит фото облако сейчас
+        if bool(md.get("stt")) != bool(self.s.get("cloud", "stt_ok")) or bool(md.get("tts")) != bool(self.s.get("cloud", "tts_ok")) \
+                or img != (self.s.get("cloud", "img") or {"gen": False, "edit": False}):
+            self.s.update({"cloud": {"stt_ok": bool(md.get("stt")), "tts_ok": bool(md.get("tts")), "img": img}})
             self.emit("settings", settings=self.s.snapshot())
 
     def device_status(self):

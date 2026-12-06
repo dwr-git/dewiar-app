@@ -726,11 +726,17 @@ $("#bug-send").onclick = guardBtn(async () => {
   } catch (e) { r.className = "res bad"; r.textContent = e.message; }
 });
 function guardBtn(fn) { return async (ev) => { const b = ev.currentTarget; if (b.disabled) return; b.disabled = true; try { await fn(ev); } finally { b.disabled = false; } }; }
-core.on("bug_shot", e => { bugFocus(e.preview); if (e.shots) bugShow(e.preview, e.shots); });
+core.on("bug_shot", e => {
+  if (e.error) { bugFocus(null); const r = $("#rep-res"); r.className = "res bad"; r.textContent = e.error; return; }   // снимок не вышел — почему
+  bugFocus(e.preview); if (e.shots) bugShow(e.preview, e.shots);
+});
 core.on("complaints", bugRender);
 $('nav button[data-p="about"]') && $('nav button[data-p="about"]').addEventListener("click", () => core.call("complaints").then(v => {
   bugRender(v); if (v && v.unread) setTimeout(() => core.call("complaints_seen").catch(() => {}), 1500); }).catch(() => {}));   // открыли — прочитано
-core.on("hello", () => core.call("bug_state").then(x => { if (x && x.preview) { bugFocus(x.preview); if (x.shots) bugShow(x.preview, x.shots); } }).catch(() => {}));
+core.on("hello", () => core.call("bug_state").then(x => {
+  if (x && x.preview) { bugFocus(x.preview); if (x.shots) bugShow(x.preview, x.shots); }
+  else if (x && x.error) { bugFocus(null); const r = $("#rep-res"); r.className = "res bad"; r.textContent = x.error; }   // снимок не вышел — почему (Mac: «Запись экрана»)
+}).catch(() => {}));
 core.on("report_offer", e => { $("#rep-offer-t").textContent = e.summary ? `(${e.summary.slice(0, 160)})` : ""; $("#rep-offer").hidden = false; });
 const repAuto = (on) => core.call("report_auto", { on }).then(() => { $("#rep-offer").hidden = true; const cb = document.querySelector('[data-k="report.auto"]'); if (cb) cb.checked = on; toast(on ? "При сбое отчёт уйдёт сам" : "Хорошо, не отправляю"); });
 $("#rep-yes").onclick = () => repAuto(true);

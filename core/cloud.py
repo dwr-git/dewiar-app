@@ -375,6 +375,11 @@ class Cloud:
         модель, и не при первом получении после запуска (иначе напоминание приходило бы при каждом старте)."""
         prev = self.info or {}
         self.info, self.at, self.error = info, time.monotonic(), ""
+        im = info.get("images")
+        if isinstance(im, dict):                     # 1.1.48 «Фото»: рисует / правит ли облако сейчас — свежо, с каждым зарядом
+            img = {"gen": bool(im.get("gen")), "edit": bool(im.get("edit"))}
+            if img != (self.s.get("cloud", "img") or {}):
+                self.s.update({"cloud": {"img": img}})
         self.emit("cloud", **self.status())
         newly = (info.get("empty") and not prev.get("empty")) or (info.get("low") and not prev.get("low") and not info.get("empty"))
         if prev and newly and self.on_low and self.s.get("llm", "active") == PROFILE_ID:

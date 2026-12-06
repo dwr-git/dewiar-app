@@ -45,6 +45,9 @@ def _one(name, result):
         if m:
             return f"Отменил: «{m.group(1)}»."
         return "Отменил." if r == "Отменил." else None
+    if name == "change_reminder":                     # 1.1.48 («Дела» move): что и на когда — из настоящего результата
+        m = re.match(r"^Изменено: «([^»]{1,80})» — ([^()]+?) \(id [^)]+\)\. Подтверди коротко\.\s*$", r)
+        return f"Перенёс: «{m.group(1)}» — {m.group(2).strip()}." if m else None
     if name == "play_radio":
         m = re.match(r"^Играет радио «(?P<st>[^»]+)»\.", r)
         return f"Включил радио «{m.group('st')}»." if m else None
@@ -68,7 +71,9 @@ def _one(name, result):
     return None
 
 
-FAST = {"set_reminder", "cancel_reminder", "set_volume", "media_control", "play_radio", "money_add"}
+FAST = {"set_reminder", "cancel_reminder", "change_reminder", "set_volume", "media_control", "play_radio", "money_add"}
+DELA_AS = {"add": "set_reminder", "cancel": "cancel_reminder", "move": "change_reminder"}
+DELA_TAIL = re.compile(r"\s*(?:Теперь впереди: .*|Впереди дел нет\.)\s*$", re.S)
 
 
 def confirm(ask, calls, results, said=""):
@@ -82,6 +87,9 @@ def confirm(ask, calls, results, said=""):
     out = []
     for c, r in zip(calls, results):
         n = c.get("name")
+        if n == "dela":                               # «Дела» (CORE2, шаг 3): то же, что узкие, плюс «что впереди» — его не говорим
+            n = DELA_AS.get(str((c.get("args") or c.get("arguments") or {}).get("op") or ""), "")
+            r = DELA_TAIL.sub("", str(r or ""))
         if n not in FAST:
             return ""
         s = _one(n, r)

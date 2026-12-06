@@ -885,6 +885,10 @@ class HealthMixin:
             except (EyesError, OSError) as e:
                 if not add:
                     self._bug, self._bugs = None, []
+                    # жучок виджета: студия откроется после — пусть форма скажет, почему снимка нет (Mac без «Записи
+                    # экрана», 06.12 №1361: «жук не работает, скриншот не делается»)
+                    self._bug_err = (time.time(), str(e))
+                    self.emit("bug_shot", error=str(e))     # студия уже открыта — скажет сразу
                 return {"ok": False, "error": str(e), "shots": _bug_pub(_bug_list(self))}
         im = Image.open(io.BytesIO(raw)).convert("RGB")
         im.thumbnail((1600, 1600))
@@ -897,6 +901,7 @@ class HealthMixin:
         prev = "data:image/jpeg;base64," + base64.b64encode(sb.getvalue()).decode()
         b = {"id": f"{time.time():.6f}", "ts": time.time(), "jpeg": buf.getvalue(), "preview": prev, "seen": False}
         self._bugs = (_bug_list(self) if add else []) + [b]
+        self._bug_err = None
         self._bug = self._bugs[0]
         shots = _bug_pub(self._bugs)
         self.emit("bug_shot", preview=prev, shots=shots)
@@ -906,6 +911,10 @@ class HealthMixin:
         """Студия при открытии: свежий (до 5 минут) снимок для жалобы, ещё не показанный, — {preview} или {}."""
         lst = _bug_list(self)
         b = lst[0] if lst else None
+        err = getattr(self, "_bug_err", None)
+        if not b and err and time.time() - err[0] < 300:
+            self._bug_err = None
+            return {"error": err[1]}
         if not b or time.time() - b["ts"] > 300 or b["seen"]:
             return {}
         b["seen"] = True

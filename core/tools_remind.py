@@ -675,3 +675,52 @@ def t_done_report(a, ctx):
     turn = getattr(ctx.get("engine"), "turn", None)
     habit = getattr(turn, "habit", None) if getattr(turn, "no_habits", False) else None
     return D.report(dn, days, skip=habit)                      # ход-итог — без отметок у привычек
+
+
+# ---------- «Дела» одним действием (план 06.12, этап 1, шаг 3 — docs/CORE2.md) ----------
+# Эксперт «дела» видел 9 узких действий (поставить, список, отменить, изменить, отметить, итог, календарь, дело по
+# расписанию, more_tools) и выбирал между похожими: «перенеси» — change или cancel+set, «что у меня завтра» — список или
+# календарь. «Дела» — одно действие: что сделать (op) и о чём; в ответе — что сделано и как дела выглядят ТЕПЕРЬ
+# (ближайшие), чтобы модель говорила по состоянию мира, а не по памяти. Внутри — те же функции, что и раньше (одно место
+# правды); переключатель llm.dela (стенд), по умолчанию — как было.
+DELA_OPS = ("add", "move", "cancel", "done", "list")
+
+
+def dela_state(ctx, n=3):
+    """Ближайшие дела после действия: «Теперь впереди: сегодня в 14:30 — …; завтра в 9:00 — …» или «Впереди дел нет.»"""
+    from when import human
+    rs = ctx.get("reminders")
+    items = [x for x in (list(rs.items) if rs is not None else []) if not x.get("paused") and x.get("kind") != "job"]
+    def at(x):
+        try:
+            return datetime.fromisoformat(x["at"])
+        except (KeyError, TypeError, ValueError):
+            return datetime.max
+    items = sorted((x for x in items if at(x) >= datetime.now() - timedelta(minutes=1)), key=at)[:n]
+    if not items:
+        return "Впереди дел нет."
+    return "Теперь впереди: " + "; ".join(f"{human(at(x))} — {x.get('text') or 'напоминание'}" for x in items) + "."
+
+
+def t_dela(a, ctx):
+    op = str(a.get("op") or "").strip().lower()
+    if op not in DELA_OPS:
+        raise ToolError("op — что сделать: add (поставить), move (перенести или изменить), cancel (отменить), done (отметить "
+                        "сделанным), list (показать)")
+    if op == "list":
+        when = str(a.get("when") or "").lower()
+        if re.search(r"сделал|сделано|итог|достижен", when):
+            return t_done_report({"days": 7 if "недел" in when else 1}, ctx)
+        return t_list_reminders({}, ctx)
+    if op == "done":
+        return t_mark_done({"items": a.get("items") or a.get("text"), "undo": a.get("undo")}, ctx)
+    if op == "add":
+        out = t_reminder({k: a[k] for k in ("text", "when", "in_minutes", "at", "repeat", "_guessed") if a.get(k) is not None}, ctx)
+    elif op == "move":
+        out = t_change_reminder({"id": a.get("find") or a.get("id"), "text": a.get("find") or a.get("text"), "when": a.get("when"),
+                                 "new_text": a.get("new_text")}, ctx)
+    else:
+        out = t_cancel_reminder({"id": a.get("find") or a.get("id") or a.get("text")}, ctx)
+    if out.startswith(("Не нашёл", "Подходит несколько", "Что изменить")):
+        return out.replace("посмотри list_reminders и возьми id", "посмотри dela(op=list) и возьми id в find")
+    return out + " " + dela_state(ctx)

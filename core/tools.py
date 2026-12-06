@@ -42,9 +42,10 @@ from tools_media import (  # noqa: F401,E402 — прежние имена tools
 from tools_mail import (  # noqa: F401,E402 — прежние имена tools.* на месте
     _mail, mail_table_make, _mailing, _post_target, t_channel_post, t_mail_table, t_mailing, t_mailing_status,
     t_manage_email, t_read_email, t_read_emails, t_send_email, t_send_telegram)
+from tools_photo import t_photo  # noqa: E402 — «Фото» (1.1.48)
 from tools_remind import (  # noqa: F401,E402 — прежние имена tools.* на месте
     _fix_days, _items_arg, job_short, MARK_ASK_RX, MARK_DONE_RX, Reminders, REPEAT_WORDS, t_cancel_reminder,
-    t_change_reminder, t_done_report, t_list_reminders, t_mark_done, t_reminder, t_schedule_job, _WEEKDAYS_RX,
+    t_change_reminder, t_dela, t_done_report, t_list_reminders, t_mark_done, t_reminder, t_schedule_job, _WEEKDAYS_RX,
     _WEEKENDS_RX, _when)
 from tools_notes import (  # noqa: F401,E402 — прежние имена tools.* на месте
     _chat_hits, _latest_notes, md_html, _memory_hits, NOTES_GENERIC, PAGE_CSS, page_html, t_app_help,
@@ -203,6 +204,26 @@ TOOLS = {
                    "и калькулятором — только этим. city — город.", S({"city": {"type": "string"}}, ["city"]), "safe", t_world_time,
                    "Время в городе"),
     "list_reminders": ("Список активных напоминаний.", S({}), "safe", t_list_reminders, "Напоминания: список"),
+    # «Дела» одним действием (CORE2, шаг 3) — видит только эксперт дел при llm.dela (engine_answer); в общий список не идёт
+    "dela": ("Дела: напоминания, будильники, таймеры и отметки «сделано» — одним действием. op: add — поставить (text — о чём, "
+             "when — когда обычными словами: «через 10 минут», «завтра в 9», «по будням в 8:30»), move — перенести или изменить "
+             "(find — какое, словами или id; when и/или new_text), cancel — отменить (find), done — отметить сделанным (items — "
+             "каждое дело коротко), list — показать (when: «сегодня», «завтра», «что сделано»). В ответе — что сделано и что "
+             "теперь впереди: говори по нему, коротко. Делать должен ТЫ («проверяй почту») — не это, а schedule_job.",
+             S({"op": {"type": "string", "enum": ["add", "move", "cancel", "done", "list"]}, "text": {"type": "string"},
+                "when": {"type": "string"}, "find": {"type": "string"}, "new_text": {"type": "string"},
+                "items": {"type": "array", "items": {"type": "string"}}, "undo": {"type": "boolean"}}, ["op"]),
+             "safe", t_dela, "Дела"),
+    "photo": ("Нарисовать картинку или переделать фото генератором Dewiar (готовое — сразу на экране и в «Рисунках»). op: make — "
+              "новая картинка: prompt — подробно ПО-АНГЛИЙСКИ (что, обстановка, свет, стиль, ракурс; без надписей), aspect — "
+              "«1:1», «16:9», «9:16», «4:3», «3:4», count — 1–4. edit — переделать приложенные фото: files — пути из «Вложения» "
+              "(первое — что правим, остальные — образцы: «платье со второго фото»), prompt — что изменить, по-английски "
+              "(«replace the background with a sunny beach»). Найти готовые картинки в интернете — не это, а show_images.",
+              S({"op": {"type": "string", "enum": ["make", "edit"]}, "prompt": {"type": "string"}, "title": {"type": "string"},
+                 "aspect": {"type": "string", "enum": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"]},
+                 "count": {"type": "integer"}, "files": {"type": "array", "items": {"type": "string"}}, "mask": {"type": "string"}},
+                ["op", "prompt"]),
+              "safe", t_photo, "Фото"),
     # харнесс, шаг 1 (15.11): описание собирается в Toolbox.specs — со списком отложенных групп этого вопроса
     "more_tools": ("Нужных действий нет среди доступных — попроси их: packs — id групп.", S({"packs": {"type": "array", "items": {"type": "string"}}},
                    ["packs"]), "safe", t_more_tools, "Ещё действия"),
@@ -783,7 +804,7 @@ class Toolbox:
         (modules.groups) — когда вопрос про них, их предлагали или ими пользовались последние 6 часов (SLIM_RECENT) или модель попросила (keep, more_tools);
         отложенные — списком в описании more_tools. text None — весь набор (большие задачи, проверки, справка)."""
         out = [{"name": n, "description": d, "parameters": p} for n, (d, p, *_rest) in TOOLS.items()
-               if n != "more_tools" and self.policy(n)[0]]
+               if n not in ("more_tools", "dela") and self.policy(n)[0]]
         kids = self.hooks.get("kids")
         kid_on = kids is not None and kids.on()
         # детский режим: набор и так маленький (KIDS_TOOLS) — целиком, без групп и more_tools (kids1027, 19.11)
@@ -834,7 +855,11 @@ class Toolbox:
             out += [{"name": n, "description": d, "parameters": p} for n, (d, p) in SKILL_TOOLS.items()]
         if self.mcp and not mcp_grouped:                # «Короткая подсказка»: MCP уже в группах (в хвосте — нужные)
             out += self.mcp.specs()
-        return out + tail                       # подобранное к вопросу — в самом конце (кэш начала запроса)
+        out = out + tail                        # подобранное к вопросу — в самом конце (кэш начала запроса)
+        # одна функция — одно место (1.1.48): облако рисует — «Фото» ядра; «как фото» у «Художника» тогда не предлагаем
+        if self.mcp and self.policy("photo")[0]:
+            out = [x for x in out if not str(x.get("name", "")).endswith("_art_photo")]
+        return out
 
     def _short(self):
         """«Короткая подсказка» включена? (tools.short, 1.0.70 — проба за переключателем, стенд: --set tools.short=true)"""

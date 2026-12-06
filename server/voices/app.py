@@ -573,6 +573,18 @@ class Engine:
         STATE.update(device=dev, loaded=sorted(self.models), error="", fast=sorted(self.fast))
         return m
 
+    def relieve(self, keep=""):
+        """Видеопамяти не хватило посреди озвучки (06.12, кабинет: «Голоса Dewiar не работают с 22:46 — CUDA out of memory»,
+        карта общая с векторизацией и реранкером): выгрузить остальные модели голосов и отдать кэш PyTorch — и ещё раз."""
+        for r in [r for r in list(self.models) if r != keep]:
+            self.unload(r)
+        gc.collect()
+        try:
+            import torch
+            torch.cuda.empty_cache()
+        except Exception:  # noqa: BLE001
+            pass
+
     def unload(self, role):
         m = self.models.pop(role, None)
         if m is None:
@@ -708,6 +720,8 @@ class FakeEngine:
         self.calls = []
         self.models = {}
         self.delay = float(os.getenv("TTS_FAKE_DELAY", "0"))
+        self.oom = int(os.getenv("TTS_FAKE_OOM", "0") or 0)   # проверки: столько раз «не хватило видеопамяти» подряд
+        self.relieved = 0
 
     def get(self, role):
         if role not in self.models:
@@ -722,9 +736,17 @@ class FakeEngine:
         self.models.pop(role, None)
         STATE["loaded"] = sorted(self.models)
 
+    def relieve(self, keep=""):
+        self.relieved += 1
+        for r in [r for r in list(self.models) if r != keep]:
+            self.unload(r)
+
     def generate(self, spec, texts, lang):
         role = role_for(spec)
         self.get(role)
+        if self.oom > 0:
+            self.oom -= 1
+            raise RuntimeError("CUDA out of memory. Tried to allocate 20.00 MiB")
         self.calls.append({"voice": spec.get("id"), "kind": spec.get("kind"), "role": role, "texts": list(texts), "lang": lang,
                            "speaker": spec.get("speaker"), "instruct": spec.get("instruct", "")})
         if self.delay:
@@ -790,7 +812,17 @@ def synth_iter(text, spec, speed=1.0, lang="Russian"):
         if cur:
             groups.append([(" ".join(x for x, _ in cur), cur[-1][1])])
     for group in groups:
-        wavs, sr = on_gpu(lambda g=group: ENGINE.generate(spec, [p for p, _ in g], lang))
+        try:
+            wavs, sr = on_gpu(lambda g=group: ENGINE.generate(spec, [p for p, _ in g], lang))
+        except Exception as e:  # noqa: BLE001
+            if "out of memory" not in str(e).lower():
+                raise
+            # карта общая (векторизация, реранкер, распознавание): место кончилось — освобождаем своё и пробуем ещё раз,
+            # а не отдаём 500 до перезапуска службы (раньше голоса молчали, пока владелец не нажмёт «Рестарт»)
+            log.warning("озвучка: не хватило видеопамяти — выгружаю лишнее и повторяю (%s)", str(e)[:120])
+            stat_add(oom=1)
+            on_gpu(lambda: ENGINE.relieve(keep=role_for(spec)))
+            wavs, sr = on_gpu(lambda g=group: ENGINE.generate(spec, [p for p, _ in g], lang))
         for (_, pause), w in zip(group, wavs):
             a = level(trim(resample(to_mono(w), sr)))
             a = tempo(a, speed)

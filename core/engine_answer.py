@@ -568,6 +568,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     # пачка направления не попала в ход по словам («почисти Загрузки» — слов задач нет) — берём её явно
                     turn.packs = set(getattr(turn, "packs", None) or ()) | {ex_}
                     sub_ = _dom.narrow(self.toolbox.specs(slim_text, keep=turn.packs), ex_)
+                if sub_ and ex_ == "reminders" and self.s.get("llm", "dela") is True:
+                    # CORE2, шаг 3: «Дела» одним действием с состоянием после — вместо шести узких (стенд: llm.dela=true)
+                    import tools as _tools
+                    d_, p_ = _tools.TOOLS["dela"][:2]
+                    sub_ = _dom.with_dela(sub_, {"name": "dela", "description": d_, "parameters": p_})
                 if sub_:
                     log.info("🎯 Эксперт «%s»: %d действий вместо %d", ex_, len(sub_), len(specs))
                     specs, turn.expert = sub_, ex_

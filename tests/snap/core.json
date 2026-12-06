@@ -707,6 +707,7 @@
   "t_create_skill",
   "t_deal_remind",
   "t_debate",
+  "t_dela",
   "t_delete_files",
   "t_doc_find",
   "t_doc_replace",
@@ -735,6 +736,7 @@
   "t_open_app",
   "t_open_path",
   "t_open_url",
+  "t_photo",
   "t_play_music",
   "t_play_radio",
   "t_play_youtube",
@@ -1454,6 +1456,52 @@
    },
    "rest": [],
    "title": "Спор моделей"
+  },
+  "dela": {
+   "description": "Дела: напоминания, будильники, таймеры и отметки «сделано» — одним действием. op: add — поставить (text — о чём, when — когда обычными словами: «через 10 минут», «завтра в 9», «по будням в 8:30»), move — перенести или изменить (find — какое, словами или id; when и/или new_text), cancel — отменить (find), done — отметить сделанным (items — каждое дело коротко), list — показать (when: «сегодня», «завтра», «что сделано»). В ответе — что сделано и что теперь впереди: говори по нему, коротко. Делать должен ТЫ («проверяй почту») — не это, а schedule_job.",
+   "fn": "t_dela",
+   "level": "safe",
+   "parameters": {
+    "properties": {
+     "find": {
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "new_text": {
+      "type": "string"
+     },
+     "op": {
+      "enum": [
+       "add",
+       "move",
+       "cancel",
+       "done",
+       "list"
+      ],
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     },
+     "undo": {
+      "type": "boolean"
+     },
+     "when": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "op"
+    ],
+    "type": "object"
+   },
+   "rest": [],
+   "title": "Дела"
   },
   "delete_files": {
    "description": "Удалить файлы или папки пользователя — В КОРЗИНУ (можно восстановить). paths — полные пути (~ — домашняя папка). Системные папки, домашнюю папку целиком и главные папки (Документы, Загрузки, Рабочий стол…) удалить нельзя — защита откажет. Для удаления используй только это, не команды терминала. Если просят «удали всё» — сначала уточни, что именно.",
@@ -2206,6 +2254,59 @@
    },
    "rest": [],
    "title": "Платежи"
+  },
+  "photo": {
+   "description": "Нарисовать картинку или переделать фото генератором Dewiar (готовое — сразу на экране и в «Рисунках»). op: make — новая картинка: prompt — подробно ПО-АНГЛИЙСКИ (что, обстановка, свет, стиль, ракурс; без надписей), aspect — «1:1», «16:9», «9:16», «4:3», «3:4», count — 1–4. edit — переделать приложенные фото: files — пути из «Вложения» (первое — что правим, остальные — образцы: «платье со второго фото»), prompt — что изменить, по-английски («replace the background with a sunny beach»). Найти готовые картинки в интернете — не это, а show_images.",
+   "fn": "t_photo",
+   "level": "safe",
+   "parameters": {
+    "properties": {
+     "aspect": {
+      "enum": [
+       "1:1",
+       "16:9",
+       "9:16",
+       "4:3",
+       "3:4",
+       "3:2",
+       "2:3"
+      ],
+      "type": "string"
+     },
+     "count": {
+      "type": "integer"
+     },
+     "files": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "mask": {
+      "type": "string"
+     },
+     "op": {
+      "enum": [
+       "make",
+       "edit"
+      ],
+      "type": "string"
+     },
+     "prompt": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "op",
+     "prompt"
+    ],
+    "type": "object"
+   },
+   "rest": [],
+   "title": "Фото"
   },
   "play_music": {
    "description": "Включить музыку: открывает поиск в YouTube Music.",

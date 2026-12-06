@@ -14,7 +14,7 @@ import modules
 # ядро — по смыслу (эти действия у модели всегда; задумка — давать их по направлению)
 CORE = {
     "reminders": ("set_reminder", "list_reminders", "cancel_reminder", "change_reminder", "mark_done", "done_report",
-                  "calendar_list", "schedule_job"),
+                  "calendar_list", "schedule_job", "dela"),
     "notes": ("save_note", "find_notes", "update_note"),
     "memory": ("remember", "write_diary"),
     "info": ("weather", "web_search", "read_webpage", "calc", "world_time"),
@@ -126,6 +126,14 @@ def expert_of(text):
 
 def spec_name(x):
     return str(x.get("name") or (x.get("function") or {}).get("name") or "")
+
+
+DELA_REPLACES = frozenset({"set_reminder", "list_reminders", "cancel_reminder", "change_reminder", "mark_done", "done_report"})
+
+
+def with_dela(sub, dela_spec):
+    """Эксперт дел при llm.dela (CORE2, шаг 3): вместо шести узких — одно «Дела»; календарь и дело по расписанию остаются."""
+    return [dela_spec] + [x for x in sub if spec_name(x) not in DELA_REPLACES]
 
 
 def narrow(specs, dom):
