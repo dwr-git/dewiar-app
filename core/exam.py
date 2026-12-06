@@ -171,6 +171,7 @@ class Core:
         self._n = 0
         self._replies = {}
         self._reader = None
+        self.confirm_auto = None                    # шаг сценария {"confirm": "yes"|"no"}: человек жмёт «Выполнить» / «Нет»
 
     def start(self):
         cfg, st, ws = self.tmp / "cfg", self.tmp / "st", self.tmp / "ws"
@@ -185,7 +186,7 @@ class Core:
             "sync": {"enabled": False},
             "tasks": {"auto_run": True, "self_check": True},
             # --scene («Ум Лиры», шаг 1): сцена разговора; следующий шаг идёт сразу — ждём дописанную сцену до 30 с
-            "llm": {"active": "exam", "profiles": {"exam": self.profile}, "lean_prompt": self.lean,
+            "llm": {"active": "exam", "profiles": {"exam": self.profile}, "lean_prompt": self.lean, "expert_v": 1,
                     **({"scene": True, "scene_wait": 30} if self.scene else {"scene": False, "scene_on": False})}}
         apply_overrides(conf, self.overrides)        # стенд гипотез: «раздел.ключ» -> значение
         (cfg / "settings.json").write_text(json.dumps(conf, ensure_ascii=False), encoding="utf-8")
@@ -228,6 +229,10 @@ class Core:
                 self._replies[m.get("id")] = m
             elif m.get("type") != "level":
                 self.events.append(m)
+                # стенд 06.12 (pc_dupes1204, 0/5 два раза подряд): задача с папкой спрашивает «Разрешить?», а на сервере
+                # отвечать некому — 30 с тишины и «ответа не было». Сценарий говорит, что человек ответит, — отвечаем за него
+                if m.get("type") == "confirm" and self.confirm_auto in ("yes", "no"):
+                    asyncio.ensure_future(self.call("confirm_answer", ok=self.confirm_auto == "yes"))
 
     async def call(self, cmd, timeout=60, **args):
         self._n += 1
@@ -929,7 +934,9 @@ async def _run_scenario(core, sc, judge_prof, work, log, t0, res):
                 if stp.get("persona"):                  # кто отвечает на этот шаг (команда: Лира, Патрик)
                     await core.call("persona_set", id=stp["persona"])
                 said = fill(stp["say"])
+                core.confirm_auto = stp.get("confirm")
                 ans, ev = await core.say(said, img)
+                core.confirm_auto = None
                 src = [x.get("label") or x.get("name") for e in ev if e.get("type") == "answer" and e.get("done") for x in e.get("sources") or []]
                 res["steps"].append({"say": said, "image": stp.get("image"), "answer": ans[:2000], "tools": tools_of(ev), "sources": src})
                 # проверки шага (Б12 «Человек в контуре», 17.11): что должно быть в ответе ИМЕННО этого шага и каких действий

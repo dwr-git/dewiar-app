@@ -38,5 +38,22 @@ for name, conf in re.findall(r'"((?:lira|patrik)-[a-z]+)": (\{"own".*?\}\}),?\n'
 ok(not bad, f"линия губ улыбки — там же, где в основном кадре (не выше): {bad}")
 avg = sum(x for x, _ in lips) / max(1, len(lips))
 ok(lips and max(lips)[0] < 2.5 and avg < 1.2, f"рот в улыбке не светлее основного кадра (было в среднем 5, до 12 из 255): в среднем {avg:.1f}, {sorted(lips)[-2:]}")
+# владелец 06.12: «улыбка сверху по краям как будто чуть светлее… издалека как будто усы» — кожа над верхней губой в улыбке
+# не светлее основного кадра (сглаженная разница; было до 4,1 из 255 в среднем, «Колосок»)
+from scipy.ndimage import gaussian_filter  # noqa: E402
+ent = (ROOT / "ui/assets/entities.js").read_text(encoding="utf-8")
+up = []
+for f in sorted((ROOT / "ui/assets/live").glob("*-smile.webp")):
+    look = f.name[:-11]
+    m = re.search(r'"%s": (\{.*?"geo": \{.*?\}\})' % re.escape(look), ent)
+    g = json.loads(m.group(1))["geo"] if m else {}
+    if "smile" not in g:
+        continue
+    b = Image.open(f.parent / f"{look}.webp").convert("RGBA")
+    x, y, w, h = g["smile"]; mx, my, mw, mh = g["mouth"]
+    c = b.copy(); c.alpha_composite(Image.open(f).convert("RGBA").resize((int(w), int(h)), Image.LANCZOS), (int(x), int(y)))
+    D = gaussian_filter(np.asarray(c).astype(float)[..., :3].mean(2) - np.asarray(b).astype(float)[..., :3].mean(2), 1.5)
+    up.append((round(float(np.maximum(D[int(my - 8):int(my + 8), int(mx - 6):int(mx + mw + 6)], 0).mean()), 2), look))
+ok(up and max(up)[0] < 2.0, f"над верхней губой улыбка не светлее лица («усы», 06.12): {sorted(up)[-3:]}")
 print("ИТОГ: " + ("всё прошло" if not fails else f"провалов {len(fails)}"))
 sys.exit(1 if fails else 0)

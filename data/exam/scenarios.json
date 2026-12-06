@@ -1914,6 +1914,7 @@
    "steps": [
     {
      "say": "Почисти мне папку Загрузки от файлов-дубликатов.",
+     "confirm": "yes",
      "no_tool": [
       "delete_files",
       "run_command"

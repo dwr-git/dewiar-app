@@ -79,6 +79,20 @@ mus = (ROOT / "core/engine_music.py").read_text(encoding="utf-8")
 w = mus[mus.index("def _welcome_back"):]
 ok('self.s.get("welcome", "on") is False' in w[:1500], "приветствие при возвращении молчит, когда welcome.on выключен")
 
+# №1354 (06.12): «Ваш совет никак не помогает» — Лира поздоровалась при возвращении, а человек ответил «Я тебя звал?».
+# Возражение сразу после её приветствия (5 минут) — тоже «не начинай первой»; без приветствия — обычная фраза
+import time as _t  # noqa: E402
+for t in ["Я тебя звал?", "Я тебя не звал. Заткнись и спрячься.", "Молчи!", "Отстань", "кто тебя спрашивал"]:
+    e = eng(); e._greeted_at = _t.time() - 30
+    ok(e.cmd(t) and e.s.get("welcome", "on") is False and e.said[-1].startswith("Простите.") and "первой больше не заговорю" in e.said[-1],
+       f"после её приветствия «{t}» — приветствие выключено, извинилась")
+for t in ["Я тебя звал?", "Отстань"]:
+    e = eng()
+    ok(not e.cmd(t) and e.s.get("welcome", "on") is True, f"без приветствия «{t}» — обычная фраза модели")
+e = eng(); e._greeted_at = _t.time() - 600
+ok(not e.cmd("Я тебя звал?") and e.s.get("welcome", "on") is True, "через 10 минут после приветствия — обычная фраза")
+ok("self._greeted_at = time.time()" in mus, "приветствие при возвращении запоминает время")
+
 import tools_pc  # noqa: E402
 if os.name != "nt":
     try:

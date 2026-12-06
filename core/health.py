@@ -664,6 +664,12 @@ class HealthMixin:
             out["kb_by"] = {b: [len(v), _med(v)] for b, v in kb.items()}
         # 30.11: облако Dewiar — заголовки ответа делим на «внутри PHP» (сайт сказал X-Dewiar-Php) и всё остальное: сеть,
         # входной nginx, очередь PHP-FPM. Без поправки на часы: оба отрезка меряет одна сторона
+        # 06.12 (голос): живое соединение (llm._pooled) — заголовки, когда соединение уже было открыто, и когда открывали новое
+        dw = [x for x in xs if x.get("how") == "dewiar" and "hdr" in x and "sent" in x]
+        ru_ = [x["hdr"] for x in dw if "conn" not in x]
+        if ru_:
+            fr_ = [x["hdr"] for x in dw if "conn" in x]
+            out["reuse"] = [len(ru_), _med(ru_), len(fr_), _med(fr_) if fr_ else 0]
         ed = [x for x in xs if x.get("how") == "dewiar" and "hdr" in x and "php" in x]
         if ed:
             out["edge"] = [len(ed), _med([max(0.0, x["hdr"] - x["php"]) for x in ed]), _med([x["php"] for x in ed])]

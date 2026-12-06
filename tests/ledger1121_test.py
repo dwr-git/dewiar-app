@@ -60,7 +60,7 @@ import re as _re, shutil as _sh, subprocess as _sp, json as _js  # noqa: E402
 js = (ROOT / "android/assets/www/app.js").read_text(encoding="utf-8")
 grab = lambda name: _re.search(r"async function " + name + r"\(.*?\n}\n", js, _re.S).group(0)   # noqa: E731
 if _sh.which("node"):
-    prog = grab("handsAfter") + grab("handsTool") + r"""
+    prog = "let handsLast = \"\";\n" + _re.search(r"function handsScr\(\)[^\n]*\n", js).group(0) + grab("handsAfter") + grab("handsTool") + r"""
 const sleep = () => Promise.resolve(); const S = {}; const saveS = () => {}; const handsOff = () => "OFF";
 let screen = "";
 const D = { handsType: () => "Ввела текст.", handsScreen: () => screen };

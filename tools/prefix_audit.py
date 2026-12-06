@@ -226,10 +226,12 @@ def same_mode_pairs(reqs):
     return out
 
 
-def audit(questions=QUESTIONS):
-    """-> {"one": [сравнения вопроса с прошлым того же вида у одного человека], "two": сравнение двух людей, "reqs": …}."""
-    r1, log1 = _run_core("Михаил", "- Живёт в Минске.\n", questions)
-    r2, _ = _run_core("Анна", "- Работает учителем.\n- Любит кошек.\n", questions[:1])
+def audit(questions=QUESTIONS, settings_extra=None):
+    """-> {"one": [сравнения вопроса с прошлым того же вида у одного человека], "two": сравнение двух людей, "reqs": …}.
+    settings_extra — свои настройки ядра (например, {"llm": {"expert": False, "expert_v": 1}} — без экспертов: у эксперта
+    свой короткий набор действий, и его начало подсказки — своё, общее с прошлыми ходами того же эксперта)."""
+    r1, log1 = _run_core("Михаил", "- Живёт в Минске.\n", questions, settings_extra=settings_extra)
+    r2, _ = _run_core("Анна", "- Работает учителем.\n- Любит кошек.\n", questions[:1], settings_extra=settings_extra)
     one = [dict(compare(a["body"], b["body"]), q=b["q"], mode=mode(b["body"])) for a, b in same_mode_pairs(r1)]
     two = compare(r1[0]["body"], r2[0]["body"]) if r1 and r2 else None
     return {"one": one, "two": two, "reqs": r1, "reqs2": r2, "log": log1}

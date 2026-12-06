@@ -38,6 +38,7 @@
       <div id="pu-names"></div>
       <article class="pu-q" id="pu-q" hidden><p id="pu-qt"></p><ol id="pu-steps"></ol></article>
       <div class="pu-map" id="pu-map" hidden></div>
+      <div class="pu-ans" id="pu-ans" hidden></div>
       <p class="pu-empty" id="pu-empty" hidden></p>
     </div>
     <article class="pu-task" id="pu-task" hidden></article>
@@ -140,8 +141,36 @@
     const t = String((e && e.text) || "").split("\n\nВложения:")[0].trim();
     if (!t) return;
     PU.q = t.slice(0, 160); PU.steps = []; PU.recall = null;
+    if (PU.ans) { PU.ans = null; ansDraw(); }                // новый вопрос — схема прежнего ответа уходит
     if (PU.active) draw();
   });
+  /* Схема ответа (владелец 06.12: «сложные вопросы… где нужно пояснять логику — рисовать красивыми и стильными схемами…
+     на Пульте при пошаговых объяснениях»): ответ со схемой (```mermaid) или с шагами «1. 2. 3.» — на сцене Пульта схема
+     целиком (ui/assets/ansmap.js; ту же видит виджет, когда Пульт закрыт). Уходит с новым вопросом, по «×» или через 5 минут. */
+  const ANS_KEEP = 5 * 60e3;
+  core.on("answer", (e) => {
+    if (!e || !e.done || !e.text || !window.AnsMap) return;
+    const m = AnsMap.of(e.text, PU.q || "");
+    if (!m) return;
+    PU.ans = Object.assign(m, { at: Date.now() });
+    if (!PU.active && cfg().auto) live();
+    ansDraw();
+  });
+  function ansDraw() {
+    const b = el("#pu-ans"); if (!b) return;
+    const on = !!(PU.ans && Date.now() - PU.ans.at < ANS_KEEP);
+    box.classList.toggle("explaining", on);
+    b.hidden = !on;
+    if (!on) { b.innerHTML = ""; b._sig = ""; return; }
+    if (b._sig === PU.ans.src) return;
+    b._sig = PU.ans.src;
+    b.innerHTML = `<button type="button" class="pu-ans-x" aria-label="Закрыть схему" title="Закрыть схему">×</button><div class="pu-ans-b"></div>`;
+    AnsMap.full(b.querySelector(".pu-ans-b"), PU.ans);
+  }
+  box.addEventListener("click", (e) => { if (e.target.closest(".pu-ans-x")) { PU.ans = null; ansDraw(); } });
+  core.on("saying", (e) => { const ol = document.querySelector("#pu-ans .am-steps"); if (ol && window.AnsMap) AnsMap.follow(ol, (e && e.text) || ""); });
+  core.on("state", (e) => { if (e && e.state !== "speaking") { const ol = document.querySelector("#pu-ans .am-steps"); if (ol && window.AnsMap) AnsMap.mark(ol, -1); } });
+  setInterval(() => { if (PU.ans && Date.now() - PU.ans.at >= ANS_KEEP) { PU.ans = null; ansDraw(); } }, 15000);
   core.on("recall", (e) => { PU.recall = { notes: (e && e.notes) || [], memory: (e && e.memory) || [] }; if (e && e.q && !PU.q) PU.q = e.q; if (PU.active) draw(); else live(); });
   core.on("tool", (e) => {
     if (!e || !e.title || PU.state === "idle") return;
@@ -383,9 +412,9 @@
     const f = el("#pu-feed");
     f.hidden = !wide;
     if (wide) {
-      const past = ev.filter(x => x.ts <= now).reverse().slice(0, 5);
-      f.innerHTML = `<p class="pu-k">Сегодня</p>` + (past.length ? `<ul>${past.map(x => `<li><button type="button" data-go="${esc(goOf(x))}"><time>${esc(hhmm(x.ts))}</time><i class="${x.k}"></i><span>${esc(x.t)}</span></button></li>`).join("")}</ul>`
-        : quiet());
+      const past = ev.filter(x => x.ts <= now).reverse().slice(0, 5), hr = hourBlock();
+      f.innerHTML = `<p class="pu-k">Сегодня</p>` + hr + (past.length ? `<ul>${past.map(x => `<li><button type="button" data-go="${esc(goOf(x))}"><time>${esc(hhmm(x.ts))}</time><i class="${x.k}"></i><span>${esc(x.t)}</span></button></li>`).join("")}</ul>`
+        : hr ? "" : quiet());
       fitFeed(f);
     }
     el("#pu-empty").hidden = true;
@@ -396,6 +425,16 @@
     const li = [...ul.children]; li.forEach(x => { x.hidden = false; });
     const bottom = f.getBoundingClientRect().bottom;
     for (let i = li.length - 1; i > 0 && li[i].getBoundingClientRect().bottom > bottom + 0.5; i--) li[i].hidden = true;
+  }
+  /* «Главное за час» (владелец 06.12: «показывать только то, что важно… с обработкой — что важно из новостей на этот час»):
+     одна фраза моделью Радара раз в час, когда есть новое важное (engine_insight.hour_line), и до трёх источников —
+     сверху «Сегодня»; в ленте и на круге из Радара — только важное (сигнал ≥ 6), остальное — в самом Радаре. */
+  function hourBlock() {
+    const h = PU.data && PU.data.radar && PU.data.radar.hour;
+    if (!h || !h.t) return "";
+    return `<div class="pu-hour"><p class="pu-k radar"><i class="pu-live" aria-hidden="true"></i>Главное за час · ${esc(hhmm(h.at))}</p><p class="pu-ht">${esc(h.t)}</p>`
+      + ((h.items || []).length ? `<div class="pu-hs">${h.items.map(x => `<button type="button" data-go="insight:${esc(x.id)}" title="${esc(x.title)}">${esc(x.src || x.title.slice(0, 24))}</button>`).join("")}</div>` : "")
+      + `</div>`;
   }
   // тихо — вместо пустой ленты одна находка Радара с «Сутью от Лиры»; нет и её — как раньше
   function quiet() {
@@ -468,10 +507,10 @@
     if (c.background) {
       if (d.diary && d.diary.text) out.push(`<article class="pu-card diary"><p class="pu-k">Дневник${d.diary.at ? " · " + esc(d.diary.at) : ""}</p><p class="pu-dt">${esc(d.diary.text)}</p><button type="button" class="pu-a" data-go="diary">Весь дневник</button></article>`);
       const r = d.radar;
-      if (r && (r.trend || (r.items || []).length)) {
+      if (r && (r.trend || r.run || (r.items || []).length)) {
         const top = (r.items || [])[0];
-        out.push(`<article class="pu-card radar"><p class="pu-k">Радар${r.n ? " · " + r.n + " за сутки" : ""}</p>`
-          + (r.trend ? `<p class="pu-tr"><svg viewBox="0 0 40 18" aria-hidden="true"><rect x="0" y="12" width="6" height="6" rx="2"/><rect x="8" y="10" width="6" height="8" rx="2"/><rect x="16" y="8" width="6" height="10" rx="2"/><rect x="24" y="4" width="6" height="14" rx="2"/><rect x="32" y="0" width="6" height="18" rx="2"/></svg><span>${r.trend.status === "new" ? "Новая тема" : "Растёт"} «${esc(r.trend.name)}»<small>${r.trend.day} за сутки</small></span></p>` : "")
+        out.push(`<article class="pu-card radar${r.run ? " run" : ""}"><p class="pu-k">Радар${r.n ? " · " + r.n + " за сутки" : ""}</p>`
+          + (r.run ? sweep(r.run) : r.trend ? `<p class="pu-tr"><svg viewBox="0 0 40 18" aria-hidden="true"><rect x="0" y="12" width="6" height="6" rx="2"/><rect x="8" y="10" width="6" height="8" rx="2"/><rect x="16" y="8" width="6" height="10" rx="2"/><rect x="24" y="4" width="6" height="14" rx="2"/><rect x="32" y="0" width="6" height="18" rx="2"/></svg><span>${r.trend.status === "new" ? "Новая тема" : "Растёт"} «${esc(r.trend.name)}»<small>${r.trend.day} за сутки</small></span></p>` : "")
           + (top ? `<button type="button" class="pu-ri" data-go="${top.id ? "insight:" + esc(top.id) : "insight"}">${esc(top.title)}${top.src ? `<small>${esc(top.src)}</small>` : ""}</button>` : "")
           + `<button type="button" class="pu-a" data-go="insight">Открыть Радар</button></article>`);
       }
@@ -479,6 +518,18 @@
     }
     el("#pu-cards").innerHTML = out.join("");
     box.classList.toggle("has-cards", !!out.length);
+  }
+  /* Радар разбирает прямо сейчас (владелец 06.12: «если в Радаре что-то обновляется — показывать красиво, как для длительных
+     задач… разнообразно и не надоест»): живой экран радара — бегущий луч, отметки находок за сутки (дальше от центра —
+     слабее, ярче — сильнее), рядом что разбирается и сколько в очереди. Кончил — снова тренд. */
+  function sweep(run) {
+    const its = ((PU.data && PU.data.day) || []).filter(x => x.k === "radar").slice(0, 8);
+    const blips = its.map((x, i) => { const a = (i * 137.5) * Math.PI / 180, rr = 26 - Math.min(10, Math.max(0, (x.s || 6) - 6)) * 2.2;
+      return `<circle class="bl" cx="${(rr * Math.cos(a)).toFixed(1)}" cy="${(rr * Math.sin(a)).toFixed(1)}" r="2.2" style="animation-delay:${(((a / (2 * Math.PI)) % 1) * 3).toFixed(2)}s"/>`; }).join("");
+    const what = run.k === "hour" ? "Собираю «главное за час»" : run.x ? `Разбираю «${run.x}»` : "Разбираю новое";
+    return `<div class="pu-sw"><svg viewBox="-32 -32 64 64" aria-hidden="true"><circle class="g" r="30"/><circle class="g" r="20"/><circle class="g" r="10"/>`
+      + `<path class="g" d="M-30 0H30M0 -30V30"/><g class="beam"><path d="M0 0L30 0A30 30 0 0 0 21.2 -21.2Z"/></g>${blips}</svg>`
+      + `<span><b>${esc(what)}</b><small>${run.q ? `в очереди ${run.q}` : "очередь пуста"}</small></span></div>`;
   }
   box.addEventListener("click", (e) => {
     const b = e.target.closest("[data-go]"); if (!b) return;

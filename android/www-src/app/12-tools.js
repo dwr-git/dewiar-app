@@ -126,19 +126,44 @@ function wireHands() {
   const ap = $("#hands-app");
   if (ap) ap.onclick = () => { handsAsked = Date.now(); if (!D.openSettings("app")) toast("Настройки → Приложения → Dewiar → ⋮ → «Разрешить ограниченные настройки»"); };
 }
+/* №1351 (пакет 06.12, телефон 1.0.19): человек спросил «зачем ты лазишь в Wi‑Fi?», а Патрик полез в настройки и нажал
+   «Мобильный интернет», «Изменить сеть», «Частный DNS» — у человека перестал работать интернет. Переключатели и правки сети
+   в системных настройках нажимаются, только когда человек в этом ходе просит что-то поменять («включи», «настрой»,
+   «сделай…») или отвечает «да» на вопрос. Решает программа по экрану, который видела модель, а не просьба в подсказке. */
+let handsLast = "";
+function handsScr() { const r = D.handsScreen(); if (r && r !== "OFF") handsLast = String(r); return r; }
+const SET_PKG_RX = /\((?:com\.android\.(?:settings|phone|systemui)|com\.miui\.securitycenter|com\.(?:samsung|huawei|oplus|coloros|vivo|oneplus)[\w.]*settings[\w.]*|[\w.]*\.settings)\)\s*$/i;
+const SET_RISKY_RX = /^\[\d+\] (?:переключатель|флажок)|изменить сеть|забыть сеть|удалить сеть|(?:^|[^а-яё])сброс|мобильн[а-яё]* (?:интернет|данн)|передач[а-яё]* данных|режим (?:полёта|полета|самол)|роуминг/i;
+const SET_ASK_RX = /(?:^|[^а-яё])(?:включи|выключи|отключи|подключи|переключи|смени|поменяй|измени|настрой|сбрось|почини|исправь|верни|сделай|делай|убери|поставь|забудь|разреши|запрети|отмени)(?:те)?(?![а-яё])/i;
+const SET_YES_RX = /^\s*(?:да|давай|ага|угу|конечно|можно|хорошо|ладно|ок|окей|меняй|включай|выключай)(?![а-яё])/i;
+function handsSettingsGuard(id, text) {
+  if (!id) handsScr();                      // нажатие по надписи — по нынешнему экрану (после phone_settings модель могла не смотреть)
+  const lines = handsLast.split("\n");
+  if (!SET_PKG_RX.test(lines[0] || "")) return "";
+  const t = String(text || "").toLowerCase().trim();
+  const line = id ? (lines.find(l => l.startsWith(`[${id}] `)) || "") : (lines.find(l => t && l.toLowerCase().includes(t)) || t);
+  if (!SET_RISKY_RX.test(line)) return "";
+  const said = String(turnAsk || "").split("\n\nВложения:")[0];
+  if (SET_ASK_RX.test(said) || SET_YES_RX.test(said)) return "";
+  hUse("pt:settings_guard");
+  const what = line.replace(/^\[\d+\] /, "").slice(0, 60);
+  return `Ошибка: не нажато — это меняет настройки телефона («${what}»), а человек сейчас не просил их менять. Ничего не переключай сам: расскажи, что видишь, и спроси, что поменять; нажмёшь после его «да».`;
+}
 async function handsAfter(res) {
   // действие сделано — экран меняется не сразу: ждём и прикладываем свежий экран (модели не нужен лишний круг)
   if (res === "OFF") return handsOff();
   if (/^Ошибка|^Пароли/.test(res)) return res;
   await sleep(900);
-  const scr = D.handsScreen();
+  const scr = handsScr();
   return scr === "OFF" ? res : res + "\n\nТеперь на экране:\n" + scr;
 }
 async function handsTool(name, a) {
-  if (name === "phone_screen") { const r = D.handsScreen(); if (r !== "OFF" && !S.handsOk) { S.handsOk = true; saveS(); } return r === "OFF" ? handsOff() : r; }
+  if (name === "phone_screen") { const r = handsScr(); if (r !== "OFF" && !S.handsOk) { S.handsOk = true; saveS(); } return r === "OFF" ? handsOff() : r; }
   if (name === "phone_tap") {
     const id = Math.round(+a.id || 0);
     if (!id && !a.text) return "Ошибка: укажи id элемента из phone_screen или text — надпись на экране.";
+    const no = handsSettingsGuard(id, a.text);
+    if (no) return no;
     return handsAfter(id ? D.handsTap(id, !!a.long) : D.handsTapText(String(a.text)));
   }
   if (name === "phone_type") {
@@ -488,7 +513,7 @@ async function runTool(name, a) {
       if (!n) return `Приложение «${a.name}» не найдено.`;
       if (typeof D.handsState !== "function" || D.handsState() !== "on") return `Открыто: ${n}.`;
       await sleep(1500);                              // приложение запускается — сразу показываем модели его экран
-      const scr = D.handsScreen();
+      const scr = handsScr();
       return `Открыто: ${n}.` + (scr && scr !== "OFF" ? "\n\nНа экране:\n" + scr : "");
     }
     case "route": return routeTool(a);

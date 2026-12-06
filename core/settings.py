@@ -142,7 +142,8 @@ DEFAULTS = {
                                     # (money/saved/note/call/action/task_claim, failed_claim) и их честных замен. Проба — по стенду
         "key_fallback": True,       # сервис по ключу (Gemini, Kimi…) не ответил — мозг Dewiar (15.11, «Кто чем думает»)
         "own_fallback": False,      # своя модель не отвечает — мозг Dewiar (по согласию; engine_answer._own_fallback)
-        "expert": False,            # 06.12, docs/CORE2.md: «куда вопрос» → эксперт со своими действиями (стенд: llm.expert=true)
+        "expert": True,             # 06.12, docs/CORE2.md: «куда вопрос» → эксперт со своими действиями; всем с 1.1.47 (стенд ×5 не хуже)
+        "expert_v": 1,              # переключили всем один раз (load): до 1.1.47 «false» сохранялось из умолчаний
         "recall_past": "ask",       # 1.1.46: архивы разговоров и дневник к вопросу — только о прошлом ("always" — как раньше)
         "scene": False,             # «Ум Лиры», шаг 1: проба сцены разговора (экзамен --scene) — True включает всегда
         "scene_on": None,           # сцена разговора в справке к вопросу (conversation.py): None — у облака Dewiar да (1.0.54)
@@ -355,6 +356,11 @@ class Settings:
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
                 self.data = _merge(DEFAULTS, raw)
+                # стенд 06.12 (1.1.46, ×5, «та же модель»): эксперт не хуже ни в одной группе (Действия 86 → 86 %, Память 98 → 98 %,
+                # Честность 93 → 95 %), подсказка 16 → 6 тыс. токенов — включаем всем. До 1.1.47 файл хранил «expert: false» из
+                # умолчаний, а не выбор человека — переключаем один раз; дальше выбор (стенд, настройки) сохраняется
+                if int(((raw.get("llm") or {}).get("expert_v")) or 0) < 1:
+                    self.data["llm"]["expert"], self.data["llm"]["expert_v"] = True, 1
                 if "welcome" not in (raw.get("ui") or {}):
                     self.data["ui"]["welcome"] = "done"      # уже пользуются — «Первые шаги» не показываем
                 if "intro" not in (raw.get("ui") or {}):

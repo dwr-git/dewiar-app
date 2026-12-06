@@ -40,11 +40,11 @@
     const warm = [224, 137, 79], green = [63, 154, 106];
     const v = {
       darkMode: dark, background: hex(bg), fontFamily: "inherit", fontSize: "14px",
-      primaryColor: hex(mix(acc, bg, dark ? 0.22 : 0.09)), primaryBorderColor: hex(mix(acc, bg, dark ? 0.6 : 0.45)), primaryTextColor: hex(ink),
+      primaryColor: hex(mix(acc, bg, dark ? 0.27 : 0.12)), primaryBorderColor: hex(mix(acc, bg, dark ? 0.6 : 0.45)), primaryTextColor: hex(ink),
       secondaryColor: hex(mix(warm, bg, dark ? 0.24 : 0.13)), secondaryBorderColor: hex(mix(warm, bg, 0.55)), secondaryTextColor: hex(ink),
       tertiaryColor: hex(mix(green, bg, dark ? 0.22 : 0.1)), tertiaryBorderColor: hex(mix(green, bg, 0.5)), tertiaryTextColor: hex(ink),
       lineColor: hex(mix(ink, bg, dark ? 0.5 : 0.42)), textColor: hex(ink), titleColor: hex(ink),
-      mainBkg: hex(mix(acc, bg, dark ? 0.22 : 0.09)), nodeBorder: hex(mix(acc, bg, dark ? 0.6 : 0.45)), nodeTextColor: hex(ink),
+      mainBkg: hex(mix(acc, bg, dark ? 0.27 : 0.12)), nodeBorder: hex(mix(acc, bg, dark ? 0.6 : 0.45)), nodeTextColor: hex(ink),
       clusterBkg: hex(mix(acc, bg, dark ? 0.08 : 0.035)), clusterBorder: hex(mix(acc, bg, dark ? 0.3 : 0.22)),
       edgeLabelBackground: dark ? "#25283a" : "#f4f7fb",            // как подложка карточки (.dw-diagram) noteBkgColor: hex(mix(warm, bg, dark ? 0.24 : 0.13)), noteBorderColor: hex(mix(warm, bg, 0.55)), noteTextColor: hex(ink),
       actorBkg: hex(mix(acc, bg, dark ? 0.22 : 0.09)), actorBorder: hex(mix(acc, bg, dark ? 0.6 : 0.45)), actorTextColor: hex(ink), actorLineColor: hex(mix(ink, bg, 0.35)),
@@ -219,14 +219,24 @@
       + `<small class="dw-credit">${esc(credit(list))}</small></div>`;
   }
 
+  // без обводок (владелец 06.12: «мермаид смотрятся красиво, когда обводок нет, а блоки отделяются оттенками и небольшой тенью»)
   const css = document.createElement("style");
   css.textContent = `.dw-diagram{position:relative;overflow-x:auto;margin:10px 0;padding:18px 16px;border-radius:16px;text-align:center;
-background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px rgba(36,50,74,.08),0 6px 18px -12px rgba(20,30,60,.25);scrollbar-width:thin}
-.dw-diagram.dark{background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+background:rgba(255,255,255,.55);box-shadow:0 10px 28px -18px rgba(20,30,60,.35);scrollbar-width:thin}
+.dw-diagram.dark{background:rgba(255,255,255,.04);box-shadow:0 12px 30px -20px rgba(0,0,0,.6)}
 .dw-diagram .labelBkg{border-radius:6px}
 .dw-diagram svg{width:100%;height:auto;display:block;margin:0 auto}
 .dw-diagram .node rect,.dw-diagram .node polygon,.dw-diagram .node circle,.dw-diagram .node path.basic,.dw-diagram .actor,.dw-diagram rect.note,
-.dw-view .node rect,.dw-view .node polygon,.dw-view .node circle,.dw-view .actor{filter:drop-shadow(0 1.5px 2.5px rgba(20,30,60,.13))}
+.dw-view .node rect,.dw-view .node polygon,.dw-view .node circle,.dw-view .actor{filter:drop-shadow(0 3px 7px rgba(20,30,60,.16))}
+.dw-diagram.dark .node rect,.dw-diagram.dark .node polygon,.dw-diagram.dark .node circle,.dw-diagram.dark .node path.basic,.dw-view.dark .node rect,
+.dw-view.dark .node polygon,.dw-view.dark .node circle{filter:drop-shadow(0 4px 9px rgba(0,0,0,.38))}
+:is(.dw-diagram,.dw-view) :is(.node rect,.node polygon,.node circle,.node ellipse,.node path,.actor,rect.note,.cluster rect,.mindmap-node path,
+.mindmap-node rect,.mindmap-node circle,.section-root rect,.labelBox,rect.task,.timeline-node path){stroke:none!important}
+:is(.dw-diagram,.dw-view) :is(.flowchart-link,.edgePath path,.messageLine0,.messageLine1,.relation){stroke-width:1.4px!important;stroke-opacity:.75}
+:is(.dw-diagram,.dw-view) .nodeLabel{font-weight:550}
+:is(.dw-diagram,.dw-view) :is(.labelBkg,.edgeLabel p,.edgeLabel span){background-color:transparent!important}
+:is(.dw-diagram,.dw-view) .edgeLabel rect{fill:transparent!important}
+:is(.dw-diagram,.dw-view) .edgeLabel .labelBkg{border-radius:6px;background:rgba(127,127,127,.18)!important}
 .dw-zoom{position:absolute;top:8px;right:8px;width:30px;height:30px;border:0;border-radius:9px;display:grid;place-items:center;cursor:pointer;
 color:inherit;background:rgba(127,127,127,.14);opacity:.45;transition:opacity .15s}
 .dw-zoom svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

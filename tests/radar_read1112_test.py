@@ -95,6 +95,14 @@ with sync_playwright() as p:
         if os.environ.get("SHOT"):
             pg.screenshot(path=os.environ["SHOT"])
         ok(not any(c[0] == "open_url" for c in pg.evaluate("window.__calls")), "наружу без спроса не уходит")
+        # №573 (06.12): «чтобы закрыть статью, нужно прокрутить в самый верх» — крестик на виду и в середине статьи
+        vis = pg.evaluate("""(() => { const d = document.getElementById('rd-reader'); d.scrollTop = d.scrollHeight / 2;
+          const b = document.getElementById('rr-x').getBoundingClientRect(), r = d.getBoundingClientRect();
+          return d.scrollTop > 300 && b.top >= r.top - 1 && b.bottom <= r.top + 90; })()""")
+        ok(vis, "середина длинной статьи — крестик «закрыть» на виду сверху (№573)")
+        pg.evaluate("document.getElementById('rr-x').click()"); pg.wait_for_timeout(300)
+        ok(not pg.evaluate("document.getElementById('rd-reader').classList.contains('open')"), "крестик закрывает статью")
+        pg.click(f'#rd-feed [data-rid="{ids[TITLE]}"]'); pg.wait_for_timeout(500)
         pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
         ok(not pg.evaluate("document.getElementById('rd-reader').classList.contains('open')"), "Esc закрывает")
         # «Спросить Лиру» из читалки — вопрос на «Пульсе»

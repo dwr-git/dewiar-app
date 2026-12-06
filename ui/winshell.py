@@ -138,6 +138,25 @@ user32.MonitorFromWindow.restype = wintypes.HMONITOR
 user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
 
 
+def fit_work(h, part=0.96):
+    """№1355 (06.12, Windows: «главное окно всегда открывается с нижней частью за экраном»): окно целиком в рабочей
+    области СВОЕГО монитора (без панели задач). Больше неё — уменьшить до part, торчит — сдвинуть. -> True, если поправили."""
+    mon = user32.MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST)
+    mi = MONITORINFO()
+    mi.cbSize = ctypes.sizeof(MONITORINFO)
+    if not mon or not user32.GetMonitorInfoW(mon, ctypes.byref(mi)):
+        return False
+    wa = mi.rcWork
+    x, y, w, hgt = rect(h)
+    W, H = wa.right - wa.left, wa.bottom - wa.top
+    nw, nh = (w if w <= W else int(W * part)), (hgt if hgt <= H else int(H * part))
+    nx, ny = min(max(x, wa.left), wa.right - nw), min(max(y, wa.top), wa.bottom - nh)
+    if (nx, ny, nw, nh) == (x, y, w, hgt):
+        return False
+    user32.SetWindowPos(h, None, nx, ny, nw, nh, SWP_NOZORDER | SWP_NOACTIVATE)
+    return True
+
+
 def monitor_area(h):
     """Весь монитор, на котором окно h (с панелью задач), логические px: (лево, верх, право, низ). Нет — None."""
     mon = user32.MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST)

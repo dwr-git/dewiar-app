@@ -726,6 +726,8 @@ class QuickMixin:
             return False
         x, at = near[0]
         new = at.replace(hour=b[0], minute=b[1], second=0, microsecond=0)
+        # через полночь («с 00:05 на 23:55» — на 10 минут раньше, а не почти на сутки позже): ближайший к старому времени
+        new = min((new + timedelta(days=d) for d in (-1, 0, 1)), key=lambda c: abs((c - at).total_seconds()))
         if new <= now:
             return False
         y = self.reminders.update(x["id"], {"at": new.isoformat(timespec="seconds")})

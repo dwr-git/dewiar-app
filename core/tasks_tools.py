@@ -449,6 +449,20 @@ class ToolsMixin:
                     + (" …" if len(left) > 5 else "") + "). Не говори, что удалено всё: назови, что осталось.")
         return f"{out}\n✔ Проверено: всех {len(paths)} файлов в папке больше нет."
 
+    def _root_id(self, t):
+        """Главная задача ветки (части и повторы ссылаются на родителя полем parent) -> её id."""
+        cur, seen = t, set()
+        while cur is not None and cur.data.get("parent") and cur.id not in seen:
+            seen.add(cur.id)
+            nxt = getattr(self, "tasks", {}).get(cur.data["parent"])
+            if nxt is None:
+                return str(cur.data["parent"])
+            cur = nxt
+        return cur.id if cur is not None else t.id
+
+    def _has_parts(self, t):
+        return any(c.data.get("parent") == t.id for c in getattr(self, "tasks", {}).values())
+
     def _permit(self, t, key, question):
         """Спросить человека разрешение на действие задачи -> (да?, текст для модели при «нет»).
         Отказ запоминается до конца запуска: то же действие (тот же инструмент) больше не спрашиваем, а модели
@@ -457,8 +471,12 @@ class ToolsMixin:
         №58: ночью команды по одной каждые 2 минуты, никто не отвечал)."""
         st = self.__dict__.setdefault("_asks", {}).setdefault(t.id, {"no": set(), "declined": 0, "silent": 0})
         # 16.11 (Кодер на Windows: «каждую секунду просил подтверждения вслух, пока не нашёл переключатель»): «Всегда» —
-        # это действие в этой задаче больше не спрашиваем; вслух — только первый вопрос задачи, дальше — на экране
-        ok_keys = st.setdefault("ok", set())
+        # это действие в этой задаче больше не спрашиваем; вслух — только первый вопрос задачи, дальше — на экране.
+        # №1352 (06.12, macOS: «жму „Всегда“ и снова спрашивает, по кругу»): большая задача делится на части и повторы — у
+        # каждой был свой «Всегда», и каждая спрашивала заново. Теперь «Всегда» — на всю большую задачу: части и повторы
+        # (вся ветка от главной задачи) больше не спрашивают
+        root = self._root_id(t)
+        ok_keys = self.__dict__.setdefault("_asks_ok", {}).setdefault(root, set())
         if key in ok_keys:
             return True, ""
         quiet = st.get("asked", 0) >= 1
@@ -479,7 +497,7 @@ class ToolsMixin:
         ans = self.host.confirm(question, **kw)
         if ans == "always":
             ok_keys.add(key)
-            t.journal(f"✅ «Всегда» — {key} в этой задаче больше не спрашиваю")
+            t.journal(f"✅ «Всегда» — {key} в этой задаче" + (" и всех её частях" if root != t.id or self._has_parts(t) else "") + " больше не спрашиваю")
         if ans:
             st["silent"] = 0
             return True, ""

@@ -739,6 +739,12 @@ class RemoteMixin:
                     continue
                 _, s, text, chunks = item
                 self._now_saying = text
+                # схема ответа следит за речью (владелец 06.12: «на виджете пока не убедительно»): какая фраза звучит —
+                # шаг с ней подсвечивается в виджете и на Пульте (ui/assets/ansmap.js, AnsMap.follow)
+                try:
+                    self.emit("saying", text=str(s if isinstance(s, str) else text)[:300])
+                except AttributeError:                   # проверки голоса без ядра (SimpleNamespace без emit)
+                    pass
                 log.debug("🗣 %s", text)
                 if self.player is None:                  # микрофон ещё не открылся (или его нет) — голос всё равно нужен
                     self.player = Player(device=self.s.get("audio", "output") or "", on_level=lambda v: self._level(v, "voice"),

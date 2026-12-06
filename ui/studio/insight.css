@@ -279,7 +279,9 @@ html.st-neu .rd-sg:active { box-shadow: var(--press); }
 
 /* «читалка» материала (12.11) — боковая панель студии (.drawer: тема — theme.css) */
 .rd-reader { z-index: 55; width: min(620px, 100%); padding: 28px 30px 70px; }
-.rd-reader .hx { position: absolute; top: 18px; right: 18px; }
+/* №573 (06.12): «чтобы закрыть статью, нужно прокрутить в самый верх» — крестик плавает над текстом, всегда на виду */
+.rd-reader .hx { position: sticky; top: 0; float: right; margin: -10px -14px 0 8px; z-index: 3; background: var(--card, var(--paper, #1b1e2b));
+  box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .45); }
 .rd-reader .rr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 2px 44px 12px 0; color: var(--muted); font-size: 12.5px; }
 .rd-reader .rr-sig { display: inline-flex; align-items: baseline; gap: 5px; color: var(--muted); }
 .rd-reader .rr-sig b { color: var(--c); font: 700 15px/1 "Unbounded", "Manrope", sans-serif; }

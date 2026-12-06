@@ -89,8 +89,7 @@ def run(expert, ask):
     PORT = free()
     llm = {"active": "m", "tools_probe_v": 2, "tools_modes": {f"{base}|m": "native"}, "talk_lean": False,
            "profiles": {"m": {"name": "mock", "kind": "openai", "base_url": base, "model": "m"}}}
-    if expert:
-        llm["expert"] = True
+    llm["expert"], llm["expert_v"] = bool(expert), 1          # с 1.1.47 эксперт по умолчанию — «без» задаём явно
     (tmp / "cfg/settings.json").write_text(json.dumps({
         "persona": "lira", "stt": {"engine": "vosk"}, "tts": {"engine": "off"}, "audio": {"sounds": False}, "ui": {"intro": "done"},
         "report": {"pulse": False}, "team": {"route": False}, "llm": llm}))
@@ -145,5 +144,20 @@ MODE[0] = "plain"
 tk, logk = run(True, "Почисти Загрузки от дубликатов")
 ok(tk and "start_task" in tk[0] and "run_command" not in tk[0] and "set_reminder" not in tk[0],
    f"эксперт задач видит start_task, а не терминал и всё подряд: {tk[0] if tk else []}")
+# 1.1.47 (стенд 06.12 ×5 — не хуже): эксперт всем. До 1.1.47 файл настроек хранил «expert: false» из умолчаний —
+# переключаем один раз (expert_v); после этого выбор (стенд, настройки) не трогаем
+os.environ.setdefault("DEWIAR_CONFIG_DIR", tempfile.mkdtemp())
+import settings as ST  # noqa: E402
+
+
+def loaded(llm):
+    d = Path(tempfile.mkdtemp()); (d / "settings.json").write_text(json.dumps({"llm": llm}))
+    s_ = ST.Settings.__new__(ST.Settings); s_._lock = threading.RLock(); s_.path = d / "settings.json"; s_.data = {}
+    s_.load(); return s_.data["llm"].get("expert")
+
+
+ok(ST.DEFAULTS["llm"]["expert"] is True, "новым — эксперт включён")
+ok(loaded({"expert": False}) is True and loaded({}) is True, "у кого «false» из умолчаний — включаем один раз")
+ok(loaded({"expert": False, "expert_v": 1}) is False, "выбор после этого (стенд «без эксперта») — сохраняется")
 print("ИТОГ:", "провалов " + str(len(fails)) if fails else "всё прошло")
 sys.exit(1 if fails else 0)

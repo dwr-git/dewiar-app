@@ -513,6 +513,34 @@ def brief_prompt(mission, items, tr, lang="ru"):
     return system, user
 
 
+IMPORTANT = 6.0                  # сигнал, с которого находка — «важное» (Пульт, «главное за час»)
+HOUR_EVERY = 3600                # «главное за час» — не чаще раза в час и только если есть новое важное
+
+
+def hour_prompt(mission, items, lang="ru"):
+    """«Главное за час» на Пульте (владелец 06.12: «показывать только то, что важно… с обработкой — что важно из новостей
+    на этот час») -> (system, user): одна фраза по важным находкам последних часов, без вступлений."""
+    en = (lang or "ru").startswith("en")
+    lines = "\n".join(f"({x['a']['signal']}) {x['title']} — {x['a']['summary']}" for x in sorted(items, key=lambda x: -x["a"]["signal"])[:8])
+    system = ("You write ONE sentence (up to 25 words) — what really matters for this niche in the fresh materials below. "
+              "Plain text, no quotes, no lists, no intro like “In the last hour”; only facts from the materials. "
+              f"Language: {lang_name(lang)}." if en else
+              "Напиши ОДНУ фразу (до 25 слов) — что действительно важно для этой ниши в свежих материалах ниже. Обычный "
+              "текст, без кавычек, списков и вступлений вроде «За последний час»; только факты из материалов. "
+              f"Язык: {lang_name(lang)}.")
+    user = f"{'Niche' if en else 'Ниша'}: {mission or '—'}\n\n{'Materials (signal, title — summary)' if en else 'Материалы (сигнал, заголовок — суть)'}:\n{lines}"
+    return system, user
+
+
+def parse_hour(raw, items):
+    """Ответ модели -> одна фраза (до 220 знаков, без markdown и выдуманных ссылок) или ""."""
+    t = " ".join(str(raw or "").replace("*", "").replace("#", "").split()).strip(" «»\"'")
+    t = no_fake_src(t, items)
+    m = re.match(r"^(.{20,220}?[.!?…])(?=\s|$)", t)
+    t = m.group(1) if m else t[:220].rstrip()
+    return t if len(t) >= 12 else ""
+
+
 def _stems(t):
     return {w[:5] for w in re.findall(r"[0-9a-zа-яё]+", str(t).lower().replace("ё", "е")) if len(w) >= 4 or w.isdigit()}
 

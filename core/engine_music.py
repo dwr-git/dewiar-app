@@ -1200,6 +1200,7 @@ class MusicMixin:
             except Exception:  # noqa: BLE001
                 log.debug("курс: предложение", exc_info=True)
         log.info("👋 вернулись через %s — %s", p["gone"], "сводка дня" if p["kind"] == "day" else "итог дня" if p["kind"] == "eve" else "; ".join(p["facts"]))
+        self._greeted_at = time.time()                 # №1354: ответ «я тебя не звал» сразу после — выключить приветствие
         self.ask(presence.prompt(p, ctx), raw=True, shown="👋 С возвращением")
         return True
 

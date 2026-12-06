@@ -312,6 +312,27 @@ class Radar:
             return nb
         return b
 
+    def hour_line(self, force=False):
+        """«Главное за час» (Пульт; владелец 06.12): раз в час, если с прошлого раза появились важные находки (сигнал ≥
+        I.IMPORTANT за 3 ч), — одна фраза моделью Радара и до трёх источников. Нового важного нет — модель не зовём.
+        -> {at, text, ids} (сохранено в st "hour") или прежнее."""
+        h = self.st.load("hour", {})
+        now = time.time()
+        if not force and now - float(h.get("at") or 0) < I.HOUR_EVERY:
+            return h
+        fresh = [x for x in self.analyzed(3) if float(x["a"].get("signal") or 0) >= I.IMPORTANT]
+        if not fresh or (not force and {x["id"] for x in fresh} <= set(h.get("seen") or [])):
+            return h
+        self.running = {"k": "hour", "x": ""}
+        text = I.parse_hour(self._ask(*I.hour_prompt(self.conf()["mission"], fresh, self.lang()), max_tokens=160), fresh)
+        if not text:
+            return h
+        top = sorted(fresh, key=lambda x: -float(x["a"].get("signal") or 0))[:3]
+        nh = {"at": int(now), "text": text, "ids": [x["id"] for x in top], "seen": [x["id"] for x in fresh][:60]}
+        self.st.save("hour", nh)
+        self.e.emit("insight", what="hour")
+        return nh
+
     def evolve(self):
         mind, _ = I.clean_hyps(self.st.load("mind", {}))      # «прогнозы в прошлое» до 0.92.2 — прочь
         items = self.analyzed(36)
@@ -425,7 +446,14 @@ class Radar:
         try:
             c = self.conf()
             rec["new"] = self.crawl(force=manual)
+            if not night and self.st.queue(1):              # Пульт: Радар разбирает — живой «луч» на карточке (владелец 06.12)
+                self.e.emit("insight", what="run")
             rec["done"] = self.analyze(c["per_tick_night"] if night or manual else c["per_tick_day"], paced=not manual)
+            if not night:
+                try:
+                    self.hour_line()
+                except Exception as e:  # noqa: BLE001
+                    log.info("📡 Радар: «главное за час» не вышло: %s", e)
             if datetime.now().hour >= int(c.get("brief_hour") or 7) or manual:
                 self.make_brief()
             if night and self.st.load("mind", {}).get("day") != datetime.now().strftime("%Y-%m-%d"):

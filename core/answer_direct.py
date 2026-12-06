@@ -2,7 +2,7 @@
 вложения к вопросу, «спасибо», «спи», музыка и радио словами, темп речи, «обновись», звонок, передача персонажу,
 «запомни, что…»."""
 from engine_base import *  # noqa: F401,F403 — общие импорты и помощники движка
-from answer_rules import ATT_DEFAULT_Q, ATT_REF_RX, FIRST_OFF_RX, FIRST_ON_RX, LESSON_OFF_RX, REF_RX, SPEED_RX, _thumb
+from answer_rules import ATT_DEFAULT_Q, ATT_REF_RX, FIRST_OFF_RX, FIRST_ON_RX, LESSON_OFF_RX, REBUKE_RX, REF_RX, SPEED_RX, _thumb
 
 
 class DirectMixin:
@@ -281,7 +281,9 @@ class DirectMixin:
         if re.search(r"(?i)\b(?:напиши|написать|отправь|передай|скажи|сообщи|запиши|ответь|черновик)\b|:", t):
             return False                                 # «напиши Андрею: не начинай разговор…» — это текст для другого
         on = bool(FIRST_ON_RX.match(t))
-        if not on and not FIRST_OFF_RX.search(t):
+        # №1354: «Я тебя звал?» сразу после её же приветствия при возвращении (5 минут) — тоже «не начинай первой»
+        rebuke = not on and time.time() - float(getattr(self, "_greeted_at", 0) or 0) < 300 and bool(REBUKE_RX.search(t))
+        if not on and not rebuke and not FIRST_OFF_RX.search(t):
             if not LESSON_OFF_RX.search(t) or getattr(self, "course", None) is None:
                 return False
             self.course.set_offer(False)                 # «не предлагай уроки» — только курс, приветствие остаётся
@@ -300,8 +302,9 @@ class DirectMixin:
         if on:
             msg = "Хорошо: когда вернётесь к компьютеру, коротко скажу главное."
         else:
-            msg = ("Хорошо: первой больше не заговорю и уроков не предложу — только когда позовёте. Напоминания, которые вы "
-                   "сами поставили, прозвучат. Вернуть: «Персонажи» → «Сам замечает, что вы вернулись».")
+            msg = (("Простите. " if rebuke else "Хорошо: ") + "первой больше не заговорю и уроков не предложу — только когда "
+                   "позовёте. Напоминания, которые вы сами поставили, прозвучат. Вернуть: «Персонажи» → «Сам замечает, что вы вернулись».")
+            self._greeted_at = 0
         self._say_quick(msg, text, via)
         return True
 

@@ -803,6 +803,7 @@
 <script src="assets/entities.js"></script>
 <script src="assets/holo.js"></script>
 <script src="assets/taskorb.js"></script>
+<script src="assets/ansmap.js"></script>
 <script src="assets/skins.js"></script>
 <script src="assets/dewiar.js"></script>
 <script src="assets/rich.js"></script>
@@ -1159,10 +1160,22 @@ function linkify(el, text) {
   if (at < text.length) el.appendChild(document.createTextNode(text.slice(at)));
 }
 function capSet(text) {
-  const b = $("bot"), paras = capParas(text);
+  const b = $("bot"), sp = window.AnsMap ? AnsMap.split(text) : null;
+  const was = sp ? +b.dataset.amN || 0 : 0;
   b.textContent = "";
-  if (paras.length < 2) linkify(b, String(text));
-  else paras.forEach((x) => { const e = document.createElement("p"); linkify(e, x); b.appendChild(e); });
+  if (sp) {                                        // шаги и пункты — узлами с линией (ansmap.js); уже показанные — без анимации
+    const put = (t) => capParas(t).forEach((x) => { const e = document.createElement("p"); linkify(e, x); b.appendChild(e); });
+    if (sp.before) put(sp.before);
+    const ol = AnsMap.steps(sp); [...ol.children].slice(0, was).forEach(li => { li.style.animation = "none"; }); b.appendChild(ol);
+    if (b.dataset.amCur !== undefined && state === "speaking") AnsMap.mark(ol, +b.dataset.amCur);
+    if (sp.after) put(sp.after);
+    b.dataset.amN = sp.items.length;
+  } else {
+    delete b.dataset.amN; delete b.dataset.amCur;
+    const paras = capParas(text);
+    if (paras.length < 2) linkify(b, String(text));
+    else paras.forEach((x) => { const e = document.createElement("p"); linkify(e, x); b.appendChild(e); });
+  }
   b.classList.toggle("long", String(text).length > 360);
 }
 function showCap(you, bot, err) {
@@ -2219,6 +2232,21 @@ function hkoTick() {
   }
 }
 setInterval(hkoTick, 1000);
+/* шаг, который сейчас звучит, — подсвечен (событие ядра «saying»); договорила — подсветка снимается */
+core.on("saying", e => { const ol = document.querySelector("#bot .am-steps"); if (!ol || !window.AnsMap) return;
+  const i = AnsMap.follow(ol, (e && e.text) || ""); if (i >= 0) $("bot").dataset.amCur = i; });
+core.on("state", e => { if (e && e.state !== "speaking") { const ol = document.querySelector("#bot .am-steps"); if (ol && window.AnsMap) AnsMap.mark(ol, -1); delete $("bot").dataset.amCur; } });
+/* Схема ответа в карточке (владелец 06.12: «когда Пульт закрыт — на самой Лире… не обязательно вписывать в круг, можно
+   более наглядно»): шаги «1. 2. 3.» и пункты «Термин — пояснение» в ответе — узлами с линией (ui/assets/ansmap.js), лицо
+   при этом говорит как обычно; схема модели (```mermaid) — картинкой под ответом. Пульт на виду — схема ещё и на его сцене. */
+core.on("answer", e => {
+  if (!e || !e.done || !e.text || !/```\s*mermaid/i.test(e.text) || !window.DewiarRich) return;
+  const m = e.text.match(/```\s*mermaid\s*\n([\s\S]*?)```/i); if (!m) return;
+  const box = $("media"), fig = document.createElement("div");
+  fig.className = "ans-fig"; fig.innerHTML = "<pre><code class=\"language-mermaid\"></code></pre>"; fig.querySelector("code").textContent = m[1].trim();
+  box.querySelectorAll(".ans-fig").forEach(x => x.remove()); box.appendChild(fig);
+  DewiarRich.diagrams(fig).then(() => requestAnimationFrame(fitCap)).catch(() => {});
+});
 function setMode(m, auto = false) {
   const a = api(); if (!a || m === mode) return;
   a.set_mode(m, auto).then(p => { if (p && !auto) core.call("settings_save", { patch: { ui: { hud_mode: m, hud_x: p[0], hud_y: p[1] } } }).catch(() => {}); }).catch(() => {});

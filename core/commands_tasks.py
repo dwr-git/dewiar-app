@@ -364,7 +364,10 @@ class TasksCommands:
         ins = getattr(self, "insight", None)
         if ins is not None:
             try:
-                fresh = sorted(ins.analyzed(24), key=lambda x: -(x.get("ts") or x.get("seen") or 0))[:3]
+                import insight as _I
+                sig = lambda x: float((x.get("a") or {}).get("signal") or 0)   # noqa: E731
+                # владелец 06.12: «показывать только то, что важно» — на карточке сильнейшее за сутки, а не последнее
+                fresh = sorted(ins.analyzed(24), key=lambda x: (-sig(x), -(x.get("ts") or x.get("seen") or 0)))[:3]
                 # id — чтобы из «Пульта» открывалась сама статья в «читалке» Радара, а не весь Радар (владелец 17.11)
                 out["radar"] = {"items": [{"id": x.get("id") or "", "title": (x.get("title") or "")[:140], "src": x.get("src_name") or "",
                                            "signal": float((x.get("a") or {}).get("signal") or 0), "ts": x.get("ts") or x.get("seen") or 0}
@@ -378,12 +381,25 @@ class TasksCommands:
                     cut = re.search(r"^.{40,240}?[.!?…](?=\s|$)", gist)
                     out["radar"]["pick"] = {"id": best.get("id") or "", "title": (best.get("title") or "")[:140], "src": best.get("src_name") or "",
                                             "gist": cut.group(0) if cut else gist[:240]}
-                for x in ins.analyzed(24):
-                    ts = x.get("ts") or x.get("seen") or 0
-                    if ts and now - ts < 12 * 3600:
-                        out["day"].append({"k": "radar", "ts": int(ts), "t": (x.get("title") or "")[:160], "src": x.get("src_name") or "",
-                                           "id": x.get("id") or ""})
-                if not out["radar"]["items"]:
+                # на круг и в «Сегодня» — только важное (сигнал ≥ I.IMPORTANT), не больше шести сильнейших за 12 ч: лента
+                # Радара целиком — в самом Радаре (владелец 06.12: «насколько полезно то, что здесь показывается»)
+                imp = sorted([x for x in ins.analyzed(12) if sig(x) >= _I.IMPORTANT and (x.get("ts") or x.get("seen"))], key=lambda x: -sig(x))[:6]
+                for x in imp:
+                    out["day"].append({"k": "radar", "ts": int(x.get("ts") or x.get("seen")), "t": (x.get("title") or "")[:160],
+                                       "src": x.get("src_name") or "", "id": x.get("id") or "", "s": sig(x)})
+                # «главное за час» — одна фраза моделью Радара (engine_insight.hour_line), пока свежая (до 3 ч)
+                st_ = getattr(ins, "st", None)
+                h = st_.load("hour", {}) if st_ is not None else {}
+                if h.get("text") and now - float(h.get("at") or 0) < 3 * 3600:
+                    byid = {x["id"]: x for x in ins.analyzed(24)}
+                    out["radar"]["hour"] = {"t": h["text"], "at": int(h["at"]),
+                                            "items": [{"id": i, "title": (byid[i].get("title") or "")[:120], "src": byid[i].get("src_name") or ""}
+                                                      for i in h.get("ids") or [] if i in byid][:3]}
+                # Радар разбирает прямо сейчас — живой «луч» на карточке
+                run = getattr(ins, "running", None) or {}
+                if run.get("k") in ("analyze", "hour") and st_ is not None:
+                    out["radar"]["run"] = {"k": run["k"], "x": str(run.get("x") or "")[:60], "q": len(st_.queue(99))}
+                if not out["radar"]["items"] and not out["radar"].get("run"):
                     out["radar"] = None
             except Exception:  # noqa: BLE001
                 out["radar"] = None

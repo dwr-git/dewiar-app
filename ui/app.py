@@ -2390,6 +2390,15 @@ class Api:
                     print(f"Тёмный заголовок: {e}", file=sys.stderr)
             win.events.shown += lambda *a: __import__("threading").Thread(target=dark, daemon=True).start()
 
+            def fit():                                 # №1355: размер считали по основному экрану — вписать в свой монитор
+                try:
+                    time.sleep(0.4)
+                    if "Maximized" not in str(win.native.WindowState) and winshell.fit_work(int(win.native.Handle.ToInt64())):
+                        print("Студия не помещалась на свой монитор — вписал над панелью задач", file=sys.stderr)
+                except Exception as e:  # noqa: BLE001
+                    print(f"Студия: вписать в экран не вышло: {e}", file=sys.stderr)
+            win.events.shown += lambda *a: __import__("threading").Thread(target=fit, daemon=True).start()
+
             def remember(m):                           # развернули / вернули размер — так и открывать в следующий раз
                 try:
                     winshell.core_call(WS_PORT, self.token, "settings_save", {"patch": {"ui": {"studio_max": m}}})

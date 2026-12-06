@@ -503,8 +503,16 @@ function showBot(t, cls) {
   b.className = cls || (long ? "framed" : "");
   // 22.11 (владелец: «маркдаун сырой — видны звёздочки там, где должен быть заголовок»): длинный ответ с разметкой — уже
   // пока идёт, через тот же mdAnswer (он экранирует), а не голым текстом до самого конца
-  if (long && /\*\*|^\s*#{1,4}\s|^\s*(?:[-*•]|\d+[.)])\s|^\s*\|/m.test(t || "")) b.innerHTML = `<div class="ans">${mdAnswer(t)}</div>`;
+  // схема ответа (владелец 06.12, как в виджете): шаги «1. 2. 3.» и пункты «Термин — пояснение» — узлами с линией (ansmap.js)
+  const sp = long && window.AnsMap ? AnsMap.split(t) : null;
+  if (sp) {
+    b.innerHTML = `<div class="ans">${sp.before ? mdAnswer(sp.before) : ""}<div class="am-host"></div>${sp.after ? mdAnswer(sp.after) : ""}</div>`;
+    const ol = AnsMap.steps(sp), was = +b.dataset.amN || 0;
+    [...ol.children].slice(0, was).forEach(li => { li.style.animation = "none"; });
+    b.querySelector(".am-host").replaceWith(ol); b.dataset.amN = sp.items.length;
+  } else if (long && /\*\*|^\s*#{1,4}\s|^\s*(?:[-*•]|\d+[.)])\s|^\s*\|/m.test(t || "")) b.innerHTML = `<div class="ans">${mdAnswer(t)}</div>`;
   else b.textContent = t || "";
+  if (!sp) delete b.dataset.amN;
   $("#stage").classList.toggle("long", long);
   if (!long) $("#talk").scrollTop = 1e6;
   quietCheck();

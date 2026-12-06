@@ -755,12 +755,64 @@ def _lmstudio_wake(url):
         log.info("LM Studio: включить сервер не вышло: %s", e)
 
 
+# Голос (владелец 06.12: «с голосом да, нужно делать… наше сильное проседание»): ход — это 2–3 круга к модели подряд
+# (действие, потом ответ), и каждый открывал новое соединение с шифрованием (≈ 0,4 с по пакету). Теперь соединение с сайтом
+# живёт KEEP_S секунд и переиспользуется: круги одного хода и быстрый следующий вопрос идут по уже открытому. Дольше не
+# держим — тихо оборванное посредником (ТСПУ, VPN, Wi‑Fi уснул) соединение не должно подвесить вопрос; закрытое сервером
+# httpx замечает сам, а «закрыл, не ответив» _stream_retry повторяет новым соединением.
+# Бюджет BUDGET: в пакете запрос больше ~16 КБ к зарубежным адресам «замирает» по пути (ТСПУ, 1.0.93). Если это счёт
+# на соединение, долго живущее соединение копило бы байты и замирало чаще — поэтому соединение, через которое прошло уже
+# больше BUDGET (туда и обратно), не переиспользуем: следующий круг — новым. Круг с вызовом действия маленький (ответ —
+# пара сотен байт), и именно после него ход идёт дальше — там и выигрыш; после большого ответа — как раньше.
+KEEP_S = 20.0
+BUDGET = 14 * 1024
+_POOL = {}
+_POOL_LOCK = threading.Lock()
+
+
+def _pooled(proxy, verify, trust_env, need=0):
+    key = (str(proxy or ""), verify if isinstance(verify, bool) else id(verify), bool(trust_env))
+    with _POOL_LOCK:
+        c = _POOL.get(key)
+        if c is None or c.is_closed or getattr(c, "_dw_bytes", 0) + need > BUDGET:
+            # прежний не закрываем: по нему, может быть, ещё идёт другой ответ; простаивающее соединение закроется само
+            c = httpx.Client(proxy=proxy, verify=verify, trust_env=trust_env,
+                             limits=httpx.Limits(max_connections=16, max_keepalive_connections=4, keepalive_expiry=KEEP_S))
+            c._dw_bytes = 0
+            _POOL[key] = c
+        return c
+
+
+def _req_size(kw):
+    b = kw.get("content")
+    if isinstance(b, (bytes, bytearray, str)):
+        return len(b)
+    if kw.get("json") is not None:
+        try:
+            return len(json.dumps(kw["json"], ensure_ascii=False).encode())
+        except (TypeError, ValueError):
+            return BUDGET
+    return 0
+
+
 @contextlib.contextmanager
 def _httpx_stream(method, url, extensions=None, cookies=None, proxy=None, verify=True, timeout=5.0, trust_env=True, **kw):
-    """httpx.stream, но с extensions (шаги дороги — «Рентген дороги», 1.0.70): у httpx.stream этого параметра нет."""
-    with httpx.Client(cookies=cookies, proxy=proxy, verify=verify, timeout=timeout, trust_env=trust_env) as client:
-        with client.stream(method, url, extensions=extensions, **kw) as response:
+    """httpx.stream, но с extensions (шаги дороги — «Рентген дороги», 1.0.70): у httpx.stream этого параметра нет.
+    Без cookies — по общему живому соединению (_pooled, бюджет BUDGET); с cookies — отдельным клиентом, как раньше."""
+    if cookies:
+        with httpx.Client(cookies=cookies, proxy=proxy, verify=verify, timeout=timeout, trust_env=trust_env) as client:
+            with client.stream(method, url, extensions=extensions, **kw) as response:
+                yield response
+        return
+    need = _req_size(kw)
+    c = _pooled(proxy, verify, trust_env, need)
+    response = None
+    try:
+        with c.stream(method, url, extensions=extensions, timeout=timeout, **kw) as response:
             yield response
+    finally:
+        got = getattr(response, "num_bytes_downloaded", 0) if response is not None else 0
+        c._dw_bytes = getattr(c, "_dw_bytes", 0) + need + (got or 0) + 1024      # + заголовки туда и обратно
 
 
 @contextlib.contextmanager

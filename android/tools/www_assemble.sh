@@ -11,6 +11,7 @@ cp -r "$HERE/assets/www/." "$W/"
 cp "$ROOT/ui/assets/entities.js" "$W/entities.js"
 cp "$ROOT/ui/assets/holo.js" "$W/holo.js"                  # «Лира показывает» (1.0.95): тот же файл, что в виджете
 cp "$ROOT/ui/assets/taskorb.js" "$W/taskorb.js"            # орбита идущей задачи в кружке (06.12): тот же файл, что в виджете
+cp "$ROOT/ui/assets/ansmap.js" "$W/ansmap.js"   # схема ответа в кружке (как у виджета)
 mkdir -p "$W/holo" && cp "$ROOT/ui/assets/holo/morph-core.js" "$ROOT/ui/assets/holo/lib.js" "$W/holo/"   # движок и библиотека — грузятся, только когда есть что показать
 cp "$ROOT/ui/assets/skins.css" "$ROOT/ui/assets/skins.js" "$W/"     # темы оформления — те же, что у виджета
 cp "$ROOT/ui/assets/privacy.js" "$W/"                    # «Ваши данные» — тот же текст, что в студии

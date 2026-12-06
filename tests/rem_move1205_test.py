@@ -74,6 +74,14 @@ buses = [x for x in r.items if x["text"] == "Выйти на автобус"]
 ok(done and len(buses) == 1 and buses[0]["at"].startswith(b2.strftime("%Y-%m-%dT%H:%M")), "«с 14:55 на 14:45» — сразу, без модели, то же напоминание")
 ok(said and "Перенесла" in said[0] and "Выйти на автобус" in said[0], "и сказано, что именно: " + (said[0] if said else ""))
 ok(not Q._rem_from_to(q, "перенеси встречу с 03:07 на 03:20", "", None), "в старое время ничего нет — решает модель")
+# через полночь: «с 00:05 на 23:55» — на 10 минут раньше (сегодня 23:55), а не почти на сутки позже (ловилось вечером)
+if 1 <= datetime.now().hour < 23:
+    r.items = []
+    mid = (datetime.now() + timedelta(days=1)).replace(hour=0, minute=5, second=0, microsecond=0)
+    r.add(mid, "Проверить духовку")
+    q.reminders = r
+    ok(Q._rem_from_to(q, "перенеси проверить духовку с 00:05 на 23:55", "", None)
+       and r.items[0]["at"].startswith((mid - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M")), "через полночь — ближайшее время: " + r.items[0]["at"])
 import json  # noqa: E402
 sc = {x["id"]: x for x in json.loads((ROOT / "data/exam/scenarios.json").read_text(encoding="utf-8"))["scenarios"]}
 ok((sc.get("rem_move1205") or {}).get("state", {}).get("reminder", {}).get("one") and 'want.get("one")' in (ROOT / "core/exam.py").read_text(encoding="utf-8"),
