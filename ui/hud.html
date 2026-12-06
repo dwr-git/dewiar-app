@@ -2036,12 +2036,18 @@ function updSince(ver) {
   if (!m[ver]) { m = { [ver]: Date.now() }; try { localStorage.setItem("upd_since", JSON.stringify(m)); } catch (e) { } }
   return m[ver];
 }
+async function updBusy() {
+  const x = api(); if (!x || typeof x.busy_screen !== "function") return false;
+  try { return !!(await x.busy_screen()); } catch (e) { return false; }
+}
 function updAsk(a) {
   let last = 0; try { last = +localStorage.getItem("upd_ask") || 0; } catch (e) { }
   if (Date.now() - last < 20 * 3600e3 || mode !== "card") return;
   if (CUR_VER && Date.now() - updSince(CUR_VER) < UPD_CALM) return;
-  setTimeout(() => {
+  setTimeout(async () => {
     if (!UPD.avail || (state !== "idle" && state !== "listening") || $("cap").classList.contains("show")) return;
+    // №1342: игра или фильм на весь экран — не предлагаем, спросим, когда выйдут из него (проверка раз в 2 минуты)
+    if (await updBusy()) { setTimeout(() => updAsk(a), 120000); return; }
     try { localStorage.setItem("upd_ask", String(Date.now())); } catch (e) { }
     showCap(null, window.t("hud.upd.new", { v: a.version }), false);
     const row = document.createElement("div"); row.className = "repask";
@@ -2054,8 +2060,9 @@ function updAsk(a) {
 }
 /* обновление само (Windows, updates.auto_install): ядро видит, что вас 10 минут нет за компьютером, — ставим скачанное
    (то же, что нажать «Доступна версия…»); интерфейс перезапустится сам */
-core.on("update_auto", d => {
+core.on("update_auto", async d => {
   if (updating || !UPD.avail || (d && d.version && UPD.avail.version !== d.version)) return;
+  if (await updBusy()) return;                          // №1342: на весь экран — не перезапускаемся, ядро предложит снова
   showCap(null, window.t("hud.upd.auto", { v: UPD.avail.version }), false);
   setTimeout(() => { if (!updating && UPD.avail && $("upd").onclick) $("upd").onclick(); }, 4000);
 });

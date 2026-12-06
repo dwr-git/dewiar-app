@@ -2030,6 +2030,15 @@ class Api:
         import threading
         threading.Timer(1.5, self.restart).start()
 
+    def busy_screen(self):
+        """№1342 (06.12, «второй раз за сутки уведомление о новой версии вылетает именно во время запущенной игры»):
+        True — игра, фильм или презентация на весь экран; виджет тогда не предлагает обновиться, а ждёт."""
+        try:
+            import liranode
+            return bool(liranode.SYS.fullscreen())
+        except Exception:  # noqa: BLE001
+            return False
+
     def update_progress(self):
         """Ход установки для студии: stage, pct, line, error, note и secs — сколько секунд идёт."""
         u = dict(getattr(self, "_upd", None) or {"stage": ""})

@@ -88,6 +88,8 @@ try:
               const t = 'Хорошо, учту на будущее.'; if (onText) onText(t); return { text: t, calls: [] }; };
             window.say = () => {}; }""")
         ok(ev("() => lgOn()"), "у облака Dewiar ворота включены")
+        ok(ev("() => { S.llm.ledger = false; const off = !lgOn(); delete S.llm.ledger; return off && lgOn(); }"),
+           "llm.ledger=false — выключает (стенд телефона передаёт только llm.…)")
         ev("(t) => ask(t)", "Слушай, я сегодня потратил 500 на продукты, всё записала?")
         pg.wait_for_timeout(1500)
         ok(ev("__asked.length") == 0, "ответ без «сделала» — лишнего вопроса модели нет (и задержки)")

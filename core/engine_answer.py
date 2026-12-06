@@ -1430,6 +1430,13 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         speak(s_)
                 except LLMError as e:
                     log.info("И по найденному ответа нет: %s", e)
+                    if "content_filter" in str(e) and not turn.full.strip() and not turn.cancel.is_set():
+                        # №1347: GigaChat нашёл новости «ИИ, СВО, оружие» и отказался их пересказывать (фильтр тем поставщика) —
+                        # не «Готово.», а честно: найдено, но эта модель о таком не говорит
+                        why = re.sub(r"\s*\(content_filter\)", "", str(e))
+                        turn.full = f"Нашёл, но пересказать не вышло: {why}."
+                        turn.full = self._g(turn.full) if hasattr(self, "_g") else turn.full
+                        sentences.put(turn.full)
                 if not turn.full.strip() and not turn.cancel.is_set() and ok_tools - told(ok_tools):
                     # и так ничего, но действие сделано (№524) — как у одних действий: «Готово.» / «Задача запущена…»
                     turn.full = "Задача запущена — сообщу, когда будет готово." if "start_task" in ok_tools else "Готово."

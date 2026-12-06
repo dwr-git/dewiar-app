@@ -300,6 +300,12 @@ class Sync(E2EMixin, SnapMixin, ApplyMixin, FilesMixin, SafeMixin, PluginsMixin,
                     key = it["kind"] + ":" + it["id"]
                     st = idx.get(key) or {}
                     if it.get("dev") == self.state["device"] and st.get("u") == it.get("updated"):
+                        # №1343 (06.12, «на ноуте заметка есть, а на телефоне — нет»): заметку удалили здесь и тут же
+                        # создали с тем же именем (тот же id) — облако держало наше удаление новее файла и отклоняло его
+                        # каждый обмен («отправлено 1» раз в 3 минуты, на телефон не доходило). Своё удаление победило,
+                        # а файл здесь есть — он новее удаления: отправить его снова, временем «сейчас»
+                        if key in lost and it.get("deleted") and it["kind"] == "note" and key in snap:
+                            self.__dict__.setdefault("_note_revive", {})[key] = int(it.get("updated") or 0)
                         continue                          # своё же изменение вернулось — уже на месте
                     plain_in = False
                     if _is_sealed(it.get("data")):
@@ -339,6 +345,14 @@ class Sync(E2EMixin, SnapMixin, ApplyMixin, FilesMixin, SafeMixin, PluginsMixin,
                             idx[key]["b"] = _h(it.get("data") or {})
                 self.state["rev"] = int(d.get("rev") or self.state.get("rev") or 0)
                 body["since"] = self.state["rev"]
+                for key, gone in self.__dict__.pop("_note_revive", {}).items():   # №1343: файл новее своего же удаления
+                    c = self._note_change(key, ek, idx)
+                    if c is not None:
+                        c.pop("prev", None)
+                        c["updated"] = max(SB._now_ms(), gone + 1)
+                        sent[key] = c
+                        body["changes"].append({k: v for k, v in c.items() if k != "_h"})
+                        log.info("🔄 Заметка %s: создана заново после удаления — отправляю новее удаления", key)
                 for key in self.__dict__.pop("_note_resend", ()):   # здешняя правка заметки позже пришедшей — сразу туда же
                     c = self._note_change(key, ek, idx)
                     if c is not None:

@@ -7,6 +7,15 @@
 from engine_base import *  # noqa: F401,F403 — общие импорты и помощники движка
 
 
+def _fullscreen():
+    """True — на весь экран игра, фильм или презентация (liranode.SYS.fullscreen; не узнать — False)."""
+    try:
+        import liranode
+        return bool(liranode.SYS.fullscreen())
+    except Exception:  # noqa: BLE001
+        return False
+
+
 # Windows: выключен ли системный звук (Core Audio: IMMDeviceEnumerator → вывод по умолчанию → IAudioEndpointVolume) ->
 # печатает 1 или 0. Запускается отдельным процессом (_win_muted): ошибка в описании COM не уронит ядро. comtypes — уже
 # в сборке Windows (им говорит голос Windows, SAPI).
@@ -15,6 +24,7 @@ import ctypes, comtypes
 from comtypes import GUID, COMMETHOD, HRESULT, IUnknown, CLSCTX_ALL
 from ctypes import POINTER, c_float, c_uint, c_int, c_void_p
 from ctypes.wintypes import BOOL, DWORD
+
 class IAudioEndpointVolume(IUnknown):
     _iid_ = GUID('{5CDF2C82-841E-4546-9722-0CF74078229A}')
     _methods_ = [
@@ -307,7 +317,11 @@ class RemoteMixin:
         """Уведомление о важном: всплывающее окно системы + событие для виджета и студии + Telegram (с файлом итога).
         quiet — тихое (№591): без всплывающего окна системы, виджет из трея не поднимается — строка в виджете и студии.
         card — для виджета (12.11, владелец про «Радар: важное»: «всё в кучу, слитно»): open — раздел студии по кнопке,
-        head/body — заголовок и суть отдельно."""
+        head/body — заголовок и суть отдельно.
+        №1342 (06.12, «второй раз за сутки… вылетает именно во время запущенной игры»): игра, фильм или презентация на весь
+        экран — не срочное только строкой в виджете и студии, без всплывающего окна и без подъёма виджета."""
+        if not quiet and not critical and _fullscreen():
+            quiet = True
         if not quiet:
             desktop_notify(f"{title}\n{text}".strip(), critical=critical)
         self.emit("push", title=title, text=text, critical=critical, **({"quiet": True} if quiet else {}),

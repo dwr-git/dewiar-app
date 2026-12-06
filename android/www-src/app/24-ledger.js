@@ -33,7 +33,7 @@ const LG_FAMILY = [
 const LG_KEEP_MS = 15 * 60000;                       // «Раньше в разговоре» — сделанное за последние 15 минут (как xray.earlier)
 let lgTurns = [];
 
-function lgOn() { return S.ledger !== false && !!S.llm.cloud; }
+function lgOn() { return S.ledger !== false && S.llm.ledger !== false && !!S.llm.cloud; }   // llm.ledger=false — и со стенда (exam.js берёт только llm.…)
 function lgActs(doneCalls) {                         // вызовы хода -> журнал: имя, получилось ли, чем кончилось
   return (doneCalls || []).filter(c => c.name !== "more_tools")
     .map(c => ({ name: c.name, ok: !/^(?:Ошибка|Error)/i.test(String(c.result || "")), result: String(c.result || "") }));

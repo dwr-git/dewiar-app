@@ -1034,11 +1034,15 @@ async function meteoGet(url) {
     return JSON.parse(d.text || "{}");
   }
 }
+// №1344: «Петербург» геокодер отдаёт тёзкой в Вирджинии (точное имя), а Санкт-Петербург зовётся полностью — как в core/weatherq.ALIAS
+const WQ_SPB = "\u0421\u0430\u043d\u043a\u0442-\u041f\u0435\u0442\u0435\u0440\u0431\u0443\u0440\u0433";   // «Санкт-Петербург» (\u — счётчик переводов)
+function wqAlias(c) { return /^(?:(?:санкт[\s-]+)?петербург[а-яё]*|питер[а-яё]*|спб)$/i.test(String(c || "").trim()) ? WQ_SPB : c; }
 async function weather(city, days) {
   // идея №142 (05.11): город не назван — запомненный, из «Утра» с компьютера или из памяти («живу в Балашове», «я из Минска»)
   let mem = "";
   if (!city) { mem = wqHome().replace(/^во?\s+/i, ""); city = mem; }
   if (!city) return "Ошибка: спроси, в каком городе.";
+  city = wqAlias(city);
   const g = await meteoGet("https://geocoding-api.open-meteo.com/v1/search?count=1&language=ru&name=" + encodeURIComponent(city));
   let p = (g.results || [])[0];
   if (!p) { const q = await wqGeocode(city).catch(() => null); if (q) p = { name: q.name, latitude: q.lat, longitude: q.lon }; }   // «Балашове», «Минска» — по основам
@@ -1116,7 +1120,7 @@ async function wqGeocode(phrase) {
   const m = phrase.trim().match(/^(.*?)[\s,]+([А-ЯЁа-яё-]+?)(?:ой|ей|ая|ий|ый|ом|ем)?\s+(?:област[ьи]|кра[йя]|республик[аи]|район[ае]?)$/i);
   const name = m ? m[1].replace(/^[ ,]+|[ ,]+$/g, "") : phrase.trim(), region = m ? m[2].toLowerCase().slice(0, 5) : "";
   const words = name.split(/\s+/);
-  const tries = words.length === 1 ? wqStems(words[0])
+  const tries = wqAlias(name) !== name ? [wqAlias(name)] : words.length === 1 ? wqStems(words[0])
     : wqStems(words[0]).slice(0, 3).flatMap(f => wqStems(words[words.length - 1]).slice(0, 3).map(l => [f, ...words.slice(1, -1), l].join(" "))).slice(0, 6).concat([name]);
   const lo = (x) => String(x || "").toLowerCase().replace(/ё/g, "е");
   for (const q of tries) {

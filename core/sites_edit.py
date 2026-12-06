@@ -206,7 +206,11 @@ class EditMixin:
                         if not x.get("image") and not str(x.get("text") or "").strip() and x.get("name") in ("Имя", ""):
                             x["todo"] = True
                 b["uid"] = _uid()
-                b["nav"] = b.get("nav") or K.BLOCKS[o["type"]]["title"]
+                # №1341 (06.12): «добавь ссылку на калькулятор» — раздел «Ссылки» вставал и пунктом меню в шапке, и человек
+                # видел только его. Кнопки-ссылки и призыв — на странице, в меню — только если подпись дали явно
+                b["nav"] = b.get("nav") or ("" if o["type"] in ("links", "cta") else K.BLOCKS[o["type"]]["title"])
+                if not b["nav"]:
+                    b.pop("nav", None)
                 at = None
                 if o.get("after"):
                     try:

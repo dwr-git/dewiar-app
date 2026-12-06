@@ -40,7 +40,8 @@ with sync_playwright() as p:
     # через 3 суток с установки нынешней версии; значок и строка — сразу
     pg = b.new_page(viewport={"width": 300, "height": 520})
     pg.clock.install()
-    pg.add_init_script("window.pywebview = { api: new Proxy({}, { get: () => () => Promise.resolve(true) }) };")
+    # busy_screen — не игра на весь экран (№1342: тогда «Обновить?» ждёт); остальное — «да»
+    pg.add_init_script("window.pywebview = { api: new Proxy({}, { get: (o, k) => () => Promise.resolve(k !== 'busy_screen') }) };")
     pg.goto((ROOT / "ui/hud.html").as_uri() + "?mode=card"); pg.clock.run_for(1500)
     asked = lambda: "1.0.99" in pg.inner_text("#cap") and pg.evaluate("document.getElementById('cap').classList.contains('show')")
     pg.evaluate("""() => { CUR_VER = '1.0.98'; updSince(CUR_VER); state = 'idle'; showUpd({ available: { version: '1.0.99' } }); }""")

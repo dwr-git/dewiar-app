@@ -382,6 +382,8 @@ class Settings:
                 if (raw.get("llm") or {}).get("ledger") is False and not (raw.get("llm") or {}).get("ledger_v2"):
                     self.data["llm"]["ledger"] = "auto"                  # False — прежнее значение по умолчанию (проба), не выбор
                 self.data["llm"]["ledger_v2"] = True                      # перевод один раз: выключенный потом не трогаем
+                if str((raw.get("morning") or {}).get("city") or "").startswith("Петербург, Вирджиния"):
+                    self.data["morning"]["city"] = "Санкт-Петербург"    # №1344: геокодер выбрал тёзку в США вместо Санкт-Петербурга
                 if (raw.get("llm") or {}).get("history_reset_seconds") in (300, 1200):
                     self.data["llm"]["history_reset_seconds"] = 28800    # 300 и 1200 — прежние значения по умолчанию, не выбор пользователя
                 self._cloud_kind()

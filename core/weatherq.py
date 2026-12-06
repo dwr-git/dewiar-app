@@ -49,11 +49,19 @@ class WeatherError(Exception):
 
 def parse(text):
     t = re.sub(r"\s+", " ", str(text or "")).strip().strip(" .!?…")
+    # №1344: «Какая сегодня погода? Какая сегодня погода?» — распознавание сдвоило фразу: одна и та же — один вопрос
+    parts = [x.strip() for x in re.split(r"[.!?…]+", t) if x.strip()]
+    if len(parts) > 1 and len({x.lower() for x in parts}) == 1:
+        t = parts[0]
     low = t.lower().replace("ё", "е")
     # приветствие в начале — не мешает (№412, 30.10: «Привет. Какая погода за окном?» уходило модели, та звала погоду
     # не по тому городу — Минск вместо Хабаровска из «Обо мне»)
     low = re.sub(r"^(?:(?:привет|приветик|здравствуй(?:те)?|доброе утро|добрый (?:день|вечер)|хай)[,.! ]+)+", "", low)
     low = re.sub(r"^(?:(?:а|и|ну|так|слушай|лира|скажи|подскажи)[, ]+)+", "", low)
+    # №1344: «Лилит, какая погода сегодня?» — обращение по имени (любой персонаж, и свой) с запятой в начале
+    mv = re.match(r"^[а-яa-z][а-яa-z-]{1,20},\s*(?=(?:а\s+|и\s+|ну\s+)?(?:какая|какой|что|как|скажи|подскажи|узнай|глянь|посмотри|покажи|сколько|будет|нужен|нужно|погод|температур))", low)
+    if mv:
+        low = low[mv.end():]
     low = re.sub(r"^(?:найди|поищи|посмотри|узнай)(?:\s+(?:в\s+интернете|в\s+сети))?\s+(?:информацию\s+|данные\s+)?(?:о|про|по)\s+погод\w*", "погода", low)
     low = re.sub(r"\s*(?:у\s+(?:меня|нас)\s+)?(?:в\s+(?:моем|нашем|своем)\s+городе|в\s+городе|у\s+(?:меня|нас))(?=\s|$)", "", low).strip()
     if len(low) > 80 or NOT_RX.search(low):
@@ -152,6 +160,24 @@ def _get(url, params, via=None):
         return json.loads(via("fetch", str(httpx.URL(url, params=params))))
 
 
+# №1344: «погода в Петербурге» — геокодер на «Петербург» первым отдавал Петербург в Вирджинии (точное совпадение имени),
+# а Санкт-Петербург зовётся полностью. Как говорят люди — полное имя города.
+ALIAS = {"петербург": "Санкт-Петербург", "питер": "Санкт-Петербург", "спб": "Санкт-Петербург", "санкт петербург": "Санкт-Петербург",
+         "мск": "Москва", "екб": "Екатеринбург", "нижний": "Нижний Новгород", "нск": "Новосибирск", "ростов": "Ростов-на-Дону"}
+
+
+def _prefer_big(res, ql, r):
+    """Тёзка-городок против большого города с тем же словом в имени («Петербург» — Вирджиния, 32 тыс., и Санкт-Петербург,
+    5 млн): берём большой, если он больше в 20 раз и больше 100 тыс."""
+    pop = r.get("population") or 0
+    for x in res:
+        n = str(x.get("name") or "").lower().replace("ё", "е")
+        xp = x.get("population") or 0
+        if x is not r and ql in re.split(r"[\s-]+", n) + [n] and xp >= 100000 and xp >= 20 * max(pop, 1):
+            return x
+    return r
+
+
 def geocode(phrase, via=None):
     """-> {name, lat, lon, admin1, country} или None (не нашли). Сеть упала — WeatherError."""
     name, region = _region(phrase)
@@ -164,6 +190,9 @@ def geocode(phrase, via=None):
         lasts = _stems(words[-1])[:3]
         mid = words[1:-1]
         tries = [" ".join([f] + mid + [l]) for f in firsts for l in lasts][:6] + [name]
+    full = [ALIAS[q.lower().replace("ё", "е").replace("-", " ")] for q in tries if q.lower().replace("ё", "е").replace("-", " ") in ALIAS]
+    if full:
+        tries = [full[0]] + tries
     try:
         for q in tries:
             g = _get(GEO, {"name": q, "count": 10, "language": "ru"}, via)
@@ -175,8 +204,8 @@ def geocode(phrase, via=None):
             ql = q.lower().replace("ё", "е")
             res.sort(key=lambda r: (str(r.get("name") or "").lower().replace("ё", "е") != ql,
                                     not str(r.get("name") or "").lower().replace("ё", "е").startswith(ql[:4]), -(r.get("population") or 0)))
-            r = res[0]
-            if not str(r.get("name") or "").lower().replace("ё", "е").startswith(ql[:3]):
+            r = _prefer_big(res, ql, res[0])
+            if not str(r.get("name") or "").lower().replace("ё", "е").startswith(ql[:3]) and r is res[0]:
                 continue
             return {"name": r["name"], "lat": r["latitude"], "lon": r["longitude"], "admin1": r.get("admin1") or "", "country": r.get("country") or ""}
     except (httpx.HTTPError, ValueError, Exception) as e:  # noqa: BLE001 — и запасной путь не вышел

@@ -670,25 +670,52 @@ class PromptMixin:
             h = pl.hint_for(ask, m.plugin_tools() if m else {}, m.plugin_errors() if m else {})
             if h:
                 return h
-            # «Нарисуй открытку» без «Художника» — «Я не умею рисовать» (04.11): предложить включить готовый плагин. Отказался —
-            # тот же плагин не предлагаем 6 часов (_offered)
+            # «Нарисуй открытку» без «Художника» — «Я не умею рисовать» (04.11): предложить включить готовый плагин.
+            # №1346 (06.12, «отключите эту муть, очень достаёт!»): консультанту на сайте про заказчиц через раз предлагали
+            # «Заказы и тендеры». Теперь: предложили — в следующий раз напомнить одной фразой (экзамен draw_offer_plugin: без
+            # справки модель уходила в расспросы); два раза не включили — 30 дней молчим о нём (в настройках — и после перезапуска)
             off = pl.match_off(ask)
-            seen = getattr(self, "_plugin_offered", None)
-            if seen is None:
-                seen = self._plugin_offered = {}
-            if off and time.time() - seen.get(off["id"], 0) > 6 * 3600:
-                seen[off["id"]] = time.time()
-                return pl.offer_hint(off)
-            if off:
-                # экзамен 1.0.5 (draw_offer_plugin): второй раз за 6 часов — без справки, и модель ушла в расспросы про день
-                # рождения. Плагин всё так же выключен — напомнить одной фразой, но кнопку «Выполнить?» не навязывать
-                return (f"Это умеет плагин «{off['name']}», но он выключен (включить уже предлагали). Не делай по-своему и не "
-                        f"расспрашивай: одной фразой скажи, что это делает «{off['name']}», и спроси, включить ли его "
-                        f"(согласятся — plugin_enable с id «{off['id']}»).")
-            return ""
+            if not off:
+                return ""
+            seen = self._offer_state()
+            rec = seen.get(off["id"]) or {}
+            now, ts, n = time.time(), float(rec.get("ts") or 0), int(rec.get("n") or 0)
+            if now - ts > 30 * 86400:
+                n = 0
+            if n >= 2:
+                return ""
+            self._offer_save(off["id"], now, n + 1)
+            return pl.offer_hint(off) if n == 0 else (
+                f"Это умеет плагин «{off['name']}», но он выключен (включить уже предлагали). Не делай по-своему и не "
+                f"расспрашивай: одной фразой скажи, что это делает «{off['name']}», и спроси, включить ли его "
+                f"(согласятся — plugin_enable с id «{off['id']}»). Больше о нём не напоминай.")
         except Exception as e:  # noqa: BLE001
             log.info("подсказка плагина: %s", e)
             return ""
+
+    def _offer_state(self):
+        """Сколько раз и когда предлагали включить выключенный плагин: {id: {ts, n}} — в настройках (plugins.offered)."""
+        st = getattr(self, "s", None)
+        if st is not None and hasattr(st, "get"):
+            try:
+                return dict((st.get("plugins") or {}).get("offered") or {})
+            except Exception:  # noqa: BLE001
+                pass
+        if getattr(self, "_plugin_offered", None) is None:
+            self._plugin_offered = {}
+        return self._plugin_offered
+
+    def _offer_save(self, pid, ts, n):
+        st = getattr(self, "s", None)
+        if st is not None and hasattr(st, "update"):
+            try:
+                offered = dict((st.get("plugins") or {}).get("offered") or {})
+                offered[pid] = {"ts": round(ts), "n": n}
+                st.update({"plugins": {"offered": offered}})
+                return
+            except Exception:  # noqa: BLE001
+                pass
+        self._offer_state()[pid] = {"ts": ts, "n": n}
 
     def _plugin_acts(self, text):
         """№507: (название плагина, [имена его действий]) — плагин, к которому этот вопрос, с подключёнными действиями."""
