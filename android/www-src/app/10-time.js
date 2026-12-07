@@ -238,6 +238,7 @@ function remEdit(id) {
     <div class="rmdays" id="rm-days" role="group" aria-label="Дни повтора"${(x.repeat || "").startsWith("d:") ? "" : " hidden"}>${["пн", "вт", "ср", "чт", "пт", "сб", "вс"].map((n, i) =>
       `<button type="button" class="rmd${repDays(x.repeat || "", x.at).includes(i) ? " on" : ""}" data-d="${i}" aria-pressed="${repDays(x.repeat || "", x.at).includes(i)}">${n}</button>`).join("")}</div>
     ${x.note ? `<div class="rmatt"><button class="btn" id="rm-note">📎 Вложения</button></div>` : ""}
+    ${x.kind === "timer" ? "" : `<button class="btn rmdone" id="rm-done">✓ Выполнено</button>`}
     <div class="row2"><button class="btn p" id="rm-save" style="flex:1">Сохранить</button><button class="btn" id="rm-del">Удалить</button></div>
     <div class="res" id="rm-res"></div>`;
   const back = () => { closeSheets(true); openSheet("#sh-day"); renderDay(); };
@@ -261,6 +262,14 @@ function remEdit(id) {
     toast(`Сохранено: ${whenText(at)}${rep ? ", " + repRu(rep) : ""}`, 2500); back();
   };
   $("#rm-del").onclick = () => { D.alarmCancel(x.id); syncSoon(); tmrShow(); toast("Удалено", 1800); back(); };
+  // 07.12 (человек: «Патрик отмечает выполненное по просьбе, а если войти в задачу руками — изменить можно, а отметить, что
+  // выполнена, — нет»): «Выполнено» — в «Сделанное», разовое закрывается (со своей отложенной копией), повторяющееся остаётся
+  if ($("#rm-done")) $("#rm-done").onclick = () => {
+    if (!x.repeat) alarmCancelAll(x.id);
+    const r = doneAdd([{ title: x.title, rid: x.id }], "tap"); r.closed = x.repeat ? [] : [x.title];
+    if (typeof celebrate === "function") celebrate(r);
+    syncSoon(); tmrShow(); toast(`Выполнено: «${clip(x.title, 40)}»`, 2200); back();
+  };
   if ($("#rm-note")) $("#rm-note").onclick = () => openNoteSoon(x.note);
   openSheet("#sh-rem");
 }
@@ -289,7 +298,7 @@ function remTextWire(ta, li) {
    „Отменено“, а через 3 минуты всё равно сработало»: «Отложить» заводит новое напоминание <id>-s<время>). */
 function alarmCancelAll(id) {
   let list = []; try { list = JSON.parse(D.alarms() || "[]"); } catch (e) { }
-  const base = String(id).replace(/-s\d+$/, "");
+  const base = String(id).replace(/-s\d*$/, "");
   [id, ...list.map(x => x.id).filter(x => x !== id && (x === base || String(x).startsWith(base + "-s")))].forEach(x => D.alarmCancel(x));
 }
 window.cancelAlarm = (id, btn) => { alarmCancelAll(id); syncSoon(); tmrShow(); if (btn) btn.closest(".pill").innerHTML = "<span>Отменено</span>"; };

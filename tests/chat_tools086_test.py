@@ -112,7 +112,7 @@ try:
         def shot(name):
             if not SHOT:
                 return
-            for skin in ("neusky", "neudusk"):
+            for skin in ("neusky", "vision"):
                 pg.evaluate(f"studioSkin('{skin}', true)"); pg.wait_for_timeout(120)
                 pg.screenshot(path=str(Path(SHOT) / f"{name}-{skin}.png"))
             pg.evaluate("studioSkin('neusky', true)")

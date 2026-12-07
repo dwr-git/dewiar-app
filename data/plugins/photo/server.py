@@ -155,8 +155,11 @@ def item(f, im, meta=None):
         rel = f.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
         rel = str(f)
-    return {"path": rel, "name": f.stem, "w": im.width, "h": im.height, "thumb": "data:image/jpeg;base64," + b64(im, side=320, q=80),
-            "src": "data:image/jpeg;base64," + b64(im, side=1600, q=90), **({"prompt": meta.get("prompt", "")} if meta else {})}
+    out = {"path": rel, "name": f.stem, "w": im.width, "h": im.height, "thumb": "data:image/jpeg;base64," + b64(im, side=320, q=80),
+           "src": "data:image/jpeg;base64," + b64(im, side=1600, q=90), **({"prompt": meta.get("prompt", "")} if meta else {})}
+    if meta and meta.get("op") == "banner":           # обложка: из плёнки — снова в редактор, с той же надписью и фоном
+        out["banner"] = {k: meta.get(k, "") for k in ("fmt", "title", "sub", "font", "place", "bg", "prompt")}
+    return out
 
 
 def make(prompt, aspect="1:1", count=1, title=""):
@@ -195,6 +198,74 @@ def edit(prompt, images, mask="", count=1, title=""):
     return {"items": items, "prompt_en": en, "seconds": round(time.time() - t0, 1)}
 
 
+def banner_mod():
+    """core/banner.py программы (форматы и надпись); плагин встроенный — лежит в data/plugins/photo программы."""
+    core = Path(__file__).resolve().parents[3] / "core"
+    if str(core) not in sys.path:
+        sys.path.insert(0, str(core))
+    try:
+        import banner
+    except ImportError as e:
+        raise ValueError("обложки появятся после обновления Dewiar") from e
+    return banner
+
+
+def banner(fmt, prompt="", title="", sub="", font="bright", place="center", bg="", replace=""):
+    """Обложка или баннер: фон — генератором без букв (или прежний фон, когда меняют только надпись), надпись —
+    программой, в безопасной зоне, ровно нужного размера. -> {items, bg, seconds}"""
+    from PIL import Image
+    B = banner_mod()
+    if fmt not in B.FORMATS:
+        raise ValueError("нет такого формата")
+    spec, root, t0, en = B.FORMATS[fmt], Path(os.environ.get("DEWIAR_WORKSPACE") or Path.home() / "Dewiar").resolve(), time.time(), ""
+    d = folder()
+    if bg:
+        p = (root / str(bg)).resolve()
+        if not p.is_relative_to(d.resolve()) or not p.is_file():
+            raise ValueError("фон не нашёлся — нарисуйте новый")
+        base = Image.open(p).convert("RGB")
+        bg_rel = p.relative_to(root).as_posix()
+    else:
+        if len(str(prompt or "").strip()) < 3:
+            raise ValueError("опишите, что на фоне")
+        en = english(prompt)
+        w, h = spec["gen"]
+        r = call("/images/generations", {"prompt": B.bg_prompt(en, fmt)[:1500], "size": f"{w}x{h}", "n": 1})
+        pics = [x["b64_json"] for x in r.get("data") or [] if x.get("b64_json")]
+        if not pics:
+            raise ValueError("облако ответило без картинки — попробуйте ещё раз")
+        fd = d / "Фоны"
+        fd.mkdir(exist_ok=True)
+        p, n = fd / f"{stem(title or spec['name'])}.png", 2
+        while p.exists():
+            p, n = fd / f"{stem(title or spec['name'])} ({n}).png", n + 1
+        p.write_bytes(base64.b64decode(pics[0]))
+        base = Image.open(p).convert("RGB")
+        bg_rel = p.resolve().relative_to(root).as_posix()
+    im = B.compose(base, fmt, title, sub, font, place)
+    meta = {"op": "banner", "fmt": fmt, "title": str(title or ""), "sub": str(sub or ""), "font": font, "place": place,
+            "bg": bg_rel, "prompt": str(prompt or ""), **({"prompt_en": en} if en else {})}
+    f = None
+    if replace:                                       # «Обновить надпись» — та же обложка, не новый файл
+        q = (root / str(replace)).resolve()
+        if q.is_relative_to(d.resolve()) and q.suffix.lower() == ".png" and q.is_file():
+            f = q
+    if f is None:
+        name, n = stem(title or spec["name"]), 2
+        f = d / f"{name}.png"
+        while f.exists():
+            f, n = d / f"{name} ({n}).png", n + 1
+    im.save(f, "PNG", optimize=True)
+    f.with_suffix(".json").write_text(json.dumps(dict(meta, at=datetime.now().isoformat(timespec="seconds")), ensure_ascii=False),
+                                      encoding="utf-8")
+    return {"items": [item(f, im, meta)], "bg": bg_rel, "prompt_en": en, "seconds": round(time.time() - t0, 1)}
+
+
+def formats():
+    B = banner_mod()
+    return {"formats": B.formats_public(), "fonts": [{"id": k, "name": v} for k, v in B.FONT_NAMES.items()]}
+
+
 def history(limit=24):
     from PIL import Image
     fs = sorted(folder().glob("*.png"), key=lambda f: -f.stat().st_mtime)[:max(1, min(60, int(limit or 24)))]
@@ -231,6 +302,13 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"prompt": {"type": "string"}, "images": {"type": "array", "items": {"type": "string"}},
                                                       "mask": {"type": "string"}, "count": {"type": "integer"}, "title": {"type": "string"}},
                      "required": ["prompt", "images"]}},
+    {"name": "photo_banner", "description": "Обложка или баннер: формат площадки, фон генератором, надпись программой.",
+     "annotations": dict(RO, title="Обложка"), "_meta": PAGE,
+     "inputSchema": {"type": "object", "properties": {"fmt": {"type": "string"}, "prompt": {"type": "string"}, "title": {"type": "string"},
+                                                      "sub": {"type": "string"}, "font": {"type": "string"}, "place": {"type": "string"},
+                                                      "bg": {"type": "string"}, "replace": {"type": "string"}}, "required": ["fmt"]}},
+    {"name": "photo_formats", "description": "Форматы обложек и шрифты надписи.", "annotations": dict(RO, title="Форматы"), "_meta": PAGE,
+     "inputSchema": {"type": "object", "properties": {}}},
     {"name": "photo_history", "description": "Последние картинки «Фото».", "annotations": dict(RO, title="История"), "_meta": PAGE,
      "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer"}}}},
     {"name": "photo_remove", "description": "Убрать картинку из «Рисунки/Фото».", "annotations": {"title": "Убрать"}, "_meta": PAGE,
@@ -245,6 +323,11 @@ def run(name, a):
         return make(a.get("prompt"), a.get("aspect") or "1:1", a.get("count") or 1, a.get("title") or "")
     if name == "photo_edit":
         return edit(a.get("prompt"), a.get("images") or [], a.get("mask") or "", a.get("count") or 1, a.get("title") or "")
+    if name == "photo_banner":
+        return banner(a.get("fmt"), a.get("prompt") or "", a.get("title") or "", a.get("sub") or "", a.get("font") or "bright",
+                      a.get("place") or "center", a.get("bg") or "", a.get("replace") or "")
+    if name == "photo_formats":
+        return formats()
     if name == "photo_history":
         return history(a.get("limit") or 24)
     if name == "photo_remove":

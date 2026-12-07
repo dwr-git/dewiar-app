@@ -28,10 +28,7 @@
 .skin-steel {
   --skin-bg: radial-gradient(circle at 80% 20%, rgb(167 172 187) 0%, #4a5167 93%);
 }
-.skin-platinum {
-  --skin-bg: radial-gradient(circle at 100% 30%, #ffffff -14%, #000000 115%);
-}
-.skin-steel, .skin-platinum { --glass: rgb(255 255 255 / 9%); --glass-shadow: 0 0 20px rgba(0,0,0,.18); --muted: rgba(255,255,255,.78); }
+.skin-steel { --glass: rgb(255 255 255 / 9%); --glass-shadow: 0 0 20px rgba(0,0,0,.18); --muted: rgba(255,255,255,.78); }
 
 
 /* атмосфера */
@@ -54,23 +51,6 @@
              linear-gradient(180deg, #0c2f40 0%, #082233 45%, #05141f 100%);
 }
 
-/* стекло: окно непрозрачное, поэтому «запотевшее стекло» — размытые цветные поля, светлая дымка и мелкое зерно */
-html body.skin-frost > #card, html body.skin-frost #scene, .lk-prev.skin-frost {
-  background: url("skins/grain.webp") 0 0 / 160px 160px repeat,
-              linear-gradient(rgba(255,255,255,.12), rgba(255,255,255,.07)),
-              radial-gradient(65% 48% at 18% 20%, rgba(130,175,255,.75) 0%, transparent 72%),
-              radial-gradient(60% 48% at 88% 70%, rgba(255,150,195,.55) 0%, transparent 72%),
-              radial-gradient(55% 42% at 78% 10%, rgba(140,245,215,.42) 0%, transparent 72%),
-              linear-gradient(165deg, #2b3448 0%, #252b3d 55%, #1d2232 100%);
-}
-.skin-frost, .skin-fog { --glass: rgb(255 255 255 / 11%); --glass-shadow: 0 0 20px rgba(0,0,0,.2); --muted: rgba(255,255,255,.78); }
-html body.skin-fog > #card, html body.skin-fog #scene, .lk-prev.skin-fog {
-  background: url("skins/grain.webp") 0 0 / 160px 160px repeat,
-              radial-gradient(120% 30% at 50% 92%, rgba(255,255,255,.2) 0%, transparent 70%),
-              radial-gradient(110% 26% at 25% 62%, rgba(255,255,255,.1) 0%, transparent 70%),
-              radial-gradient(90% 22% at 80% 40%, rgba(230,240,255,.08) 0%, transparent 70%),
-              linear-gradient(180deg, #2a3140 0%, #3a4456 55%, #4b5568 100%);
-}
 .skin-dusk {
   --skin-bg: radial-gradient(70% 55% at 12% 12%, rgba(110,150,255,.7) 0%, transparent 70%),
              radial-gradient(65% 55% at 92% 38%, rgba(255,165,140,.42) 0%, transparent 70%),
@@ -93,35 +73,10 @@ html body.skin-fog > #card, html body.skin-fog #scene, .lk-prev.skin-fog {
   --ink: #1d2230; --muted: rgba(29,34,48,.72);
 }
 /* неоморфизм: фон и блоки — один материал, форма — от двух теней (светлой сверху-слева и тёмной снизу-справа) */
-.skin-neu {
-  --skin-bg: #e4e9f0; --glass: #e4e9f0; --neu-dark: #c2c9d4; --neu-light: #ffffff;
-  --glass-shadow: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
-  --ink: #2a3140; --muted: rgba(42,49,64,.73);
-}
-.skin-neudark {
-  --skin-bg: #262a31; --glass: #262a31; --neu-dark: #191c21; --neu-light: #333943;
-  --glass-shadow: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
-}
 .skin-neusky {
   --skin-bg: #dbe5f1; --glass: #dbe5f1; --neu-dark: #b8c5d6; --neu-light: #f7fbff;
   --glass-shadow: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
   --ink: #24324a; --muted: rgba(36,50,74,.73);
-}
-/* «Небесный вечер» — тёмная пара «Небесного» (20.10): тот же оттенок неба, только сумерки — дымчатый сине-серый,
-   свет по краю чуть холоднее, чем у «Графитового», и без глубокой синевы «Ночного» */
-.skin-neudusk {
-  --skin-bg: #232a35; --glass: #232a35; --neu-dark: #171c24; --neu-light: #2f3846;
-  --glass-shadow: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
-  --ink: #e6edf7; --muted: rgba(230,237,247,.62);
-}
-.skin-neumint {
-  --skin-bg: #dde9e5; --glass: #dde9e5; --neu-dark: #bccdc7; --neu-light: #fafffd;
-  --glass-shadow: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
-  --ink: #233b35; --muted: rgba(35,59,53,.73);
-}
-.skin-neunavy {
-  --skin-bg: #1e2638; --glass: #1e2638; --neu-dark: #141a27; --neu-light: #2a344b;
-  --glass-shadow: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
 }
 
 /* «Полночь» (30.11, владелец: «Вижн» — тёплое серое стекло — в студии плохо читается; «тему в тёмно-синих, как

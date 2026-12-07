@@ -85,7 +85,7 @@ errs = []
 try:
     with sync_playwright() as p:
         b = p.chromium.launch()
-        for skin in ("neusky", "neudusk", "brand"):
+        for skin in ("neusky", "vision", "brand"):
             pg = b.new_page(viewport={"width": 1360, "height": 1000})
             pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto((ROOT / "ui/settings.html").as_uri() + f"?token={tok}&port={PORT}&skin={skin}"); time.sleep(2.0)

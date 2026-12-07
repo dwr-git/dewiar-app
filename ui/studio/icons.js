@@ -153,6 +153,18 @@ $$("main section[id^='p-']").forEach(s => {
   mk("hb-bug", HB_BUG, "Сообщить о проблеме в этом разделе — со снимком экрана", () => hbBug(name));
   mk("hb-idea", HB_IDEA, "Предложить идею", () => { const b = $('nav button[data-p="ideas"]'); if (b) b.click(); setTimeout(() => { const q = $("#id-q"); if (q) q.focus(); }, 150); });
 });
+/* то же для заголовка, который рисуется позже (страница плагина, 1.1.50): k — ключ справки, name — раздел для жучка */
+function hbAdd(h, k, name) {
+  if (!h || h.querySelector(".hbtn")) return;
+  hbSpan(h);
+  if (helpOf(k)) { const q = document.createElement("button"); q.type = "button"; q.className = "hbtn"; q.textContent = "?"; q.title = "Как работает этот раздел";
+    q.onclick = (e) => { e.stopPropagation(); showHelp(k); }; h.appendChild(q); }
+  const mk = (cls, svg, title, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "hbtn hb-x " + cls; b.innerHTML = svg; b.title = title;
+    b.setAttribute("aria-label", title); b.onclick = (e) => { e.stopPropagation(); fn(); }; h.appendChild(b); };
+  mk("hb-bug", HB_BUG, "Сообщить о проблеме в этом разделе — со снимком экрана", () => hbBug(name));
+  mk("hb-idea", HB_IDEA, "Предложить идею", () => { const b = $('nav button[data-p="ideas"]'); if (b) b.click(); setTimeout(() => { const q = $("#id-q"); if (q) q.focus(); }, 150); });
+}
+window.hbAdd = hbAdd;
 $("#help-x").onclick = () => $("#help").classList.remove("open");
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#help").classList.remove("open"); });
 document.querySelectorAll("nav button[data-p]").forEach(b => b.addEventListener("click", () => $("#help").classList.remove("open")));   // другой раздел — справка прошлого закрывается

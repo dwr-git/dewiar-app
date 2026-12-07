@@ -144,7 +144,10 @@ DEFAULTS = {
         "own_fallback": False,      # своя модель не отвечает — мозг Dewiar (по согласию; engine_answer._own_fallback)
         "expert": True,             # 06.12, docs/CORE2.md: «куда вопрос» → эксперт со своими действиями; всем с 1.1.47 (стенд ×5 не хуже)
         "expert_v": 1,              # переключили всем один раз (load): до 1.1.47 «false» сохранялось из умолчаний
-        "dela": False, "money1": False, "notes1": False,              # 1.1.48, CORE2 шаг 3: эксперт дел видит одно «Дела» вместо шести (стенд: llm.dela=true)
+        # 1.1.48, CORE2 шаги 3–5: эксперт видит одно «Дела» / «Деньги» / «Заметки» вместо россыпи узких; всем с 1.1.50 —
+        # стенд владельца 07.12 ×5 (судья Gemini): напоминания 90 → 98 %, деньги 80 → 80 %, заметки 100 → 98 % (в разбросе)
+        "dela": True, "money1": True, "notes1": True,
+        "core2_v": 1,               # переключили всем один раз (load): до 1.1.50 «false» сохранялось из умолчаний
         "recall_past": "ask",       # 1.1.46: архивы разговоров и дневник к вопросу — только о прошлом ("always" — как раньше)
         "scene": False,             # «Ум Лиры», шаг 1: проба сцены разговора (экзамен --scene) — True включает всегда
         "scene_on": None,           # сцена разговора в справке к вопросу (conversation.py): None — у облака Dewiar да (1.0.54)
@@ -362,6 +365,8 @@ class Settings:
                 # умолчаний, а не выбор человека — переключаем один раз; дальше выбор (стенд, настройки) сохраняется
                 if int(((raw.get("llm") or {}).get("expert_v")) or 0) < 1:
                     self.data["llm"]["expert"], self.data["llm"]["expert_v"] = True, 1
+                if int(((raw.get("llm") or {}).get("core2_v")) or 0) < 1:      # 1.1.50: «Дела», «Деньги», «Заметки» — всем
+                    self.data["llm"].update(dela=True, money1=True, notes1=True, core2_v=1)
                 if "welcome" not in (raw.get("ui") or {}):
                     self.data["ui"]["welcome"] = "done"      # уже пользуются — «Первые шаги» не показываем
                 if "intro" not in (raw.get("ui") or {}):
@@ -400,7 +405,7 @@ class Settings:
             except FileNotFoundError:
                 self.data = copy.deepcopy(DEFAULTS)
                 if system_dark():                                         # №259 (25.10): тёмная система — с первого запуска
-                    self.data["ui"]["skin"] = "neudark"                   # «Графитовый», а не светлый «Небесный» «режет глаз»
+                    self.data["ui"]["skin"] = "vision"                    # «Полночь», а не светлый «Небесный» «режет глаз» (1.1.50: «Графитовый» убран)
             except (OSError, json.JSONDecodeError) as e:
                 log.error("Настройки повреждены (%s) — беру значения по умолчанию, старый файл сохраню как .bak", e)
                 try:

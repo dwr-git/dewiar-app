@@ -1492,7 +1492,8 @@ function miniOrb(p) {          // значок персонажа без фот�
 // skins.js — общий с виджетом: все темы, и светлые (body.light — тёмный текст), и неоморфизм (body.neu — app.css)
 const PHONE_SKINS = (window.DEWIAR_SKINS || []).slice();
 const SKINS = PHONE_SKINS.length ? PHONE_SKINS.map(x => x.id) : ["brand"];
-const lookSkin = () => { const id = S.skin_auto === true && window.dewiarSkinAuto ? dewiarSkinAuto() : S.skin;   // «Тема — каждый день новая» (29.11)
+const lookSkin = () => { let id = S.skin_auto === true && window.dewiarSkinAuto ? dewiarSkinAuto() : S.skin;   // «Тема — каждый день новая» (29.11)
+  id = (window.DEWIAR_SKIN_GONE || {})[id] || id;                         // 1.1.50: убранная тема — ближайшая из оставшихся
   return SKINS.includes(id) ? id : SKINS.includes("neusky") ? "neusky" : SKINS[0]; };   // 20.10: по умолчанию — «Небесный»
 // 28.10: звонки — пять, выбрал владелец (звуки Android Open Source Project, Apache 2.0); фирменный — «Пульс».
 // Прежние (Струна, Чаша, Колодец…) убраны: у кого были выбраны — звенит «Пульс» (Sounds.current).
@@ -1671,12 +1672,15 @@ function frameAnswer(t) {      // ответ готов: длинный — с �
   t = String(t || "").trim(); const b = $("#bot");
   if (!t || !isLongAnswer(t) || b.className && b.className !== "framed") return;
   b.className = "framed"; $("#stage").classList.add("long");
-  b.innerHTML = `<div class="ans">${mdAnswer(t)}${turnMedia && window.DewiarRich ? DewiarRich.gallery(turnMedia) : ""}</div><div class="acts"><button data-a="copy">${ICON_COPY}Копировать</button><button data-a="note">${ICON_NOTE}В заметки</button><button data-a="save">${ICON_SAVE}Скачать</button></div>`;
+  // ответ с картинкой: «Скачать» сохраняет картинку, а не текст ответа (07.12: «нажал — „Сохранено: …md“, а картинки в
+  // скачанных нет»)
+  const media = (turnMedia || []).filter(x => x && (x.full || x.src)).slice(0, 4);
+  b.innerHTML = `<div class="ans">${mdAnswer(t)}${turnMedia && window.DewiarRich ? DewiarRich.gallery(turnMedia) : ""}</div><div class="acts"><button data-a="copy">${ICON_COPY}Копировать</button><button data-a="note">${ICON_NOTE}В заметки</button><button data-a="save">${ICON_SAVE}${media.length ? (media.length > 1 ? "Скачать картинки" : "Скачать картинку") : "Скачать"}</button></div>`;
   if (window.DewiarRich) DewiarRich.diagrams(b.querySelector(".ans"));   // ```mermaid — схемой
   wirePics(b);
   b.querySelector('[data-a="copy"]').onclick = () => ansAct("copy", t);
   b.querySelector('[data-a="note"]').onclick = () => ansAct("note", t);
-  b.querySelector('[data-a="save"]').onclick = () => ansAct("save", t);
+  b.querySelector('[data-a="save"]').onclick = () => media.length ? picsSave(media) : ansAct("save", t);
   $("#talk").scrollTop = 0;
 }
 /* Действия с ответом: «Скопировать», «В заметки», «Скачать» (.md) — у длинного ответа на главном экране и (идея №127,
@@ -2356,6 +2360,7 @@ function systemStable(talk) {
     + (D.web ? "" : "ВЕРСИЯ И ОБНОВЛЕНИЕ DEWIAR («обновись», «у тебя последняя версия?») — только через app_update: не говори «я на актуальной версии» и «не могу обновиться», не вызвав его. ")
     + "ЧЕГО НЕ УМЕЕШЬ: честно скажи и предложи одной фразой: «Хотите, предложу это разработчику как идею?» — согласятся или сами скажут «предложи идею: …» — suggest_idea (похожая найдётся сама — голос за неё). Без согласия не вызывай. "
     + "КАРТИНКИ И СХЕМЫ: рассказываешь о том, что лучше увидеть (руны и орнаменты, животные, растения, картины, здания, места), или просят «покажи» — покажи картинки (show_images) и говори о них как о показанных; не пиши «вот изображение», не вызвав его. Процесс, связи, устройство, план понятнее схемой — нарисуй её блоком ```mermaid (flowchart, mindmap, timeline): схема появится на экране, вслух её не читают — словами скажи главное. Нет блока ```mermaid — нет и схемы: не говори «схема на экране», не нарисовав её; схему не делай через make_app. "
+    + "НАРИСОВАТЬ («нарисуй кота», «сгенерируй фото…») — действие photo, если оно есть: нарисует генератор облака. Нет photo — честно скажи, что нарисовать сейчас не можешь; найденные в интернете (show_images) не выдавай за нарисованные. "
     + "У тебя есть камера телефона (take_photo): «сфотографируй меня», «посмотри, что это», «прочитай надпись» — снимай и описывай. "
     + "«Посмотри, как я выгляжу», «покажи мне моё лицо» — take_photo с camera: front (камера на человека); «где я», «что вокруг», «другой камерой» — camera: back. "
     + "Снимок уже сделан и его просят показать снова («покажи фото», «покажи на экране») — show_photo. Не отвечай «Вот» и «Смотрю», не вызвав камеру: без вызова ничего не покажется.",
@@ -3144,7 +3149,7 @@ const CALC_TURN = /посчитай|подсчитай|рассчитай|выч
 const ACT_CUE_MS = 2500;
 const ACT_CUE = { web_search: "Ищу в интернете…", read_webpage: "Читаю страницу…", world_news: "Смотрю новости…",
   ask_knowledge: "Смотрю в знаниях…", find_notes: "Смотрю заметки…", recall: "Вспоминаю…", pc_documents: "Смотрю документы на компьютере…",
-  weather: "Смотрю погоду…", calendar_list: "Смотрю календарь…", show_images: "Ищу картинки…", money_report: "Считаю…",
+  weather: "Смотрю погоду…", calendar_list: "Смотрю календарь…", show_images: "Ищу картинки…", photo: "Рисую…", money_report: "Считаю…",
   month_summary: "Считаю…", client_list: "Смотрю клиентов…", route: "Строю маршрут…" };
 function actCueArm(name, ctl, sink) {
   const p = ACT_CUE[name]; if (!p) return;
@@ -3623,7 +3628,7 @@ async function ask(text, opts = {}) {
     history.push(Object.assign({ role: "assistant", content: (sink.text() || final).trim() || quiet, who: persona().id, t: Date.now() },
       ranTools ? { acts: [...called].filter(n => !TALK_LEAN_KEEP.has(n) && n !== "more_tools").slice(0, 8) } : {},
       photoTurn ? { note: "[снимок с камеры показан на экране; показать снова — show_photo, новый — take_photo]" } : {}, netTurn ? { net: true } : {},
-      turnMedia && turnMedia.length ? { img: turnMedia.map(x => ({ src: x.src, full: x.full, page: x.page, title: x.title, author: x.author, license: x.license })) } : {})); saveH(); convAfter();
+      turnMedia && turnMedia.length ? { img: turnMedia.map(x => ({ src: x.src, full: x.own ? x.src : x.full, page: x.page, title: x.title, author: x.author, license: x.license })) } : {})); saveH(); convAfter();
     if (!opts.hidden) { dayTurn(text, (sink.text() || final).trim() || quiet); try { dayLogAdd(text, (sink.text() || final).trim() || quiet); } catch (x) { } }
     if (turnAbort === ctl) frameAnswer(sink.text() || final);
     if (turnAbort === ctl && !opts.hidden) { holoQ = text; holoAfter(text, (sink.text() || final).trim()); }   // «Лира показывает»
@@ -3943,6 +3948,7 @@ function remEdit(id) {
     <div class="rmdays" id="rm-days" role="group" aria-label="Дни повтора"${(x.repeat || "").startsWith("d:") ? "" : " hidden"}>${["пн", "вт", "ср", "чт", "пт", "сб", "вс"].map((n, i) =>
       `<button type="button" class="rmd${repDays(x.repeat || "", x.at).includes(i) ? " on" : ""}" data-d="${i}" aria-pressed="${repDays(x.repeat || "", x.at).includes(i)}">${n}</button>`).join("")}</div>
     ${x.note ? `<div class="rmatt"><button class="btn" id="rm-note">📎 Вложения</button></div>` : ""}
+    ${x.kind === "timer" ? "" : `<button class="btn rmdone" id="rm-done">✓ Выполнено</button>`}
     <div class="row2"><button class="btn p" id="rm-save" style="flex:1">Сохранить</button><button class="btn" id="rm-del">Удалить</button></div>
     <div class="res" id="rm-res"></div>`;
   const back = () => { closeSheets(true); openSheet("#sh-day"); renderDay(); };
@@ -3966,6 +3972,14 @@ function remEdit(id) {
     toast(`Сохранено: ${whenText(at)}${rep ? ", " + repRu(rep) : ""}`, 2500); back();
   };
   $("#rm-del").onclick = () => { D.alarmCancel(x.id); syncSoon(); tmrShow(); toast("Удалено", 1800); back(); };
+  // 07.12 (человек: «Патрик отмечает выполненное по просьбе, а если войти в задачу руками — изменить можно, а отметить, что
+  // выполнена, — нет»): «Выполнено» — в «Сделанное», разовое закрывается (со своей отложенной копией), повторяющееся остаётся
+  if ($("#rm-done")) $("#rm-done").onclick = () => {
+    if (!x.repeat) alarmCancelAll(x.id);
+    const r = doneAdd([{ title: x.title, rid: x.id }], "tap"); r.closed = x.repeat ? [] : [x.title];
+    if (typeof celebrate === "function") celebrate(r);
+    syncSoon(); tmrShow(); toast(`Выполнено: «${clip(x.title, 40)}»`, 2200); back();
+  };
   if ($("#rm-note")) $("#rm-note").onclick = () => openNoteSoon(x.note);
   openSheet("#sh-rem");
 }
@@ -3994,7 +4008,7 @@ function remTextWire(ta, li) {
    „Отменено“, а через 3 минуты всё равно сработало»: «Отложить» заводит новое напоминание <id>-s<время>). */
 function alarmCancelAll(id) {
   let list = []; try { list = JSON.parse(D.alarms() || "[]"); } catch (e) { }
-  const base = String(id).replace(/-s\d+$/, "");
+  const base = String(id).replace(/-s\d*$/, "");
   [id, ...list.map(x => x.id).filter(x => x !== id && (x === base || String(x).startsWith(base + "-s")))].forEach(x => D.alarmCancel(x));
 }
 window.cancelAlarm = (id, btn) => { alarmCancelAll(id); syncSoon(); tmrShow(); if (btn) btn.closest(".pill").innerHTML = "<span>Отменено</span>"; };
@@ -4965,7 +4979,7 @@ const CLAIMS = [
    с поставленным: просим исправить (как quality.number_mismatch на компьютере). -> подсказка модели или "". */
 /* «Нарисуй схему…» — а в ответе нет ```mermaid (экзамен 0.6.40: make_app пустой и «схема на экране») — как diagram_missing в quality.py */
 const DIAGRAM_ASK = /(?:нарисуй|начерти|изобрази|набросай|построй|покажи|сделай|составь)[а-яё]*\s+(?:мне\s+|нам\s+)?(?:[а-яё-]+\s+){0,2}?(?:схем|диаграмм|блок-?схем|майнд-?карт|интеллект-карт|mind\s?map|дерев[оа]\s+(?:решений|целей|задач)|оргструктур|карт[уы]\s+(?:процесс|связ))/i;
-const DRAWN_TOOLS = ["show_images", "make_app", "start_task", "save_note", "open_made"];
+const DRAWN_TOOLS = ["show_images", "photo", "make_app", "start_task", "save_note", "open_made"];
 function diagramMissing(ask, answer, called) {
   if (!DIAGRAM_ASK.test(String(ask || "")) || /```mermaid/i.test(String(answer || "")) || DRAWN_TOOLS.some(n => called && called.has && called.has(n))) return "";
   return "ПРОВЕРКА: тебя попросили нарисовать схему, а в ответе её нет. Нарисуй её прямо сейчас в ответе кодом Mermaid — блоком ```mermaid … ``` (flowchart LR или TD, подписи узлов по-русски в кавычках), — она появится на экране картинкой. Перед блоком одна короткая фраза, без повторения сказанного; словами процесс больше не пересказывай.";
@@ -5072,7 +5086,7 @@ const INFO_TOOLS = ["weather", "web_search", "read_webpage", "world_time", "ask_
 const ORDER_HINTS = [[/фонар|вспышк|посвети/i, "flashlight"], [/помаш|махни/i, "close_wave"], [/отмет|засчитай|исполнен|выполнен/i, "mark_done"],
   [/(?:удали|убери|сотри)[а-яё]*\s+(?:[а-яё«»"]+\s+){0,2}?задач/i, "remove_task"], [/напомни|будильник|таймер|разбуди|засеки/i, "set_reminder"],
   [/погод|градус|температур|прогноз|осадк/i, "weather"], [/курс|новост/i, "web_search"], [/который\s+(?:сейчас\s+)?час\s+в|времени\s+в/i, "world_time"],
-  [/громк|тише|потише|погромче|звук/i, "set_volume"], [/радио|музык/i, "play_radio"], [/картинк|как\s+(?:он[аио]?\s+|они\s+)?выгляд/i, "show_images"]];
+  [/громк|тише|потише|погромче|звук/i, "set_volume"], [/радио|музык/i, "play_radio"], [/нарису|сгенерир|изобрази/i, "photo"], [/картинк|как\s+(?:он[аио]?\s+|они\s+)?выгляд/i, "show_images"]];
 function orderHint(ask) { const h = ORDER_HINTS.find(([rx]) => rx.test(String(ask || ""))); return h ? h[1] : ""; }
 /* №528: «обновись» мимо быстрого ответа (в длинной фразе) — модель ответила «я уже на актуальной версии», не проверив */
 const UPD_SELF_RX = /обнови(?:сь|тесь)|обновля(?:йся|ешься)|обновимся|(?:себя|тебя|ты|приложени|программ|dewiar|девиар)[^.?!]{0,40}(?:обнов|верси)|(?:обнов|верси)[^.?!]{0,40}(?:себя|тебя|ты(?![а-яё])|приложени|программ|dewiar|девиар)/i;
@@ -5088,7 +5102,8 @@ function orderUndone(ask, answer, called) {
   const order = ORDER_RX.test(q), info = infoAsk(q);
   if (!order && !info) return "";
   if (a.length > 60 && !(info && !/\d/.test(a))) return "";      // длинный ответ на поручение — это уже не «проверю»
-  const tool = orderHint(q);
+  let tool = orderHint(q);
+  if (tool === "photo" && !photoCan("make")) tool = "";             // облако не рисует — и подсказывать нечего
   // «Сделай чанки по этой статье» — «Разобрала: в статье три раздела.»: просьба сделать словами, своего действия у неё нет —
   // короткий ответ не уклонение (attach386). Переспрашиваем, только когда есть подходящее действие или ответ — «проверю/гляну»
   if (order && !info && !tool && !/(?:провер|глян|посмотр|слушаю|секунд|сейчас|давай|минутк|займусь|попробую)/i.test(a)) return "";
@@ -5487,7 +5502,7 @@ function toolSpecs() {
     { name: "media_control", description: "Кнопки плеера ДРУГОГО приложения на телефоне (Яндекс Музыка, Spotify, VK Музыка, YouTube Music) — как на наушниках: next — следующий трек, prev — предыдущий, pause — пауза, play — играть. Радио здесь, в приложении, — radio_control.",
       parameters: O({ action: { type: "string", enum: ["next", "prev", "pause", "play"] } }, ["action"]) },
     { name: "web_search", description: "Найти в интернете свежие сведения. Не выдумывай результаты.", parameters: O({ query: STR }, ["query"]) },
-    { name: "show_images", description: "Показать картинки к тому, о чём рассказываешь (руны и орнаменты, животные, растения, картины, здания, места) — появятся на экране под ответом. Вызывай, когда это лучше увидеть или просят «покажи». query — 2–5 ключевых слов, лучше по-английски; count — 1–6 (обычно 3–4). Не говори «вот изображение», не вызвав инструмент.",
+    { name: "show_images", description: "Показать картинки к тому, о чём рассказываешь (руны и орнаменты, животные, растения, картины, здания, места) — появятся на экране под ответом. Вызывай, когда это лучше увидеть или просят «покажи». query — 2–5 ключевых слов, лучше по-английски; count — 1–6 (обычно 3–4). Не говори «вот изображение», не вызвав инструмент. Это найденные в интернете картинки: «нарисуй» — не это (photo), а если photo нет — скажи честно, что нашла, а не нарисовала.",
       parameters: O({ query: STR, count: NUM, caption: STR }, ["query"]) },
     { name: "read_webpage", description: "Прочитать страницу по ссылке (текст). Длинная — начало и места со словами find (или вопроса).",
       parameters: O({ url: STR, find: { type: "string", description: "что ищешь на длинной странице: «Доллар США», «15 октября»" } }, ["url"]) },
@@ -5533,6 +5548,8 @@ function toolSpecs() {
       parameters: O({ app: { type: "string", enum: ["max", "telegram", "whatsapp", "viber", "vk"] }, text: STR, to: STR }, ["text"]) },
   ];
   if (typeof D.handsState === "function") t.push(...HANDS_TOOLS);
+  if (photoCan("make")) t.push({ name: "photo", description: "Нарисовать картинку генератором облака Dewiar (готовое — на экране под ответом, «Сохранить» — в «Загрузки»). op make — новая: prompt — подробно ПО-АНГЛИЙСКИ (что, обстановка, свет, стиль; без надписей), aspect — 1:1, 16:9, 9:16, 4:3, 3:4. op edit — переделать приложенное фото (или только что нарисованное): prompt — что изменить, по-английски. «Нарисуй…», «сгенерируй фото…» — это; найти готовые в интернете — show_images.",
+    parameters: O({ op: { type: "string", enum: photoCan("edit") ? ["make", "edit"] : ["make"] }, prompt: STR, aspect: { type: "string", enum: Object.keys(PHOTO_SIZE) }, count: NUM, title: STR }, ["prompt"]) });
   // №528: «Я уже работаю на актуальной версии» — не проверив. Версия и обновление — только этим действием
   if (!D.web && !kidsOn()) t.push({ name: "app_update", description: "Версия и обновление самого Dewiar на этом телефоне: check — узнать, какая версия стоит и есть ли новее (с сайта dewiar.pro); install — проверить и, если есть новее, обновить (скачается и откроется установка). Вызывай на любой вопрос о версии приложения или просьбу обновиться. Не говори «у меня последняя версия» и «я не могу обновиться», не вызвав его.",
     parameters: O({ action: { type: "string", enum: ["check", "install"] } }, ["action"]) });
@@ -5751,6 +5768,7 @@ async function runTool(name, a) {
     }
     case "web_search": return await webSearch(a.query || "");
     case "show_images": return await webImages(a.query || "", a.count);
+    case "photo": return await photoTool(a || {});
     case "read_webpage": {
       // экзамен 16.10: модель шесть раз звала read_webpage без адреса («Invalid host: https://») — адрес из слов человека
       // («посмотри сайт https://www.python.org/», «открой python.org»), как на компьютере (engine_tools, QUERY_TOOLS)
@@ -6095,8 +6113,97 @@ async function webImages(q, count) {
   plog("info", `🖼 картинки: «${clip(q)}» — ${items.length} (${via})`);
   const sites = [...new Set(items.map(x => x.site).filter(Boolean))].slice(0, 4);
   const from = items.every(x => x.source === "commons") ? "Wikimedia Commons" : "поиск картинок" + (sites.length ? " (сайты: " + sites.join(", ") + ")" : "");
-  return `На экране показано картинок: ${items.length} (${from}). Что на них (подписи с сайтов):\n` + items.map((x, i) => `${i + 1}. ${x.title}${x.desc ? " — " + x.desc.slice(0, 120) : ""}${x.source !== "commons" && x.site ? " [" + x.site + "]" : ""}`).join("\n")
+  return `На экране показано картинок: ${items.length} (${from}) — это найденные в интернете, не нарисованные тобой; если просили нарисовать, так и скажи. Что на них (подписи с сайтов):\n` + items.map((x, i) => `${i + 1}. ${x.title}${x.desc ? " — " + x.desc.slice(0, 120) : ""}${x.source !== "commons" && x.site ? " [" + x.site + "]" : ""}`).join("\n")
     + "\nГовори о них как о показанных («на второй картинке…»), но описывай только то, что следует из подписей; не выдумывай деталей. Подпись не о том — не выдавай картинку за нужную.";
+}
+/* «Рисунки» на телефоне (1.0.28; владелец 07.12: «попросили „нарисуй кота“ — сделала, а как скачать, человек не понимает»;
+   на снимке — найденная в интернете картинка с magnific.com вместо нарисованной). Облако Dewiar рисует генератором —
+   действие photo, как на компьютере: только когда облако это умеет (/balance → images), готовое — под ответом,
+   нажали — на весь экран с «Сохранить» (в «Загрузки»). Найденные в интернете (show_images) — так и называются. */
+const PHOTO_SIZE = { "1:1": "1024x1024", "16:9": "1344x768", "9:16": "768x1344", "4:3": "1152x864", "3:4": "864x1152" };
+let lastDrawn = { at: 0, url: "" };
+function photoCan(op) {
+  if (!S.llm.cloud || kidsOn()) return false;
+  const im = (typeof cloudInfo !== "undefined" && cloudInfo && cloudInfo.images) || {};
+  return op === "edit" ? !!im.edit : !!im.gen;
+}
+function picJpeg(url, side, q) {                   // data:… -> JPEG data: не больше side по длинной стороне
+  return new Promise((ok) => {
+    const im = new Image(); im.onerror = () => ok(url);
+    im.onload = () => { const k = Math.min(1, side / Math.max(im.width, im.height)), c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL("image/jpeg", q || 0.88)); };
+    im.src = url;
+  });
+}
+async function photoTool(a) {
+  const pics = (turnAtt || []).filter(x => x && x.kind === "image" && x.url).map(x => x.url);
+  const op = a.op === "edit" || (a.op !== "make" && pics.length) ? "edit" : "make";
+  if (!photoCan(op)) return op === "edit" ? "Ошибка: переделывать фото облако Dewiar сейчас не умеет — скажи это одной фразой, не делай вид, что сделала."
+    : "Ошибка: рисовать облако Dewiar сейчас не умеет — скажи это одной фразой; можно показать похожие из интернета (show_images), но честно назвать их найденными.";
+  const prompt = String(a.prompt || "").trim();
+  if (prompt.length < 3) return "Ошибка: prompt — что нарисовать или что изменить, подробно и по-английски.";
+  const body = { prompt: prompt.slice(0, 1500), n: Math.max(1, Math.min(2, +a.count || 1)) };
+  let path = "/images/generations";
+  if (op === "edit") {
+    const src = pics.length ? pics : (Date.now() - lastDrawn.at < 30 * 60e3 && lastDrawn.url ? [lastDrawn.url] : []);
+    if (!src.length) return "Ошибка: фото не приложено и недавних картинок нет — попроси приложить фото скрепкой.";
+    body.images = (await Promise.all(src.slice(0, 4).map(u => picJpeg(u, 1024)))).map(u => u.split(",")[1] || "");
+    path = "/images/edits";
+  } else body.size = PHOTO_SIZE[a.aspect] || PHOTO_SIZE["1:1"];
+  const t0 = Date.now();
+  let r, d = {};
+  try { r = await http("POST", cloudBase() + "?p=" + path, { headers: { Authorization: "Bearer " + S.llm.api_key, "Content-Type": "application/json" }, body, timeout: 180000 }); }
+  catch (e) { return `Ошибка: облако не нарисовало (${e.message}) — скажи одной фразой, не говори, что нарисовала.`; }
+  try { d = JSON.parse(r.body || "{}"); } catch (e) { }
+  if (r.status >= 400) return `Ошибка: облако не нарисовало (${(d.error && d.error.message) || "ответ " + r.status}) — скажи одной фразой, не говори, что нарисовала.`;
+  const got = (d.data || []).map(x => x && x.b64_json).filter(Boolean);
+  if (!got.length) return "Ошибка: облако ответило без картинки — скажи, что не вышло, и предложи попробовать ещё раз.";
+  const title = String(a.title || "").trim().slice(0, 40) || (op === "edit" ? "Переделанное фото" : "Рисунок");
+  const items = [];
+  for (const [i, b] of got.entries()) {
+    const full = "data:image/png;base64," + b;
+    items.push({ src: await picJpeg(full, 640, 0.84), full, title: title + (got.length > 1 ? ` ${i + 1}` : ""), own: true });
+  }
+  lastDrawn = { at: Date.now(), url: items[0].full };
+  turnMedia = (turnMedia || []).concat(items).slice(0, 12);
+  plog("info", `🖼 ${op === "edit" ? "переделала" : "нарисовала"}: «${clip(prompt, 60)}» — ${items.length} за ${Math.round((Date.now() - t0) / 1000)} с`);
+  return `${op === "edit" ? "Переделала фото" : items.length > 1 ? `Нарисовала картинок: ${items.length}` : "Нарисовала картинку"} — она уже на экране под ответом. `
+    + "Скажи это одной короткой фразой и подскажи: нажать на картинку → «Сохранить» — она ляжет в «Загрузки» телефона. Что нарисовано — не описывай подробно.";
+}
+/* картинку — в «Загрузки»: нарисованную (data:) — как есть; найденную в интернете — через холст, если сайт разрешает
+   (CORS); не разрешает — честно: «откройте источник». -> путь или "" */
+function picName(title, ext) {
+  const d = new Date();
+  return `${String(title || "Рисунок").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 40) || "Рисунок"} ${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.${ext}`;
+}
+function picWebData(url) {
+  return new Promise((ok) => {
+    const im = new Image(); im.crossOrigin = "anonymous"; im.referrerPolicy = "no-referrer";
+    const t = setTimeout(() => ok(""), 15000);
+    im.onerror = () => { clearTimeout(t); ok(""); };
+    im.onload = () => { clearTimeout(t);
+      try { const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext("2d").drawImage(im, 0, 0);
+        ok(c.toDataURL("image/jpeg", 0.92)); } catch (e) { ok(""); } };     // сайт не разрешил — холст «испорчен»
+    im.src = url;
+  });
+}
+async function picSaveOne(url, title) {
+  if (!/^data:image\//.test(String(url || ""))) url = await picWebData(url);
+  const m = /^data:(image\/[\w.+-]+);base64,(.+)$/.exec(String(url || ""));
+  if (!m) return "";
+  return D.saveDownloadB64 ? D.saveDownloadB64(picName(title, m[1] === "image/png" ? "png" : "jpg"), m[1], m[2]) || "" : "";
+}
+async function picSave(url, title) {
+  const where = await picSaveOne(url, title);
+  toast(where ? "Сохранено: " + where : /^data:/.test(String(url || "")) ? "Не получилось сохранить"
+    : "Эту картинку сайт не даёт сохранить — нажмите «Источник» и сохраните её там", 4000);
+}
+async function picsSave(list) {
+  let n = 0, last = "";
+  for (const x of list) { const w = await picSaveOne(x.full || x.src, x.title); if (w) { n++; last = w; } }
+  if (!n) return toast("Эти картинки сайты не дают сохранить — нажмите на картинку → «Источник»", 4000);
+  toast(n === 1 ? "Сохранено: " + last : `Сохранено картинок: ${n} — в «Загрузки»` + (n < list.length ? ` (${list.length - n} сайт не дал)` : ""), 4000);
 }
 /* картинка в ответе: нажали — на весь экран (без ухода в браузер), долгое нажатие — источник в браузере */
 function wirePics(root) {
@@ -6107,12 +6214,17 @@ function wirePics(root) {
 }
 function picView(src, title, page, thumb) {
   let v = $("#picview");
-  if (!v) { v = document.createElement("div"); v.id = "picview"; v.innerHTML = `<img alt=""><div class="pv-t"></div><button class="btn" id="pv-src">Источник</button>`; document.body.appendChild(v);
-    v.onclick = (e) => { if (e.target.id !== "pv-src") v.classList.remove("on"); }; }
+  if (!v) { v = document.createElement("div"); v.id = "picview";
+    v.innerHTML = `<img alt=""><div class="pv-t"></div><div class="pv-b"><button class="btn p" id="pv-save">Сохранить</button><button class="btn" id="pv-src">Источник</button></div>`;
+    document.body.appendChild(v);
+    v.onclick = (e) => { if (!e.target.closest(".pv-b")) v.classList.remove("on"); }; }
+  const own = /^data:image\//.test(String(src || ""));         // нарисованная Лирой — «Сохранить» в «Загрузки»
   const im = v.querySelector("img"); im.referrerPolicy = "no-referrer";
   im.onerror = () => { if (thumb && im.src !== thumb) im.src = thumb; };      // оригинал с сайта не дался — миниатюра поисковика
-  im.src = src; v.querySelector(".pv-t").textContent = title;
-  v.querySelector("#pv-src").onclick = () => { if (page) D.openUrl(page); };
+  im.src = src; v.querySelector(".pv-t").textContent = own ? (title ? title + " · нарисовала Лира" : "Нарисовала Лира") : title;
+  const sb = v.querySelector("#pv-src"); sb.hidden = own || !page;           // своя — только «Сохранить»; найденная — и «Источник»
+  sb.onclick = () => { if (page) D.openUrl(page); };
+  v.querySelector("#pv-save").onclick = () => picSave(src, title);
   v.classList.add("on");
 }
 /* «Распечатай» с телефона (идея №492): прикреплённый файл -> «Облако Лиры» шифром -> задача печати компьютеру (taskreq с

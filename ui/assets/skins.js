@@ -14,19 +14,11 @@ window.DEWIAR_SKINS = [
   { id: "neon", name: "Неон", group: "Главные", sub: "Свечение и цвет персонажа на чёрном", tone: "color" },
   { id: "nebula", name: "Туманность", group: "Главные", sub: "Звёзды и далёкие облака газа" },
   { id: "aurora", name: "Сияние", group: "Главные", sub: "Северное сияние над тёмным небом" },
-  { id: "neu", name: "Жемчужный", group: "Неоморфизм", sub: "Светлый, выпуклые формы из одного материала", light: true, tone: "neu", neu: true },
-  { id: "neudusk", name: "Небесный вечер", group: "Неоморфизм", sub: "Пара к «Небесному»: дымчатый сине-серый, те же мягкие формы", neu: true },
-  { id: "neumint", name: "Мятный", group: "Неоморфизм", sub: "Свежий светло-зелёный, спокойный", light: true, tone: "neu", neu: true },
-  { id: "neudark", name: "Графитовый", group: "Неоморфизм", sub: "Тёмный графит, мягкие выпуклые формы", neu: true },
-  { id: "neunavy", name: "Ночной", group: "Неоморфизм", sub: "Глубокий синий, формы светятся по краю", neu: true },
   { id: "calm", name: "Сдержанная", group: "Тёмные", sub: "Стекло и мягкий тёмный фон с тёплым отливом" },
   { id: "graphite", name: "Графит", group: "Тёмные", sub: "Почти чёрная, ничего не отвлекает" },
   { id: "glass", name: "Глассморфизм", group: "Светлые", sub: "Полупрозрачное стекло на нежном градиенте", light: true, tone: "ink" },
   { id: "snow", name: "Белоснежная", group: "Светлые", sub: "Чистый белый и мягкие тени, как в Material", light: true, tone: "ink" },
   { id: "steel", name: "Сталь", group: "Металл", sub: "Светлый серо-голубой металл" },
-  { id: "platinum", name: "Платина", group: "Металл", sub: "Блик света по тёмному металлу" },
-  { id: "frost", name: "Матовое стекло", group: "Стекло", sub: "Цветные блики сквозь запотевшее стекло" },
-  { id: "fog", name: "Туман", group: "Стекло", sub: "Серо-голубая дымка, светлее книзу" },
   { id: "dusk", name: "Сумерки", group: "Стекло", sub: "Мягкие поля синего и персикового, как обои телефона" },
   { id: "skynight", name: "Ночное небо", group: "Цветное стекло", sub: "Сине-сиреневое небо со звёздами, стеклянные панели", vivid: true },
   { id: "skyamethyst", name: "Аметист", group: "Цветное стекло", sub: "Фиолетовый и розовый, как камень на свету", vivid: true },
@@ -37,8 +29,14 @@ window.DEWIAR_SKINS = [
   { id: "ocean", name: "Глубина", group: "Атмосфера", sub: "Свет сверху сквозь толщу воды" },
 ];
 window.DEWIAR_SKIN_IDS = window.DEWIAR_SKINS.map(s => s.id);
+/* 1.1.50 (владелец 07.12: «удалить неудачные дизайны»): убраны «Жемчужный», «Небесный вечер», «Мятный», «Графитовый»,
+   «Ночной», «Платина», «Матовое стекло», «Туман». Кто их выбрал — получает ближайшую из оставшихся: светлые — «Небесный»,
+   тёмные — «Полночь», тёмный металл — «Графит», стекло — «Сумерки». */
+window.DEWIAR_SKIN_GONE = { neu: "neusky", neumint: "neusky", neudusk: "vision", neudark: "vision", neunavy: "vision",
+  platinum: "graphite", frost: "dusk", fog: "dusk" };
 // не задана или неизвестна — «Небесный» (стиль по умолчанию с 20.10)
-window.dewiarSkin = (id) => window.DEWIAR_SKINS.find(s => s.id === id) || window.DEWIAR_SKINS.find(s => s.id === "neusky") || window.DEWIAR_SKINS[0];
+window.dewiarSkin = (id) => { id = window.DEWIAR_SKIN_GONE[id] || id;
+  return window.DEWIAR_SKINS.find(s => s.id === id) || window.DEWIAR_SKINS.find(s => s.id === "neusky") || window.DEWIAR_SKINS[0]; };
 /* «Тема — каждый день новая» (владелец 29.11: «включатель рандомной темы… по умолчанию отключено»; ui.skin_auto, на
    телефоне S.skin_auto): днём (7–22) — любая тема, вечером и ночью — только тёмная (светлая ночью режет глаз). Порядок —
    из номера дня, поэтому на компьютере и телефоне одна и та же тема; два соседних отрезка (день → вечер) не повторяются. */

@@ -426,6 +426,13 @@ function editReminder(el, x) {
     core.call("reminder_update", { id: x.id, patch }).then(() => { toast("Сохранено"); loadReminders(); }).catch(e => toast(e.message)); };
   [t, w].forEach(i => i.onkeydown = (e) => { if (e.key === "Enter") save(); if (e.key === "Escape") loadReminders(); });
   const act = $(".ract", el); act.innerHTML = ""; const ok = document.createElement("button"); ok.className = "btn primary"; ok.style.width = "auto"; ok.style.padding = "0 12px"; ok.textContent = "Сохранить"; ok.onclick = save; act.appendChild(ok);
+  // 07.12 (человек: «вручную войти в задачу — изменить можно, а отметить, что выполнена, — нет»): «Выполнено» и в правке
+  if (!["job", "alarm", "timer"].includes(x.kind)) {
+    const dn = document.createElement("button"); dn.className = "btn"; dn.style.width = "auto"; dn.style.padding = "0 12px"; dn.style.marginLeft = "6px";
+    dn.textContent = "✓ Выполнено"; dn.title = "Отметить сделанным";
+    dn.onclick = () => core.call("done_reminder", { id: x.id }).then(() => { toast("Выполнено"); loadReminders(); }).catch(e => toast(e.message));
+    act.appendChild(dn);
+  }
 }
 /* ---------- вкладки «Все · Дела · Напоминания» (идея №41, 30.10: «дела отдельно, напоминания отдельно; выполненные — со
    статусом „выполнено“, зачёркнуты; отметку — голосом или руками в списке») ----------

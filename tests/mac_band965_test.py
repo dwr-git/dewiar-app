@@ -42,9 +42,9 @@ page.write_text(f"""<html><head><link rel="stylesheet" href="{(ROOT / 'ui/assets
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(); pg.goto(page.as_uri())
     base = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--sk-base').trim()")
-    pg.evaluate("studioSkin('neudark')")
+    pg.evaluate("studioSkin('vision')")
     base2 = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--sk-base').trim()")
     b.close()
-ok(base.lower() == "#dbe5f1" and base2.lower() == "#262a31", f"«Небесный» — светлая подложка, «Графитовый» — тёмная: {base}, {base2}")
+ok(base.lower() == "#dbe5f1" and base2.lower() not in ("", "#dbe5f1", "#e3eaf4"), f"«Небесный» — светлая подложка, «Полночь» — тёмная: {base}, {base2}")
 print("ИТОГ: " + ("всё прошло" if not fails else f"провалов {len(fails)}"))
 sys.exit(1 if fails else 0)

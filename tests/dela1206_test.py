@@ -69,7 +69,7 @@ sub = [{"name": n} for n in ("set_reminder", "change_reminder", "cancel_reminder
 out = [x.get("name") for x in D.with_dela(sub, spec)]
 ok("dela" in out and not set(out) & set(D.DELA_REPLACES) and "recall" in out, f"у эксперта dela заменяет узкие: {out}")
 import settings as S  # noqa: E402
-ok(S.DEFAULTS["llm"].get("dela") is False, "переключатель llm.dela — по умолчанию выключен (стенд до/после)")
+ok(S.DEFAULTS["llm"].get("dela") is True and S.DEFAULTS["llm"].get("core2_v") == 1, "переключатель llm.dela — всем с 1.1.50 (стенд владельца 07.12 ×5 не хуже)")
 ea = (ROOT / "core" / "engine_answer.py").read_text(encoding="utf-8")
 ok('ex_ == "reminders" and self.s.get("llm", "dela") is True' in ea, "в движке: только эксперт «напоминания» и только с llm.dela")
 sys.exit(1 if fails else 0)

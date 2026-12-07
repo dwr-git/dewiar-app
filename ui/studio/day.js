@@ -162,6 +162,7 @@ function remEdit(el, it) {
     + (rd ? `<div class="remed-days" role="group" aria-label="Дни повтора">${RE_DN.map((n, i) => `<button type="button" class="rd${rd.includes(i) ? " on" : ""}" data-d="${i}" aria-pressed="${rd.includes(i)}">${n}</button>`).join("")}</div>`
       + (rd.length > 1 && rd.includes(wd) ? `<label class="remed-only"><input type="checkbox" id="re-only"> Новое время — только ${RE_DN_ACC[wd]}, остальные дни — как были</label>` : "") : "")
     + `<div class="remed-acts">${job ? `<button class="btn small" id="re-run">Выполнить сейчас</button>` : ""}`
+    + (!job && !["alarm", "timer"].includes(it.kind) ? `<button class="btn small" id="re-done">✓ Выполнено</button>` : "")
     + `<button class="btn small ghost danger" id="re-del">${job ? "Выключить" : it.repeat ? "Удалить все повторы" : "Удалить"}</button>`
     + (job ? `<button class="linkb" id="re-all">Все дела по расписанию</button>` : "") + `</div>`;
   el.after(box); el.classList.add("on");
@@ -193,6 +194,8 @@ function remEdit(el, it) {
     if (it.repeat && !await ask(job ? `Выключить «${it.title}»? Оно перестанет выполняться.` : `Удалить «${it.title}» со всеми повторами?`, { ok: job ? "Выключить" : "Удалить", danger: true })) return;
     try { await core.call("reminder_cancel", { id: it.id }); toast(job ? `«${it.title}» выключено` : "Удалено"); loadCalendar(); } catch (e) { toast(e.message); }
   };
+  // 07.12 (человек: «войти в задачу — изменить можно, а отметить, что выполнена, — нет»)
+  const dn = $("#re-done", box); if (dn) dn.onclick = () => core.call("done_reminder", { id: it.id }).then(() => { toast(`Выполнено: «${it.title}»`); loadCalendar(); }).catch(e => toast(e.message));
   const run = $("#re-run", box); if (run) run.onclick = () => core.call("job_run", { task: it.text || it.title, brief: /сводк/i.test(it.title), deliver: it.deliver || "voice" })
     .then(() => toast("Выполняю — скажу голосом")).catch(e => toast(e.message));
   const all = $("#re-all", box); if (all) all.onclick = () => { if ($("#day-dlg").open) $("#day-dlg").close(); $('nav button[data-p="reminders"]').click(); setTimeout(() => { const j = $("#j-pre"); if (j) j.scrollIntoView({ behavior: "smooth", block: "start" }); }, 350); };

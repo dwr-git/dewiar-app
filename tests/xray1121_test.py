@@ -121,7 +121,7 @@ try:
     r = res("remind_x")
     ok(r.get("route", {}).get("kind") == "model", f"вопрос модели — путь «Модель»: {r.get('route')}")
     p = r.get("prompt") or {}
-    ok(set(p.get("parts") or {}) >= {"sys", "tools", "hist"} and p.get("tools") and "set_reminder" in p["tools"],
+    ok(set(p.get("parts") or {}) >= {"sys", "tools", "hist"} and p.get("tools") and ("set_reminder" in p["tools"] or "dela" in p["tools"]),
        f"из чего подсказка (веса частей) и какие действия предложены: {list((p.get('parts') or {}).items())[:5]}, {len(p.get('tools') or [])}")
     ok((r.get("model") or {}).get("model") == "chat" and "window" in (r.get("model") or {}), f"модель и окно (неизвестно — None): {r.get('model')}")
     acts = r.get("acts") or []

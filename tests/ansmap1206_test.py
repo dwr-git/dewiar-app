@@ -46,7 +46,7 @@ with sync_playwright() as p:
         setTimeout(() => core.emit("hello", { settings: { ui: { pult_seen: true }, features: {} } }), 250); };
       ready(); })();"""
     FAKE = """window.pywebview = { api: new Proxy({}, { get: (_, k) => (...a) => k === 'pad_size' ? Promise.resolve([840, 560]) : Promise.resolve(true) }) };"""
-    URL = (ROOT / "ui/pad.html").as_uri() + "?skin=neunavy&cfg=" + urllib.parse.quote(json.dumps({"side": "left", "gap": 14, "clips": []}))
+    URL = (ROOT / "ui/pad.html").as_uri() + "?skin=vision&cfg=" + urllib.parse.quote(json.dumps({"side": "left", "gap": 14, "clips": []}))
     pg = b.new_page(viewport={"width": 840, "height": 560}); pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.route(re.compile(r"^https?://"), lambda q: q.abort())
     pg.add_init_script(FAKE); pg.add_init_script(CORE)

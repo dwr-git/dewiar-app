@@ -25,7 +25,7 @@ errs = []
 vis = "() => getComputedStyle(document.getElementById('stopb')).display !== 'none'"
 with sync_playwright() as p:
     b = p.chromium.launch()
-    for skin in ("neusky", "neudusk"):
+    for skin in ("neusky", "vision"):
         pg = b.new_page(viewport={"width": 368, "height": 690}); pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.route(re.compile(r"^https?://"), lambda r: r.abort()); pg.add_init_script(CORE.replace("SKIN", skin))
         pg.goto((ROOT / "ui/hud.html").as_uri() + "?port=1&mode=card"); pg.wait_for_timeout(1200)

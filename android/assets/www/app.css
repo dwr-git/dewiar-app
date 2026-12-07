@@ -949,6 +949,7 @@ body.light .nwtry { background: rgba(79,108,240,.1); color: #2c44b0; }   /* св
 #picview.on { display: flex; }
 #picview img { max-width: 100%; max-height: calc(100% - 110px); object-fit: contain; border-radius: 12px; }
 #picview .pv-t { color: #ddd; font-size: 13px; text-align: center; max-width: 520px; }
+#picview .pv-b { display: flex; gap: 10px; } #picview .pv-b [hidden] { display: none; }
 #hlist .msg.a .ans { font-size: inherit; }
 #hlist .msg.a .ans p { margin: 0 0 6px; }
 /* «Разговор» — и переписка (№528, 04.11): поле внизу листа, как в мессенджере. Лента прокручивается под ним, поле — на месте;
@@ -2342,3 +2343,5 @@ body.light .blg-del { color: #c23a5a; }
 .plook .plg button { display: flex; flex-direction: column; align-items: center; gap: 5px; border: 0; background: none; padding: 2px 0; color: var(--muted); font: 600 11px/1.2 Manrope, sans-serif; }
 .plook .plg img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; background: rgba(255,255,255,.06); box-shadow: 0 0 0 1px rgba(255,255,255,.08); }
 .plook .plg button.on { color: var(--ink); } .plook .plg button.on img { box-shadow: 0 0 0 2px var(--bg, #111), 0 0 0 3.5px var(--ink); }
+/* «Выполнено» в правке напоминания (07.12) — во всю ширину, над «Сохранить» */
+#rem-body .rmdone { width: 100%; margin: 4px 0 2px; color: var(--good, #3DDC97); }

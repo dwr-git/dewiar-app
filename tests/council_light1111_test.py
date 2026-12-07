@@ -20,7 +20,7 @@ FAKE = """(() => { const ready = () => { if (!window.core) return setTimeout(rea
 lum = lambda rgb: sum(int(x) for x in re.findall(r"\d+", rgb)[:3]) / 3   # noqa: E731
 with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
-    for sk, light in (("neusky", True), ("neu", True), ("brand", False)):
+    for sk, light in (("neusky", True), ("snow", True), ("brand", False)):
         st = b.new_page(viewport={"width": 1400, "height": 800}); st.on("pageerror", lambda e: errs.append(str(e)))
         st.route(re.compile(r"^https?://"), lambda r: r.abort()); st.add_init_script(FAKE)
         st.goto((ROOT / "ui/settings.html").as_uri() + "?port=1"); st.wait_for_timeout(1000)

@@ -96,7 +96,7 @@ with sync_playwright() as p:
        "«Запомнить» — город «Утра» (как нашёл геокодер, с областью); после — без пометки «из памяти»")
 
     # ---------- тёмная тема ----------
-    pg.evaluate("() => { MN = Object.assign({}, MN, { city: '', city_mem: 'Балашове' }); mnRender(); studioSkin('neudark', true); }"); pg.wait_for_timeout(500)
+    pg.evaluate("() => { MN = Object.assign({}, MN, { city: '', city_mem: 'Балашове' }); mnRender(); studioSkin('vision', true); }"); pg.wait_for_timeout(500)
     g2 = pg.evaluate("() => { const m = document.querySelector('#hm-morning'); return { sw: m.scrollWidth, cw: m.clientWidth }; }")
     ok(g2["sw"] <= g2["cw"] + 1, "и в тёмной теме — в границах")
     if SHOTS:

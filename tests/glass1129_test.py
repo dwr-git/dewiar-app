@@ -37,13 +37,13 @@ for (let d = 0; d < 400; d++) for (const h of [3, 12, 23]) {
   if (w.dewiarSkinAuto(new Date(2026, 0, 1 + d, h, 40)) !== id) out.sameDay = false;
 }
 out.after_midnight = w.dewiarSkinAuto(new Date(2026, 10, 30, 2)) === w.dewiarSkinAuto(new Date(2026, 10, 29, 23));
-out.pick_fixed = w.dewiarSkinPick("skylagoon", false).id; out.ids = out.ids.size; console.log(JSON.stringify(out));
+out.pick_fixed = w.dewiarSkinPick("skylagoon", false).id; out.ids = out.ids.size; out.total = w.DEWIAR_SKINS.length; console.log(JSON.stringify(out));
 """
     r = json.loads(subprocess.run(["node", "-e", probe, str(ROOT / "ui/assets/skins.js")], capture_output=True, text=True, timeout=30).stdout)
     ok(not r.get("bad"), "выбор дня — только из списка тем")
     ok(r["night_light"] == 0, "вечером и ночью светлая тема не выпадает")
     ok(r["repeats"] == 0, "день → вечер → следующий день: одна и та же тема два отрезка подряд не повторяется")
-    ok(r["ids"] >= 20, f"за год встречаются почти все темы ({r['ids']})")
+    ok(r["ids"] >= r["total"] - 2, f"за год встречаются почти все темы ({r['ids']} из {r['total']}; 1.1.50 — восемь неудачных убраны)")
     ok(r["sameDay"] and r["after_midnight"], "в пределах отрезка тема не скачет; после полуночи — та же, что вечером")
     ok(r["pick_fixed"] == "skylagoon", "выключено — своя тема")
 

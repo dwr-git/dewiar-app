@@ -265,8 +265,9 @@ class AlarmMixin:
             from when import human
             minutes = max(1, int(minutes or 10))
             when = datetime.now() + timedelta(minutes=minutes)
-            new = self.reminders.add(when, item["text"], None, item.get("kind") or "reminder",
-                                     extra={k: item.get(k) for k in ("note", "note_id", "care", "care_n", "care_of", "care_root", "care_at")})   # картинки и «лекарство» — и при отложенном
+            # то же напоминание переезжает (у повторяющегося — одна копия <id>-s), а не новое на каждое «Отложить» (07.12);
+            # картинки и «лекарство» — и у отложенного
+            new = self.reminders.snooze(item, when)
             out.update(snooze_id=new["id"], when=human(when))
             log.info("⏰ Отложено на %d мин: %s", minutes, item["text"])
         else:

@@ -141,7 +141,7 @@ PS = json.dumps(ps.public(), ensure_ascii=False)
 CORE = r"""(() => { const ready = () => { if (!window.core) return setTimeout(ready, 5);
   core.retry = () => {}; core.connect = () => {}; if (core.ws) { core.ws.onclose = null; try { core.ws.close(); } catch (e) {} } core.connected = true;
   window.CALLS = []; core.call = async (c, a) => { CALLS.push([c, a]); return {}; };
-  setTimeout(() => { core.emit("hello", { settings: { ui: { skin: "neu" }, llm: { active: "m" }, features: {} }, status: {}, persona: "lira", personas: __PS__, reminders: [], state: "idle" }); }, 150); }; ready(); })();""".replace("__PS__", PS)
+  setTimeout(() => { core.emit("hello", { settings: { ui: { skin: "neusky" }, llm: { active: "m" }, features: {} }, status: {}, persona: "lira", personas: __PS__, reminders: [], state: "idle" }); }, 150); }; ready(); })();""".replace("__PS__", PS)
 errs = []
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page(viewport={"width": 300, "height": 560}); pg.on("pageerror", lambda e: errs.append(str(e)))

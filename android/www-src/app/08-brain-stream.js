@@ -455,7 +455,7 @@ const CALC_TURN = /посчитай|подсчитай|рассчитай|выч
 const ACT_CUE_MS = 2500;
 const ACT_CUE = { web_search: "Ищу в интернете…", read_webpage: "Читаю страницу…", world_news: "Смотрю новости…",
   ask_knowledge: "Смотрю в знаниях…", find_notes: "Смотрю заметки…", recall: "Вспоминаю…", pc_documents: "Смотрю документы на компьютере…",
-  weather: "Смотрю погоду…", calendar_list: "Смотрю календарь…", show_images: "Ищу картинки…", money_report: "Считаю…",
+  weather: "Смотрю погоду…", calendar_list: "Смотрю календарь…", show_images: "Ищу картинки…", photo: "Рисую…", money_report: "Считаю…",
   month_summary: "Считаю…", client_list: "Смотрю клиентов…", route: "Строю маршрут…" };
 function actCueArm(name, ctl, sink) {
   const p = ACT_CUE[name]; if (!p) return;

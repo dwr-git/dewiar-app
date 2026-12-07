@@ -391,7 +391,7 @@ async function ask(text, opts = {}) {
     history.push(Object.assign({ role: "assistant", content: (sink.text() || final).trim() || quiet, who: persona().id, t: Date.now() },
       ranTools ? { acts: [...called].filter(n => !TALK_LEAN_KEEP.has(n) && n !== "more_tools").slice(0, 8) } : {},
       photoTurn ? { note: "[снимок с камеры показан на экране; показать снова — show_photo, новый — take_photo]" } : {}, netTurn ? { net: true } : {},
-      turnMedia && turnMedia.length ? { img: turnMedia.map(x => ({ src: x.src, full: x.full, page: x.page, title: x.title, author: x.author, license: x.license })) } : {})); saveH(); convAfter();
+      turnMedia && turnMedia.length ? { img: turnMedia.map(x => ({ src: x.src, full: x.own ? x.src : x.full, page: x.page, title: x.title, author: x.author, license: x.license })) } : {})); saveH(); convAfter();
     if (!opts.hidden) { dayTurn(text, (sink.text() || final).trim() || quiet); try { dayLogAdd(text, (sink.text() || final).trim() || quiet); } catch (x) { } }
     if (turnAbort === ctl) frameAnswer(sink.text() || final);
     if (turnAbort === ctl && !opts.hidden) { holoQ = text; holoAfter(text, (sink.text() || final).trim()); }   // «Лира показывает»

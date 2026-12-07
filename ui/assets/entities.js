@@ -1341,6 +1341,13 @@
           this._io.observe(canvas);
         }
       } catch (e) { this._io = null; }
+      /* владелец 07.12 (студия → «Оформление»: «кружок с Лирой всё ещё вытянут непропорционально»): неподвижный образец
+         рисовался раз — при одном размере холста, а раскладка карточек потом менялась (шрифты, сетка, масштаб текста),
+         и старый кадр растягивался. Холст поменял размер — будим: кадр перерисуется под новый размер */
+      try {
+        if (window.ResizeObserver) { this._ro = new ResizeObserver(() => { this._stillAt = Math.max(this._stillAt || 0, performance.now() + 300); this._wake(); });
+          this._ro.observe(canvas); }
+      } catch (e) { this._ro = null; }
       LIVE.add(this);
       requestAnimationFrame(loop);
     }
@@ -1407,13 +1414,13 @@
         // тогда кадр замирал пустым, а _stillReady уже говорил «готово»: второй портрет оставался пустым кругом)
         // владелец 01.12 (студия → «Оформление»: «голова Лиры вытянутая по вертикали»): кадр замирал на холсте ещё
         // стандартного размера 300×150 — образец растягивался в квадрат. Замираем, только если холст уже своего размера
-        const c0 = this.canvas, d0 = window.devicePixelRatio || 1;
-        const sized = c0.clientWidth > 0 && c0.width === Math.round(c0.clientWidth * d0) && c0.height === Math.round(c0.clientHeight * d0);
+        const c0 = this.canvas, d0 = window.devicePixelRatio || 1, b0 = box(c0);
+        const sized = b0[0] > 0 && c0.width === Math.round(b0[0] * d0) && c0.height === Math.round(b0[1] * d0);
         if (this._stillReady() && this._paintedReady && sized) return 400;
         this._stillAt = now + 250;
       }
       const cv = this.canvas, dpr = window.devicePixelRatio || 1;
-      const w = cv.clientWidth, h = cv.clientHeight;
+      const [w, h] = box(cv);
       if (!w || !h) { this._sizedPaint = false; return this._io ? 2000 : 250; }   // без размера — не каждый кадр (см. _off)
       this._sizedPaint = true;
       const st = STATE[this.state] || STATE.idle;
@@ -1488,8 +1495,15 @@
       this.dead = true; LIVE.delete(this);
       if (this._sleep) { clearTimeout(this._sleep); this._sleep = 0; }
       try { if (this._io) this._io.disconnect(); } catch (e) { }
-      this._io = null;
+      try { if (this._ro) this._ro.disconnect(); } catch (e) { }
+      this._io = null; this._ro = null;
     }
+  }
+  /* размер холста на экране — как он виден (масштаб студии, дробный масштаб Windows), а не clientWidth/Height: холст
+     получает ровно столько точек, сколько занимает, и круг портрета не вытягивается (владелец 07.12, «Оформление») */
+  function box(cv) {
+    const r = cv.getBoundingClientRect ? cv.getBoundingClientRect() : null;
+    return r && r.width > 0 && r.height > 0 ? [r.width, r.height] : [cv.clientWidth, cv.clientHeight];
   }
   /* живые облики — разбудить все разом, когда окно снова на экране */
   const LIVE = new Set();

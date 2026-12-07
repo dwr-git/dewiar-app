@@ -43,6 +43,19 @@ class DayMixin:
             self.emit("money_saved", **it)
             self._say_quick(msg, text, via)
             return True
+        if c["op"] == "multi":                          # «хлеб за 3 и молоко за 4» — каждая трата своей записью (стенд 07.12)
+            saved = []
+            for x in c["items"]:
+                it = self.money.add(x["kind"], x["amount"], x["currency"], x["category"], x["note"], x["date"], said=text)
+                self.emit("money_saved", **it)
+                saved.append(it)
+            last_it = saved[-1]
+            self._money_last = {"ts": time.time(), "kind": last_it["kind"], "currency": last_it["currency"], "category": last_it["category"]}
+            what = "доходы" if last_it["kind"] == "income" else "расходы"
+            parts = "; ".join(f"{it['note'] or it['category'].lower()} — {fmt(it['amount'], it['currency'])}" for it in saved)
+            self._say_quick(f"Записал {what}, {len(saved)} записи: {parts}." if len(saved) < 5 else f"Записал {what}, {len(saved)} записей: {parts}.",
+                            text, via)
+            return True
         if c["op"] == "undo":
             last = self.money.last()
             if not last or time.time() - last.get("created", 0) > 3 * 86400:

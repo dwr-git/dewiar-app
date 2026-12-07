@@ -18,7 +18,7 @@ def ok(c, m):
 errs = []
 with sync_playwright() as p:
     b = p.chromium.launch(ignore_default_args=["--hide-scrollbars"])     # как в окне программы: полосы видны
-    for skin in ("neusky", "neudusk"):
+    for skin in ("neusky", "vision"):
         pg = b.new_page(viewport={"width": 1100, "height": 560}); pg.on("pageerror", lambda x: errs.append(str(x)))
         pg.add_init_script("window.pywebview = { api: new Proxy({}, { get: () => () => Promise.resolve(true) }) };")
         pg.goto((ROOT / "ui/settings.html").as_uri() + f"?port=1&skin={skin}"); pg.wait_for_timeout(1000)

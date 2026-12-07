@@ -28,8 +28,14 @@
     return String(getSelection() || "");
   }
   async function paste(el) {
-    let t = "";
-    try { t = await navigator.clipboard.readText(); } catch (e) { document.execCommand("paste"); return; }
+    let t = null;
+    // №1363 (07.12): WebView2 после каждого перезапуска спрашивает разрешение на navigator.clipboard — в окне программы
+    // буфер читает сама программа (мост окна), без вопроса; в браузере и без моста — как раньше
+    const a = typeof window.api === "function" ? window.api() : null;
+    if (a && a.clip_read) { try { t = await a.clip_read(); } catch (e) { t = null; } }
+    if (typeof t !== "string") {
+      try { t = await navigator.clipboard.readText(); } catch (e) { document.execCommand("paste"); return; }
+    }
     el.focus();
     if (!document.execCommand("insertText", false, t) && "value" in el) {
       const a = el.selectionStart, b = el.selectionEnd; el.value = el.value.slice(0, a) + t + el.value.slice(b);

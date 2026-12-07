@@ -46,7 +46,8 @@ function plpNav(list) {
   if (Array.isArray(list)) PLP.cat = list;
   const box = $("#nav-plugins"), head = $("#nav-plg-h"); if (!box) return;
   const rank = typeof hmOrder === "function" ? hmOrder() : null;          // №558: в порядке значков на «Главной»
-  const on = PLP.cat.filter(p => p.installed && !p.business).map((p, i) => [p, i])      // набор для бизнеса — в «Компании»
+  // набор для бизнеса — в «Компании», «Фото» — это «Рисунки» в «Лира делает сама» (1.1.50: одна функция — одно место)
+  const on = PLP.cat.filter(p => p.installed && !p.business && p.id !== "photo").map((p, i) => [p, i])
     .sort((a, b) => ((rank && rank["plg:" + a[0].id]) ?? 1e6) - ((rank && rank["plg:" + b[0].id]) ?? 1e6) || a[1] - b[1]).map(x => x[0]);
   const key = on.map(p => p.id + p.icon + p.name).join("|");
   box.hidden = !on.length; head.hidden = false;           // «Создать плагин» — всегда в группе
@@ -65,6 +66,8 @@ function plpNavCur() {
   // набор для бизнеса открыт из «Компании» — в меню подсвечена «Компания»
   const biz = here && PLP.cat.some(p => p.business && p.id === PLP.cur), tb = $('nav button[data-p="team"]');
   if (tb) tb.classList.toggle("cur", biz || !!$("#p-team.cur"));
+  const ab = $('nav button[data-p="art"]');                               // «Фото» открыт — подсвечены «Рисунки»
+  if (ab) ab.classList.toggle("cur", (here && PLP.cur === "photo") || !!$("#p-art.cur"));
   if (typeof ngApply === "function") ngApply();
 }
 function plpCatalog() { return core.call("plugins").then(r => { plpNav(r.plugins || []); return r; }).catch(() => {}); }
@@ -116,6 +119,7 @@ function plpState() {
   if (p.made && r.state === "none") { const v = (r.versions || {}).current || 1;
     return `<div class="plp-st ok"><i></i><span>Сделан Лирой · версия ${v}</span><button class="btn small ghost" data-goto="edit">Изменить словами</button></div>`; }
   if (r.state === "none") return `<div class="plp-st ok"><i></i><span>Работает через разговор с Лирой — ничего запускать не нужно</span></div>`;
+  if (p.id === "photo" && r.state === "ok") return "";                   // «Рисунки» — раздел, а не программа: «Работает» не нужно
   if (r.state === "connecting") return `<div class="plp-st wait"><i class="plp-spin"></i><span>Запускается…</span></div>`;
   if (r.state === "error") return `<div class="plp-st bad"><i></i><span><b>Не запустился.</b> ${plpEsc(r.error)}</span><button class="btn small" id="plp-restart">Перезапустить</button></div>`;
   return `<div class="plp-st ok"><i></i><span>Работает${n ? ` · ${n} ${n === 1 ? "действие" : n < 5 ? "действия" : "действий"}` : ""}</span><button class="btn small ghost" id="plp-restart" title="Остановить и запустить программу плагина заново">Перезапустить</button></div>`;
@@ -123,7 +127,7 @@ function plpState() {
 function plpHead() {
   const p = PLP.page.plugin, h = $("#plp-head"); if (!h) return;
   h.innerHTML = `<i class="plg-ic plp-ic" aria-hidden="true">${plpEsc(p.icon)}</i>
-    <div class="plp-ht"><h1>${plpEsc(p.name)}</h1><p>${plpEsc(p.tagline)}</p>${plpState()}</div>
+    <div class="plp-ht"><h1 id="plp-h1">${plpEsc(p.id === "photo" ? "Рисунки" : p.name)}</h1><p>${plpEsc(p.tagline)}</p>${plpState()}</div>
     <div class="plp-hb">${p.video ? `<button class="btn" id="plp-video">▶ Видеоурок</button>` : ""}<button class="btn ghost" id="plp-more" title="Описание, что внутри, удалить">О плагине</button></div>`;
   const rs = $("#plp-restart"); if (rs) rs.onclick = async () => {
     rs.disabled = true; rs.textContent = "Перезапускаю…";
@@ -131,6 +135,14 @@ function plpHead() {
     catch (e) { toast(e.message); rs.disabled = false; rs.textContent = "Перезапустить"; } };
   const ins = $("#plp-install"); if (ins) ins.onclick = () => core.call("plugin_install", { id: p.id, values: {} }).then(r => { plgSet(r); toast(`«${p.name}» установлен`); plpLoad(); }).catch(e => toast(e.message));
   const v = $("#plp-video"); if (v) v.onclick = () => plpVideo(p);
+  // «?», жучок и лампочка — как у каждого раздела (владелец 07.12: «не вижу вопросика и лампочки»); справка — из
+  // описания плагина, у «Рисунков» — своя (assets/help.js → art)
+  if (typeof hbAdd === "function") {
+    const hk = p.id === "photo" ? "art" : "plg:" + p.id;
+    if (hk !== "art" && window.DEWIAR_HELP) window.DEWIAR_HELP[hk] = { title: p.name, what: p.description || p.tagline,
+      how: [], tips: [], try: (p.phrases || []).slice(0, 4).map(x => ({ say: x, get: "" })) };
+    hbAdd($("#plp-h1"), hk, p.id === "photo" ? "Рисунки" : p.name);
+  }
   $$("#plp-head [data-goto]").forEach(b => b.onclick = () => plpTab(b.dataset.goto));
   $("#plp-more").onclick = () => { const b = $('nav button[data-p="skills"]'); if (b) b.click(); plgOpen = p.id; setTimeout(() => plgDrawer(p.id), PLG.length ? 0 : 400); if (!PLG.length) loadPlugins(); };
 }
@@ -145,6 +157,7 @@ async function plpVideo(p) {
 function plpTabs() {
   const r = PLP.page, p = r.plugin, tabs = [];
   if (p.page && p.installed) tabs.push(["page", (p.ui && p.ui.page_title) || "Своя страница"]);
+  if (p.id === "photo" && p.installed) return [["page", "Создать"], ["art", "Все рисунки"]];   // «Рисунки» (1.1.50)
   if (p.id === "artist" && p.installed) tabs.push(["art", "Рисунки"]);
   if (p.id === "transcribe" && p.installed) tabs.push(["tr", "Расшифровки"]);   // 1.0.33: своя вкладка (ui/studio/transcribe.js)
   if (p.id !== "transcribe" && (!p.made || r.tools.length || (p.ui && (p.ui.asks || []).length))) tabs.push(["do", "Сделать сейчас"]);
@@ -460,10 +473,11 @@ async function plpFiles(box) {
 
 /* ---------- «Рисунки» у «Художника» ---------- */
 async function plpArt(box) {
-  box.innerHTML = `<div class="actions" style="margin:0 0 16px"><button class="btn" id="plp-artdir">Открыть папку «Рисунки»</button><button class="btn ghost" id="plp-artall">Все рисунки</button></div><div class="art-grid" id="plp-art"></div>`;
+  const here = PLP.cur === "photo";                                      // это и есть «Рисунки» — «Все рисунки» не нужна
+  box.innerHTML = `<div class="actions" style="margin:0 0 16px"><button class="btn" id="plp-artdir">Открыть папку «Рисунки»</button>${here ? "" : `<button class="btn ghost" id="plp-artall">Все рисунки</button>`}</div><div class="art-grid" id="plp-art"></div>`;
   $("#plp-artdir").onclick = () => core.call("ws_open", { path: "Рисунки" }).catch(e => toast(e.message));
-  $("#plp-artall").onclick = () => { const b = $('nav button[data-p="art"]'); if (b) { b.hidden = false; b.click(); } };
-  let r = null; try { r = await core.call("art_list", { limit: 24 }); } catch (e) { $("#plp-art").innerHTML = `<p class="hint">${plpEsc(e.message)}</p>`; return; }
+  if (!here) $("#plp-artall").onclick = () => { if (window.artPhoto && artPhoto()) return plpOpen("photo", "art"); const b = $('nav button[data-p="art"]'); if (b) { b.hidden = false; b.click(); } };
+  let r = null; try { r = await core.call("art_list", { limit: here ? 60 : 24 }); } catch (e) { $("#plp-art").innerHTML = `<p class="hint">${plpEsc(e.message)}</p>`; return; }
   const items = (r && r.items) || [], g = $("#plp-art"); if (!g) return;
   g.innerHTML = items.length ? items.map((w, i) => `<button class="art-w" type="button" data-i="${i}" title="Открыть в браузере"><span class="art-pv">${w.preview ? `<img src="${plpEsc(w.preview)}" alt="" loading="lazy">` : `<i aria-hidden="true">${w.kind === "animation" ? "▶" : "🎨"}</i>`}</span><b>${plpEsc(w.title)}</b><small>${w.kind === "animation" ? "анимация" : "рисунок"} · ${plpEsc(plpWhen(w.at))}</small></button>`).join("")
     : `<div class="plp-none"><b>Рисунков пока нет</b><span>Откройте «Сделать сейчас» → «Нарисовать» или скажите: «Нарисуй открытку для мамы».</span></div>`;
@@ -472,7 +486,7 @@ async function plpArt(box) {
 
 /* ---------- своя страница плагина: ui.html во фрейме-песочнице с мостом ---------- */
 const PLP_TOKENS = ["--ink", "--muted", "--dim", "--line", "--field", "--panel", "--panel2", "--accent", "--bad", "--good", "--brand", "--glass2", "--soft", "--soft2"];
-const PLP_KIT = `*{box-sizing:border-box}html,body{margin:0;background:transparent}body{font:14.5px/1.55 "Manrope","Ubuntu","Noto Sans","Segoe UI",system-ui,sans-serif;color:var(--ink);padding:2px 2px 24px}
+const PLP_KIT = `*{box-sizing:border-box}html,body{margin:0;background:transparent}body{font:14.5px/1.55 "Manrope","Ubuntu","Noto Sans","Segoe UI",system-ui,sans-serif;color:var(--ink);padding:16px 32px 48px}
 h1,h2,h3{font-weight:650;letter-spacing:.01em;margin:0 0 8px}h1{font-size:22px}h2{font-size:16px}h3{font-size:14.5px}p{margin:0 0 10px}a{color:var(--accent)}
 button,input,select,textarea{font:inherit;color:inherit}
 .btn{border:0;background:var(--soft2,rgba(255,255,255,.1));padding:8px 16px;border-radius:12px;cursor:pointer;transition:background .2s,filter .2s}.btn:hover{filter:brightness(1.15)}

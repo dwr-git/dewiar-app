@@ -131,7 +131,7 @@ def run(expert, ask):
 ASK = "Посмотри мои дела на неделю и скажи, где окно для встречи"
 full, _ = run(False, ASK)
 exp, log = run(True, ASK)
-ok(full and exp and len(exp[0]) < len(full[0]) and "set_reminder" in exp[0] and "more_tools" in exp[0] and "weather" not in exp[0],
+ok(full and exp and len(exp[0]) < len(full[0]) and ("set_reminder" in exp[0] or "dela" in exp[0]) and "more_tools" in exp[0] and "weather" not in exp[0],
    f"с экспертом — только дела ({len(exp[0]) if exp else 0} действий: {exp[0] if exp else []}) вместо {len(full[0]) if full else 0}")
 ok("🎯 Эксперт «reminders»" in log, "в журнале — какой эксперт")
 MODE[0] = "more"

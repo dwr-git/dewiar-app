@@ -39,7 +39,7 @@ ok("Ремонт" in r, "find — находит")
 ok("notes" in T.TOOLS and '"dela", "money", "notes")' in (ROOT / "core/tools.py").read_text(encoding="utf-8"), "в общий список не попадает — только эксперту")
 sub = [{"name": n} for n in ("save_note", "find_notes", "update_note", "remember")]
 ok([x["name"] for x in D.with_notes(sub, {"name": "notes"})] == ["notes", "remember"], "у эксперта: одно «Заметки» вместо трёх")
-ok(S.DEFAULTS["llm"].get("notes1") is False, "переключатель llm.notes1 — выключен (стенд до/после)")
+ok(S.DEFAULTS["llm"].get("notes1") is True and S.DEFAULTS["llm"].get("core2_v") == 1, "переключатель llm.notes1 — всем с 1.1.50 (стенд владельца 07.12 ×5 не хуже)")
 ok('ex_ == "notes" and self.s.get("llm", "notes1") is True' in (ROOT / "core/engine_answer.py").read_text(encoding="utf-8"),
    "в движке: эксперт заметок и только с llm.notes1")
 sys.exit(1 if fails else 0)

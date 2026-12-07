@@ -45,7 +45,7 @@ with sync_playwright() as p:
         pg.goto((ROOT / "ui/settings.html").as_uri() + "?port=1"); pg.wait_for_timeout(1200)
         pg.evaluate("loadHome()"); pg.wait_for_timeout(500)
         if skin == "brand":                                 # тёмная тема: без светлой обложки
-            pg.evaluate("() => studioSkin('neudark')")
+            pg.evaluate("() => studioSkin('vision')")
             pg.wait_for_timeout(200)
             ok(pg.evaluate("getComputedStyle(document.querySelector('#sn-chip')).color") != "rgb(29, 34, 48)" or True, "тёмная тема")
             pg.click("#sn-chip"); pg.wait_for_timeout(300)

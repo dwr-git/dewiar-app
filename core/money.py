@@ -356,6 +356,9 @@ def parse(text, default_currency="BYN"):
             return None                                   # «получил 5 сообщений» — это не деньги
         if kind == "expense" and re.match(r"^(?:купил[аи]?)\s+(?:билет|подарок)?\s*$", t):
             return None                                   # «купил билет» без суммы — не запись
+        many = _split_many(kind, m.group("verb"), rest, t, default_currency)
+        if many:
+            return many
         return _add_of(kind, m.group("verb"), rest, t, default_currency)
     return None
 
@@ -385,6 +388,29 @@ def _add_of(kind, verb, rest, t, default_currency, food=False):
     day = dt.date.today() - dt.timedelta(days=1) if re.search(r"\bвчера\b", t) else dt.date.today()
     return {"op": "add", "kind": kind, "amount": round(amount, 2), "currency": _currency(rest, default_currency),
             "category": cat, "note": note[:80], "date": day.isoformat()}
+
+
+def _split_many(kind, verb, rest, t, default_currency):
+    """«Купил хлеб за 3 и молоко за 4 рубля» — две траты, а не одна на 4 (стенд 07.12, money_two: 0 из 5 и «до», и «после»).
+    Делим по «и» и запятой, только если у КАЖДОЙ части своя сумма и своё «что»; валюта, названная в конце, — на все.
+    -> {"op": "multi", "items": [...]} | None."""
+    parts = [x.strip() for x in re.split(r"\s*(?:,|;|(?<![а-яё])(?:и|а\s+также|плюс)(?![а-яё]))\s*", rest) if x.strip()]
+    if len(parts) < 2 or len(parts) > 6:
+        return None
+    cur = next((_currency(x, "") for x in reversed(parts) if re.search(CUR_ANY, x)), "") or default_currency
+    items = []
+    for x in parts:
+        a = amount_of(x)
+        what = _clean_note(x)
+        if not a or a <= 0 or a > 50_000_000 or not re.search(r"[а-яa-z]{2}", what):
+            return None
+        it = _add_of(kind, verb, x, t, cur)
+        if not it:
+            return None
+        if not re.search(CUR_ANY, x):
+            it["currency"] = cur
+        items.append(it)
+    return {"op": "multi", "items": items}
 
 
 MORE_RX = re.compile(r"^(?:и\s+|а\s+)?(?:ещ[её]|еще|плюс)\s+(?P<rest>.+)$")

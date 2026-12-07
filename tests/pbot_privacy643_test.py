@@ -116,7 +116,7 @@ FAKE = """(() => { window.calls = []; window.RA = false;
 SHOT = os.environ.get("DEWIAR_SHOTS", "")
 with sync_playwright() as p:
     br = p.chromium.launch(); errors = []
-    for skin in ("neusky", "neudusk"):
+    for skin in ("neusky", "vision"):
         st = br.new_page(viewport={"width": 1400, "height": 1000}); st.on("pageerror", lambda e: errors.append(str(e)))
         st.route(re.compile(r"^https?://"), lambda r: r.abort())
         st.add_init_script(FAKE)

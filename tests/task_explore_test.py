@@ -249,7 +249,7 @@ if sync_playwright:
       ready(); })();""".replace("TASK_JSON", json.dumps(d, ensure_ascii=False)).replace("KID_JSON", json.dumps(kid, ensure_ascii=False))
     with sync_playwright() as p:
         b = p.chromium.launch()
-        for skin in ("", "neusky", "neudusk"):
+        for skin in ("", "neusky", "vision"):
             errs = []
             pg = b.new_page(viewport={"width": 1300, "height": 900})
             pg.on("pageerror", lambda e: errs.append(str(e)))

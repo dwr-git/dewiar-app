@@ -58,7 +58,7 @@ for (const fx of ["bars", "pulse", "wave"]) for (const tone of ["mono", "color"]
     pg.goto((ROOT / "ui/hud.html").as_uri() + "?mode=card&port=1"); pg.wait_for_timeout(800)
     w0 = pg.evaluate("() => [document.body.className, entity.tone, entity.fx]")
     ok("skin-neusky" in w0[0] and "light" in w0[0] and w0[1] == "neu" and w0[2] == "bars", f"виджет по умолчанию — «Небесный»: {w0}")
-    pg.evaluate("() => core.emit('settings', { settings: { ui: { skin: 'neu' } } })")
+    pg.evaluate("() => core.emit('settings', { settings: { ui: { skin: 'neu' } } })")      # убранный «Жемчужный» (1.1.50) — «Небесный»
     wl = pg.evaluate("() => [document.body.className, entity.tone, getComputedStyle(document.getElementById('bubble')).color, getComputedStyle(document.getElementById('bubble')).boxShadow]")
     ok("light" in wl[0] and "neu" in wl[0] and wl[1] == "neu" and wl[2] != "rgb(255, 255, 255)" and wl[3].count("rgb") >= 2,
        f"неоморфизм: светлая тема, тёмный текст, двойные тени, тёмные лучи: {wl[:3]}")
@@ -66,7 +66,7 @@ for (const fx of ["bars", "pulse", "wave"]) for (const tone of ["mono", "color"]
     w1 = pg.evaluate("() => [document.body.className, entity.tone, entity.fx, getComputedStyle(document.getElementById('card')).backgroundImage.includes('51, 32, 58')]")
     ok("skin-neon" in w1[0] and "skin-calm" not in w1[0] and w1[1] == "color" and w1[2] == "pulse" and not w1[3], f"студия выбрала «Неон» и «Пульс» — виджет сразу перекрасился: {w1[:3]}")
     pg.evaluate("() => core.emit('settings', { settings: { ui: { skin: 'frost' } } })")
-    ok("grain.webp" in pg.evaluate("getComputedStyle(document.getElementById('card')).backgroundImage"), "«Матовое стекло» — зерно подгрузилось в фон")
+    ok("skin-dusk" in pg.evaluate("document.body.className"), "убранное «Матовое стекло» (1.1.50) — у того, кто его выбрал, «Сумерки»")
     pg.evaluate("() => core.emit('settings', { settings: { ui: { skin: 'calm' } } })")
     ok(pg.evaluate("getComputedStyle(document.getElementById('card')).backgroundImage.includes('51, 32, 58')"), "сдержанная тема — мягкий фон в фирменных цветах (#33203a в углу)")
     ok(pg.evaluate("getComputedStyle(document.getElementById('bubble')).borderTopWidth") == "0px", "строка состояния — без рамки")
@@ -86,7 +86,11 @@ for (const fx of ["bars", "pulse", "wave"]) for (const tone of ["mono", "color"]
       $('nav button[data-p="look"]').click(); }""", IMG)
     pg.wait_for_timeout(600)
     cards = pg.evaluate("() => [$$('#lk-skins .lk').length, $$('#lk-fx .lk canvas').length, $('#lk-skins .lk.on').dataset.skin, $('#lk-fx .lk.on').dataset.fx, $$('#lk-skins .lk-group').length]")
-    ok(cards[0] >= 10 and cards[1:] == [3, "calm", "bars", 8], f"фоны по группам (с 30.11 первая — «Главные»), три живых образца анимации, выбранное отмечено: {cards}")
+    ok(cards[0] >= 10 and cards[1:] == [3, "calm", "bars", 7], f"фоны по группам (с 30.11 первая — «Главные»), три живых образца анимации, выбранное отмечено: {cards}")
+    # 07.12 (владелец: «кружок с Лирой вытянут»): холст образца — без чужих полей и фона (класс .pc строк проверки давал
+    # поля 6×10 px — портрет рисовался в рамку 80×88, круг становился овалом)
+    pad = pg.evaluate("() => { const c = $('#lk-skins .lk-prev canvas'); const s = getComputedStyle(c); return [s.paddingTop, s.paddingLeft, s.backgroundColor, c.className]; }")
+    ok(pad[:2] == ["0px", "0px"] and pad[2] in ("rgba(0, 0, 0, 0)", "transparent") and pad[3] != "pc", f"портрет в образце — ровный круг (у холста нет полей и фона): {pad}")
     pg.click('.lk[data-skin="graphite"]'); pg.wait_for_timeout(300)
     pg.click('.lk[data-fx="wave"]'); pg.wait_for_timeout(300)
     ok(pg.evaluate("saved") == [{"ui": {"skin": "graphite", "skin_auto": False}}, {"ui": {"voice_fx": "wave"}}] and pg.evaluate("$('#lk-skins .lk.on').dataset.skin") == "graphite",
@@ -98,7 +102,7 @@ for (const fx of ["bars", "pulse", "wave"]) for (const tone of ["mono", "color"]
     pg.click('.lk[data-skin="snow"]'); pg.wait_for_timeout(300)
     w = th()
     ok("st-light" in w[0] and w[1] != "rgb(244, 244, 246)" and w[2] != g[2], f"«Белоснежная»: светлый фон и тёмный текст: {w[:3]}")
-    pg.click('.lk[data-skin="neu"]'); pg.wait_for_timeout(300)
+    pg.click('.lk[data-skin="neusky"]'); pg.wait_for_timeout(300)
     n = th()
     ok("st-neu" in n[0] and "inset" in n[3], f"неоморфизм: выбранная карточка вдавлена в материал: {n[0]} / {n[3][:60]}")
     pg.click('.lk[data-skin="brand"]'); pg.wait_for_timeout(300)
@@ -128,7 +132,7 @@ for (const fx of ["bars", "pulse", "wave"]) for (const tone of ["mono", "color"]
     card = pg.evaluate("() => [document.querySelector('#set-body').textContent.includes('№' + devId().slice(-4)), !!document.querySelector('#dev-ping')]")
     ok(card == [True, True], "«Этот телефон в кабинете»: №… как в списке экзамена и кнопка «Отметиться в кабинете»")
     pg.evaluate("openSettings('look')"); pg.wait_for_timeout(400)
-    ok(pg.evaluate("$$('.skm').length") >= 20 and pg.evaluate("$$('.skm[data-skin=snow]').length") == 1
+    ok(pg.evaluate("$$('.skm').length") >= 15 and pg.evaluate("$$('.skm[data-skin=snow]').length") == 1
        and pg.evaluate("$('.skm.on').dataset.skin") == "neusky", "телефон: все темы — круглыми образцами (группы — в подсказке), и светлые тоже; выбранная отмечена")
     # 30.10 (отзыв «не видно всё сразу»): «Сейчас — …» сверху, сетка — прежняя
     ok(pg.locator(".skins").count() == 1, "телефон: темы — одной ровной сеткой (группы с подписями владельцу показались неаккуратными)")
@@ -143,10 +147,8 @@ for (const fx of ["bars", "pulse", "wave"]) for (const tone of ["mono", "color"]
     sn = pg.evaluate("() => [document.body.className, orb.tone, getComputedStyle(document.getElementById('bot')).color, window._bars, $('.skm.on').dataset.skin]")
     ok("light" in sn[0] and sn[1] == "ink" and sn[2] != "rgb(244, 244, 246)" and sn[3] == ["#F8F9FB", True] and sn[4] == "snow",
        f"телефон: «Белоснежная» — тёмный текст, тёмные лучи, светлая строка состояния: {sn}")
-    pg.click('.skm[data-skin="neudark"]'); pg.wait_for_timeout(300)
-    nd = pg.evaluate("() => [document.body.className, getComputedStyle(document.getElementById('orbwrap'), '::before').boxShadow, window._bars]")
-    ok("neu" in nd[0] and "light" not in nd[0] and nd[1].count("rgb") == 2 and nd[2] == ["#262a31", False],
-       f"телефон: тёмный неоморфизм — выпуклый круг под обликом, полосы в цвет материала: {nd}")
+    ok(pg.locator('.skm[data-skin="neudark"]').count() == 0 and pg.locator('.skm[data-skin="neudusk"]').count() == 0,
+       "телефон: убранных тем (1.1.50) в списке нет")
     pg.close()
     b.close()
 ok(not errs, f"без ошибок на страницах: {errs[:3]}")

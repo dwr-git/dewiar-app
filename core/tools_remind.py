@@ -96,7 +96,7 @@ class Reminders:
     @staticmethod
     def ack_base(rid):
         """Отложенное («-s2», 1.0.x телефона) — то же напоминание."""
-        return re.sub(r"-s\d+$", "", str(rid or ""))
+        return re.sub(r"-s\d*$", "", str(rid or ""))
 
     def acks(self):
         """{id напоминания: когда услышали (мс)} за ACK_KEEP — для синхронизации (sync_snap: «reminder:ack-<id>»)."""
@@ -177,6 +177,29 @@ class Reminders:
                 cur.pop("note_id", None)
             if not cur.get("paused"):
                 cur.pop("paused", None)
+            self._save()
+            return dict(cur)
+
+    def snooze(self, item, when):
+        """«Отложить на N минут» (07.12, человек: «если даёшь отсрочку — происходит дублирование, в итоге 5 дел
+        сдублировалось»): раньше каждое «Отложить» заводило новое напоминание с новым id, а прежнее возвращалось
+        синхронизацией с телефона. Теперь разовое переезжает под тем же id, у повторяющегося (оно остаётся в
+        расписании) — одна отложенная копия <id>-s: следующее «Отложить» двигает её же. Как на телефоне
+        (AlarmActivity.snoozeLater). -> копия записи."""
+        base = self.ack_base(item.get("id"))
+        with self._lock:
+            rule = next((x for x in self.items if x["id"] == base), None)
+            rep = bool(item.get("repeat")) or bool(rule and rule.get("repeat"))
+            nid = base + "-s" if rep else base
+            cur = next((x for x in self.items if x["id"] == nid), None)
+            if cur is None:
+                cur = {"id": nid, "created": datetime.now().isoformat(timespec="seconds")}
+                self.items.append(cur)
+            cur.update(at=when.replace(microsecond=0).isoformat(timespec="seconds"), text=(item.get("text") or "Напоминание").strip(),
+                       repeat=None, kind=item.get("kind") or "reminder")
+            for k in ("note", "note_id", "care", "care_n", "care_of", "care_root", "care_at", "who"):
+                if item.get(k) not in (None, ""):
+                    cur[k] = item[k]
             self._save()
             return dict(cur)
 

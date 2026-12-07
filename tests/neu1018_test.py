@@ -17,7 +17,7 @@ def ok(c, m):
 
 
 skins = (ROOT / "ui/assets/skins.js").read_text(encoding="utf-8")
-for sk in ("neu", "neusky", "neumint"):
+for sk in ("neusky",):                 # «Жемчужный» и «Мятный» убраны (1.1.50)
     line = next(x for x in skins.splitlines() if f'id: "{sk}"' in x)
     ok('tone: "neu"' in line and "light: true" in line, f"«{sk}»: свой тон облика — светлый неоморфизм")
 ent = (ROOT / "ui/assets/entities.js").read_text(encoding="utf-8")
@@ -57,7 +57,7 @@ with sync_playwright() as pw:
         inner = sum(im.getpixel((int(cx + s * R * 0.93), int(cy - R * 0.55))) for s in (-1, 1)) / 2
         face = im.getpixel((int(cx), int(cy - R * 0.1)))
         return inner, face
-    for sk in ("neusky", "neu", "neumint"):
+    for sk in ("neusky",):
         inner, face = edge(sk)
         bg = Image.open(tmp / "s.png").convert("L").getpixel((20, 300))
         ok(inner >= bg - 4, f"«{sk}»: у края портрета не темнее фона — нет тени внутрь ({inner:.0f} против фона {bg})")

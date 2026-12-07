@@ -380,7 +380,8 @@ function miniOrb(p) {          // значок персонажа без фот�
 // skins.js — общий с виджетом: все темы, и светлые (body.light — тёмный текст), и неоморфизм (body.neu — app.css)
 const PHONE_SKINS = (window.DEWIAR_SKINS || []).slice();
 const SKINS = PHONE_SKINS.length ? PHONE_SKINS.map(x => x.id) : ["brand"];
-const lookSkin = () => { const id = S.skin_auto === true && window.dewiarSkinAuto ? dewiarSkinAuto() : S.skin;   // «Тема — каждый день новая» (29.11)
+const lookSkin = () => { let id = S.skin_auto === true && window.dewiarSkinAuto ? dewiarSkinAuto() : S.skin;   // «Тема — каждый день новая» (29.11)
+  id = (window.DEWIAR_SKIN_GONE || {})[id] || id;                         // 1.1.50: убранная тема — ближайшая из оставшихся
   return SKINS.includes(id) ? id : SKINS.includes("neusky") ? "neusky" : SKINS[0]; };   // 20.10: по умолчанию — «Небесный»
 // 28.10: звонки — пять, выбрал владелец (звуки Android Open Source Project, Apache 2.0); фирменный — «Пульс».
 // Прежние (Струна, Чаша, Колодец…) убраны: у кого были выбраны — звенит «Пульс» (Sounds.current).
@@ -559,12 +560,15 @@ function frameAnswer(t) {      // ответ готов: длинный — с �
   t = String(t || "").trim(); const b = $("#bot");
   if (!t || !isLongAnswer(t) || b.className && b.className !== "framed") return;
   b.className = "framed"; $("#stage").classList.add("long");
-  b.innerHTML = `<div class="ans">${mdAnswer(t)}${turnMedia && window.DewiarRich ? DewiarRich.gallery(turnMedia) : ""}</div><div class="acts"><button data-a="copy">${ICON_COPY}Копировать</button><button data-a="note">${ICON_NOTE}В заметки</button><button data-a="save">${ICON_SAVE}Скачать</button></div>`;
+  // ответ с картинкой: «Скачать» сохраняет картинку, а не текст ответа (07.12: «нажал — „Сохранено: …md“, а картинки в
+  // скачанных нет»)
+  const media = (turnMedia || []).filter(x => x && (x.full || x.src)).slice(0, 4);
+  b.innerHTML = `<div class="ans">${mdAnswer(t)}${turnMedia && window.DewiarRich ? DewiarRich.gallery(turnMedia) : ""}</div><div class="acts"><button data-a="copy">${ICON_COPY}Копировать</button><button data-a="note">${ICON_NOTE}В заметки</button><button data-a="save">${ICON_SAVE}${media.length ? (media.length > 1 ? "Скачать картинки" : "Скачать картинку") : "Скачать"}</button></div>`;
   if (window.DewiarRich) DewiarRich.diagrams(b.querySelector(".ans"));   // ```mermaid — схемой
   wirePics(b);
   b.querySelector('[data-a="copy"]').onclick = () => ansAct("copy", t);
   b.querySelector('[data-a="note"]').onclick = () => ansAct("note", t);
-  b.querySelector('[data-a="save"]').onclick = () => ansAct("save", t);
+  b.querySelector('[data-a="save"]').onclick = () => media.length ? picsSave(media) : ansAct("save", t);
   $("#talk").scrollTop = 0;
 }
 /* Действия с ответом: «Скопировать», «В заметки», «Скачать» (.md) — у длинного ответа на главном экране и (идея №127,

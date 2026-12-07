@@ -192,7 +192,7 @@ with sync_playwright() as p:
     ok(not errs, f"без ошибок JavaScript: {errs[:2]}")
     # тёмная тема — снимок для глаза
     pg2 = b.new_page(viewport={"width": 440, "height": 560}); pg2.add_init_script(FAKE); pg2.add_init_script(CORE)
-    pg2.goto((ROOT / "ui/pad.html").as_uri() + "?side=right&skin=neudusk"); pg2.wait_for_timeout(900)
+    pg2.goto((ROOT / "ui/pad.html").as_uri() + "?side=right&skin=vision"); pg2.wait_for_timeout(900)
     pg2.screenshot(path=str(tmp / "pad-dark.png"))
     b.close()
 print("снимки:", tmp / "pad.png", tmp / "pad-dark.png")

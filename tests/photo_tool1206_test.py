@@ -137,6 +137,8 @@ n1 = names_for("Нарисуй рыжую лису в снежном лесу")
 n2 = names_for("Нарисуй логотип для кофейни")
 ok("photo" in n1 and "mcp_artist_art_draw" not in n1, "07.12: «нарисуй лису» — «Фото», не векторный «Художник»")
 ok("mcp_artist_art_draw" in n2 and "mcp_artist_art_animate" in n2, "логотип, открытка, анимация — «Художник» как был")
+n3 = names_for("Сделай баннер для ютуба с надписью «Готовим с Аней»")
+ok("photo" in n3 and "mcp_artist_art_draw" not in n3, "1.1.50: баннер, обложка, надпись — «Рисунки» (photo с format), не SVG «Художника»")
 s.update({"cloud": {"img": {"gen": False, "edit": False}}})
 names = [x["name"] for x in tb.specs(None)]
 ok("mcp_artist_art_photo" in names, "облако не рисует — «Художник» как был")

@@ -242,7 +242,15 @@ public class AlarmActivity extends Activity {
     /** «Отложить на 10 минут» — из окна и из кнопки уведомления (в том числе на часах). */
     static void snoozeLater(Context c, String id, String title, String kind, String who) {
         try {
-            JSONObject x = new JSONObject().put("id", id + "-s" + (System.currentTimeMillis() / 1000)).put("title", title == null ? "Напоминание" : title)
+            // 07.12 (человек: «если даёшь отсрочку — происходит дублирование, в итоге 5 дел сдублировалось»): раньше каждое
+            // «Отложить» заводило новое напоминание <id>-s<время>, а прежнее возвращалось синхронизацией с компьютера — дел
+            // становилось больше. Теперь разовое просто переезжает на +10 минут под тем же id; у повторяющегося (оно
+            // остаётся в расписании) — одна отложенная копия <id>-s, следующее «Отложить» её же и двигает
+            String base = id.replaceAll("-s\\d*$", "");
+            JSONObject rule = Alarms.get(c, base);
+            boolean repeating = rule != null && !rule.optString("repeat").isEmpty();
+            String nid = repeating ? base + "-s" : base;
+            JSONObject x = new JSONObject().put("id", nid).put("title", title == null ? "Напоминание" : title)
                     .put("kind", kind == null ? "reminder" : kind).put("repeat", "").put("at", System.currentTimeMillis() + 10 * 60000L)
                     .put("who", who == null ? "" : who);
             String note = AlarmReceiver.noteFor(c, id);

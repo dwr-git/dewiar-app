@@ -200,7 +200,7 @@ with sync_playwright() as p:
     pg.click("#rem-try"); pg.wait_for_timeout(150)
     tr = pg.evaluate("() => [JSON.parse(D.alarms()).filter(x => /Проверка напоминания/.test(x.title)).map(x => Math.round((x.at - Date.now()) / 1000)), $('#rem-res').textContent]")
     ok(len(tr[0]) == 1 and 50 <= tr[0][0] <= 61 and "«Стоп»" in tr[1], f"«Проверить» — напоминание через минуту: {tr}")
-    for skin in ("neudusk", "neusky"):
+    for skin in ("vision", "neusky"):
         pg.evaluate(f"S.skin = '{skin}'; applyLook(); renderSettings()"); pg.wait_for_timeout(250)
         col = pg.evaluate("() => { const s = getComputedStyle($('#rem-health')), t = getComputedStyle($('#rem-health .rmst b')); return [s.backgroundColor, t.color]; }")
         ok(col[0] != col[1], f"тема {skin}: текст читается на фоне карточки: {col}")

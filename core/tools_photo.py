@@ -34,11 +34,19 @@ LAST = {}                            # {"ts", "path"} — последняя к�
 _MAKE = re.compile(r"(?<![а-яё])(?:нарисуй|нарисовать|сгенерируй|сгенерировать|сгенерь|создай|создать|сделай|сделать|"
                    r"изобрази|покажи\s+как\s+выглядит|draw|generate|create|make)(?![а-яё])", re.I)
 _PIC = re.compile(r"(?<![а-яё])(?:фото\w*|фотк\w*|картинк\w*|изображени\w*|рисун\w*|портрет\w*|аватар\w*|обо(?:и|ев)|"
-                  r"постер\w*|иллюстраци\w*|picture|image|photo|portrait)(?![а-яё])", re.I)
+                  r"постер\w*|иллюстраци\w*|обложк\w*|баннер\w*|шапк\w*\s+(?:для\s+)?(?:ютуб|youtube|канал)\w*|превью|"
+                  r"picture|image|photo|portrait|banner|thumbnail)(?![а-яё])", re.I)
 _TUNE = re.compile(r"(?<![а-яё])(?:сделай|сделать|поменяй|поменять|перекрась|перекрасить|измени|изменить|замени|заменить|"
                    r"убери|убрать|добавь|добавить|надень|одень|переодень|перерисуй|переделай|переделать|поправь|исправь|"
                    r"пусть|а\s+теперь|теперь)(?![а-яё])", re.I)
 _NOT_PIC = re.compile(r"(?<![а-яё])(?:напомин|будильник|таймер|заметк|музык|песн|письм|сообщени|задач|звонок|позвони)", re.I)
+
+
+# с приложенным фото: что-то про вид картинки (логотип, фон, одежда…) — переделать её; таблица, текст, перевод — не картинка
+_LOOK = re.compile(r"(?<![а-яё])(?:логотип\w*|фон\w*|стил\w*|цвет\w*|плать\w*|одежд\w*|причёск\w*|прическ\w*|улыбк\w*|"
+                   r"качеств\w*|аватар\w*|обложк\w*|баннер\w*|мульт\w*|аниме|акварел\w*|рисунок|эмблем\w*|значок|иконк\w*)(?![а-яё])", re.I)
+_DATA = re.compile(r"(?<![а-яё])(?:таблиц\w*|распозна\w*|прочита\w*|прочти|переведи|перевод\w*|опиши|описани\w*|excel|эксел\w*|"
+                   r"документ\w*|список|текст\s+с|расшифру\w*|посчитай)(?![а-яё])", re.I)
 
 
 def caps(s):
@@ -127,12 +135,24 @@ def last_picture(ws, now=None):
     return max(pics)[1] if pics else None
 
 
+def attached_images(said):
+    """Картинки из «Вложения:» вопроса («[Картинка «IMG.jpg» — приложена ниже, сохранена: Входящие/IMG.jpg]») -> пути."""
+    tail = str(said or "").split("\n\nВложения:", 1)
+    if len(tail) < 2:
+        return []
+    out = [m.strip() for m in re.findall(r"сохранен[аоы]?:\s*([^\]\n]+?)\s*\]", tail[1])]
+    return [x for x in out if x.lower().endswith(IMG_EXT)][:4]
+
+
 def photo_asked(ask, ws=None, now=None):
     """Просьба нарисовать ("make") или поправить только что нарисованное ("edit") -> op или "".
-    Вопрос («можешь нарисовать?») — не просьба; дела, заметки, музыка — не про картинку."""
+    Вопрос («можешь нарисовать?») — не просьба; дела, заметки, музыка — не про картинку.
+    Приложено фото и просят сделать из него («логотип на основе прикреплённого») — "edit" этого фото (№1365)."""
     a = re.sub(r"\s+", " ", str(ask or "").split("\n\nВложения:")[0]).strip()
-    if not a or a.endswith("?") or len(a) < 6 or _NOT_PIC.search(a):
+    if not a or a.endswith("?") or len(a) < 6 or _NOT_PIC.search(a) or _DATA.search(a):
         return ""
+    if attached_images(ask) and (_MAKE.search(a) or _TUNE.search(a)) and (_PIC.search(a) or _LOOK.search(a)):
+        return "edit"
     if _MAKE.search(a) and _PIC.search(a) or re.search(r"(?<![а-яё])(?:нарисуй|нарисуйте|изобрази|сгенерируй)(?![а-яё])", a, re.I):
         return "edit" if re.search(r"(?<![а-яё])(?:это|эту|этой|на\s+нём|на\s+ней|её|ее)\s+(?:фото|картинк)", a, re.I) \
             and last_picture(ws, now) else "make"
@@ -181,7 +201,15 @@ def t_photo(a, ctx):
             body["mask"] = _mask_b64(m)
         path = "/images/edits"
     else:
-        w, h = ASPECTS.get(str(a.get("aspect") or "1:1"), ASPECTS["1:1"])
+        fmt = str(a.get("format") or "").strip()
+        if fmt:                                       # обложка: фон без букв нужной пропорции, надпись — программа
+            import banner
+            if fmt not in banner.FORMATS:
+                raise ToolError("format: " + ", ".join(banner.FORMATS))
+            w, h = banner.FORMATS[fmt]["gen"]
+            body["prompt"], body["n"] = banner.bg_prompt(body["prompt"], fmt)[:1500], 1
+        else:
+            w, h = ASPECTS.get(str(a.get("aspect") or "1:1"), ASPECTS["1:1"])
         body["size"] = f"{w}x{h}"
     from cloud import CloudError, fetch
     t0 = time.monotonic()
@@ -195,17 +223,32 @@ def t_photo(a, ctx):
     root = Path(ws.ensure() if ws is not None and hasattr(ws, "ensure") else (ws.root if ws is not None else Path.home()))
     out_dir = root / "Рисунки" / "Фото"                 # то же место, что у страницы «Фото» (плёнка там их видит)
     out_dir.mkdir(parents=True, exist_ok=True)
-    stem = _safe(a.get("title"))
+    fmt = str(a.get("format") or "").strip() if op == "make" else ""
+    text, sub = str(a.get("text") or "").strip(), str(a.get("sub") or "").strip()
+    stem = _safe(a.get("title") or text)
     saved, items = [], []
     from PIL import Image
+    meta_x = {}
     for i, b in enumerate(pics):
         png = base64.b64decode(b)
+        if fmt:                                       # фон — в «Фоны» (надпись потом можно поменять на странице «Рисунков»)
+            import banner
+            (out_dir / "Фоны").mkdir(exist_ok=True)
+            bgf, n = out_dir / "Фоны" / f"{stem}.png", 2
+            while bgf.exists():
+                bgf, n = out_dir / "Фоны" / f"{stem} ({n}).png", n + 1
+            bgf.write_bytes(png)
+            out = io.BytesIO()
+            banner.compose(Image.open(bgf), fmt, text, sub, str(a.get("font") or "bright"), "center").save(out, "PNG", optimize=True)
+            png = out.getvalue()
+            meta_x = {"op": "banner", "fmt": fmt, "title": text, "sub": sub, "font": str(a.get("font") or "bright"), "place": "center",
+                      "bg": bgf.relative_to(root).as_posix()}
         dst, n = out_dir / f"{stem}{'' if len(pics) == 1 else f' {i + 1}'}.png", 2
         while dst.exists():
             dst, n = out_dir / f"{stem}{'' if len(pics) == 1 else f' {i + 1}'} ({n}).png", n + 1
         dst.write_bytes(png)
         dst.with_suffix(".json").write_text(__import__("json").dumps(
-            {"op": op, "prompt": prompt, "prompt_en": body["prompt"], "at": datetime.now().isoformat(timespec="seconds")},
+            {"op": op, "prompt": prompt, "prompt_en": body["prompt"], "at": datetime.now().isoformat(timespec="seconds"), **meta_x},
             ensure_ascii=False), encoding="utf-8")
         saved.append(dst)
         LAST.update(ts=time.time(), path=str(dst))
@@ -218,5 +261,10 @@ def t_photo(a, ctx):
     secs = time.monotonic() - t0
     rel = ", ".join(f"«{p.relative_to(root).as_posix()}»" for p in saved)
     what = "Переделала фото" if op == "edit" else ("Нарисовала картинку" if len(saved) == 1 else f"Нарисовала картинок: {len(saved)}")
+    if fmt:
+        import banner
+        W, H = banner.FORMATS[fmt]["size"]
+        what = f"Сделала «{banner.FORMATS[fmt]['name']}» {W}×{H}" + (f" с надписью «{text}»" if text else "")
+        rel += " — надпись, шрифт и место можно поменять в «Рисунках» без нового фона"
     return (f"{what} за {secs:.0f} с — уже на экране, сохранено: {rel} (папка ассистента → «Рисунки» → «Фото»). Скажи это одной короткой "
             "фразой; что нарисовано — не описывай подробно, человек видит сам.")

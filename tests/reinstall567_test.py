@@ -60,7 +60,7 @@ ok('"prev": str(d.get("prev") or "")' in eb and '"prev": str(self.s.get("cloud",
 errs = []
 with sync_playwright() as p:
     b = p.chromium.launch()
-    for theme in ("neusky", "neudusk"):
+    for theme in ("neusky", "vision"):
         pg = b.new_page(viewport={"width": 1300, "height": 900}); pg.on("pageerror", lambda x: errs.append(str(x)))
         pg.add_init_script("window.pywebview = { api: new Proxy({}, { get: () => () => Promise.resolve(true) }) };")
         pg.goto((ROOT / "ui/settings.html").as_uri() + "?port=1&skin=" + theme); pg.wait_for_timeout(1000)

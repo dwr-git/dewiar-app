@@ -143,7 +143,7 @@ try:
         ok(pg.evaluate("document.querySelector('#mm-heart').classList.contains('on')"), "♥ — в любимом")
         if SHOTS:
             pg.screenshot(path=os.path.join(SHOTS, "music.png"))
-            for sk in ("neu", "neudark"):
+            for sk in ("neusky", "vision"):
                 pg.evaluate(f"save({{ ui: {{ skin: '{sk}' }} }}, true)"); time.sleep(0.8)
                 pg.goto((ROOT / "ui/settings.html").as_uri() + f"?token={tok}&port={PORT}&skin={sk}"); time.sleep(2.5)
                 pg.click('nav button[data-p="music"]'); time.sleep(1.2)

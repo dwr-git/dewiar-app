@@ -19,6 +19,13 @@ async function loadArt() {
     : `<p class="hint">Пока пусто. Скажите Лире: «Нарисуй открытку с днём рождения для мамы» — работа появится здесь.</p>`;
   $$("#art-grid .art-w").forEach(b => b.onclick = () => core.call("ws_open", { path: items[+b.dataset.i].page }).catch(e => toast(e.message)));
 }
+/* 1.1.50 (владелец 07.12: «плагин генерации очень полезен — разместить в „Лира делает сама“… там есть „Рисунки“, может
+   объединить?»): одна функция — одно место. Стоит «Фото» — «Рисунки» открывают его страницу: «Создать» (нарисовать,
+   обложка и баннер, переделать фото) и «Все рисунки»; в группе «Плагины» «Фото» отдельно не показывается. */
+const artPhoto = () => !!((((S && S.plugins) || {}).on || {}).photo) && typeof window.plpOpen === "function";
+window.artPhoto = artPhoto;
+{ const ab = $('nav button[data-p="art"]');
+  if (ab) { const go = ab.onclick; ab.onclick = function (e) { if (artPhoto()) return plpOpen("photo"); return go && go.call(this, e); }; } }
 if ($("#art-folder")) {
   $("#art-folder").onclick = () => core.call("ws_open", { path: "Рисунки" }).catch(e => toast(e.message));
   $("#art-reload").onclick = loadArt;

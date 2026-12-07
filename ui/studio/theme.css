@@ -262,9 +262,6 @@ html.st-neu .cl-head { box-shadow: 0 8px 14px -12px var(--nd); }
 html.st-light .ritem .rbadge.ratt { color: #3b46a6; background: rgba(90,105,230,.14); }
 
 /* «Небесный вечер» — тёмная пара «Небесного»: тот же голубой акцент (кнопки, вкладки, переключатели), а не стекло */
-html.st-neu.st-skin[data-skin="neudusk"]:not(.st-light) { --brand: linear-gradient(135deg, #6a8dff 0%, #4f6cf0 100%); --accent: #93a9ff; }
-html.st-neu.st-skin[data-skin="neudusk"]:not(.st-light) .tg input:checked + i { background: var(--brand); }
-html.st-neu.st-skin[data-skin="neudusk"]:not(.st-light) :is(.dw-bar i, .cc-bar i, .tbar b, .tprog .bar b, #upd-bar b) { background: var(--brand); }
 
 /* «Плагины» в светлых темах и в неоморфизме */
 html.st-light .plg-md pre { background: rgba(20,30,60,.06); }
@@ -339,3 +336,4 @@ html.st-neu .pd-ln.now { background: color-mix(in srgb, var(--c) 18%, var(--sk-g
    флажков и переключателей её нет; с клавиатуры — тонкая обводка, чтобы было видно, где фокус */
 html :is(input[type=range], input[type=checkbox], input[type=radio]):focus { background-color: transparent; box-shadow: none; outline: none; }
 html :is(input[type=range], input[type=checkbox], input[type=radio]):focus-visible { outline: 2px solid color-mix(in srgb, var(--accent, #8B8CF7) 55%, transparent); outline-offset: 3px; }
+

@@ -1159,7 +1159,11 @@ html.framed:not(.max) #fedge { display: block; position: fixed; inset: 0; border
 .lk-prev .pl { font-size: 11.5px; color: #fff; padding: 4px 12px 5px; border-radius: 999px; }
 .lk-prev .pl::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: #fff; margin-right: 7px; vertical-align: 2px; box-shadow: 0 0 8px rgba(255,255,255,.8); }
 .lk-prev { background: var(--skin-bg, #111); }                 /* фон образца — та же тема, что в виджете (assets/skins.css) */
-.lk-prev canvas.pc { width: 100px; height: 100px; margin-bottom: -10px; }
+.lk-prev canvas.lk-face { width: 100px; height: 100px; margin-bottom: -10px; }
+/* 07.12 (владелец: «кружок с Лирой вытянут»): раньше класс был .pc — он же у строк проверки (поля 6×10 px и фон), и портрет
+   рисовался в рамку 80×88 вместо 100×100 — круг становился овалом, а за ним проступал тёмный прямоугольник */
+/* холст образца не сжимается раскладкой карточки (flex) — всегда квадрат, иначе кружок портрета вытягивается (07.12) */
+.lk-prev canvas { flex: none; aspect-ratio: 1 / 1; }
 /* образец темы — в цветах самой темы: у тёмных своего --ink нет, и подпись брала тёмный текст светлой студии (18.10) */
 :where(.lk-prev) { --ink: #fff; --glass: rgb(255 255 255 / 8%); --glass-shadow: 0 0 20px rgba(0,0,0,.45); }
 .lk-prev .pl { background: var(--glass, rgb(255 255 255 / 6%)); box-shadow: var(--glass-shadow, 0 0 20px rgba(0,0,0,.5)); color: var(--ink, #fff); }
@@ -4844,7 +4848,9 @@ html.st-light .plp-tw { background: rgba(255,255,255,.5); }
 .plp-frow small { display: block; font-size: 12px; color: var(--dim); }
 .plp-none { display: grid; gap: 4px; padding: 28px; border-radius: 20px; background: var(--frost); text-align: center; color: var(--muted); max-width: 560px; }
 .plp-none b { color: var(--ink); font-size: 15px; }
-.plp-frame { display: block; width: 100%; min-height: 420px; height: 640px; border: 0; background: transparent; }
+.plp-frame { display: block; width: calc(100% + 64px); margin: -16px -32px -24px; min-height: 420px; height: 640px; border: 0; background: transparent; }
+/* 1.1.50 (владелец 07.12: «тень в большом блоке режется некрасиво»): фрейм на 32 px шире с каждой стороны, у страницы внутри —
+   такие же поля (PLP_KIT body padding), так что содержимое на месте, а тени карточек ложатся целиком, а не обрываются краем фрейма */
 @media (max-width: 760px) { .plp-head { grid-template-columns: auto 1fr; padding: 18px; } .plp-hb { grid-column: 1 / -1; justify-content: flex-start; } .plp-head .plp-ic { width: 56px; height: 56px; font-size: 30px; border-radius: 18px; } .plp-grid { grid-template-columns: 1fr; } }
 /* «Кто делает» плагин (04.11): выбор персонажа — модель того, кто лучше справится */
 .pmk-who { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }

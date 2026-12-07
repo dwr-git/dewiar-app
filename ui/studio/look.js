@@ -20,7 +20,7 @@ function loadLook() {
   const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const skins = window.DEWIAR_SKINS || [], groups = [...new Set(skins.map(x => x.group))];
   $("#lk-skins").innerHTML = groups.map(g => `<div class="lk-group">${esc(g)}</div><div class="lk-grid">` + skins.filter(x => x.group === g).map(x => `<button class="lk ${x.id === skin ? "on" : ""}" data-skin="${x.id}">
-      <div class="lk-prev skin-${x.id}" style="--persona:${esc(p.color || "#9BD4FF")}"><canvas class="pc"></canvas><span class="pl">Ваша очередь</span></div>
+      <div class="lk-prev skin-${x.id}" style="--persona:${esc(p.color || "#9BD4FF")}"><canvas class="lk-face"></canvas><span class="pl">Ваша очередь</span></div>
       <b>${esc(x.name)}</b><span>${esc(x.sub)}</span></button>`).join("") + `</div>`).join("");
   lookEnts.forEach(e => e.destroy()); lookEnts = [];
   const look = (cv, sk, fx, still) => new DewiarEntity(cv, { style: img && p.style !== "aura" ? "photo" : (p.style || "nexus"), color: p.color || "#9BD4FF",

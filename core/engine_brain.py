@@ -1239,6 +1239,13 @@ class BrainMixin:
             return False
         ask = re.sub(r"\s+", " ", str(said or "").split("\n\nВложения:")[0]).strip()
         args = {"op": op, "prompt": ask}
+        if op == "edit" and tools_photo.attached_images(said):   # правим приложенное, а не последнюю картинку (№1365)
+            args["files"] = tools_photo.attached_images(said)
+        if op == "make":                                # «шапку для ютуб-канала «…»» — обложка нужного размера с надписью
+            import banner
+            fmt, title = banner.guess(ask)
+            if fmt:
+                args.update(format=fmt, text=title)
         log.warning("🖼 Просили %s картинку, модель сказала «сделала», но photo не вызвала — рисую сама", "переделать" if op == "edit" else "нарисовать")
         self.emit("tool", name="photo", title="Фото", status="run", args=args)
         try:

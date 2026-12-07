@@ -112,7 +112,7 @@ with sync_playwright() as p:
         pg.evaluate(f"colorScheme('{cs}', true)"); pg.wait_for_timeout(60)
         bad = contrast_lib.audit(pg, "#ed", 3.0)
         ok(not bad, f"схема «{cs}»: текст читается (контраст ≥ 3): {bad[:2]}")
-    pg.evaluate("skin('neudusk')"); pg.wait_for_timeout(150)
+    pg.evaluate("skin('vision')"); pg.wait_for_timeout(150)
     for cs in ("ink", "forest", "sea", "dusk", "editor", "monokai", "carnival", "theme", "plain"):
         pg.evaluate(f"colorScheme('{cs}', true)"); pg.wait_for_timeout(60)
         bad = contrast_lib.audit(pg, "#ed", 3.0)

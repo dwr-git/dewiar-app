@@ -38,13 +38,15 @@ ok('"&skin=" + urllib.parse.quote(skin)' in app and '"#e3eaf4" if light else "#0
 sys.path.insert(0, str(ROOT / "ui"))
 src = re.search(r"def ui_skin\(\):.*?return sk, light\n", app, re.S).group(0)
 ns = {"re": re, "HERE": ROOT / "ui"}
-for raw, want in (({"skin": "brand"}, ("neusky", True)), ({"skin": "brand", "skin_v2": True}, ("brand", False)), ({"skin": "neudusk"}, ("neudusk", False)), ({}, ("neusky", True))):
+for raw, want in (({"skin": "brand"}, ("neusky", True)), ({"skin": "brand", "skin_v2": True}, ("brand", False)), ({"skin": "vision"}, ("vision", False)), ({}, ("neusky", True))):
     ns["ui_settings"] = lambda raw=raw: raw
     exec(src, ns)
     ok(ns["ui_skin"]() == want, f"ui_skin {raw} → {want}")
 
 sk = (ROOT / "ui/assets/skins.js").read_text(encoding="utf-8"); css = (ROOT / "ui/assets/skins.css").read_text(encoding="utf-8")
-ok('id: "neudusk", name: "Небесный вечер"' in sk and ".skin-neudusk {" in css, "«Небесный вечер» — в списке тем и в стилях")
+GONE = ("neu", "neudusk", "neumint", "neudark", "neunavy", "platinum", "frost", "fog")
+ok(not any(f'id: "{g}"' in sk or f".skin-{g} " in css or f".skin-{g}," in css for g in GONE) and all(f'{g}: "' in sk for g in GONE),
+   "1.1.50 (владелец 07.12): восемь неудачных тем убраны из списка и стилей, у выбравших — ближайшая из оставшихся")
 hud = (ROOT / "ui/hud.html").read_text(encoding="utf-8")
 ok("html.tw body.light:not(.mini) #card { inset" not in hud and "body.light:not(.mini) #card { box-shadow: inset 0 0 0 1px rgba(20,32,60,.075)" in hud
    and "rgba(24,38,70" not in hud and "body.neu.light { --glass-shadow" not in hud,
@@ -61,9 +63,6 @@ with sync_playwright() as p:
     pg.goto((ROOT / "ui/settings.html").as_uri() + "?port=1&skin=neusky"); pg.wait_for_timeout(600)
     f = pg.evaluate("_first")
     ok(f and "st-light" in f[0] and "st-neu" in f[1 - 1] and f[1] == "neusky", f"студия «Небесный» — тема стоит уже до <body>: {f}")
-    pg.goto((ROOT / "ui/settings.html").as_uri() + "?port=1&skin=neudusk"); pg.wait_for_timeout(600)
-    br = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--brand')")
-    ok("#6a8dff" in br.lower() or "106, 141, 255" in br, f"«Небесный вечер» в студии — тот же голубой акцент: {br[:60]}")
     pg.close()
     # телефон: тема на <body> до app.js
     www = tmp / "www"
@@ -74,9 +73,9 @@ with sync_playwright() as p:
     ph.goto((www / "index.html").as_uri()); ph.wait_for_timeout(900)
     ok("skin-neusky" in (ph.evaluate("_bodyAt") or "") and "light" in ph.evaluate("_bodyAt"), f"телефон впервые — «Небесный» ещё до app.js: {ph.evaluate('_bodyAt')}")
     ok(ph.evaluate("lookSkin()") == "neusky", "телефон: тема по умолчанию — «Небесный»")
-    ph.evaluate("() => { S.skin = 'neudusk'; saveS(); applyLook(); }")
+    ph.evaluate("() => { S.skin = 'vision'; saveS(); applyLook(); }")
     ph.reload(); ph.wait_for_timeout(900)
-    ok("skin-neudusk" in (ph.evaluate("_bodyAt") or "") and "light" not in ph.evaluate("_bodyAt"), f"выбранная тема — сразу при следующем открытии: {ph.evaluate('_bodyAt')}")
+    ok("skin-vision" in (ph.evaluate("_bodyAt") or "") and "light" not in ph.evaluate("_bodyAt"), f"выбранная тема — сразу при следующем открытии: {ph.evaluate('_bodyAt')}")
     ok(not errs, f"без ошибок JavaScript: {errs[:2]}")
     b.close()
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")

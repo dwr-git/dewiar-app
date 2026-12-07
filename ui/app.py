@@ -1001,6 +1001,36 @@ def _win_clip_clear_if(text):
         u32.CloseClipboard()
 
 
+def _win_clip_get():
+    """Windows: текст из буфера обмена -> str или None (там не текст или буфер занят)."""
+    import ctypes
+    from ctypes import wintypes
+    u32, k32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+    u32.GetClipboardData.restype = wintypes.HANDLE
+    u32.GetClipboardData.argtypes = [wintypes.UINT]
+    k32.GlobalLock.restype = ctypes.c_void_p
+    k32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    k32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    u32.OpenClipboard.argtypes = [wintypes.HWND]
+    for _ in range(10):
+        if u32.OpenClipboard(0):
+            break
+        time.sleep(0.05)
+    else:
+        return None
+    try:
+        h = u32.GetClipboardData(13)                  # CF_UNICODETEXT
+        if not h:
+            return None
+        p = k32.GlobalLock(h)
+        try:
+            return ctypes.wstring_at(p) if p else None
+        finally:
+            k32.GlobalUnlock(h)
+    finally:
+        u32.CloseClipboard()
+
+
 def _topmost_ui(w, on):
     """Windows: TopMost формы — только из её потока (Invoke). -> True, если сделано так; False — пусть делает pywebview."""
     try:
@@ -1113,6 +1143,18 @@ class Api:
         except Exception as e:  # noqa: BLE001
             print(f"буфер обмена (сейф): {e}", file=sys.stderr)
             return False
+
+    def clip_read(self):
+        """«Вставить» в своём меню правой кнопки (№1363, 07.12: «после каждого перезапуска при вставке через правую кнопку —
+        запрос разрешения на доступ к буферу обмена; Ctrl+V — без запроса»): WebView2 спрашивает про navigator.clipboard
+        каждый запуск, а программе разрешение не нужно. Windows — сам буфер; иначе None (страница прочитает сама)."""
+        if not WIN:
+            return None
+        try:
+            return _win_clip_get()
+        except Exception as e:  # noqa: BLE001
+            print(f"буфер обмена: {e}", file=sys.stderr)
+            return None
 
     def clip_text(self, text):
         """Обычный текст в буфер обмена (распознанный с экрана — «Вырезать кусок экрана», идея №83). -> True/False."""
@@ -4021,7 +4063,7 @@ def no_file_xhr():
 # assets/dewiar.js подставляет ключ первым параметром, Python сверяет его (hmac.compare_digest) и в охране
 # js_bridge_call, и в самом фасаде. Чужой вызов молча отбрасывается: ответа фрейм не получит.
 JS_API = (
-    "auto_back", "cancel_back", "capture_set", "capture_status", "mic_set", "mic_status", "card_size", "clip_secret", "clip_text", "clipboard_image",
+    "auto_back", "cancel_back", "capture_set", "capture_status", "mic_set", "mic_status", "card_size", "clip_read", "clip_secret", "clip_text", "clipboard_image",
     "close_alarm", "close_capture", "close_prompter", "prompter_resize", "prompter_size", "drag_begin", "drag_native", "drag_step", "from_tray", "get_pos",
     "install_codec", "install_update", "move_to", "native_drag", "open_note", "open_prompter", "open_settings",
     "open_skills_folder", "open_url", "pad_flip", "pad_full", "pad_hide", "pad_mode_mark", "pad_resize", "pad_size",

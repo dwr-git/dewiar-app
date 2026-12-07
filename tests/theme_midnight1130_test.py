@@ -21,7 +21,7 @@ def ok(c, m):
 js = (ROOT / "ui/assets/skins.js").read_text(encoding="utf-8")
 css = (ROOT / "ui/assets/skins.css").read_text(encoding="utf-8")
 ok('{ id: "vision", name: "Полночь"' in js and "Вижн" not in js, "«Вижн» → «Полночь» (тот же id)")
-ok(len(re.findall(r'\{ id: "', js)) == 27, f"тем в списке столько же: {len(re.findall(r'{ id: \"', js))}")
+ok(len(re.findall(r'\{ id: "', js)) == 19, f"тем в списке столько же (1.1.50: 27 − 8 неудачных): {len(re.findall(r'{ id: \"', js))}")
 blk = css[css.find("html body.skin-vision > #card"):css.find("\n.skin-vision {")]
 ok("#a49d94" not in css and "#101117" in blk and "rgba(72,76,112" in blk and "grain" not in blk, "фон — как «Пульт»: графит с сиреневым отсветом, без зерна и тёплого серого")
 hud = (ROOT / "ui/hud.html").read_text(encoding="utf-8")
