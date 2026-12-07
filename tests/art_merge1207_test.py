@@ -78,10 +78,16 @@ with sync_playwright() as p:
     st.click("#help-x")
     st.click("#plp-head h1 .hb-idea"); st.wait_for_timeout(300)
     ok(st.evaluate("document.querySelector('#p-ideas').classList.contains('cur')"), "лампочка — к «Идеям Лиры»")
-    # «Фото» не стоит — «Рисунки» как раньше
-    st.evaluate("S.plugins = { on: { artist: true } }; artNav();")
-    st.click('nav button[data-p="art"]'); st.wait_for_timeout(300)
-    ok(st.evaluate("document.querySelector('#p-art').classList.contains('cur')"), "без «Фото» — прежние «Рисунки» (галерея)")
+    # 1.1.52, владелец (Windows): «открыл Рисунки — пустой раздел, почему нет редактора» — «Фото» не стоял. Встроенный «Фото»
+    # есть — «Рисунки» ставят его по нажатию и открывают кабинет; не ставится (нет в программе) — прежняя галерея
+    st.evaluate("S.plugins = { on: { artist: true } }; artNav(); window.__inst = []; const c0 = core.call.bind(core); core.call = async (c, a) => { if (c === 'plugin_install') { __inst.push(a.id); throw new Error('нет'); } return c0(c, a); };")
+    st.click('nav button[data-p="art"]'); st.wait_for_timeout(500)
+    ok(st.evaluate("__inst") == ["photo"] and st.evaluate("document.querySelector('#p-art').classList.contains('cur')"),
+       "«Фото» не стоит — «Рисунки» пробуют поставить его; не вышло — прежняя галерея")
+    st.evaluate("core.call = async (c, a) => c === 'plugin_install' ? { plugins: [] } : {}; S.plugins = { on: { artist: true } };")
+    st.evaluate("const c1 = core.call; core.call = async (c, a) => { if (c === 'plugin_install') { S.plugins.on.photo = {}; return { plugins: [] }; } return c1(c, a); }; window.__plp = []; const po = window.plpOpen; window.plpOpen = (id) => { __plp.push(id); };")
+    st.click('nav button[data-p="art"]'); st.wait_for_timeout(500)
+    ok("photo" in st.evaluate("__plp"), "поставился — открывается кабинет «Рисунки» с редактором")
     ok(st.locator("#p-art h1 .hbtn:not(.hb-x)").count() == 1, "и у них есть «?»")
     ok(not errs, f"без ошибок JavaScript: {errs[:2]}")
     b.close()

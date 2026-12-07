@@ -218,7 +218,8 @@ def event(type_, kw):
                                    "args": _short(kw.get("args") or (xr.get("_args") or {}).get(str(kw.get("name") or ""))),
                                    "result": _short(kw.get("result") or kw.get("detail") or kw.get("error")
                                                     or ("человек не разрешил" if kw.get("status") == "declined" else "")),
-                                   "t": round(time.monotonic() - xr["_t0"], 2)})
+                                   "t": round(time.monotonic() - xr["_t0"], 2),
+                                   **({"out": kw["outcome"]} if isinstance(kw.get("outcome"), dict) else {})})   # итог данными (1.1.53)
         elif type_ == "answer" and kw.get("done") and kw.get("text"):
             meta = kw.get("meta") or {}
             xr["answer"] = {"text": str(kw["text"])[:4000], "t": round(time.monotonic() - xr["_t0"], 2),

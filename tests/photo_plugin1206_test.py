@@ -55,6 +55,7 @@ srv = ThreadingHTTPServer(("127.0.0.1", 0), Cloud); threading.Thread(target=srv.
 tmp = Path(tempfile.mkdtemp())
 os.environ.update(DEWIAR_CLOUD_URL=f"http://127.0.0.1:{srv.server_port}/cloud.php?p=", DEWIAR_CLOUD_KEY="dw-k", DEWIAR_WORKSPACE=str(tmp / "ws"))
 sys.path.insert(0, str(ROOT / "data/plugins/photo"))
+sys.path.append(str(ROOT / "core"))   # ядро — в PYTHONPATH плагина, как в core/mcp.py (sitecall)
 import server as P  # noqa: E402
 
 ok(all((t.get("_meta") or {}).get("dewiar/page") for t in P.TOOLS), "все действия — только для страницы (у помощницы своё «Фото»)")

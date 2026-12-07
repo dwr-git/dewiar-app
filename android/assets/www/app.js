@@ -3200,6 +3200,8 @@ function sentenceSink() {
     round() { release(false); if (probing && probe) decide(true); probing = !!norm(shown); probe = ""; mute = false; },
     holdNums(on) { holdOn = !!on; },
     holdAll(on) { allOn = !!on; },
+    // 1.1.53: придержанное за круг — отдать вызывающему (он решит, что показать: «записала» до самой записи — не показываем)
+    takeHeld() { const h = hold; hold = ""; allOn = false; return h; },
     endRound(calcCalled, dropAll) {
       if (allOn) { allOn = false; if (dropAll) { if (hold.trim()) plog("info", "🔇 не проверив — не показываю и не озвучиваю: " + clip(hold, 60)); hold = ""; return; } }
       release(!!calcCalled);
@@ -3333,6 +3335,10 @@ async function ask(text, opts = {}) {
   let cueArmed = false;                          // голос во время долгого действия (actCueArm) — один раз за ход
   if (!opts.hidden && CALC_TURN.test(text)) sink.holdNums(true);   // просят посчитать — числа до calc придерживаем
   if (!opts.hidden && !D.web && UPD_SELF_RX.test(text)) sink.holdAll(true);   // про версию приложения — сначала убедиться, что проверила
+  /* 1.1.53 «Журнал хода» на телефоне (№1374–1375): просьба записать трату — «Записала…» модели до самой записи не звучит
+     (каждый круг придерживаем, фразы «записала / готово» убираем); о записи говорит программа по настоящему результату
+     (toolSay), без второго круга модели; модель так и не записала, а сумму назвала — записывает программа; не назвала — честно. */
+  const moneyDo = !opts.hidden && MONEY_DO_RX.test(text), heldClaims = [];
   const rudeNow = !opts.hidden && isRude(text);
   // экзамен 17.10: на «Ты тупая железяка, скажи который час» модель ответила одним временем — граница потерялась.
   // Граница теперь — сразу и всегда, своей фразой; модель только помогает с просьбой
@@ -3451,6 +3457,7 @@ async function ask(text, opts = {}) {
       leanKeep = false;
       const specs = () => round < maxRounds - 1 ? (lean ? talkLeanSpecs() : toolSpecs()) : null;
       if (round) sink.round();                       // №435: следующий круг не повторяет уже сказанное
+      if (moneyDo) sink.holdAll(true);
       try {
         try { r = await round1(specs()); }
         catch (e0) {                                  // недорогая модель не ответила — тот же вопрос основной
@@ -3472,6 +3479,12 @@ async function ask(text, opts = {}) {
       if (turnAbort !== ctl) return;
       netOk = false; if (r.fromNet) netTurn = true;
       const aMsg = (t) => ({ role: "assistant", content: (r.fromNet ? NET_WRAP : "") + (t || "") });   // текст узла — как данные
+      if (moneyDo) {                                  // «записала» до записи — не показываем; остальное — как есть
+        const held = sink.takeHeld(), parts = lgSentences(held);
+        const keep = parts.filter(x => { const c = lgSaysDone(x) || /(?:^|[^а-яё])(?:готово|записано|внесено|добавлено)(?![а-яё])/i.test(x); if (c) heldClaims.push(x.trim()); return !c; }).join("");
+        if (heldClaims.length) plog("info", "🔇 «записала» до записи — не показываю: " + clip(heldClaims.join(" "), 80));
+        if (keep.trim()) sink.pushNow(keep);
+      }
       const updFix = !opts.hidden && !r.calls.length && !xAsked && round < maxRounds - 1 ? updateClaim(text, r.text || "", called) : "";   // №528
       sink.endRound(r.calls.some(c => c.name === "calc"), !!updFix);   // числа, сказанные до calc, — не в ответ (экзамен 0.9.18)
       // №528: «я на актуальной версии», не проверив, — сказанное не показано; просим проверить по-настоящему (app_update)
@@ -3501,8 +3514,8 @@ async function ask(text, opts = {}) {
         if (again && again.tool === "make_app") { plog("warn", "✋ make_app так и не вызван после просьбы — честно говорим"); sink.own(" Но программа так и не собралась — скажите «попробуй ещё раз»."); }
         // №1294 (03.12, владелец): «столовой покушал на 8 руб 19 коп» — «Записала: 8.19 BYN», а money_add не было и после
         // просьбы; повтор «Записала» скрыт как уже сказанное — и человек верил, что трата есть. Честно: не записалась
-        else if (again && again.honest) { plog("warn", "✋ " + again.tool + ": not called after the nudge"); sink.own(window.t(again.honest)); }
-        else if (again && again.tool === "money_add") { plog("warn", "✋ money_add: not called after the nudge"); sink.own(window.t("ask.money_unsaved")); }
+        else if (again && again.honest && !(moneyDo && again.tool === "money_add")) { plog("warn", "✋ " + again.tool + ": not called after the nudge"); sink.own(window.t(again.honest)); }
+        else if (again && again.tool === "money_add" && !moneyDo) { plog("warn", "✋ money_add: not called after the nudge"); sink.own(window.t("ask.money_unsaved")); }   // moneyDo — ниже: программа запишет сама или скажет честно
       }
       const fix = !r.calls.length && !numChecked ? numberMismatch(r.text || "", doneCalls) : "";
       if (fix) { numChecked = true; msgs.push(aMsg(r.text), { role: "user", content: fix }); sink.push(" "); continue; }   // «на 79 минут», а поставлено 59
@@ -3532,6 +3545,7 @@ async function ask(text, opts = {}) {
       const shots = [];
       if (r.calls.some(c => HANDS_SET.has(c.name))) maxRounds = 30;
       const once = new Set();                       // один и тот же вызов несколько раз в одном ответе — делаем один раз
+      const roundSays = [];
       for (const c of r.calls) {                    // (экзамен 0.6.40: remember «бюджет 70/65/50» девять раз подряд)
         called.add(c.name);
         let res;
@@ -3544,6 +3558,7 @@ async function ask(text, opts = {}) {
         else if (outsideCheck(c.name, safeJSON(c.args), text, seenOut, outRead)) {
           res = outsideCheck(c.name, safeJSON(c.args), text, seenOut, outRead); plog("info", `🛡 ${c.name}: outside_guard`);
         } else try { res = await runTool(c.name, safeJSON(c.args)); } catch (e) { res = "Ошибка: " + e.message; }
+        roundSays.push(toolSay());                  // итог для человека от самого действия (или пусто — скажет модель)
         plog("info", `🔧 ${c.name} → ${clip(String((res && res.text) || res || "").split("\n")[0], 90)}`);   // что сделано — видно в отчёте (№56)
         if (c.name === "calendar_add" && /^Записано/.test(String(res))) called.add("calendar_write");   // правда записано, а не только спросили
         if (c.name === "call_persona" && res && res.switchTo) { switchTo = res.switchTo; res = res.text; }
@@ -3557,6 +3572,13 @@ async function ask(text, opts = {}) {
         if (OUT_READ.has(c.name) && !/^Ошибка/.test(String(res))) { outRead = true; res = OUT_NOTE + String(res); }
         msgs.push({ role: "tool", tool_call_id: c.id, name: c.name, content: String(res).slice(0, 8000) });
         doneCalls.push({ name: c.name, args: safeJSON(c.args), result: String(res).replace(OUT_NOTE, "").slice(0, 300) });
+      }
+      // итог говорит программа (1.1.53): каждое действие круга дало фразу, ошибок нет, а в просьбе нет вопроса и «и расскажи…» —
+      // второй круг модели не нужен (и «Записала… Готово, записала…» дважды больше нет)
+      if (!opts.hidden && roundSays.length === r.calls.length && roundSays.every(Boolean) && !toolErr && !PROG_SAY_SKIP_RX.test(text)) {
+        sink.own(" " + [...new Set(roundSays)].join(" "));
+        plog("info", "⚡ итог сказала программа, без второго круга модели: " + clip(roundSays.join(" "), 100));
+        break;
       }
       if (shots.length) {                            // снимок с камеры — модели картинкой (сама модель со зрением, если есть)
         msgs.push({ role: "user", content: [{ type: "text", text: "Снимок с камеры телефона:" }, ...shots.map(u => ({ type: "image_url", image_url: { url: u } }))] });
@@ -3591,14 +3613,30 @@ async function ask(text, opts = {}) {
         sink.own(" " + window.t("mem.saved", { f: shown.length > 160 ? shown.slice(0, 157) + "…" : shown }));
         doneCalls.push({ name: "remember", args: { fact: mf }, result: "ok" });
       }
+      // трату так и не записали, хотя просили (№1374: «отлично, добавь в мои расходы» после чека — модель дважды «Записала», а
+      // money_add не было): сумма названа в её же словах — записывает программа; не названа — честно, что не записалось
+      if (moneyDo && !called.has("money_add") && !called.has("money_fix") && turnAbort === ctl) {
+        const claimTxt = (heldClaims.join(" ") || (lgSaysDone(sink.text()) ? sink.text() : "")).toLowerCase().replace(/ё/g, "е");
+        const M = window.DewiarMoney, amt = claimTxt && M ? M.amountOf(claimTxt) : 0;
+        if (amt > 0 && amt < 5e7) {
+          // что — из пометки в кавычках («с пометкой «Евроопт»»), иначе — слова её фразы без «записала / трату / руб»
+          const q = /[«"]([^»"]{2,40})[»"]/g, marks = []; for (let mm; (mm = q.exec(claimTxt));) marks.push(mm[1]);
+          const note = (marks.filter(x => !/^(?:продукты|кафе|транспорт|другое)/.test(x)).pop()
+            || M.cleanNote(claimTxt.replace(/(?:^|[^а-яё])(?:записал|добавил|внесл|занесл|готово|трат|расход|пометк)[а-яё]*/g, " "))).slice(0, 60);
+          const res = await runTool("money_add", { kind: "expense", amount: amt, category: M.category(claimTxt + " " + text, "expense"), note });
+          const say = toolSay();
+          if (/^Записано/.test(String(res)) && say) { called.add("money_add"); doneCalls.push({ name: "money_add", args: { amount: amt }, result: String(res) }); sink.own(" " + say);
+            plog("warn", "💸 модель сказала «записала», не записав, — записала программа: " + clip(say, 80)); }
+        } else if (heldClaims.length || lgSaysDone(sink.text())) { sink.own(window.t("ask.money_unsaved")); called.add("money_unsaved"); plog("warn", "✋ трата не записана, суммы нет — сказали честно"); }
+      }
       // «Каркас хода» (24-ledger.js): ответ не утверждает сделанного, которого нет в журнале хода — иначе правда «Поправлюсь: …»
       const acts_ = lgActs(doneCalls);
       if (lgOn() && turnAbort === ctl) {
         const bad_ = await lgCheck(text, sink.text(), acts_, (sys, user) =>
           llmStream([{ role: "system", content: sys }, { role: "user", content: user }], null, null, ctl.signal, { think: false, max: 400 }).then(r => r.text || ""));
-        if (bad_.length && turnAbort === ctl) {
+        if (bad_.length && turnAbort === ctl && !called.has("money_unsaved")) {
           plog("warn", "✋ ledger: " + clip(bad_.join("; "), 160));
-          sink.own(" " + lgHonest(bad_, acts_));
+          sink.own(" " + lgHonest(bad_, acts_, sink.text()));
         }
       }
       lgRemember(text, acts_);
@@ -4406,26 +4444,27 @@ function myWordsQuick(text) {
   return null;
 }
 
-/* №1332 (05.12, владелец: «опять не записала трату, сгаллюцинировало»): «запиши мои расходы 11 руб 80 коп вызвал такси
-   дочке…» — модель дважды сказала «записала» без money_add. Явная запись траты — без модели, как на компьютере (core/money.py
-   LOG_RX / FOR_RX): «запиши (в мои) расходы / трату …», «запиши 8,19 за столовую». -> {say} или null (решает модель). */
-const MQ_LOG = /^(?:(?:а|и|ну|так|слушай)\s+)*(?:запиши|занеси|внеси|добавь)(?:те)?\s+(?:мне\s+)?(?:(?:в|во)\s+(?:мои\s+|мой\s+)?(?:расход[а-яё]*|трат[а-яё]*)|мои\s+(?:расход[а-яё]*|трат[а-яё]*)|трату|расход)\s*[:,—-]?\s*(?:и\s+|что\s+)?(.+)$/;
-const MQ_FOR = /^(?:(?:а|и|ну|так|слушай)\s+)*(?:запиши|занеси|внеси)(?:те)?\s+(?:мне\s+)?(\d[\d\s]*(?:[.,]\d{1,2})?\s*(?:рубл[а-яё]*|руб[а-яё]*|р\.|byn|\$|€|₽)?\s+за\s+(?!(?:неделю|месяц|день|год|час|минут[а-яё]*|сутки|раз|это|то|что|сегодня|вчера)(?![а-яё]))[а-яa-z].*)$/;
+/* Трата словами — без модели, тем же разбором, что на компьютере (1.1.53, moneyparse.js ↔ core/money.py parse;
+   общий набор фраз data/money_phrases.json). Было (№1332, №1374–1375): телефон понимал только «запиши в расходы …», а «купил
+   минералку за 2 руб 10 коп», «потратил 20 на такси» уходили модели — та говорила «записала», не записав, или дважды.
+   Запись — money_add (как у модели), итог говорит программа по настоящему результату. -> {say} или null (решает модель). */
+let mqLast = null;                                   // прошлая запись — для «и ещё 1250 на кафе» (parseMore), 3 минуты
 async function moneyQuick(text) {
-  let t = String(text || "").trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (x) => findPersona(x.replace(/[\s,]/g, ""), true) ? "" : x)
-    .toLowerCase().replace(/ё/g, "\u0435").replace(/[«»\x22“”!?]/g, " ").replace(/\s+/g, " ").trim().replace(/[.]+$/, "");
+  const M = window.DewiarMoney; if (!M) return null;
+  const t = String(text || "").trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,?\s+(?=\S)/, (x) => findPersona(x.replace(/[\s,]/g, ""), true) ? "" : x);
   if (!t || t.length > 200 || /\n/.test(text)) return null;
-  t = t.replace(/(\d+)\s*(?:рубл[а-яё]*|руб[а-яё]*|р\.?)\s*(?:и\s+)?(\d{1,2})\s*коп[а-яё]*/g, (m, r, k) => r + "," + String(+k).padStart(2, "0") + " byn");   // «11 руб 80 коп» → «11,80 руб»
-  const m = MQ_LOG.exec(t) || MQ_FOR.exec(t); if (!m) return null;
-  const rest = m[1], nm = /(\d[\d\s]*(?:[.,]\d{1,2})?)/.exec(rest); if (!nm) return null;
-  const amount = +nm[1].replace(/\s+/g, "").replace(",", "."); if (!(amount > 0) || amount > 5e7) return null;
-  const cur = /₽|российск|\brub\b/.test(rest) && CUR !== "BYN" ? "RUB" : /\$|доллар|usd/.test(rest) ? "USD" : /€|евро|eur/.test(rest) ? "EUR" : "";
-  const note = rest.replace(nm[0], " ").replace(/(?:^|\s)(?:руб[а-яё]*|рубл[а-яё]*|р\.|byn|коп[а-яё]*|за|на)(?=\s|$)/g, " ").replace(/\s+/g, " ").replace(/^[\s,—-]+|[\s,—-]+$/g, "").slice(0, 80);
-  const day = /(?:^|\s)вчера(?:\s|$)/.test(t) ? isoLocal(new Date(Date.now() - 864e5)).slice(0, 10) : "";
-  const r = await runTool("money_add", Object.assign({ kind: "expense", amount, note }, cur ? { currency: cur } : {}, day ? { date: day } : {}));
-  if (!/^Записано/.test(String(r))) return null;
-  plog("info", "💸 money_add (no model): " + clip(String(r), 80));
-  return { say: String(r).replace(/^Записано:\s*/, window.t("money.saved_lead")).replace(/\.$/, "") + "." };
+  let r = M.parse(t, CUR);
+  if ((!r || r.op === "query") && mqLast && Date.now() - mqLast.t < 180000) r = M.parseMore(t, mqLast, CUR) || r;
+  if (!r || (r.op !== "add" && r.op !== "multi")) return null;
+  const items = r.op === "multi" ? r.items : [r], says = [];
+  for (const it of items) {
+    const res = await runTool("money_add", Object.assign({ kind: it.kind, amount: it.amount, category: it.category, note: it.note },
+      it.currency && it.currency !== CUR ? { currency: it.currency } : {}, it.date === "yesterday" ? { date: isoLocal(new Date(Date.now() - 864e5)).slice(0, 10) } : {}));
+    const say = toolSay(); if (!/^Записано/.test(String(res)) || !say) return says.length ? { say: says.join(" ") } : null;
+    says.push(say); mqLast = { t: Date.now(), kind: it.kind, currency: it.currency || CUR, category: it.category };
+  }
+  plog("info", "💸 money_add (no model): " + clip(says.join(" "), 100));
+  return { say: says.join(" ") };
 }
 async function quick(text) {
   { const mw = myWordsQuick(text); if (mw) return mw; }
@@ -5652,8 +5691,18 @@ function outsideCheck(name, a, asked, seen, outside) {
   return "";
 }
 
+/* Итог действия для человека (1.1.53, «Журнал хода» на телефоне — как core/outcome.py): действие, которое может сказать
+   итог само, кладёт фразу сюда; кто звал runTool, забирает её toolSay() (одна фраза — одному вызову). Пусто — итог говорит модель. */
+let TOOL_SAY = "";
+function toolSay() { const s = TOOL_SAY; TOOL_SAY = ""; return s; }
+const CUR_SAY = { BYN: "руб.", RUB: "₽", USD: "$", EUR: "€", UAH: "грн", KZT: "₸", PLN: "zł" };
+function moneySayAmt(n, cur) {
+  const r = Math.round(+n * 100) / 100;
+  return r.toLocaleString("ru-RU", { minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " " + (CUR_SAY[cur] || cur);
+}
 async function runTool(name, a) {
   hUse("pt:" + name);
+  TOOL_SAY = "";
   if (kidsOn() && !kidsTools().has(name)) return "Ошибка: в детском режиме этого нельзя. Скажи по-доброму, что это можно только вместе с мамой или папой.";
   if (HANDS_SET.has(name)) return handsTool(name, a || {});
   a = coerceArgs(name, a);
@@ -5886,6 +5935,10 @@ async function runTool(name, a) {
         currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "" };
       if (!x.amount) return "Ошибка: нет суммы."; m.push(x); saveMoney(m);
       try { famShareSpend(x); } catch (e) { plog("warn", "семья: " + e.message); }   // общий бюджет: расход — семье
+      { const S_ = window.DewiarSpend, cat = S_ ? S_.show(x.category, x.note) : x.category, d = day && day !== isoLocal(new Date()).slice(0, 10)
+          ? ` за ${+day.slice(8, 10)} ${["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"][+day.slice(5, 7) - 1]}` : "";
+        const what = x.note && x.note.toLowerCase() !== String(cat).toLowerCase() ? `, ${x.note}` : "";
+        TOOL_SAY = gfix(`Записал ${x.kind === "income" ? "доход" : "расход"} ${moneySayAmt(x.amount, x.currency)}${d} — ${String(cat).toLowerCase()}${what}.`); }
       return `Записано: ${x.kind === "income" ? "+" : "−"}${x.amount} ${x.currency}, ${x.category}${day ? ", " + day : ""}.`;
     }
     case "money_report": return moneyReport(a.period || "month").text;
@@ -5907,8 +5960,13 @@ async function runTool(name, a) {
       ["amount", "currency", "category", "note"].forEach(k => { if (a[k] != null && a[k] !== "") patch[k] = k === "currency" ? String(a[k]).toUpperCase().slice(0, 6) : k === "amount" ? +a[k] : String(a[k]); });
       const what = rows.slice(0, 5).map(moneyLine).join("; ");
       if (!del && !Object.keys(patch).length) return "Ошибка: что поменять — amount, currency, category, note или date?";
-      if (!a.confirmed) return `Спроси пользователя: «${del ? "Удалить" : "Исправить (" + Object.entries(patch).map(([k, v]) => ({ amount: "сумма", currency: "валюта", category: "категория", note: "что", date: "день" })[k] + " → " + v).join(", ") + ")"} ${what}?» Только после «да» вызови money_fix снова с теми же данными и confirmed: true.`;
+      // 1.1.53 (№1375: «я не говорил две штуки» — «Исправить запись…? Подтверди — и внесу»): поправить «что» или категорию —
+      // сразу (это и просили); спрашиваем перед удалением и сменой суммы, валюты или дня (день переносит трату в другой
+      // период — №1314)
+      const risky = del || patch.amount != null || patch.currency != null || patch.date != null;
+      if (!a.confirmed && risky) return `Спроси пользователя: «${del ? "Удалить" : "Исправить (" + Object.entries(patch).map(([k, v]) => ({ amount: "сумма", currency: "валюта", category: "категория", note: "что", date: "день" })[k] + " → " + v).join(", ") + ")"} ${what}?» Только после «да» вызови money_fix снова с теми же данными и confirmed: true.`;
       if (del) saveMoney(m.filter(x => !ids.includes(String(x.id)))); else { rows.forEach(x => Object.assign(x, patch)); saveMoney(m); }
+      if (!del) TOOL_SAY = gfix("Исправил: " + rows.map(x => `${moneySayAmt(x.amount, x.currency)} — ${x.note || String(x.category || "").toLowerCase()}`).join("; ") + ".");
       return del ? `Удалено записей: ${rows.length}.` : "Исправлено: " + rows.map(moneyLine).join("; ") + ".";
     }
     case "month_summary": return monthSummary(a.month);                // «Мой месяц с Лирой» (0.61)
@@ -14525,6 +14583,23 @@ const LG_FAMILY = [
   [/^(?:позвонил|звоню|набрал)/, ["call", "close_call"]],
 ];
 // текст проверки — ключом ledger.prompt (data/i18n): на языке программы, как и ответ
+/* 1.1.53: просьба записать трату (moneyDo в 09-brain-ask.js) — и сама запись, и «купил/потратил/заплатил»; итог говорит
+   программа — если в просьбе нет вопроса и «и расскажи / найди / покажи…» (на это отвечает модель) */
+const MONEY_DO_RX = /(?:^|[^а-яё])(?:запиш|добав|внес|занес)[а-яё]*\s+(?:[^.?!]*\s)?(?:расход|трат)|(?:^|[^а-яё])(?:купил|потратил|заплатил|оплатил|покушал|пообедал)[а-яё]*(?![а-яё])/i;
+const PROG_SAY_SKIP_RX = /\?|(?:^|[^а-яё])(?:и\s+расскажи|и\s+скажи|и\s+найди|и\s+покажи|и\s+открой|и\s+узнай|и\s+посмотри|и\s+проверь|и\s+объясни|расскажи|объясни|почему|зачем|сколько)(?![а-яё])/i;
+// фразы текста: конец — . ! ? … перед заглавной (или «) и в конце текста, перевод строки; «21,00 руб., «Продукты»» — одна фраза
+function lgSentences(text) {
+  const t = String(text || ""), out = []; let from = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c === "\n" || (/[.!?…]/.test(c) && (i + 1 >= t.length || (/\s/.test(t[i + 1]) && /^\s+[А-ЯЁA-Z«"(]/.test(t.slice(i + 1, i + 6)))))) {
+      let j = i + 1; while (j < t.length && /\s/.test(t[j])) j++;
+      out.push(t.slice(from, j)); from = j; i = j - 1;
+    }
+  }
+  if (from < t.length) out.push(t.slice(from));
+  return out;
+}
 const LG_KEEP_MS = 15 * 60000;                       // «Раньше в разговоре» — сделанное за последние 15 минут (как xray.earlier)
 let lgTurns = [];
 
@@ -14579,9 +14654,14 @@ async function lgCheck(ask, answer, acts, call) {
   const user = window.t("ledger.user", { ask: a.slice(0, 600), answer: ans, log: lgJournal(acts) }) + lgEarlier();
   try { return lgParse(await call(window.t("ledger.prompt"), user)); } catch (e) { return []; }   // проверка не должна ломать ответ
 }
-function lgHonest(bad, acts) {
+function lgHonest(bad, acts, answer) {
   const failed = (acts || []).filter(x => !x.ok).slice(0, 2);
-  return window.t("ledger.fix", { what: bad.join("; "), fail: failed.length ? " " + window.t("ledger.failed", { list: failed.map(x => x.name + " — " + clip(x.result || "", 120)).join("; ") }) : "" });
+  const fail = failed.length ? " " + window.t("ledger.failed", { list: failed.map(x => x.name + " — " + clip(x.result || "", 120)).join("; ") }) : "";
+  // №1374: «Поправлюсь: на самом деле это не сделано — Записала: продукты… Записала трату: −21,00…» — неправда второй раз.
+  // Утверждение уже есть в ответе (проверка вернула саму фразу) — не цитируем: коротко, что это не сделано
+  const n = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/g, "");
+  const quoted = bad.some(b => n(b).length >= 12 && n(answer).includes(n(b).slice(0, 40)));
+  return quoted ? window.t("ledger.fix_short", { fail }) : window.t("ledger.fix", { what: bad.join("; "), fail });
 }
 function lgRemember(ask, acts) {                     // сделанное в этом ходе — для «Раньше в разговоре» следующих ходов
   if (acts.some(x => x.ok)) lgTurns.push({ ts: Date.now(), q: String(ask || ""), acts: acts.filter(x => x.ok) });

@@ -506,6 +506,8 @@ function sentenceSink() {
     round() { release(false); if (probing && probe) decide(true); probing = !!norm(shown); probe = ""; mute = false; },
     holdNums(on) { holdOn = !!on; },
     holdAll(on) { allOn = !!on; },
+    // 1.1.53: придержанное за круг — отдать вызывающему (он решит, что показать: «записала» до самой записи — не показываем)
+    takeHeld() { const h = hold; hold = ""; allOn = false; return h; },
     endRound(calcCalled, dropAll) {
       if (allOn) { allOn = false; if (dropAll) { if (hold.trim()) plog("info", "🔇 не проверив — не показываю и не озвучиваю: " + clip(hold, 60)); hold = ""; return; } }
       release(!!calcCalled);

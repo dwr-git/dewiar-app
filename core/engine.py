@@ -955,12 +955,15 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         удалил человек — сам не вернётся (владелец 06.12: «генерация изображений — постоянный обязательный компонент»)."""
         if not (img or {}).get("gen") or self.s.get("cloud", "photo_auto"):
             return
-        self.s.update({"cloud": {"photo_auto": True}})
         P = getattr(self, "plugins", None)
-        if P is None or "photo" in (self.s.get("plugins", "on") or {}) or "photo" not in getattr(P, "items", {}):
+        if P is None or "photo" not in getattr(P, "items", {}):
+            return                                    # 1.1.52: пометку ставим, только когда плагин есть (иначе не встанет никогда)
+        if "photo" in (self.s.get("plugins", "on") or {}):
+            self.s.update({"cloud": {"photo_auto": True}})
             return
         try:
             self.command("plugin_install", {"id": "photo"})       # как кнопкой в студии: сервер плагина и страница
+            self.s.update({"cloud": {"photo_auto": True}})
             log.info("🖼 Облако рисует — кабинет «Фото» поставлен")
         except Exception as e:  # noqa: BLE001
             log.info("🖼 «Фото» не поставился сам: %s", e)
@@ -1032,7 +1035,7 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
             if i18n.resolve(self.s.get("ui", "lang")) != i18n.SOURCE:
                 return ""
             from fast_confirm import confirm
-            out = confirm(ask, calls, results, said)
+            out = confirm(ask, calls, results, said, turnlog=self.s.get("llm", "turnlog") is True)
             return self._g(out) if out else ""
         except Exception:  # noqa: BLE001 — не вышло — как раньше, модель
             log.debug("fast_confirm", exc_info=True)

@@ -826,6 +826,7 @@
  "ledger.j.earlier": "Earlier in the conversation",
  "ledger.user": "The person's request: {ask}\n\nThe assistant's answer: {answer}\n\nTurn log:\n{log}",
  "ledger.fix": "Let me correct myself: this wasn't actually done — {what}.{fail} Tell me if I should try again.",
+ "ledger.fix_short": "Correction: I didn't actually do that.{fail} Say it again and I'll do it.",
  "ledger.failed": "Didn't work: {list}.",
  "mem.saved": "Saved to memory: “{f}”.",
  "ask.transit_fix": "CHECK: you named a route or a time (“{x}”) without finding anything — that is made up. Look it up: web_search (from where to where, city, kind of transport) or route, and answer only from what you found, adding that the timetable is best checked in the carrier's app. Nothing found — say so honestly, without numbers or times. Do not repeat what you made up.",

@@ -88,6 +88,19 @@ def lan_status():
     return {"base": _lan["base"], "ok": bool(_lan["base"]) and time.time() < _lan["ok_until"]}
 
 
+def home_of(url):
+    """Тот же адрес сайта в домашней сети — для тех, кто ходит к сайту мимо httpx ядра (плагины — отдельные процессы,
+    core/sitecall.py). №1377 (07.12): ядро дома ходило к сайту напрямую (192.168.1.46:9099), а «Фото» — по имени
+    dewiar.pro, и роутер отказывал («Connection refused»: петли через внешний адрес у него нет).
+    -> {"url": адрес дома, "base": папка сайта дома, "id": метка для проверки «это наш сайт», "first": дома сейчас} или None."""
+    url = str(url or "")
+    st = _lan
+    if not (st["public"] and st["base"] and st["id"] and url.startswith(st["public"])):
+        return None
+    return {"url": st["base"] + url[len(st["public"]):], "base": st["base"], "id": st["id"],
+            "first": bool(time.time() < st["ok_until"])}
+
+
 def _lan_ok(st=None):
     """Отвечает ли внутренний адрес (или туннель SSH — st=_ssh) и наш ли это сайт. Кэш: да — LAN_OK_SEC, нет — LAN_BAD_SEC."""
     st = _lan if st is None else st

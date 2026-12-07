@@ -24,8 +24,21 @@ async function loadArt() {
    обложка и баннер, переделать фото) и «Все рисунки»; в группе «Плагины» «Фото» отдельно не показывается. */
 const artPhoto = () => !!((((S && S.plugins) || {}).on || {}).photo) && typeof window.plpOpen === "function";
 window.artPhoto = artPhoto;
+/* владелец 07.12 (1.1.52, Windows: «открыл Рисунки — а где всё? пустой раздел, почему нет редактора»): «Фото» не стоял —
+   (облако научилось рисовать раньше, чем плагин появился в программе, и пометка «поставлен сам» уже была) — и «Рисунки»
+   открывали голую галерею. Теперь «Рисунки» — всегда кабинет: встроенный «Фото» есть, но не поставлен — ставим по нажатию */
+async function artEnsurePhoto() {
+  if (artPhoto()) return true;
+  if (typeof window.plpOpen !== "function") return false;
+  try {
+    const r = await core.call("plugin_install", { id: "photo", values: {} });
+    try { if (typeof plgSet === "function") plgSet(r); } catch (e) { }
+    if (r && r.plugins && S) S.plugins = Object.assign({}, S.plugins || {}, { on: Object.assign({}, (S.plugins || {}).on || {}, { photo: {} }) });
+    return artPhoto();
+  } catch (e) { return false; }                     // не встроен или не ставится — остаётся галерея
+}
 { const ab = $('nav button[data-p="art"]');
-  if (ab) { const go = ab.onclick; ab.onclick = function (e) { if (artPhoto()) return plpOpen("photo"); return go && go.call(this, e); }; } }
+  if (ab) { const go = ab.onclick; ab.onclick = async function (e) { if (artPhoto() || await artEnsurePhoto()) return plpOpen("photo"); return go && go.call(this, e); }; } }
 if ($("#art-folder")) {
   $("#art-folder").onclick = () => core.call("ws_open", { path: "Рисунки" }).catch(e => toast(e.message));
   $("#art-reload").onclick = loadArt;

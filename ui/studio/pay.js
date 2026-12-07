@@ -145,7 +145,8 @@ async function pySpend(box) {
   const cmp = diff == null ? "" : `<span class="sp-cmp ${diff > 0 ? "up" : "down"}">${diff > 0 ? "▲" : "▼"} ${Math.abs(diff)}% ${vs}</span>`;
   box.innerHTML = `<div class="spd glass">
     <div class="sp-top"><div class="sp-tl">${SP.fam ? `<div class="sp-per sp-scope" role="tablist" aria-label="Чьи траты">${[["me", "Я"], ["fam", "Семья"]].map(([k, t]) =>
-      `<button type="button" role="tab" data-scope="${k}" class="${SP.scope === k ? "on" : ""}" aria-selected="${SP.scope === k}">${t}</button>`).join("")}</div>` : ""}<div class="seg sp-per" role="tablist" aria-label="Период">${[["day", "День"], ["week", "Неделя"], ["month", "Месяц"]].map(([k, t]) =>
+      `<button type="button" role="tab" data-scope="${k}" class="${SP.scope === k ? "on" : ""}" aria-selected="${SP.scope === k}">${t}</button>`).join("")}</div>`
+      : `<button type="button" class="sp-famadd" id="sp-famadd" title="Общий бюджет: пригласить супругу или супруга, детей — траты всех в одном месте">+ Семья</button>`}<div class="seg sp-per" role="tablist" aria-label="Период">${[["day", "День"], ["week", "Неделя"], ["month", "Месяц"]].map(([k, t]) =>
       `<button type="button" role="tab" data-per="${k}" class="${SP.per === k ? "on" : ""}" aria-selected="${SP.per === k}">${t}</button>`).join("")}</div></div>
       <div class="sp-nav"><button type="button" class="ib" id="sp-prev" aria-label="Раньше">‹</button><span class="sp-when"><b>${spTitle(SP.per, SP.off, d.a, d.b)}</b>${(() => { const u = DewiarSpend.sub(SP.per, SP.off, d.a, d.b); return u !== spTitle(SP.per, SP.off, d.a, d.b) ? `<small>${u}</small>` : ""; })()}</span>
       <button type="button" class="ib" id="sp-next" aria-label="Позже" ${SP.off >= 0 ? "disabled" : ""}>›</button></div></div>
@@ -164,6 +165,12 @@ async function pySpend(box) {
   $("#sp-next").onclick = () => { if (SP.off < 0) { SP.off++; SP.data = null; pyRender(); } };
   $$("#py-body .sp-tile").forEach(t => t.onclick = () => { SP.cat = SP.cat === t.dataset.cat ? "" : t.dataset.cat; pySpend(box); });
   const all = $("#sp-all"); if (all) all.onclick = () => { SP.cat = ""; pySpend(box); };
+  // владелец 07.12: «где делось приглашение супруги… не нахожу» — «Семья» была только вкладкой сверху и пряталась, если её
+  // нет на «Главной»; вход — здесь же, у трат: включить (если выключена) и открыть «Кто в семье» → «Пригласить»
+  const fa = $("#sp-famadd"); if (fa) fa.onclick = async () => {
+    if (!((S && S.features) || {}).family) { await save({ features: { family: true } }, true); if (window.featuresApply) featuresApply(); }
+    navGo("family");
+  };
   pyMoWire();
 }
 function pyTabs() { $$("#py-tabs button").forEach(b => { const on = b.dataset.t === PY.tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); }); }

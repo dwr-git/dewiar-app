@@ -63,25 +63,16 @@ def draft():
 # ---------------- облако ----------------
 
 def cloud(path, body=None, timeout=30):
-    """Запрос к облаку Dewiar от имени владельца -> dict; ошибка облака — CafeError словами."""
-    import httpx
-    base, key = os.environ.get("DEWIAR_CLOUD_URL", ""), os.environ.get("DEWIAR_CLOUD_KEY", "")
-    if not (base and key):
+    """Запрос к облаку Dewiar от имени владельца -> dict; ошибка облака — CafeError словами. Путь — общий с ядром
+    (core/sitecall.py: дома — напрямую, как ядро; №1377)."""
+    import sitecall
+    if not sitecall.ready():
         raise CafeError("нужен вход в облако Dewiar — студия → «Мозг» → «Dewiar Облако» (аккаунт dewiar.pro или ключ). "
                         "Заведение живёт на сервере: гость сканирует QR, даже когда компьютер выключен")
     try:
-        h = {"Authorization": "Bearer " + key}
-        r = httpx.post(base + path, headers=h, json=body, timeout=timeout) if body is not None else httpx.get(base + path, headers=h, timeout=timeout)
-    except httpx.HTTPError as e:
-        raise CafeError("нет связи с облаком Dewiar — проверьте интернет") from e
-    try:
-        d = r.json()
-    except ValueError:
-        d = {}
-    if r.status_code >= 400 or not isinstance(d, dict):
-        msg = ((d.get("error") or {}).get("message") if isinstance(d, dict) and isinstance(d.get("error"), dict) else "") or f"облако ответило ошибкой {r.status_code}"
-        raise CafeError(msg)
-    return d
+        return sitecall.call(path, body, timeout)
+    except sitecall.SiteError as e:
+        raise CafeError(str(e) if e.code else "нет связи с облаком Dewiar — проверьте интернет") from e
 
 
 def ask_model(system, user, max_tokens=6000):

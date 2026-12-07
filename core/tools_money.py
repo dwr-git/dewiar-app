@@ -52,9 +52,22 @@ def t_money_add(a, ctx):
     except (TypeError, ValueError) as e:
         raise ToolError(str(e)) from e
     # №382 (28.10): «бот куда-то записал расходы, такого раздела нет, в „Платежах“ нет» — говорим, где их видно
-    return (f"Записано: {'доход' if it['kind'] == 'income' else 'расход'} {fmt(it['amount'], it['currency'])}, {it['category']}, {it['date']}. "
-            "Если человек спросит, где это смотреть или впервые записывает траты: студия → «Календарь» → вкладка «Деньги» "
-            "(«Платежи» — это обязательные счета: свет, газ, интернет). В ответе — коротко.")
+    # (1.1.52: траты — «Платежи» → «Траты»; на телефоне — «Мой день» → «Деньги»)
+    from outcome import Done, low
+    from datetime import date as _date
+    from money import show_category
+    kind_w = "доход" if it["kind"] == "income" else "расход"
+    try:
+        d_ = _date.fromisoformat(str(it["date"]))
+        day_ = "" if d_ == _date.today() else f" за {d_.day} {('января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря')[d_.month - 1]}"
+    except ValueError:
+        day_ = ""
+    cat_ = show_category(it["category"], it["kind"], it.get("note") or "")
+    return Done(f"Записано: {kind_w} {fmt(it['amount'], it['currency'])}, {it['category']}, {it['date']}. "
+                "Если человек спросит, где это смотреть или впервые записывает траты: студия → «Платежи» → «Траты», на телефоне — "
+                "«Мой день» → «Деньги». В ответе — коротко.",
+                cap="money", op="add", say=f"Записал {kind_w} {fmt(it['amount'], it['currency'])}{day_} — {low(cat_)}.",
+                state={"id": it.get("id"), "amount": it["amount"], "currency": it["currency"], "category": cat_, "date": it["date"]})
 
 
 def _money_line(x):

@@ -1443,6 +1443,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         turn.full = (turn.full.rstrip() + " " if turn.full.strip() else "") + fc
                         sentences.put(fc)
                         turn.fast_confirm = True
+                        xr_fc = xray_current()
+                        if xr_fc is not None:                 # рентген: итог сказала программа по журналу хода (1.1.53)
+                            xr_fc["said_by"] = "program"
                         log.info("⚡ Действие сделано — итог сказала программа, без второго круга модели: %s", fc)
                         break
                 msgs = msgs + tool_turn_messages(prof, step_text, calls, results)
@@ -1595,7 +1598,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 from xray import earlier as _earlier_
                 bad_ = ledger.check(text, turn.full, acts_, _ask_, [e for e in _earlier_() if e.get("ts") != (xr_ or {}).get("ts")])
                 if bad_ and not turn.cancel.is_set():
-                    fix_ = ledger.honest(bad_, acts_)
+                    fix_ = self._g(ledger.honest(bad_, acts_, turn.full))
                     log.warning("✋ Ответ утверждает сделанное, которого нет в журнале хода (%s) — говорю правду", "; ".join(bad_))
                     turn.full = (turn.full.rstrip() + " " + fix_).strip()
                     sentences.put(fix_)

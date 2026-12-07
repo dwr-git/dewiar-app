@@ -280,7 +280,8 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
             out = res["text"] if isinstance(res, dict) else str(res)
             if name in FACT_TOOLS and out.strip():          # что узнала — коротко в историю разговора (engine_answer)
                 turn.facts = (getattr(turn, "facts", []) + [fact_line(name, args, out)])[-FACTS_PER_TURN:]
-            _temit(name=name, title=title, status="done", detail=detail, result=out[:1500])
+            from outcome import out_of
+            _temit(name=name, title=title, status="done", detail=detail, result=out[:1500], outcome=out_of(res))   # журнал хода (1.1.53)
             if name in NOTE_TOOLS:                          # №633: удалила или поправила заметку — открытый список «Заметок» освежается
                 self.emit("notes_changed")
             log.info("   ↳ %s", (res["text"] if isinstance(res, dict) else res)[:160].replace("\n", " "))

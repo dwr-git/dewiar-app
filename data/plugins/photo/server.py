@@ -16,8 +16,6 @@ import os
 import re
 import sys
 import time
-import urllib.error
-import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -36,27 +34,16 @@ def folder():
 
 
 def cloud():
-    url, key = os.environ.get("DEWIAR_CLOUD_URL", ""), os.environ.get("DEWIAR_CLOUD_KEY", "")
-    if not (url and key):
+    import sitecall                                     # ядро — в PYTHONPATH плагина (core/mcp.py)
+    if not sitecall.ready():
         raise ValueError("рисует облако Dewiar, а оно не подключено — студия → «Мозг» → «Облако Dewiar»")
-    return url, key
 
 
 def call(path, body=None, timeout=300):
-    url, key = cloud()
-    req = urllib.request.Request(url + path, data=None if body is None else json.dumps(body).encode(),
-                                 headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read().decode() or "{}")
-    except urllib.error.HTTPError as e:
-        try:
-            msg = (json.loads(e.read().decode()).get("error") or {}).get("message", "")
-        except ValueError:
-            msg = ""
-        raise ValueError(msg or f"облако ответило {e.code}") from e
-    except OSError as e:
-        raise ValueError(f"облако не ответило: {e}") from e
+    """Запрос к облаку — общим путём ядра (core/sitecall.py: дома — напрямую, как ядро; №1377)."""
+    cloud()
+    import sitecall
+    return sitecall.call(path, body, timeout)
 
 
 def status():

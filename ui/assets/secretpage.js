@@ -64,9 +64,13 @@
       return `<div class="sp-code"><pre>${body}</pre>${copyBtn(raw, "блок")}</div>`;
     };
     const out = [], src = String(text || "").replace(/\r\n?/g, "\n").split("\n");
-    let list = null, para = [];
-    const flushList = () => { if (list) { out.push(`<ul class="sp-ul">${list.join("")}</ul>`); list = null; } };
-    const flushPara = () => { if (para.length) { out.push(`<p class="sp-p">${para.map(inline).join("<br>")}</p>`); para = []; } };
+    let list = null, para = [], blank = 0;
+    /* 07.12 (владелец: «куда пропадают переходы на следующую строку?»): пустые строки — как написал человек. Одна — обычный
+       отступ абзаца, каждая следующая — ещё строка воздуха (до трёх); раньше отступ абзаца перебивало .sp-p { margin: 0 } */
+    const push = (h) => { const g = Math.min(blank, 3); blank = 0;
+      out.push(g && out.length ? h.replace(/^<(\w+) class="/, `<$1 class="g${g} `) : h); };
+    const flushList = () => { if (list) { push(`<ul class="sp-ul">${list.join("")}</ul>`); list = null; } };
+    const flushPara = () => { if (para.length) { push(`<p class="sp-p">${para.map(inline).join("<br>")}</p>`); para = []; } };
     const flush = () => { flushList(); flushPara(); };
     /* «Подпись: значение» -> ряд; null — не ряд */
     const row = (ln) => {
@@ -82,30 +86,31 @@
       if (/^```/.test(t)) {                                  // ```блок```
         flush(); const buf = [];
         for (i++; i < src.length && !/^```/.test(src[i].trim()); i++) buf.push(src[i]);
-        out.push(codeBlock(buf)); continue;
+        push(codeBlock(buf)); continue;
       }
       if (t === "{" || t === "[") {                         // JSON с новой строки — до закрывающей скобки на том же отступе
         const ind = ln.length - ln.trimStart().length, close = t === "{" ? "}" : "]", buf = [ln];
         let j = i + 1;
         for (; j < src.length; j++) { buf.push(src[j]); const tt = src[j].trim();
           if ((tt === close || tt === close + ",") && src[j].length - src[j].trimStart().length <= ind) break; }
-        if (j < src.length) { flush(); out.push(codeBlock(buf)); i = j; continue; }
+        if (j < src.length) { flush(); push(codeBlock(buf)); i = j; continue; }
       }
-      if (!t) { flush(); continue; }
+      if (!t) { flush(); blank++; continue; }
       let m = /^(#{1,3})\s+(.+)$/.exec(t);
-      if (m) { flush(); out.push(`<h4 class="sp-h${m[1].length > 1 ? " sub" : ""}">${inline(m[2])}</h4>`); continue; }
-      if (/^[^:]{1,60}:$/.test(t) && !/https?:$/i.test(t)) { flush(); out.push(`<h4 class="sp-h sub">${inline(t.slice(0, -1))}</h4>`); continue; }
+      if (m) { flush(); push(`<h4 class="sp-h${m[1].length > 1 ? " sub" : ""}">${inline(m[2])}</h4>`); continue; }
+      if (/^[^:]{1,60}:$/.test(t) && !/https?:$/i.test(t)) { flush(); push(`<h4 class="sp-h sub">${inline(t.slice(0, -1))}</h4>`); continue; }
       m = /^(?:[-*•]|\d{1,2}[.)])\s+(.+)$/.exec(t);
       if (m) { flushPara(); (list = list || []).push(`<li>${row(m[1]) || inline(m[1])}</li>`); continue; }
       const r = row(t);
-      if (r) { flush(); out.push(r); continue; }
+      if (r) { flush(); push(r); continue; }
       flushList(); para.push(t);
     }
     flush();
     for (let i = 0; i < out.length; i++) {                 // подряд идущие ряды — одной группой с тонкими разделителями
-      if (!out[i].startsWith('<div class="sp-kv">')) continue;
+      const m = /^<div class="(g\d )?sp-kv">/.exec(out[i]);  // пустая строка между рядами — новая группа, отступ — у группы
+      if (!m) continue;
       let j = i; while (j + 1 < out.length && out[j + 1].startsWith('<div class="sp-kv">')) j++;
-      out.splice(i, j - i + 1, `<div class="sp-kvs">${out.slice(i, j + 1).join("")}</div>`);
+      out.splice(i, j - i + 1, `<div class="${m[1] || ""}sp-kvs">${[out[i].replace(m[0], '<div class="sp-kv">')].concat(out.slice(i + 1, j + 1)).join("")}</div>`);
     }
     return { html: `<div class="sp">${out.join("") || '<p class="sp-p sp-empty">Страница пустая</p>'}</div>`, secrets };
   }
@@ -133,9 +138,10 @@
 .sp-h { margin: 18px 0 2px; font-size: 16px; font-weight: 700; letter-spacing: .005em; }
 .sp-h.sub { font-size: 14.5px; }
 .sp > .sp-h:first-child { margin-top: 0; }
-.sp-p { margin: 0; }
+.sp > * { margin-bottom: 0; } .sp > :first-child { margin-top: 0; }
+.sp > .g1 { margin-top: 1em; } .sp > .g2 { margin-top: 2.6em; } .sp > .g3 { margin-top: 4.2em; }
 .sp-empty { opacity: .6; }
-.sp-ul { margin: 0; padding-left: 20px; } .sp-ul li + li { margin-top: 4px; } .sp-ul li::marker { color: currentColor; opacity: .45; }
+.sp-ul { padding-left: 20px; } .sp-ul li + li { margin-top: 4px; } .sp-ul li::marker { color: currentColor; opacity: .45; }
 .sp-kvs { border-radius: 14px; background: rgba(127,127,160,.09); padding: 2px 14px; }
 .sp-kv { display: grid; grid-template-columns: minmax(96px, 26%) 1fr; gap: 2px 18px; align-items: center; min-height: 40px; padding: 5px 0; }
 .sp-kv + .sp-kv { border-top: 1px solid rgba(127,127,160,.16); }

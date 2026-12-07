@@ -180,9 +180,13 @@ def check(ask, answer, acts, call, earlier=None):
         return []
 
 
-def honest(unbacked, acts):
-    """Поправка правдой: что на самом деле — из журнала."""
+def honest(unbacked, acts, answer=""):
+    """Поправка правдой: что на самом деле — из журнала. Утверждение есть в ответе дословно (проверка вернула саму фразу) —
+    не цитируем его второй раз (№1374, 07.12: «Поправлюсь: на самом деле это не сделано — Записала: продукты…»)."""
     failed = [a for a in acts or [] if not a.get("ok")]
     what = "; ".join(unbacked)
     tail = (" Не вышло: " + "; ".join(f"{a.get('title') or a.get('name')} — {str(a.get('result') or 'ошибка')[:120]}" for a in failed[:2]) + ".") if failed else ""
+    n = lambda x: re.sub(r"[^а-яa-z0-9]+", "", str(x or "").lower().replace("ё", "е"))  # noqa: E731
+    if any(len(n(u)) >= 12 and n(u)[:40] in n(answer) for u in unbacked or []):
+        return f"Поправлюсь: на самом деле я этого не сделал.{tail} Скажите ещё раз — сделаю."
     return f"Поправлюсь: на самом деле это не сделано — {what}.{tail} Скажите, если попробовать ещё раз."

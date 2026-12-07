@@ -5655,6 +5655,9 @@ html.st-light .sp-top { --trk: rgba(40,50,90,.08); --seg: #fff; --seg-sh: 0 1px 
 @media (max-width: 760px) { .sp-hero { flex-direction: column; align-items: stretch; gap: 14px; } .sp-when { min-width: 0; flex: 1; } .sp-nav { flex: 1; justify-content: space-between; } }
 @media (prefers-reduced-motion: reduce) { .sp-ic { animation: none; } .sp-tile, .sp-day i { transition: none; } }
 .sp-tl { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.sp-famadd { border: 1px dashed rgba(127,127,160,.35); background: none; color: var(--muted); font: 600 13px/1 "Manrope", sans-serif;
+  height: 38px; padding: 0 14px; border-radius: 13px; cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+.sp-famadd:hover { color: var(--ink, inherit); border-color: var(--accent, #8b7cf6); background: rgba(127,127,160,.08); }
 .sp-oi { position: relative; }
 .sp-who { position: absolute; right: -4px; bottom: -4px; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center;
   font: 700 10px/1 "Manrope", sans-serif; font-style: normal; color: #fff; background: var(--ser-5); box-shadow: 0 0 0 2px var(--glass, #1b1a28); }

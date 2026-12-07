@@ -64,6 +64,14 @@ def plugin_expand(cfg):
     cl = cfg.get("_cloud") or {}
     if cl.get("base") and cl.get("key") and d.parent == BUILTIN_DIR:    # облако Dewiar — только встроенным плагинам
         env["DEWIAR_CLOUD_URL"], env["DEWIAR_CLOUD_KEY"] = str(cl["base"]), str(cl["key"])
+        try:                                            # №1377: путь к сайту — тот же, что у ядра (переехал, дома — напрямую)
+            import net
+            env["DEWIAR_CLOUD_URL"] = net.moved_url(str(cl["base"]))
+            home = net.home_of(str(cl["base"]))
+            if home:
+                env["DEWIAR_CLOUD_LAN"] = json.dumps(home)
+        except Exception:  # noqa: BLE001
+            pass
     core = str(Path(__file__).resolve().parent)
     env["PYTHONPATH"] = os.pathsep.join(([str(d / "lib")] if (d / "lib").is_dir() else []) + [core]
                                         + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))

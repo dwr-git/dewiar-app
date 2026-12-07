@@ -121,26 +121,27 @@ function myWordsQuick(text) {
   return null;
 }
 
-/* №1332 (05.12, владелец: «опять не записала трату, сгаллюцинировало»): «запиши мои расходы 11 руб 80 коп вызвал такси
-   дочке…» — модель дважды сказала «записала» без money_add. Явная запись траты — без модели, как на компьютере (core/money.py
-   LOG_RX / FOR_RX): «запиши (в мои) расходы / трату …», «запиши 8,19 за столовую». -> {say} или null (решает модель). */
-const MQ_LOG = /^(?:(?:а|и|ну|так|слушай)\s+)*(?:запиши|занеси|внеси|добавь)(?:те)?\s+(?:мне\s+)?(?:(?:в|во)\s+(?:мои\s+|мой\s+)?(?:расход[а-яё]*|трат[а-яё]*)|мои\s+(?:расход[а-яё]*|трат[а-яё]*)|трату|расход)\s*[:,—-]?\s*(?:и\s+|что\s+)?(.+)$/;
-const MQ_FOR = /^(?:(?:а|и|ну|так|слушай)\s+)*(?:запиши|занеси|внеси)(?:те)?\s+(?:мне\s+)?(\d[\d\s]*(?:[.,]\d{1,2})?\s*(?:рубл[а-яё]*|руб[а-яё]*|р\.|byn|\$|€|₽)?\s+за\s+(?!(?:неделю|месяц|день|год|час|минут[а-яё]*|сутки|раз|это|то|что|сегодня|вчера)(?![а-яё]))[а-яa-z].*)$/;
+/* Трата словами — без модели, тем же разбором, что на компьютере (1.1.53, moneyparse.js ↔ core/money.py parse;
+   общий набор фраз data/money_phrases.json). Было (№1332, №1374–1375): телефон понимал только «запиши в расходы …», а «купил
+   минералку за 2 руб 10 коп», «потратил 20 на такси» уходили модели — та говорила «записала», не записав, или дважды.
+   Запись — money_add (как у модели), итог говорит программа по настоящему результату. -> {say} или null (решает модель). */
+let mqLast = null;                                   // прошлая запись — для «и ещё 1250 на кафе» (parseMore), 3 минуты
 async function moneyQuick(text) {
-  let t = String(text || "").trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (x) => findPersona(x.replace(/[\s,]/g, ""), true) ? "" : x)
-    .toLowerCase().replace(/ё/g, "\u0435").replace(/[«»\x22“”!?]/g, " ").replace(/\s+/g, " ").trim().replace(/[.]+$/, "");
+  const M = window.DewiarMoney; if (!M) return null;
+  const t = String(text || "").trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,?\s+(?=\S)/, (x) => findPersona(x.replace(/[\s,]/g, ""), true) ? "" : x);
   if (!t || t.length > 200 || /\n/.test(text)) return null;
-  t = t.replace(/(\d+)\s*(?:рубл[а-яё]*|руб[а-яё]*|р\.?)\s*(?:и\s+)?(\d{1,2})\s*коп[а-яё]*/g, (m, r, k) => r + "," + String(+k).padStart(2, "0") + " byn");   // «11 руб 80 коп» → «11,80 руб»
-  const m = MQ_LOG.exec(t) || MQ_FOR.exec(t); if (!m) return null;
-  const rest = m[1], nm = /(\d[\d\s]*(?:[.,]\d{1,2})?)/.exec(rest); if (!nm) return null;
-  const amount = +nm[1].replace(/\s+/g, "").replace(",", "."); if (!(amount > 0) || amount > 5e7) return null;
-  const cur = /₽|российск|\brub\b/.test(rest) && CUR !== "BYN" ? "RUB" : /\$|доллар|usd/.test(rest) ? "USD" : /€|евро|eur/.test(rest) ? "EUR" : "";
-  const note = rest.replace(nm[0], " ").replace(/(?:^|\s)(?:руб[а-яё]*|рубл[а-яё]*|р\.|byn|коп[а-яё]*|за|на)(?=\s|$)/g, " ").replace(/\s+/g, " ").replace(/^[\s,—-]+|[\s,—-]+$/g, "").slice(0, 80);
-  const day = /(?:^|\s)вчера(?:\s|$)/.test(t) ? isoLocal(new Date(Date.now() - 864e5)).slice(0, 10) : "";
-  const r = await runTool("money_add", Object.assign({ kind: "expense", amount, note }, cur ? { currency: cur } : {}, day ? { date: day } : {}));
-  if (!/^Записано/.test(String(r))) return null;
-  plog("info", "💸 money_add (no model): " + clip(String(r), 80));
-  return { say: String(r).replace(/^Записано:\s*/, window.t("money.saved_lead")).replace(/\.$/, "") + "." };
+  let r = M.parse(t, CUR);
+  if ((!r || r.op === "query") && mqLast && Date.now() - mqLast.t < 180000) r = M.parseMore(t, mqLast, CUR) || r;
+  if (!r || (r.op !== "add" && r.op !== "multi")) return null;
+  const items = r.op === "multi" ? r.items : [r], says = [];
+  for (const it of items) {
+    const res = await runTool("money_add", Object.assign({ kind: it.kind, amount: it.amount, category: it.category, note: it.note },
+      it.currency && it.currency !== CUR ? { currency: it.currency } : {}, it.date === "yesterday" ? { date: isoLocal(new Date(Date.now() - 864e5)).slice(0, 10) } : {}));
+    const say = toolSay(); if (!/^Записано/.test(String(res)) || !say) return says.length ? { say: says.join(" ") } : null;
+    says.push(say); mqLast = { t: Date.now(), kind: it.kind, currency: it.currency || CUR, category: it.category };
+  }
+  plog("info", "💸 money_add (no model): " + clip(says.join(" "), 100));
+  return { say: says.join(" ") };
 }
 async function quick(text) {
   { const mw = myWordsQuick(text); if (mw) return mw; }

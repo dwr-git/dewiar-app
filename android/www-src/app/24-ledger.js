@@ -30,6 +30,23 @@ const LG_FAMILY = [
   [/^(?:позвонил|звоню|набрал)/, ["call", "close_call"]],
 ];
 // текст проверки — ключом ledger.prompt (data/i18n): на языке программы, как и ответ
+/* 1.1.53: просьба записать трату (moneyDo в 09-brain-ask.js) — и сама запись, и «купил/потратил/заплатил»; итог говорит
+   программа — если в просьбе нет вопроса и «и расскажи / найди / покажи…» (на это отвечает модель) */
+const MONEY_DO_RX = /(?:^|[^а-яё])(?:запиш|добав|внес|занес)[а-яё]*\s+(?:[^.?!]*\s)?(?:расход|трат)|(?:^|[^а-яё])(?:купил|потратил|заплатил|оплатил|покушал|пообедал)[а-яё]*(?![а-яё])/i;
+const PROG_SAY_SKIP_RX = /\?|(?:^|[^а-яё])(?:и\s+расскажи|и\s+скажи|и\s+найди|и\s+покажи|и\s+открой|и\s+узнай|и\s+посмотри|и\s+проверь|и\s+объясни|расскажи|объясни|почему|зачем|сколько)(?![а-яё])/i;
+// фразы текста: конец — . ! ? … перед заглавной (или «) и в конце текста, перевод строки; «21,00 руб., «Продукты»» — одна фраза
+function lgSentences(text) {
+  const t = String(text || ""), out = []; let from = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c === "\n" || (/[.!?…]/.test(c) && (i + 1 >= t.length || (/\s/.test(t[i + 1]) && /^\s+[А-ЯЁA-Z«"(]/.test(t.slice(i + 1, i + 6)))))) {
+      let j = i + 1; while (j < t.length && /\s/.test(t[j])) j++;
+      out.push(t.slice(from, j)); from = j; i = j - 1;
+    }
+  }
+  if (from < t.length) out.push(t.slice(from));
+  return out;
+}
 const LG_KEEP_MS = 15 * 60000;                       // «Раньше в разговоре» — сделанное за последние 15 минут (как xray.earlier)
 let lgTurns = [];
 
@@ -84,9 +101,14 @@ async function lgCheck(ask, answer, acts, call) {
   const user = window.t("ledger.user", { ask: a.slice(0, 600), answer: ans, log: lgJournal(acts) }) + lgEarlier();
   try { return lgParse(await call(window.t("ledger.prompt"), user)); } catch (e) { return []; }   // проверка не должна ломать ответ
 }
-function lgHonest(bad, acts) {
+function lgHonest(bad, acts, answer) {
   const failed = (acts || []).filter(x => !x.ok).slice(0, 2);
-  return window.t("ledger.fix", { what: bad.join("; "), fail: failed.length ? " " + window.t("ledger.failed", { list: failed.map(x => x.name + " — " + clip(x.result || "", 120)).join("; ") }) : "" });
+  const fail = failed.length ? " " + window.t("ledger.failed", { list: failed.map(x => x.name + " — " + clip(x.result || "", 120)).join("; ") }) : "";
+  // №1374: «Поправлюсь: на самом деле это не сделано — Записала: продукты… Записала трату: −21,00…» — неправда второй раз.
+  // Утверждение уже есть в ответе (проверка вернула саму фразу) — не цитируем: коротко, что это не сделано
+  const n = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/g, "");
+  const quoted = bad.some(b => n(b).length >= 12 && n(answer).includes(n(b).slice(0, 40)));
+  return quoted ? window.t("ledger.fix_short", { fail }) : window.t("ledger.fix", { what: bad.join("; "), fail });
 }
 function lgRemember(ask, acts) {                     // сделанное в этом ходе — для «Раньше в разговоре» следующих ходов
   if (acts.some(x => x.ok)) lgTurns.push({ ts: Date.now(), q: String(ask || ""), acts: acts.filter(x => x.ok) });

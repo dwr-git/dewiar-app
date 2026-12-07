@@ -77,9 +77,38 @@ MONEY_TAIL = re.compile(r"\s*За этот месяц: .*$", re.S)
 DELA_TAIL = re.compile(r"\s*(?:Теперь впереди: .*|Впереди дел нет\.)\s*$", re.S)
 
 
-def confirm(ask, calls, results, said=""):
+# 1.1.53 «Журнал хода» (llm.turnlog): итог говорит программа по данным действия (outcome.Done.say) — без разбора текста.
+# Несколько действий в одной просьбе («поставь будильник на 7 и запиши кофе 6 рублей») — каждое своей фразой; модель зовём,
+# только если в просьбе есть вопрос или «и расскажи / найди / покажи…» — то, на что отвечают словами, а не действием
+INFO_RX = re.compile(r"(?i)\?|(?<![а-яё])(?:и расскажи|и скажи|и найди|и покажи|и открой|и узнай|и посмотри|и проверь|и объясни|"
+                     r"и прочитай|и перескажи|расскажи|объясни|почему|зачем)(?![а-яё])")
+
+
+def confirm_log(ask, calls, results):
+    """llm.turnlog: фразы о сделанном — из данных действий (say). -> фраза или "" (у какого-то действия данных нет,
+    ошибка, или просьба ждёт ещё и слов — говорит модель, как раньше)."""
+    from outcome import say_of
+    ask = str(ask or "").split("\n\nВложения:")[0].strip()
+    if not calls or len(calls) > 4 or len(calls) != len(results or []) or not ask or len(ask.split()) > 40 or INFO_RX.search(ask):
+        return ""
+    out = []
+    for r in results:
+        s = say_of(r)
+        if not s:
+            return ""
+        if s not in out:
+            out.append(s)
+    return " ".join(out)
+
+
+def confirm(ask, calls, results, said="", turnlog=False):
     """Просьба человека, вызовы шага (имя, параметры), результаты -> фраза или "" (звать модель, как раньше).
-    said — что модель уже сказала на этом шаге (до вызова): не повторяем «Ставлю…» второй раз, но и не мешает."""
+    said — что модель уже сказала на этом шаге (до вызова): не повторяем «Ставлю…» второй раз, но и не мешает.
+    turnlog — итог по данным действий (confirm_log); не вышло — прежний разбор текста."""
+    if turnlog:
+        fc = confirm_log(ask, calls, results)
+        if fc:
+            return fc
     ask = str(ask or "").split("\n\nВложения:")[0].strip()
     if not calls or len(calls) > 2 or len(calls) != len(results or []):
         return ""

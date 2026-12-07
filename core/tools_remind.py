@@ -528,9 +528,18 @@ def t_reminder(a, ctx):
     text = _with_link(text, ctx)
     item = ctx["reminders"].add(when, text or "Напоминание", rep, kind)
     from when import guess_note
-    return (f"Напоминание «{item['text']}» поставлено: {human(when)}" + (f", {describe_repeat(rep)}" if rep else "") +
-            f" (id {item['id']}).{moved}" + (_rings_too(ctx) if kind in (None, "", "reminder") else "") + " Подтверди коротко одной фразой."
-            + guess_note({"guessed": a.pop("_guessed", None)}))
+    from outcome import Done, low
+    guessed = a.pop("_guessed", None)
+    # фраза человеку (1.1.53, журнал хода) — из того, что правда поставлено; час без «утра/вечера» — решает модель (guess_note)
+    w_, rp_, what_ = human(when), (f", {describe_repeat(rep)}" if rep else ""), item["text"]
+    say = (f"{what_} — {w_}{rp_}." if what_.lower() in ("будильник", "напоминание", "таймер") else f"Напомню {w_}{rp_}: {low(what_)}.")
+    if moved:
+        say = "Сегодня это время уже прошло — " + (f"первый раз {w_}{rp_}: {low(what_)}." if rep else low(say))
+    return Done(f"Напоминание «{item['text']}» поставлено: {human(when)}" + (f", {describe_repeat(rep)}" if rep else "") +
+                f" (id {item['id']}).{moved}" + (_rings_too(ctx) if kind in (None, "", "reminder") else "") + " Подтверди коротко одной фразой."
+                + guess_note({"guessed": guessed}),
+                cap="dela", op="add", say=None if guessed else say,
+                state={"id": item["id"], "at": item.get("at"), "text": item["text"], "repeat": bool(rep), "kind": kind or "reminder"})
 
 
 def t_schedule_job(a, ctx):
@@ -594,8 +603,12 @@ def t_change_reminder(a, ctx):
         return "Что изменить? Нужен when (время и повтор) или new_text."
     y = rs.update(x["id"], patch)
     from when import guess_note
-    return (f"Изменено: «{y['text']}» — {human(datetime.fromisoformat(y['at']))}" + (f", {describe_repeat(y['repeat'])}" if y.get("repeat") else "")
-            + f" (id {y['id']}). Подтверди коротко." + (guess_note(r) if str(a.get("when") or "").strip() else ""))
+    from outcome import Done
+    gn = guess_note(r) if str(a.get("when") or "").strip() else ""
+    w_ = human(datetime.fromisoformat(y['at'])) + (f", {describe_repeat(y['repeat'])}" if y.get("repeat") else "")
+    return Done(f"Изменено: «{y['text']}» — {w_} (id {y['id']}). Подтверди коротко." + gn,
+                cap="dela", op="move", say=None if gn else f"Перенёс: «{y['text']}» — {w_}.",
+                state={"id": y["id"], "at": y.get("at"), "text": y["text"]})
 
 
 def t_list_reminders(a, ctx):
@@ -617,8 +630,11 @@ def t_cancel_reminder(a, ctx):
     gone = ctx["reminders"].find(q)
     if not gone or not ctx["reminders"].cancel(q):
         return "Не нашёл такого напоминания."
-    return "Отменено: " + "; ".join(f"«{x.get('text') or ''}» ({str(x.get('at') or '')[:16].replace('T', ' ')})" for x in gone[:3]) \
-        + ". Скажи человеку, что именно отменено."
+    from outcome import Done
+    return Done("Отменено: " + "; ".join(f"«{x.get('text') or ''}» ({str(x.get('at') or '')[:16].replace('T', ' ')})" for x in gone[:3])
+                + ". Скажи человеку, что именно отменено.", cap="dela", op="cancel",
+                say="Отменил: " + ", ".join(f"«{x.get('text') or ''}»" for x in gone[:3]) + ".",
+                state={"gone": [x.get("id") for x in gone[:3]]})
 
 
 def _items_arg(v):
@@ -654,7 +670,10 @@ def t_mark_done(a, ctx):
                 gone.append(x)
         if eng is not None and gone:
             eng.emit("done", **dn.public())
-        return (f"Отметка снята: {', '.join('«' + x['title'] + '»' for x in gone)}. Сегодня сделано {dn.stats()['today']}."
+        from outcome import Done
+        return (Done(f"Отметка снята: {', '.join('«' + x['title'] + '»' for x in gone)}. Сегодня сделано {dn.stats()['today']}.",
+                     cap="dela", op="undone", say=f"Снял отметку: {', '.join('«' + x['title'] + '»' for x in gone)}.",
+                     state={"today": dn.stats()["today"]})
                 if gone else "Среди сегодняшних отметок такого нет.")
     # экзамен 1.0.5 (plan_today): «Что у нас по плану?» — модель «закрыла» «Полить цветы» и сказала, что дел нет. Отмечать —
     # только когда человек сам сказал, что сделал; вопрос без «сделал/готово/отметь» и без глагола в прошедшем — не отметка
@@ -683,7 +702,9 @@ def t_mark_done(a, ctx):
     if eng is not None:
         eng.emit("done", **dn.public(), fresh=[{"icon": x[3], "name": x[4], "what": x[5]} for x in r["fresh"]], mile=r["mile"],
                  added=[x["title"] for x in r["items"]])
-    return D.say(r, closed)
+    from outcome import Done
+    return Done(D.say(r, closed), cap="dela", op="done", say=D.said(r),
+                state={"today": (r.get("stats") or {}).get("today"), "streak": (r.get("stats") or {}).get("streak"), "closed": closed})
 
 
 def t_done_report(a, ctx):

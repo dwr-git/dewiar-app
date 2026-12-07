@@ -408,8 +408,18 @@ function outsideCheck(name, a, asked, seen, outside) {
   return "";
 }
 
+/* Итог действия для человека (1.1.53, «Журнал хода» на телефоне — как core/outcome.py): действие, которое может сказать
+   итог само, кладёт фразу сюда; кто звал runTool, забирает её toolSay() (одна фраза — одному вызову). Пусто — итог говорит модель. */
+let TOOL_SAY = "";
+function toolSay() { const s = TOOL_SAY; TOOL_SAY = ""; return s; }
+const CUR_SAY = { BYN: "руб.", RUB: "₽", USD: "$", EUR: "€", UAH: "грн", KZT: "₸", PLN: "zł" };
+function moneySayAmt(n, cur) {
+  const r = Math.round(+n * 100) / 100;
+  return r.toLocaleString("ru-RU", { minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " " + (CUR_SAY[cur] || cur);
+}
 async function runTool(name, a) {
   hUse("pt:" + name);
+  TOOL_SAY = "";
   if (kidsOn() && !kidsTools().has(name)) return "Ошибка: в детском режиме этого нельзя. Скажи по-доброму, что это можно только вместе с мамой или папой.";
   if (HANDS_SET.has(name)) return handsTool(name, a || {});
   a = coerceArgs(name, a);
@@ -642,6 +652,10 @@ async function runTool(name, a) {
         currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "" };
       if (!x.amount) return "Ошибка: нет суммы."; m.push(x); saveMoney(m);
       try { famShareSpend(x); } catch (e) { plog("warn", "семья: " + e.message); }   // общий бюджет: расход — семье
+      { const S_ = window.DewiarSpend, cat = S_ ? S_.show(x.category, x.note) : x.category, d = day && day !== isoLocal(new Date()).slice(0, 10)
+          ? ` за ${+day.slice(8, 10)} ${["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"][+day.slice(5, 7) - 1]}` : "";
+        const what = x.note && x.note.toLowerCase() !== String(cat).toLowerCase() ? `, ${x.note}` : "";
+        TOOL_SAY = gfix(`Записал ${x.kind === "income" ? "доход" : "расход"} ${moneySayAmt(x.amount, x.currency)}${d} — ${String(cat).toLowerCase()}${what}.`); }
       return `Записано: ${x.kind === "income" ? "+" : "−"}${x.amount} ${x.currency}, ${x.category}${day ? ", " + day : ""}.`;
     }
     case "money_report": return moneyReport(a.period || "month").text;
@@ -663,8 +677,13 @@ async function runTool(name, a) {
       ["amount", "currency", "category", "note"].forEach(k => { if (a[k] != null && a[k] !== "") patch[k] = k === "currency" ? String(a[k]).toUpperCase().slice(0, 6) : k === "amount" ? +a[k] : String(a[k]); });
       const what = rows.slice(0, 5).map(moneyLine).join("; ");
       if (!del && !Object.keys(patch).length) return "Ошибка: что поменять — amount, currency, category, note или date?";
-      if (!a.confirmed) return `Спроси пользователя: «${del ? "Удалить" : "Исправить (" + Object.entries(patch).map(([k, v]) => ({ amount: "сумма", currency: "валюта", category: "категория", note: "что", date: "день" })[k] + " → " + v).join(", ") + ")"} ${what}?» Только после «да» вызови money_fix снова с теми же данными и confirmed: true.`;
+      // 1.1.53 (№1375: «я не говорил две штуки» — «Исправить запись…? Подтверди — и внесу»): поправить «что» или категорию —
+      // сразу (это и просили); спрашиваем перед удалением и сменой суммы, валюты или дня (день переносит трату в другой
+      // период — №1314)
+      const risky = del || patch.amount != null || patch.currency != null || patch.date != null;
+      if (!a.confirmed && risky) return `Спроси пользователя: «${del ? "Удалить" : "Исправить (" + Object.entries(patch).map(([k, v]) => ({ amount: "сумма", currency: "валюта", category: "категория", note: "что", date: "день" })[k] + " → " + v).join(", ") + ")"} ${what}?» Только после «да» вызови money_fix снова с теми же данными и confirmed: true.`;
       if (del) saveMoney(m.filter(x => !ids.includes(String(x.id)))); else { rows.forEach(x => Object.assign(x, patch)); saveMoney(m); }
+      if (!del) TOOL_SAY = gfix("Исправил: " + rows.map(x => `${moneySayAmt(x.amount, x.currency)} — ${x.note || String(x.category || "").toLowerCase()}`).join("; ") + ".");
       return del ? `Удалено записей: ${rows.length}.` : "Исправлено: " + rows.map(moneyLine).join("; ") + ".";
     }
     case "month_summary": return monthSummary(a.month);                // «Мой месяц с Лирой» (0.61)

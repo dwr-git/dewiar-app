@@ -459,8 +459,7 @@ def animate(title, code, seconds=6, size="", background="#101218", replace=False
 def photo(title, prompt, size="", replace=False):
     """Картинка «как фото» генератором облака Dewiar (сервер из «Мощностей» с IMAGES=on). Нет генератора — понятная
     ошибка: модель рисует векторную (art_draw)."""
-    url, key = os.environ.get("DEWIAR_CLOUD_URL", ""), os.environ.get("DEWIAR_CLOUD_KEY", "")
-    if not (url and key):
+    if not (os.environ.get("DEWIAR_CLOUD_URL") and os.environ.get("DEWIAR_CLOUD_KEY")):
         raise ValueError("картинки «как фото» рисует облако Dewiar, а оно не подключено — нарисуй векторную картинку (art_draw)")
     prompt = str(prompt or "").strip()
     if len(prompt) < 3:
@@ -468,26 +467,17 @@ def photo(title, prompt, size="", replace=False):
     w, h = size_of(size)
     k = 1024 / max(w, h)
     sz = f"{int(w * k) // 16 * 16}x{int(h * k) // 16 * 16}"
-    import urllib.request
-    import urllib.error
-    req = urllib.request.Request(url + "/images/generations", data=json.dumps({"prompt": prompt, "size": sz}).encode(),
-                                 headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+    import sitecall                                     # путь к облаку — общий с ядром (дома — напрямую; №1377)
     try:
-        with urllib.request.urlopen(req, timeout=300) as r:
-            data = json.loads(r.read().decode())
-    except urllib.error.HTTPError as e:
-        try:
-            msg = json.loads(e.read().decode()).get("error", {}).get("message", "")
-        except ValueError:
-            msg = ""
+        data = sitecall.call("/images/generations", {"prompt": prompt, "size": sz}, timeout=300)
+    except sitecall.SiteError as e:
+        msg = str(e)
         # №502 (03.11: «Нет такого адреса: /images/generations») — сайт Dewiar старше 0.77 или генератор не подключён:
         # не ошибка человеку, а честно — фото пока нет, рисую векторно
         if e.code in (404, 503) or "Нет такого адреса" in msg or "не подключён" in msg:
             raise ValueError("картинки «как фото» на сервере Dewiar пока не включены — скажи об этом одной фразой и сразу "
                              "нарисуй векторную картинку (art_draw) по тому же описанию") from e
-        raise ValueError(msg or f"облако ответило {e.code}") from e
-    except OSError as e:
-        raise ValueError(f"облако не ответило: {e}") from e
+        raise ValueError(msg if e.code else f"облако не ответило: {msg}") from e
     import base64
     png = base64.b64decode(data["data"][0]["b64_json"])
     d = folder()
