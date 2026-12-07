@@ -49,6 +49,9 @@
    "photo_get": {
     "hidden": true
    },
+   "photo_file": {
+    "hidden": true
+   },
    "photo_remove": {
     "hidden": true
    },

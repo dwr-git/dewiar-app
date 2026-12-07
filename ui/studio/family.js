@@ -1,7 +1,8 @@
 /* Студия Dewiar, раздел «Семья» (27.10, по макету «Dewiar — новые режимы», экран Budget): общий бюджет с близкими.
    Ядро: fam_get (+ people — кого можно позвать из «Близких»), fam_invite/fam_accept/fam_leave {pid},
    fam_bill {name, amount, due, payer}, fam_paid {id, paid}, fam_bill_del {id}, fam_remind {id}, fam_limit {v},
-   fam_share {on}; событие «family». Сами траты пишутся как обычно — в «Деньгах» или голосом (money.on_add → family). */
+   fam_share {on}; событие «family». Сами траты пишутся как обычно — в «Деньгах» или голосом (money.on_add → family).
+   С 1.1.52 здесь — кто в семье, лимит, «делиться»; траты семьи — «Платежи» → «Траты» (Я · Семья), общие платежи — «Обязательные». */
 let FM = null;
 const FM_COL = ["#8a9bff", "#ffc978", "#7ee8c8", "#ff9fb8", "#b7a0ff", "#9fd6ff"];
 const FM_MON = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
@@ -26,7 +27,8 @@ function fmRender() {
   const mi = +d.month.slice(5, 7) - 1, lim = +d.limit || 0, base = Math.max(lim, d.total) || 1;
   const by = d.by.filter(v => v.sum > 0 || v.pid === "" || (d.members || []).some(m => m.pid === v.pid && m.st === "joined"));
   const over = lim && d.total > lim;
-  $("#fm-month").innerHTML = `<div class="fm-mh"><div><small>Семья</small><h2>${FM_MONTH[mi]}</h2></div>`
+  const open = (d.bills || []).filter(b => !b.paid_by).length;
+  $("#fm-month").innerHTML = `<div class="fm-mh"><div><small>Вместе за месяц</small><h2>${FM_MONTH[mi]}</h2></div>`
     + (by.length > 1 ? `<div class="fm-stack" title="${escH(by.map(v => v.pid ? v.name : d.me).join(", "))}">${by.map(v => fmAva(v.pid ? v.name : d.me, v.pid)).join("")}</div>` : "") + `</div>`
     + `<div class="fm-total"><b>${fmNum(d.total)} <span>${escH(fmCur())}</span></b>`
     + `<label class="fm-lim">${lim ? (over ? `больше лимита на ${fmNum(d.total - lim)}` : `из ${fmNum(lim)} на месяц`) : "лимит на месяц"}`
@@ -34,7 +36,11 @@ function fmRender() {
     + `<div class="fm-bar${over ? " over" : ""}" role="img" aria-label="${escH(by.map(v => `${v.pid ? v.name : "Я"} ${fmNum(v.sum)}`).join(", ") + (lim && !over ? `, остаток ${fmNum(lim - d.total)}` : ""))}">`
     + by.filter(v => v.sum > 0).map(v => `<i style="width:${(v.sum / base * 100).toFixed(2)}%;background:${fmColor(v.pid)}"></i>`).join("") + `</div>`
     + `<div class="fm-by">${by.map(v => `<div><span><i style="background:${fmColor(v.pid)}"></i>${escH(v.pid ? v.name : "Я")}</span><b>${fmNum(v.sum)}</b></div>`).join("")}</div>`
+    + `<div class="fm-go"><button class="btn small" type="button" id="fm-go-spend">Траты семьи</button>`
+    + `<button class="btn small" type="button" id="fm-go-bills">Общие платежи${(d.bills || []).length ? ` · ${open ? "не оплачено " + open : "всё оплачено"}` : ""}</button></div>`
     + (d.active ? "" : `<p class="fm-note">Пока это только ваши траты. Пригласите близких — справа.</p>`);
+  $("#fm-go-spend").onclick = () => fmToPay("spend");
+  $("#fm-go-bills").onclick = () => fmToPay("month");
   $("#fm-limit").onchange = () => fmCall("fam_limit", { v: +$("#fm-limit").value || 0 }, "Лимит сохранён — у всей семьи");
   // кто в семье
   const st = { invited: "ждём ответа", asked: "приглашает вас", joined: "в семье" };
@@ -50,6 +56,38 @@ function fmRender() {
   $("#fm-inv-note").textContent = (d.people || []).length ? "Приглашение уходит сообщением в «Близких». Когда человек примет — траты и платежи станут общими."
     : "Пригласить можно тех, кто есть в «Близких»: сначала добавьте человека там.";
   $("#fm-share").checked = d.share !== false;
+  fmBills();
+}
+/* «Платежи» → нужная вкладка (траты семьи — с переключателем «Семья») */
+function fmToPay(tab) {
+  if (typeof PY !== "undefined") { PY.tab = tab; if (tab === "spend") { SP.scope = "fam"; SP.data = null; } }
+  const b = $('#p-pay > .ntabs button[data-go="pay"]') || $('nav button[data-p="pay"]'); if (b) b.click();
+  if (typeof pyTabs === "function") { pyTabs(); pyRender(); }
+}
+/* Общие платежи семьи — в «Платежи» → «Обязательные» (1.1.52: «одна функция — одно место»): pyMonth зовёт fmBillsMount(box),
+   блок рисуется, когда в семье кто-то есть или платежи уже были */
+function fmBillsHtml() {
+  return `<div class="fm-card fm-bills glass" id="fm-billcard"><h3>Общие платежи семьи</h3><ul id="fm-bills"></ul>
+    <form class="fm-add" id="fm-add"><input type="text" id="fm-bname" placeholder="Платёж" aria-label="Платёж" maxlength="60">
+      <input type="number" id="fm-bamt" placeholder="Сумма" aria-label="Сумма" step="0.01" min="0"><input type="date" id="fm-bdue" aria-label="Оплатить до">
+      <select id="fm-bpayer" aria-label="Кто платит"></select><button class="btn" type="submit">Добавить</button></form></div>`;
+}
+async function fmBillsMount(box) {
+  if (!FM) { try { FM = await core.call("fam_get"); } catch (e) { return; } }
+  if (!box.isConnected || $("#fm-billcard") || !(FM.active || (FM.bills || []).length)) return;
+  box.insertAdjacentHTML("beforeend", fmBillsHtml());
+  $("#fm-add").onsubmit = (e) => {
+    e.preventDefault();
+    const name = $("#fm-bname").value.trim();
+    if (!name) { toast("Назовите платёж: свет, газ, интернет…", 3000); $("#fm-bname").focus(); return; }
+    fmCall("fam_bill", { name, amount: +$("#fm-bamt").value || 0, due: $("#fm-bdue").value, payer: $("#fm-bpayer").value }, "Платёж добавлен");
+    $("#fm-bname").value = ""; $("#fm-bamt").value = ""; $("#fm-bdue").value = "";
+  };
+  fmBills();
+}
+window.fmBillsMount = fmBillsMount;
+function fmBills() {
+  const d = FM; if (!d || !$("#fm-bills")) return;
   // общие платежи: неоплаченные — сверху, с «Оплачено» и «Напомнить»
   const joinedNames = new Set((d.members || []).filter(m => m.st === "joined").map(m => m.name));
   $("#fm-bills").innerHTML = (d.bills || []).length ? d.bills.map(b => {
@@ -71,15 +109,6 @@ function fmRender() {
   const payers = [d.me].concat([...joinedNames]), cur = $("#fm-bpayer").value;
   $("#fm-bpayer").innerHTML = payers.map(n => `<option>${escH(n)}</option>`).join("");
   if (payers.includes(cur)) $("#fm-bpayer").value = cur;
-  // траты: сегодня, а если сегодня пусто — последние за месяц
-  const list = (d.feed || []).length ? d.feed : (d.recent || []).slice(0, 10);
-  $("#fm-feed").previousElementSibling.textContent = (d.feed || []).length ? "Сегодня" : "Последние траты";
-  $("#fm-feed").innerHTML = list.length ? list.map(x => {
-    const nm = x.who ? x.name : d.me, what = x.note || x.cat || "Расход";
-    const when = x.date === new Date().toISOString().slice(0, 10) ? fmTime(x.ts) : fmDay(x.date);
-    return `<li>${fmAva(nm, x.who || "", "sm")}<div><b>${escH(what[0].toUpperCase() + what.slice(1))}</b>`
-      + `<small>${x.said ? `голосом: «${escH(x.said)}», ` : ""}${escH(x.who ? nm + ", " : "")}${when}</small></div><b class="fm-amt">${fmNum(x.amount)}</b></li>`;
-  }).join("") : `<li class="fm-empty">Скажите «продукты 46,20» или запишите расход в «Деньгах» — он появится здесь.</li>`;
 }
 async function fmCall(cmd, args, ok) {
   try { FM = Object.assign(FM || {}, await core.call(cmd, args)); if (ok) toast(ok, 2500); }
@@ -95,13 +124,6 @@ if ($("#p-family")) {
   $("#fm-invite").onclick = () => $("#fm-pick").value ? fmCall("fam_invite", { pid: $("#fm-pick").value }, "Приглашение отправлено")
     : toast((FM && (FM.people || []).length) ? "Все близкие уже приглашены" : "Сначала добавьте человека в «Близких»", 3500);
   $("#fm-share").onchange = () => fmCall("fam_share", { on: $("#fm-share").checked });
-  $("#fm-add").onsubmit = (e) => {
-    e.preventDefault();
-    const name = $("#fm-bname").value.trim();
-    if (!name) { toast("Назовите платёж: свет, газ, интернет…", 3000); $("#fm-bname").focus(); return; }
-    fmCall("fam_bill", { name, amount: +$("#fm-bamt").value || 0, due: $("#fm-bdue").value, payer: $("#fm-bpayer").value }, "Платёж добавлен");
-    $("#fm-bname").value = ""; $("#fm-bamt").value = ""; $("#fm-bdue").value = "";
-  };
-  core.on("family", (e) => { const people = FM && FM.people; FM = Object.assign({}, e, { people: people || [] }); fmRender(); });
+  core.on("family", (e) => { const people = FM && FM.people; FM = Object.assign({}, e, { people: people || [] }); fmRender(); fmBills(); });
   core.on("hello", () => { if (secSeen("family") || ((S && S.features) || {}).family === true) fmLoad(); });   // точка «позвали в семью» — только у включивших «Семью»
 }

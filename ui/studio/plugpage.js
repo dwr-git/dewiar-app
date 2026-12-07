@@ -6,7 +6,8 @@
    Страница: шапка (значок, что делает, состояние серверов — с причиной и «Перезапустить», ролик) и вкладки:
      • своя страница плагина — ui.html во фрейме-песочнице (sandbox="allow-scripts", без same-origin; CSP без сети) с мостом
        window.dewiar: run(действие, аргументы) — только СВОИ действия плагина, settings()/saveSettings(), open(путь) — только
-       файлы из папок плагина (проверяет ядро), openUrl(адрес) — http(s) в браузере по нажатию, ask(фраза) — в «Чат». Фрейм ушёл со своей страницы — мост молчит;
+       файлы из папок плагина (проверяет ядро), openUrl(адрес) — http(s) в браузере по нажатию, ask(фраза) — в «Чат»,
+       download(data:image/…, имя) — «Сохранить как…» (только картинки). Фрейм ушёл со своей страницы — мост молчит;
        у «Художника» вместо ui.html — его «Рисунки»;
      • «Сделать сейчас» — карточка на каждое действие (форма из inputSchema, человеческие подписи из plugin.json ui.tools),
        «Выполнить» зовёт ядро plugin_run напрямую, без модели; ответ — данными (таблицы, файлы с «Открыть», картинки),
@@ -518,7 +519,7 @@ function plpSrcdoc(html, p) {
   const info = JSON.stringify({ id: p.id, name: p.name, icon: p.icon, color: p.color, artist: withArtist }).replace(/</g, "\\u003c");
   const bridge = `(()=>{let n=0;const w={};addEventListener("message",e=>{if(e.source!==parent)return;const d=e.data||{};if(typeof d.__dwt==="string"){let s=document.getElementById("dw-theme");if(!s){s=document.createElement("style");s.id="dw-theme";document.head.appendChild(s);}s.textContent=d.__dwt;return;}if(!d.__dwr||!w[d.rid])return;const x=w[d.rid];delete w[d.rid];d.ok?x[0](d.result):x[1](new Error(d.error||"ошибка"));});
 const q=(op,args)=>new Promise((ok,no)=>{const rid=++n;w[rid]=[ok,no];parent.postMessage({__dw:1,rid,op,args:args||{}},"*");});
-window.dewiar={plugin:${info},run:(tool,args)=>q("run",{tool,args:args||{}}),settings:()=>q("settings"),saveSettings:(values)=>q("save",{values}),open:(path)=>q("open",{path}),openUrl:(url)=>q("url",{url}),ask:(text)=>q("ask",{text}),toast:(text)=>q("toast",{text}),
+window.dewiar={plugin:${info},run:(tool,args)=>q("run",{tool,args:args||{}}),settings:()=>q("settings"),saveSettings:(values)=>q("save",{values}),open:(path)=>q("open",{path}),openUrl:(url)=>q("url",{url}),ask:(text)=>q("ask",{text}),toast:(text)=>q("toast",{text}),download:(data,name)=>q("download",{data,name}),
 store:{get:(key)=>q("store_get",{key}),set:(key,value)=>q("store_set",{key,value:value===undefined?null:value})},data:(scope)=>q("data",{scope}),theme:(vars)=>q("theme",{vars:vars||null}),readUrl:(url)=>q("read_url",{url})};
 let lh=0;const post=()=>{const h=Math.ceil(document.documentElement.scrollHeight);if(Math.abs(h-lh)>2){lh=h;parent.postMessage({__dw:1,op:"height",h},"*");}};
 try{new ResizeObserver(post).observe(document.documentElement);}catch(e){setInterval(post,500);}addEventListener("load",post);})();`;
@@ -615,6 +616,16 @@ window.addEventListener("message", async (e) => {
       const u = String(a.url || ""); if (!/^https?:\/\/[^\s"'<>]+$/.test(u) || u.length > 2000) throw new Error("это не адрес страницы");
       if (!await plpGesture(`Страница плагина «${PLP.page.plugin.name}» хочет открыть в браузере:\n${u.slice(0, 200)}`, "Открыть")) throw new Error("человек не разрешил");
       if (typeof openExt === "function") openExt(u); else window.open(u, "_blank", "noopener"); return reply(true, true);
+    }
+    if (d.op === "download") {                                      // «Скачать» картинку (1.1.52, «Рисунки»): окно «Сохранить как…» — человек выбирает сам
+      const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(String(a.data || ""));
+      if (!m || m[2].length > 60e6) throw new Error("скачать можно только картинку");
+      const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" }[m[1]];
+      const name = (String(a.name || "").replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[\\/:*?"<>|\x00-\x1f]+/g, " ").trim().slice(0, 80) || "картинка") + "." + ext;
+      const api = window.api && window.api();
+      if (api && api.save_file_b64) { const w = await api.save_file_b64(m[2], name); if (w) toast("Сохранено: " + w); return reply(true, w || ""); }
+      const l = document.createElement("a"); l.href = String(a.data); l.download = name; document.body.appendChild(l); l.click(); l.remove();
+      return reply(true, name);
     }
     if (d.op === "toast") { toast(String(a.text || "").slice(0, 160)); return reply(true, true); }
     if (d.op === "store_get") return reply(true, (await core.call("plugin_store", { id: pid, op: "get", key: a.key == null ? "" : String(a.key) })).value ?? null);

@@ -14,6 +14,7 @@ cp "$ROOT/ui/assets/taskorb.js" "$W/taskorb.js"            # орбита иду
 cp "$ROOT/ui/assets/ansmap.js" "$W/ansmap.js"   # схема ответа в кружке (как у виджета)
 mkdir -p "$W/holo" && cp "$ROOT/ui/assets/holo/morph-core.js" "$ROOT/ui/assets/holo/lib.js" "$W/holo/"   # движок и библиотека — грузятся, только когда есть что показать
 cp "$ROOT/ui/assets/skins.css" "$ROOT/ui/assets/skins.js" "$W/"     # темы оформления — те же, что у виджета
+cp "$ROOT/ui/assets/spend.js" "$W/"                       # «Траты»: значки, цвета и категории — те же, что в студии (1.1.52)
 cp "$ROOT/ui/assets/privacy.js" "$W/"                    # «Ваши данные» — тот же текст, что в студии
 cp "$ROOT/ui/assets/secretpage.js" "$W/"                 # «Сейф»: секретная страница для чтения — тот же код, что в студии
 cp "$ROOT/ui/assets/closecrypto.js" "$W/"                # «Близкие»: шифрование — то же, что у компьютера (core/closecrypto.py)

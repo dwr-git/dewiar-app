@@ -298,6 +298,16 @@ def get(path):
         return item(f, im.convert("RGB"), meta)
 
 
+def original(path):
+    """Файл целиком, как лежит на диске (1.1.52, владелец 07.12: «не хватает иконки „Скачать“»): обложка — ровно своего
+    размера (2560×1440 и т. п.), а не уменьшенная для показа копия."""
+    root = folder().resolve()
+    f = (Path(os.environ.get("DEWIAR_WORKSPACE") or Path.home() / "Dewiar") / str(path or "")).resolve()
+    if not f.is_relative_to(root) or f.suffix.lower() != ".png" or not f.is_file():
+        raise ValueError("такой картинки в «Рисунки/Фото» нет")
+    return {"data": "data:image/png;base64," + base64.b64encode(f.read_bytes()).decode("ascii"), "name": f.name}
+
+
 def remove(path):
     root = folder().resolve()
     f = (Path(os.environ.get("DEWIAR_WORKSPACE") or Path.home() / "Dewiar") / str(path or "")).resolve()
@@ -331,6 +341,8 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer"}}}},
     {"name": "photo_get", "description": "Одна картинка «Рисунков» целиком.", "annotations": dict(RO, title="Картинка"), "_meta": PAGE,
      "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
+    {"name": "photo_file", "description": "Файл картинки «Рисунков» целиком — для «Скачать».", "annotations": dict(RO, title="Файл"), "_meta": PAGE,
+     "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
     {"name": "photo_remove", "description": "Убрать картинку из «Рисунки/Фото».", "annotations": {"title": "Убрать"}, "_meta": PAGE,
      "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
 ]
@@ -352,6 +364,8 @@ def run(name, a):
         return history(a.get("limit") or 24)
     if name == "photo_get":
         return get(a.get("path"))
+    if name == "photo_file":
+        return original(a.get("path"))
     if name == "photo_remove":
         return remove(a.get("path"))
     raise ValueError("нет такого действия")

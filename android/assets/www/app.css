@@ -2345,3 +2345,74 @@ body.light .blg-del { color: #c23a5a; }
 .plook .plg button.on { color: var(--ink); } .plook .plg button.on img { box-shadow: 0 0 0 2px var(--bg, #111), 0 0 0 3.5px var(--ink); }
 /* «Выполнено» в правке напоминания (07.12) — во всю ширину, над «Сохранить» */
 #rem-body .rmdone { width: 100%; margin: 4px 0 2px; color: var(--good, #3DDC97); }
+/* «Мой день» → «Деньги» = «Траты» (1.1.52): как в студии → «Платежи», под малый экран — плитки в две колонки */
+.spp { --ser-1: #5b9cf0; --ser-2: #ef7a4c; --ser-3: #2fc08a; --ser-4: #e8a521; --ser-5: #ec6fa0; --ser-6: #45b357; --ser-7: #9d93f2; --ser-8: #f07a7a;
+  display: flex; flex-direction: column; gap: 12px; }
+body.light .spp { --ser-1: #2a78d6; --ser-2: #e0602d; --ser-3: #179a6b; --ser-4: #c98a00; --ser-5: #d9578a; --ser-6: #178a2e; --ser-7: #6250d6; --ser-8: #d43f3f; }
+@property --sp-p { syntax: "<number>"; inherits: false; initial-value: 0; }
+/* период (владелец 07.12: «„День Неделя Месяц“ чуть нечёткий — чётче и структурнее»): одна плашка — сверху выбор, под ним
+   стрелки и сам период с точными датами; выбранный — светлая «клавиша» с тенью на утопленной дорожке */
+.spp-period { --trk: rgba(0,0,0,.22); --seg: rgba(255,255,255,.16); --seg-sh: 0 1px 2px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.12);
+  display: grid; gap: 2px; padding: 4px; border-radius: 20px; background: var(--frost); border: 1px solid rgba(255,255,255,.07); }
+body.light .spp-period { --trk: rgba(40,50,90,.08); --seg: #fff; --seg-sh: 0 1px 3px rgba(30,40,80,.16), 0 0 0 .5px rgba(30,40,80,.08); border-color: rgba(40,50,90,.08); }
+.spp-per { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; border-radius: 16px; background: var(--trk);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.12); }
+.spp-per button { height: 36px; border: 0; background: none; color: var(--muted); font: 600 14px/1 "Manrope", sans-serif; border-radius: 13px;
+  transition: background .18s, color .18s, box-shadow .18s; }
+.spp-per button.on { background: var(--seg); color: var(--ink); font-weight: 750; box-shadow: var(--seg-sh); }
+.spp-nav { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; padding: 4px 2px 2px; }
+.spp-nav .ib { width: 40px; height: 40px; } .spp-nav .ib svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.spp-nav .ib:disabled { opacity: .25; }
+.spp-when { text-align: center; min-width: 0; line-height: 1.2; } .spp-when b { display: block; font-size: 16px; font-weight: 750; }
+.spp-when small { display: block; margin-top: 2px; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.spp-hero { display: flex; flex-direction: column; gap: 3px; padding: 2px 2px 0; }
+.spp-hero small { color: var(--dim); font-size: 12.5px; }
+.spp-hero > b { font: 700 30px/1.15 "Unbounded", "Manrope", sans-serif; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.spp-hero span { color: var(--muted); font-size: 13px; } .spp-hero span i { font-style: normal; color: var(--good); font-weight: 700; }
+.spp-hero em { font-style: normal; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+.spp-hero em.up { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.spp-hero em.down { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+.spp .sp-days { height: 64px; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; align-items: end; }
+.spp .sp-day { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; }
+.spp .sp-day i { width: min(100%, 22px); border-radius: 4px 4px 1px 1px; background: color-mix(in srgb, var(--bad) 55%, transparent); }
+.spp .sp-day.now i { background: var(--bad); } .spp .sp-day.ahead i { background: var(--frost); }
+.spp .sp-day small { height: 11px; font-size: 10px; color: var(--dim); white-space: nowrap; }
+.spp .sp-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.spp .sp-tile { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-areas: "ic pct" "nm nm" "sm sm" "ct ct"; align-items: center;
+  row-gap: 2px; padding: 12px 13px 11px; border-radius: 18px; text-align: left; color: var(--ink); font: inherit; min-width: 0;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c) 16%, transparent), color-mix(in srgb, var(--c) 5%, transparent) 70%);
+  border: 1px solid color-mix(in srgb, var(--c) 24%, transparent); transition: transform .15s; }
+.spp .sp-tile:active { transform: scale(.97); }
+.spp .sp-tile.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+.spp .sp-tiles:has(.sp-tile.on) .sp-tile:not(.on) { opacity: .55; }
+.spp .sp-ic { grid-area: ic; position: relative; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 6px;
+  background: color-mix(in srgb, var(--c) 16%, transparent); --sp-p: var(--p, 0); animation: spp-ring .9s cubic-bezier(.2,.8,.2,1) both; }
+.spp .sp-ic::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(var(--c) calc(var(--sp-p) * 1%), color-mix(in srgb, var(--c) 18%, transparent) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px)); }
+@keyframes spp-ring { from { --sp-p: 0; } }
+.spp .sp-ic svg, .spp .sp-oi svg { width: 22px; height: 22px; fill: none; stroke: var(--c); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.spp .sp-pct { grid-area: pct; justify-self: end; align-self: start; font: 700 19px/1 "Unbounded", "Manrope", sans-serif; color: var(--c); }
+.spp .sp-pct small { font-size: 11px; opacity: .8; }
+.spp .sp-tile b { grid-area: nm; font-size: 13.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spp .sp-tile em { grid-area: sm; font-style: normal; font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.spp .sp-tile > small { grid-area: ct; color: var(--dim); font-size: 11.5px; }
+.spp-k { color: var(--muted); font-size: 13px; font-weight: 650; margin: 4px 2px -4px; } .spp-k .lnk { border: 0; background: none; color: var(--accent); font: inherit; padding: 0 4px; }
+.spp-it .sp-oi { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 16%, transparent); }
+.spp-it .sp-oi svg { width: 18px; height: 18px; }
+.spp-it .bd { flex: 1; min-width: 0; } .spp-it .bd b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spp-am { color: #FF8FA8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .spp .sp-ic { animation: none; } }
+
+
+/* «Мой день»: разделы значками (1.1.52, владелец 07.12: «„Дела, Заметки, Деньги, Сделанное“ — иконками, свободнее»):
+   у выбранного — значок и имя, у остальных — только значок; имя остаётся для чтения с экрана (aria-label) */
+.tabs.tabs-ic { gap: 8px; }
+.tabs.tabs-ic button { flex: 0 0 52px; height: 46px; padding: 0; display: inline-flex; align-items: center; justify-content: center; gap: 0;
+  border-radius: 16px; overflow: hidden; white-space: nowrap; transition: flex-basis .28s cubic-bezier(.2,.8,.2,1), background .2s, color .2s; }
+.tabs.tabs-ic button svg { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* скрытое имя не занимает места (и зазора) — значок ровно по центру (владелец 07.12: «чуть левее центра») */
+.tabs.tabs-ic button span { max-width: 0; opacity: 0; margin-left: 0; font-weight: 650; transition: max-width .28s cubic-bezier(.2,.8,.2,1), opacity .2s, margin-left .28s; }
+.tabs.tabs-ic button.on { flex: 1 1 auto; padding: 0 16px; }
+.tabs.tabs-ic button.on span { max-width: 140px; opacity: 1; margin-left: 8px; }
+@media (prefers-reduced-motion: reduce) { .tabs.tabs-ic button, .tabs.tabs-ic button span { transition: none; } }

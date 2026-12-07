@@ -224,16 +224,24 @@ with sync_playwright() as p:
         ok(pg.is_visible('#p-pay > .ntabs button[data-go="family"]'), f"{w}: «Семья» — вкладкой «Платежей» (включена в «Возможностях»)")
         pg.click('#p-pay > .ntabs button[data-go="family"]'); time.sleep(1.2)
         t = pg.inner_text("#p-family").replace("\u00a0", " ").replace("\u202f", " ")
-        ok("1 510" in t and "из 2 500 на месяц" in t and "Анна" in t and "приглашает вас" in t and "Газ" in t and "Напомнить" in t,
-           f"{w}: итог, лимит, люди, платежи: {t[:240]!r}")
-        ok(pg.locator("#fm-month .fm-bar i").count() == 2 and "голосом: «продукты шестьсот девяносто»" in t, f"{w}: полоса по людям и лента с голосовой фразой")
+        ok("1 510" in t and "из 2 500 на месяц" in t and "Анна" in t and "приглашает вас" in t,
+           f"{w}: итог, лимит, люди: {t[:240]!r}")
+        # 1.1.52 (владелец 07.12: «органично, продуманно и чётко»): траты семьи — в «Тратах», общие платежи — в «Обязательных»
+        ok(pg.locator("#fm-month .fm-bar i").count() == 2 and "Газ" not in t and "#fm-feed" not in pg.content(), f"{w}: полоса по людям; платежей и ленты здесь больше нет")
         sw = pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         ok(sw <= 0, f"{w}: без горизонтальной прокрутки ({sw})")
         if os.environ.get("DEWIAR_SHOTS"):
             pg.screenshot(path=os.environ["DEWIAR_SHOTS"] + f"/family-{w}.png", full_page=True)
+        pg.click("#fm-go-bills"); time.sleep(1.2)
+        if os.environ.get("DEWIAR_SHOTS"):
+            pg.screenshot(path=os.environ["DEWIAR_SHOTS"] + f"/family-bills-{w}.png", full_page=True)
+        tb = pg.inner_text("#py-body") if pg.is_visible("#py-body") else ""
+        ok(pg.evaluate("document.querySelector('#p-pay').classList.contains('cur')") and "Общие платежи семьи" in tb and "Газ" in tb and "Напомнить" in tb,
+           f"{w}: «Общие платежи» — в «Платежи» → «Обязательные»: {tb[-200:]!r}")
         if w == 1400:
             pg.click('#fm-bills [data-paid="b1"]'); time.sleep(1)
             ok("оплатил(а)" in pg.inner_text("#fm-bills"), "«Оплачено» — сразу видно в списке")
+            pg.click('#p-pay > .ntabs button[data-go="family"]'); time.sleep(1)
             pg.fill("#fm-limit", "1000"); pg.dispatch_event("#fm-limit", "change"); time.sleep(1)
             ok("больше лимита на 510" in pg.inner_text("#fm-month") and pg.evaluate("document.querySelector('.fm-bar').classList.contains('over')"),
                "лимит меньше трат — «больше лимита на …» и красная обводка")

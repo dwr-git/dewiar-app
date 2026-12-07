@@ -546,15 +546,62 @@ function renderDay() {
     wireTasks(box, renderDay);
     $$("[data-open]", box).forEach(b => b.onclick = () => openApp(b.dataset.open));
     $$(".x", box).forEach(b => b.onclick = () => { fileSave("app-" + b.dataset.id + ".html", ""); fileSave("apps.json", JSON.stringify(apps().filter(x => x.id !== b.dataset.id))); renderDay(); });
-  } else {
-    const r = moneyReport("month"), c = r.by[CUR] || Object.values(r.by)[0] || { inc: 0, exp: 0 }, cur = r.by[CUR] ? CUR : (Object.keys(r.by)[0] || CUR);
-    const items = money().slice(-30).reverse();
-    box.innerHTML = `<div class="sum"><div><b style="color:var(--good)">${+c.inc.toFixed(2)}</b><small>доходы</small></div><div><b style="color:#FF8FA8">${+c.exp.toFixed(2)}</b><small>расходы</small></div><div><b>${+(c.inc - c.exp).toFixed(2)}</b><small>остаток, ${cur}</small></div></div>`
-      + payHtml() + (payRows().length && items.length ? `<div class="bugh">Записи</div>` : "")
-      + (items.length ? items.map(x => `<div class="it"><div class="tm" style="color:${x.kind === "income" ? "var(--good)" : "#FF8FA8"};font-size:15px">${x.kind === "income" ? "+" : "−"}${x.amount}</div><div class="bd"><b>${esc(x.note || x.category)}</b><small>${esc(x.category)} · ${esc(x.date)} · ${esc(x.currency)}</small></div><button class="x" data-id="${esc(x.id)}">${X_SVG}</button></div>`).join("")
-      : `<div class="empty">Записей нет.<br>Скажите: «купил кофе за восемь пятьдесят».</div>`);
-    $$(".x", box).forEach(b => b.onclick = () => { saveMoney(money().filter(x => x.id !== b.dataset.id)); try { famDelSpend(b.dataset.id); } catch (e) { } renderDay(); });
+  } else spendPhone(box);
+}
+
+/* «Мой день» → «Деньги» = «Траты», как в студии → «Платежи» (1.1.52, владелец 07.12: «как этот раздел будет выглядеть на
+   телефоне, насколько удобно на малом экране»): день / неделя / месяц со стрелками, итог и сравнение с прошлым таким же
+   периодом, по дням столбиками, категории — плитками в две колонки (значок с кольцом доли, процент, сумма); нажали плитку —
+   ниже её траты. Значки, цвета и «Еда» → «Продукты» / «Кафе и рестораны» — общие с компьютером (ui/assets/spend.js).
+   Доходы — строкой под итогом; платежи с компьютера — ниже, как были. */
+const SPP = { per: "month", off: 0, cat: "" };
+function spendPhone(box) {
+  const S_ = window.DewiarSpend; if (!S_) { box.innerHTML = '<div class="empty">Траты не открылись — обновите приложение.</div>'; return; }
+  const [a, b] = S_.range(SPP.per, SPP.off), [pa, pb] = S_.range(SPP.per, SPP.off - 1), A = S_.iso(a), B = S_.iso(b), PA = S_.iso(pa), PB = S_.iso(pb);
+  const all = money(), inP = (x, f, t) => String(x.date || "") >= f && String(x.date || "") <= t;
+  const mine = all.filter(x => x.currency === CUR || !x.currency);
+  const ex = mine.filter(x => x.kind !== "income" && inP(x, A, B)).map(x => Object.assign({}, x, { cat: S_.show(x.category, x.note) }));
+  const inc = mine.filter(x => x.kind === "income" && inP(x, A, B)).reduce((s_, x) => s_ + x.amount, 0);
+  const prev = mine.filter(x => x.kind !== "income" && inP(x, PA, PB)).reduce((s_, x) => s_ + x.amount, 0);
+  const other = all.filter(x => x.currency && x.currency !== CUR && x.kind !== "income" && inP(x, A, B));
+  const tot = ex.reduce((s_, x) => s_ + x.amount, 0), m2 = (v) => { const r = Math.round(v * 100) / 100; return r.toLocaleString("ru-RU", { minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " " + CUR; };
+  const by = new Map(); ex.forEach(x => { const e = by.get(x.cat) || { name: x.cat, sum: 0, n: 0 }; e.sum += x.amount; e.n++; by.set(x.cat, e); });
+  const cats = [...by.values()].sort((p, q) => q.sum - p.sum); if (SPP.cat && !by.has(SPP.cat)) SPP.cat = "";
+  const diff = prev ? Math.round(100 * (tot - prev) / prev) : null;
+  let bars = "";
+  if (SPP.per !== "day") {
+    const n = Math.round((b - a) / 864e5) + 1, v = Array(n).fill(0), today = S_.iso(new Date());
+    ex.forEach(x => { const i = Math.round((new Date(x.date + "T12:00") - a) / 864e5); if (i >= 0 && i < n) v[i] += x.amount; });
+    const mx = Math.max(1, ...v), WD = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
+    bars = `<div class="sp-days" style="--n:${n}">${v.map((x, i) => { const d = new Date(a); d.setDate(d.getDate() + i); const iso = S_.iso(d);
+      return `<div class="sp-day${iso === today ? " now" : iso > today ? " ahead" : ""}"><i style="height:${x ? Math.max(6, 100 * x / mx) : 2}%"></i><small>${SPP.per === "week" ? WD[i] : (i + 1) % 10 === 0 || i === 0 ? d.getDate() : ""}</small></div>`; }).join("")}</div>`;
   }
+  const ops = (SPP.cat ? ex.filter(x => x.cat === SPP.cat) : ex).slice().sort((p, q) => String(q.date).localeCompare(String(p.date)) || (q.ts || 0) - (p.ts || 0));
+  box.innerHTML = `<div class="spp">
+    <div class="spp-period"><div class="spp-per" role="tablist" aria-label="Период">${[["day", "День"], ["week", "Неделя"], ["month", "Месяц"]].map(([k, t]) => `<button data-per="${k}" class="${SPP.per === k ? "on" : ""}" role="tab" aria-selected="${SPP.per === k}">${t}</button>`).join("")}</div>
+      <div class="spp-nav"><button class="ib" id="spp-prev" aria-label="Раньше"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+        <div class="spp-when"><b>${S_.title(SPP.per, SPP.off, a, b)}</b>${(() => { const t = S_.title(SPP.per, SPP.off, a, b), u = S_.sub(SPP.per, SPP.off, a, b); return u !== t ? `<small>${u}</small>` : ""; })()}</div>
+        <button class="ib" id="spp-next" aria-label="Позже" ${SPP.off >= 0 ? "disabled" : ""}><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></div></div>
+    <div class="spp-hero"><small>Потрачено</small><b>${m2(tot)}</b>
+      <span>${[diff == null ? "" : `<em class="${diff > 0 ? "up" : "down"}">${diff > 0 ? "▲" : "▼"} ${Math.abs(diff)}%</em> к ${{ day: "вчерашнему", week: "прошлой неделе", month: "прошлому месяцу" }[SPP.per]}`,
+        inc ? `доходы <i>+${m2(inc)}</i>` : ""].filter(Boolean).join(" · ")}</span>
+      ${other.length ? `<small>ещё ${other.map(x => x.amount + " " + x.currency).join(", ")} — в другой валюте</small>` : ""}</div>
+    ${bars}
+    ${cats.length ? `<div class="sp-tiles">${cats.map(c => { const p = tot ? Math.round(100 * c.sum / tot) : 0;
+      return `<button class="sp-tile${SPP.cat === c.name ? " on" : ""}" data-cat="${esc(c.name)}" style="--c: var(--ser-${S_.hue(c.name)}); --p:${Math.max(2, p)}">
+        <span class="sp-ic">${S_.icon(c.name)}</span><span class="sp-pct">${p}<small>%</small></span><b>${esc(c.name)}</b><em>${m2(c.sum)}</em>
+        <small>${c.n} ${S_.plural(c.n, "покупка", "покупки", "покупок")}</small></button>`; }).join("")}</div>`
+      : `<div class="empty">${SPP.off === 0 ? "Трат пока нет" : "Трат не было"}.<br>Скажите: «купил кофе за восемь пятьдесят».</div>`}
+    ${ops.length ? `<div class="spp-k">${SPP.cat ? esc(SPP.cat) + " · " : ""}${ops.length} ${S_.plural(ops.length, "запись", "записи", "записей")}${SPP.cat ? ' <button class="lnk" id="spp-all">все</button>' : ""}</div>`
+      + ops.slice(0, 60).map(x => `<div class="it spp-it"><span class="sp-oi" style="--c: var(--ser-${S_.hue(x.cat)})">${S_.icon(x.cat)}</span><div class="bd"><b>${esc(x.note || x.cat)}</b><small>${esc(String(x.date).slice(8, 10) + "." + String(x.date).slice(5, 7))}${x.note ? " · " + esc(x.cat) : ""}</small></div><b class="spp-am">−${m2(x.amount)}</b><button class="x" data-id="${esc(x.id)}" aria-label="Удалить">×</button></div>`).join("") : ""}
+    ${payHtml()}
+  </div>`;
+  $$(".spp-per button", box).forEach(x => x.onclick = () => { SPP.per = x.dataset.per; SPP.off = 0; SPP.cat = ""; renderDay(); });
+  $("#spp-prev").onclick = () => { SPP.off--; renderDay(); };
+  $("#spp-next").onclick = () => { if (SPP.off < 0) { SPP.off++; renderDay(); } };
+  $$(".sp-tile", box).forEach(x => x.onclick = () => { SPP.cat = SPP.cat === x.dataset.cat ? "" : x.dataset.cat; renderDay(); });
+  const al = $("#spp-all"); if (al) al.onclick = () => { SPP.cat = ""; renderDay(); };
+  $$(".x", box).forEach(b_ => b_.onclick = () => { saveMoney(money().filter(x => x.id !== b_.dataset.id)); try { famDelSpend(b_.dataset.id); } catch (e) { } renderDay(); });
 }
 
 /* ---------- дела: «сделано» и достижения (отзыв 13.10: «геймификация — выполнил 3 дела, значки и достижения, в конце дня

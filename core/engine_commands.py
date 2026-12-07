@@ -163,6 +163,10 @@ class CommandsMixin(WorkCommands, SyncCommands, ServicesCommands, AccountCommand
                 except Exception:  # noqa: BLE001 — «Близкие» без входа или без связи: список пуст
                     pass
                 return dict(F.public(a.get("month")), people=people)
+            if cmd == "fam_spend":                         # «Платежи» → «Траты» → «Семья» (1.1.52): траты всех за период
+                return {"active": F.active(), "items": F.entries(a.get("from") or None, a.get("to") or None),
+                        "members": [{"pid": "", "name": F._me()}] + [{"pid": p, "name": F.st["members"][p].get("name", "")} for p in F.joined()],
+                        "limit": F.st["limit"].get("v", 0)}
             if cmd == "fam_invite":
                 return F.invite(str(a.get("pid") or ""))
             if cmd == "fam_accept":

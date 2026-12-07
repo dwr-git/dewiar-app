@@ -284,6 +284,28 @@ CAT_SYNONYMS = {
 }
 
 
+# 1.1.52 (владелец 07.12: «„Еда“ как будто должна соотноситься с продуктами»; на экране «Еда», «Питание», «Кофе» рядом с
+# «Продукты» и «Кафе и рестораны»): одна категория — одно имя. Что модель назвала едой вообще, решает запись: столовая, кофе,
+# обед — «Кафе и рестораны», иначе — «Продукты» (магазин, домой). Данные не переписываем: так показываем и считаем
+CAFE_NOTE = re.compile(r"кофе|кафе|ресторан|столов|обед|ужин|завтрак|перекус|пицц|суши|бургер|шаурм|доставк|бар\b|кофейн|фастфуд|макдон|kfc", re.I)
+FOOD_WORDS = ("еда", "питание", "пища", "продукты и еда", "еда и напитки", "напитки")
+CAFE_WORDS = ("кофе", "кофейня", "столовая", "обед", "обеды", "ужин", "завтрак", "питание вне дома", "фастфуд", "перекус", "доставка еды")
+
+
+def show_category(category, kind="expense", note=""):
+    """Категория для показа и итогов: синонимы — к одному имени (canon_category), «Еда»/«Питание» — по записи:
+    столовая и кофе — «Кафе и рестораны», остальное — «Продукты»."""
+    c = canon_category(category, kind)
+    if kind != "expense":
+        return c or "Другое"
+    low = c.lower().replace("ё", "е")
+    if low in CAFE_WORDS:
+        return "Кафе и рестораны"
+    if low in FOOD_WORDS:
+        return "Кафе и рестораны" if CAFE_NOTE.search(note or "") else "Продукты"
+    return c or "Другое"
+
+
 def canon_category(category, kind="expense"):
     """Категория, которую назвала модель («Кафе», «рестораны»), — к своей из списка («Кафе и рестораны»): иначе одна и та
     же трата лежит в двух категориях и «сколько на кафе?» считает половину (экзамен ПК 0.81.1: 890 вместо 2140).
@@ -655,6 +677,7 @@ class Money:
             self.rates.fresh()
         for x in self.list(start, end):
             y = dict(x)
+            y["cat"] = show_category(x.get("category"), x.get("kind"), x.get("note"))      # для показа (1.1.52)
             c, v, conv, exact = self._in_base(x, base)
             if conv:
                 y.update(in_base=v, base=base, approx=not exact)
@@ -681,7 +704,7 @@ class Money:
                 approx = approx or not exact
             k = (x["kind"], c)
             tot[k] = tot.get(k, 0) + v
-            ck = (x["kind"], c, x["category"])
+            ck = (x["kind"], c, show_category(x["category"], x["kind"], x.get("note")))
             cats[ck] = cats.get(ck, 0) + v
         curs = sorted({c for _, c in tot}, key=lambda c: (c != base, c)) or [base]
         by_cur = []

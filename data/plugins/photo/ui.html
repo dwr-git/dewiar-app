@@ -28,9 +28,9 @@
 .drop .empty{border-radius:18px;cursor:pointer;background:rgba(255,255,255,.05);transition:background .2s}
 .drop .empty:hover{background:rgba(255,255,255,.08)}
 .drop.over{background:linear-gradient(160deg,rgba(124,140,255,.22),rgba(176,124,255,.12))}
-.busy{position:absolute;inset:0;background:rgba(10,10,20,.45);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;font-weight:600}
+.busy{position:absolute;inset:0;z-index:5;background:rgba(10,10,20,.45);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#fff;font-weight:600}
 .busy .spin{width:26px;height:26px;border-width:3px}
-.tools{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none}
+.tools{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none;z-index:3}
 .tools>*{pointer-events:auto}
 .tb{border:0;border-radius:12px;padding:7px 12px;font-size:12.5px;cursor:pointer;background:rgba(15,16,26,.5);color:#fff;backdrop-filter:blur(12px);box-shadow:0 6px 18px rgba(0,0,0,.25)}
 .tb.on{background:var(--brand)}
@@ -87,6 +87,27 @@
 .safe{position:absolute;border:1.5px dashed rgba(255,255,255,.8);border-radius:6px;pointer-events:none;box-shadow:0 0 0 9999px rgba(6,8,18,.32)}
 .safe.round{border-radius:50%}
 .safe span{position:absolute;left:8px;top:6px;font-size:11px;color:#fff;background:rgba(6,8,18,.55);padding:1px 7px;border-radius:7px;white-space:nowrap}
+/* картинка на сцене (владелец 07.12: «„Нарисовать новую“ нашёл с трудом — искал, наведя на картинку; там же — „Скачать“»):
+   при наведении — круглые кнопки в правом верхнем углу; на сенсорном экране — всегда */
+.sacts{position:absolute;top:12px;right:12px;display:flex;gap:6px;opacity:0;transform:translateY(-3px);transition:opacity .18s,transform .18s;z-index:3}
+.stage:hover .sacts,.sacts:focus-within{opacity:1;transform:none}
+@media(hover:none){.sacts{opacity:1;transform:none}}
+.sacts button{width:36px;height:36px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;cursor:pointer;color:#fff;
+  background:rgba(15,16,26,.55);backdrop-filter:blur(10px);box-shadow:0 6px 18px rgba(0,0,0,.25);transition:background .15s,transform .15s}
+.sacts button:hover{background:rgba(15,16,26,.85);transform:translateY(-1px)}
+.sacts button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.sacts svg,.cmp-knob svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+/* «до / после» (владелец 07.12: «как у крутых сервисов — половина старая, половина новая, разделитель двигаешь»): слева от
+   черты — что было, справа — что стало; черту тянут мышью или пальцем, стрелками — с клавиатуры */
+.cmp{position:absolute;inset:0;--x:50%;cursor:ew-resize;touch-action:none;z-index:2}
+.cmp>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;clip-path:inset(0 calc(100% - var(--x)) 0 0);pointer-events:none}
+.cmp-line{position:absolute;top:0;bottom:0;left:var(--x);width:2px;margin-left:-1px;background:rgba(255,255,255,.95);box-shadow:0 0 0 1px rgba(0,0,0,.12),0 0 14px rgba(0,0,0,.35);pointer-events:none}
+.cmp-knob{position:absolute;top:50%;left:var(--x);width:38px;height:38px;margin:-19px 0 0 -19px;border:0;padding:0;border-radius:50%;background:#fff;color:#1d2033;
+  display:grid;place-items:center;cursor:ew-resize;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.cmp-knob:focus-visible{outline:3px solid var(--accent,#8b8cf7);outline-offset:2px}
+.cmp em{position:absolute;top:14px;font-style:normal;font-size:12px;font-weight:600;padding:3px 9px;border-radius:9px;background:rgba(15,16,26,.55);color:#fff;
+  backdrop-filter:blur(8px);pointer-events:none;white-space:nowrap}
+.cmp .cmp-l{right:calc(100% - var(--x) + 10px)}.cmp .cmp-r{left:calc(var(--x) + 10px)}
 
 </style></head>
 <body>
@@ -100,12 +121,19 @@
       <div class="empty" id="empty"><b>Здесь появится картинка</b>Опишите её справа — или выберите готовую внизу.</div>
       <img id="pic" class="hide" alt="">
       <canvas id="paint" class="hide"></canvas>
+      <div class="cmp hide" id="cmp"><img id="cmp-b" alt="Что было"><div class="cmp-line"></div>
+        <button class="cmp-knob" id="cmp-k" role="slider" aria-label="До и после" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><svg viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></button>
+        <em class="cmp-l">До</em><em class="cmp-r">После</em></div>
       <div class="safe hide" id="safe"><span>видно везде</span></div>
+      <div class="sacts hide" id="sacts">
+        <button id="s-dl" title="Скачать" aria-label="Скачать"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5"/><path d="M5 19.5h14"/></svg></button>
+        <button id="s-new" title="Нарисовать новую — чистый лист" aria-label="Нарисовать новую"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
       <div class="tools hide" id="tools">
         <button class="tb" id="t-brush" title="Отметьте кистью, где менять — остальное останется как было">Кисть</button>
         <input type="range" id="t-size" min="8" max="120" value="40" title="Размер кисти" class="hide">
         <button class="tb hide" id="t-clear">Стереть отметки</button>
-        <button class="tb hide" id="t-before" title="Удерживайте — покажу, что было">До</button>
+        <button class="tb hide" id="t-before" title="Сравнить с тем, что было: черту можно двигать">До / после</button>
         <button class="tb hide on" id="t-safe" title="Где надпись и главное видно на любом экране">Рамка</button>
       </div>
       <div class="busy hide" id="busy"><span class="spin"></span><span id="busy-t">Рисую…</span></div>
@@ -160,7 +188,7 @@ const AR = ["1:1", "4:3", "3:4", "16:9", "9:16"];
 const ANIM = ["Падает снег над ночным городом", "Конфетти и надпись «С днём рождения!»", "Звёздное небо, медленно летит комета",
   "Логотип «Зерно» плавно появляется из точек", "Мыльные пузыри на голубом фоне"];
 const S = { mode: "make", ar: "1:1", n: 1, refs: [], items: [], cur: null, brush: false, caps: null, busy: false, pick: false,
-  fmt: "yt_banner", font: "bright", place: "center", formats: [], fonts: [], safeOn: true, relay: 0 };
+  fmt: "yt_banner", font: "bright", place: "center", formats: [], fonts: [], safeOn: true, relay: 0, cmpOn: false };
 const PLACES = [["left", "Слева"], ["center", "По центру"], ["right", "Справа"]];
 // что обычно на фоне у каждого формата — подсказка в поле
 const BG_HINT = { yt_banner: "Уютная кухня утром, свежие овощи на деревянном столе", yt_thumb: "Ноутбук с кодом на тёмном столе, неоновая подсветка",
@@ -298,6 +326,7 @@ function relayout() {
 function blank() {
   $("#stage").classList.add("blank");
   $("#pic").classList.add("hide"); $("#paint").classList.add("hide"); $("#tools").classList.add("hide"); $("#empty").classList.remove("hide");
+  $("#sacts").classList.add("hide"); cmpOff();
   $("#empty").innerHTML = S.mode === "edit" ? "<b>Перетащите фото сюда</b>или нажмите — выберу с компьютера. Можно несколько: первое правим, остальные — образцы."
     : "<b>Здесь появится картинка</b>Опишите её справа — или выберите готовую внизу.";
   const f = fmtOf(S.fmt);
@@ -322,6 +351,9 @@ function show(src, editable) {
   $("#t-brush").classList.toggle("hide", !ed); $("#paint").classList.toggle("hide", !ed);
   $("#t-before").classList.toggle("hide", !(S.cur && S.cur.before && !ed));
   if (!ed) setBrush(false);
+  // «Скачать» — у готового (у загруженного своего фото — нет: оно и так у вас); «+» — чистый лист в любом режиме
+  $("#sacts").classList.remove("hide"); $("#s-dl").classList.toggle("hide", ed || !S.cur || !S.cur.path);
+  if (S.cur && S.cur.before && !ed && S.cmpOn) cmpOn(); else cmpOff();
   const bn = S.mode === "banner";
   $("#t-safe").classList.toggle("hide", !bn); if (bn) $("#tools").classList.remove("hide");
   placeSafe();
@@ -359,10 +391,40 @@ function maskData() {
   const g = o.getContext("2d"); g.drawImage(c, 0, 0);             // прозрачность — маска: сервер возьмёт её
   return o.toDataURL("image/png");
 }
-/* «До» — удерживать: что было до правки */
-const before = $("#t-before");
-before.addEventListener("pointerdown", () => { if (S.cur && S.cur.before) $("#pic").src = S.cur.before; });
-["pointerup", "pointerleave"].forEach(ev => before.addEventListener(ev, () => { if (S.cur) $("#pic").src = S.cur.src; }));
+/* «До / после»: после правки — сразу сравнение с чертой посередине; кнопка «До / после» прячет и показывает его */
+function cmpSet(x) {
+  x = Math.max(0, Math.min(100, x)); $("#cmp").style.setProperty("--x", x + "%"); $("#cmp-k").setAttribute("aria-valuenow", String(Math.round(x)));
+}
+function cmpOn() {
+  if (!(S.cur && S.cur.before)) return cmpOff();
+  $("#cmp-b").src = S.cur.before; $("#cmp").classList.remove("hide"); $("#t-before").classList.add("on");
+}
+function cmpOff() { $("#cmp").classList.add("hide"); $("#t-before").classList.remove("on"); }
+$("#t-before").onclick = () => { S.cmpOn = $("#cmp").classList.contains("hide"); if (S.cmpOn) { cmpSet(50); cmpOn(); } else cmpOff(); };
+{
+  const c = $("#cmp"); let drag = false;
+  const at = (e) => { const r = c.getBoundingClientRect(); cmpSet(100 * (e.clientX - r.left) / r.width); };
+  c.addEventListener("pointerdown", (e) => { drag = true; c.setPointerCapture(e.pointerId); at(e); });
+  c.addEventListener("pointermove", (e) => { if (drag) at(e); });
+  ["pointerup", "pointercancel"].forEach(ev => c.addEventListener(ev, () => { drag = false; }));
+  $("#cmp-k").addEventListener("keydown", (e) => {
+    const x = parseFloat(c.style.getPropertyValue("--x")) || 50, d = e.shiftKey ? 10 : 2;
+    if (e.key === "ArrowLeft") { cmpSet(x - d); e.preventDefault(); } else if (e.key === "ArrowRight") { cmpSet(x + d); e.preventDefault(); }
+  });
+}
+/* «Скачать» — файл целиком (обложка — ровно своего размера), окно «Сохранить как…» */
+async function download(it) {
+  if (!it || !it.path) return;
+  try { const f = await run("photo_file", { path: it.path }); const w = await dewiar.download(f.data, f.name); if (w) note("Сохранено: " + w); }
+  catch (e) { note(e.message, true); }
+}
+$("#s-dl").onclick = (e) => { e.stopPropagation(); download(S.cur); };
+/* «+» на сцене — чистый лист: в «Нарисовать» — новая картинка, в «Переделать фото» — убрать фото, в обложке — новый фон */
+$("#s-new").onclick = (e) => {
+  e.stopPropagation();
+  if (S.mode === "edit") { S.refs = []; renderRefs(); blank(); return; }
+  S.pick = false; S.cur = null; blank(); renderStrip(); pickUi(); goText(); $("#ask").focus();
+};
 
 /* фото: загрузка с компьютера, перетаскивание, вставка (⌘V / Ctrl+V); уменьшаем до 1600 по длинной стороне */
 function shrink(file) {
@@ -418,6 +480,7 @@ async function caps() {
 function renderStrip() {
   $("#strip").innerHTML = S.items.length ? S.items.map((it, i) => `<div class="fr${S.cur === it ? " on" : ""}" data-i="${i}"><img src="${it.thumb}" alt="${esc(it.prompt || it.name)}" title="${esc(it.prompt || it.name)}">`
     + `<div class="acts"><button data-a="edit" title="Править" aria-label="Править"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>`
+    + `<button data-a="dl" title="Скачать" aria-label="Скачать"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5"/><path d="M5 19.5h14"/></svg></button>`
     + `<button data-a="open" title="Открыть файл" aria-label="Открыть файл"><svg viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>`
     + `<button data-a="del" title="Убрать" aria-label="Убрать"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>`).join("")
     : S.histErr ? `<p class="hint">Готовое не загрузилось: ${esc(S.histErr)} · <button class="alt" id="h-retry">Ещё раз</button></p>`
@@ -426,6 +489,7 @@ function renderStrip() {
   $("#strip").querySelectorAll(".fr").forEach(d => d.onclick = async (e) => {
     const it = S.items[+d.dataset.i], a = e.target.dataset.a;
     if (a === "open") return dewiar.open(it.path).catch(x => note(x.message, true));
+    if (a === "dl") return download(it);
     if (a === "del") { try { await run("photo_remove", { path: it.path }); S.items.splice(+d.dataset.i, 1); if (S.cur === it) S.cur = null; renderStrip(); } catch (x) { note(x.message, true); } return; }
     if (!it.src) {                                        // в ленте — миниатюры; большая — по нажатию
       try { Object.assign(it, await run("photo_get", { path: it.path })); } catch (x) { note(x.message, true); return; }
@@ -470,6 +534,7 @@ $("#go").onclick = async () => {
       : S.mode === "banner" ? await run("photo_banner", Object.assign(bannerArgs(), { prompt: ask }))
       : await run("photo_edit", { prompt: ask, images: S.refs.map(x => x.src), mask: maskData(), count: S.n });
     r.items.forEach(it => { if (src) it.before = src; });
+    S.cmpOn = !!src; if (src) cmpSet(50);                 // правили — сразу «до / после» с чертой посередине
     S.items = r.items.concat(S.items).slice(0, 60); S.cur = r.items[0];
     S.pick = !!(edCur || S.mode === "edit");               // правили — дальше правим то же («а теперь нос»); нарисовали новое — «Нарисовать»
     if (S.mode === "edit") { S.mode = "make"; setMode("make"); }

@@ -107,7 +107,7 @@ class Family:
             if not m:
                 raise FamilyError("приглашения от этого человека нет")
             m["st"], m["at"] = "joined", int(time.time())
-        self._send([pid], {"op": "join", "limit": self.st["limit"], "bills": list(self.st["bills"].values())})
+        self._send([pid], {"op": "join", "limit": self.st["limit"], "bills": list(self.st["bills"].values()), "spends": self._mine_recent()})
         self._changed()
         return self.public()
 
@@ -120,6 +120,51 @@ class Family:
         return self.public()
 
     # ---------- траты ----------
+    # 1.1.52 (владелец 07.12: «если добавится супруга — будет ли работать… органично, продуманно и чётко»; на снимке «Семья»
+    # 200,35 при «Тратах» 487,66, а 20 $ сложены как 20 рублей): одна правда о тратах. Свои — всегда из «Денег» (что
+    # записано до «делиться» — тоже), чужие — из присланного; всё — в валюте человека по курсу на день траты.
+
+    def _rec(self, it):
+        return {"id": it["id"], "who": "", "name": self._me(), "amount": it["amount"], "cur": it.get("currency", ""),
+                "cat": it.get("category", ""), "note": it.get("note", ""), "said": (it.get("said") or "")[:120],
+                "date": it.get("date"), "ts": int(it.get("ts") or 0) or int(time.time() * 1000)}
+
+    def _mine_recent(self, days=62):
+        """Свои расходы за последние ~2 месяца — тому, кто только что вошёл в семью (иначе у него месяц начинался с нуля)."""
+        if not self.st.get("share", True):
+            return []
+        try:
+            from datetime import timedelta
+            start = (date.today() - timedelta(days=days)).isoformat()
+            return [self._rec(x) for x in self.host.money.list(start, None) if x.get("kind") == "expense"]
+        except Exception:  # noqa: BLE001
+            log.debug("семья: свои траты для нового", exc_info=True)
+            return []
+
+    def entries(self, start, end):
+        """Траты семьи за период — для «Платежи» → «Траты» → «Семья»: свои — из «Денег», близких — присланные; у каждой
+        amount_base (в валюте человека, по курсу на день), cat (как показываем категории) и who/name."""
+        from money import show_category
+        M = self.host.money
+        base, out = M.currency(), []
+        for x in M.list_view(start, end):
+            if x.get("kind") != "expense":
+                continue
+            out.append({"id": x["id"], "who": "", "name": self._me(), "amount": x["amount"], "cur": x["currency"],
+                        "base": base, "amount_base": x["in_base"] if x.get("in_base") is not None else x["amount"],
+                        "cat": x.get("cat") or show_category(x.get("category"), "expense", x.get("note")), "note": x.get("note", ""),
+                        "said": (x.get("said") or "")[:120], "date": x.get("date")})
+        for x in self.st["ledger"]:
+            d = str(x.get("date") or "")
+            if not x.get("who") or (start and d < start) or (end and d > end):
+                continue
+            c, v, _, _ = M._in_base({"amount": float(x.get("amount") or 0), "currency": (x.get("cur") or base).upper(), "date": d}, base)
+            # курса нет (нет сети, редкая валюта) — сумма как есть, с пометкой «примерно»: выбросить трату хуже
+            out.append({"id": x["id"], "who": x["who"], "name": x.get("name") or (self.st["members"].get(x["who"]) or {}).get("name", ""),
+                        "amount": x.get("amount"), "cur": x.get("cur") or base, "base": base, "amount_base": v, "approx": c != base,
+                        "cat": show_category(x.get("cat"), "expense", x.get("note")), "note": x.get("note", ""),
+                        "said": (x.get("said") or "")[:120], "date": d})
+        return sorted(out, key=lambda e: (e["date"] or "", e["id"]), reverse=True)
 
     def share_spend(self, it):
         """Новая запись в «Деньгах» (money.Money.on_add): расход — в общую ленту и семье."""
@@ -232,13 +277,16 @@ class Family:
                     self._merge_limit(op.get("limit"))
                     for b in op.get("bills") or []:
                         self._merge_bill(b)
+                    self._merge_spends(peer, name, op.get("spends"))
                     # ему — то, что уже есть у нас: платежи и лимит
                     threading.Thread(target=self._send, args=([peer], {"op": "join", "limit": self.st["limit"],
-                                                                        "bills": list(self.st["bills"].values())}), daemon=True).start()
+                                                                        "bills": list(self.st["bills"].values()),
+                                                                        "spends": self._mine_recent()}), daemon=True).start()
                 elif m and m.get("st") == "joined":
                     self._merge_limit(op.get("limit"))
                     for b in op.get("bills") or []:
                         self._merge_bill(b)
+                    self._merge_spends(peer, name, op.get("spends"))
             elif kind == "leave" and not out:
                 self.st["members"].pop(peer, None)
             elif kind in ("invite", "join", "leave") and out:
@@ -263,6 +311,13 @@ class Family:
                 self._merge_limit(op.get("l"))
         self._changed()
 
+    def _merge_spends(self, peer, name, spends):
+        """Траты близкого, присланные при входе в семью (его месяц — не с нуля); повторы не добавляем."""
+        have = {(x["id"], x.get("who")) for x in self.st["ledger"]}
+        for e in (spends or [])[:2000]:
+            if isinstance(e, dict) and e.get("id") and (e["id"], peer) not in have:
+                self.st["ledger"].append(dict({k: v for k, v in e.items() if k != "who"}, who=peer, name=e.get("name") or name))
+
     def _merge_bill(self, b):
         if not b.get("id"):
             return
@@ -282,12 +337,19 @@ class Family:
 
     def public(self, month=None):
         month = month or date.today().isoformat()[:7]
-        led = [x for x in self.st["ledger"] if str(x.get("date") or "")[:7] == month]
+        try:
+            import calendar as _cal
+            y_, m_ = int(month[:4]), int(month[5:7])
+            ent = self.entries(f"{month}-01", f"{month}-{_cal.monthrange(y_, m_)[1]:02d}")
+        except Exception:  # noqa: BLE001 — без «Денег» (тесты, старт): как раньше, по ленте
+            log.debug("семья: траты из «Денег»", exc_info=True)
+            ent = [dict(x, amount_base=float(x.get("amount") or 0)) for x in self.st["ledger"] if str(x.get("date") or "")[:7] == month]
+        led = ent
         by = {}
-        for x in led:
+        for x in ent:
             k = x.get("who") or ""
             by.setdefault(k, {"pid": k, "name": "Я" if not k else x.get("name") or (self.st["members"].get(k) or {}).get("name", ""), "sum": 0.0})
-            by[k]["sum"] = round(by[k]["sum"] + float(x.get("amount") or 0), 2)
+            by[k]["sum"] = round(by[k]["sum"] + float(x.get("amount_base") if x.get("amount_base") is not None else 0), 2)
         for pid in [""] + self.joined():
             by.setdefault(pid, {"pid": pid, "name": "Я" if not pid else self.st["members"][pid]["name"], "sum": 0.0})
         today = date.today().isoformat()
@@ -300,5 +362,4 @@ class Family:
                 "members": [dict(m, pid=pid) for pid, m in self.st["members"].items()], "active": self.active(),
                 "share": self.st.get("share", True), "month": month, "total": round(sum(v["sum"] for v in by.values()), 2),
                 "limit": self.st["limit"].get("v", 0), "by": sorted(by.values(), key=lambda v: (v["pid"] != "", -v["sum"])),
-                "bills": bills, "feed": sorted([x for x in led if x.get("date") == today], key=lambda x: -x.get("ts", 0))[:30],
-                "recent": sorted(led, key=lambda x: -x.get("ts", 0))[:60]}
+                "bills": bills, "feed": [x for x in led if x.get("date") == today][:30], "recent": led[:60]}

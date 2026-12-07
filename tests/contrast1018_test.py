@@ -114,6 +114,9 @@ try:
             pg.evaluate("(sk) => { S.skin = sk; applyLook(); }", sk); pg.wait_for_timeout(500)
             bad = audit(pg, "body", 2.4)
             pg.evaluate("() => { markDone(['Позвонить в банк'], 'tap'); openDone(false); }"); pg.wait_for_timeout(700)
+            # тост «✓ … — сегодня 1» (тёмный, на 2 с) лёг поверх строки списка — читаемость самой строки меряем без него (1.1.52:
+            # разделы значками чуть выше — строка сдвинулась под тост)
+            pg.evaluate("() => { const t = document.getElementById('toast'); clearTimeout(t._t); t.classList.remove('on'); }"); pg.wait_for_timeout(400)
             bad += audit(pg, "body", 2.4)
             ok(not bad, f"телефон, «{sk}»: главный экран и «Мой день» читаются: {show(bad)}")
             pg.close()

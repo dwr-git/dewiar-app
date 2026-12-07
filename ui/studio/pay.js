@@ -5,7 +5,7 @@
    «Аналитика» — итог года, кольцо по группам, столбцы по месяцам, счётчики (расход и цена единицы — два графика, не одна
    ось). Карточка счёта открывает панель: история, «Как платить» с вложениями, настройки. Цвет счёта — по его месту в
    списке (фиксированная очередь палитры, не по сумме). */
-const PY = { tab: "month", ov: null, year: new Date().getFullYear(), cur: "", panel: "hist", grid: null, stats: null };
+const PY = { tab: "spend", ov: null, year: new Date().getFullYear(), cur: "", panel: "hist", grid: null, stats: null };
 const PY_MON = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
 const PY_MONF = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 const PY_KIND_ICON = { meter: "🔥", fixed: "🌐", loan: "🏦", yearly: "📅", other: "🧾" };
@@ -52,38 +52,6 @@ const pyCash = (n, cur) => (typeof fmtMoney === "function" && cur ? fmtMoney(n, 
 // core пересчитал (money.list_view → in_base), здесь запись своей валюты или пересчитанная в неё
 const pyIn = (x, cur) => x.currency === cur || (x.in_base != null && x.base === cur);
 const pyAmt = (x) => (x.in_base != null ? x.in_base : x.amount);
-function pyMoBlock() {
-  const mo = PY.mo; if (!mo) return "";
-  const m = mo.main, now = new Date(), cats = m.expense_cats || [], top = cats.slice(0, 6), rest = cats.slice(6).reduce((a, c) => a + c.sum, 0);
-  const rows = rest ? top.concat([{ name: "Остальное", sum: rest }]) : top, mx = Math.max(1, ...rows.map(c => c.sum));
-  const ops = mo.list.slice(0, PY_MO_N);
-  const catsHtml = rows.length ? rows.map((c, i) => `<li><span class="py-dot" style="--c: var(--ser-${i % 8 + 1})"></span><b>${escH(c.name)}</b>
-      <em>${pyCash(c.sum, mo.cur)}</em><span class="py-mo-bar"><i style="width:${Math.max(3, 100 * c.sum / mx)}%; --c: var(--ser-${i % 8 + 1})"></i></span></li>`).join("")
-    : `<li class="py-mo-none">Трат за ${PY_MONF[now.getMonth()].toLowerCase()} пока нет — скажите Лире «купил продукты за 25» или запишите здесь.</li>`;
-  const opsHtml = ops.map(x => `<li class="${x.kind === "income" ? "in" : ""}"><span><b>${escH(x.note || x.category || (x.kind === "income" ? "Доход" : "Трата"))}</b>
-      <small>${pyDay(x.date)}${x.note && x.category ? " · " + escH(x.category) : ""}</small></span><em>${x.kind === "income" ? "+" : "−"}${pyCash(x.amount, x.currency)}${x.in_base != null ? `<small>≈ ${pyCash(x.in_base, mo.cur)}</small>` : ""}</em></li>`).join("");
-  const more = mo.list.length > PY_MO_N ? mo.list.length - PY_MO_N : 0;
-  return `<div class="py-mo glass" role="region" aria-label="Траты за месяц">
-    <div class="py-mo-h"><div><h3>Траты</h3><span>${PY_MONF[now.getMonth()]} · всё, что продиктовали и записали</span></div>
-      <div class="py-mo-tot"><b>${pyCash(m.expense, mo.cur)}</b>${m.income ? `<small>доходы +${pyCash(m.income, mo.cur)}</small>` : ""}${(m.converted || []).some(c => c.kind === "expense") ? `<small>${m.approx ? "примерно: " : ""}с ${m.converted.filter(c => c.kind === "expense").map(c => pyCash(c.sum, c.currency)).join(" · ")} по курсу</small>` : ""}${mo.others.length ? `<small>и ${mo.others.map(c => pyCash(c.expense, c.currency)).join(" · ")}</small>` : ""}</div></div>
-    <div class="py-mo-grid"><div><ul class="py-mo-cats">${catsHtml}</ul>${pyMoDays(mo, now)}</div>
-      <div class="py-mo-ops">${ops.length ? `<ul>${opsHtml}</ul>` : ""}
-        <button class="linkbtn py-mo-all" type="button" data-goto="calendar" data-ct="money">${more ? `Ещё ${more} — все траты и доходы` : "Все траты и доходы, любой период"} →</button></div></div>
-    <form class="py-mo-add" id="py-mo-add" autocomplete="off"><input id="py-mo-amt" inputmode="decimal" placeholder="сумма" aria-label="Сумма траты">
-      <input id="py-mo-cat" list="py-mo-catl" placeholder="категория" aria-label="Категория"><datalist id="py-mo-catl">${(typeof MO_CATS !== "undefined" ? MO_CATS.expense : []).map(c => `<option value="${escH(c)}">`).join("")}</datalist>
-      <input id="py-mo-note" placeholder="что именно — необязательно" aria-label="Что именно"><button class="btn primary" type="submit">Записать трату</button></form>
-  </div>`;
-}
-// по дням месяца: столбик — траты дня (сегодня — ярче), впереди — пустые места
-function pyMoDays(mo, now) {
-  if (!mo.list.some(x => x.kind === "expense")) return "";
-  const nd = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(), by = Array(nd).fill(0);
-  mo.list.forEach(x => { if (x.kind === "expense") by[+x.date.slice(8, 10) - 1] += pyAmt(x); });
-  const mx = Math.max(1, ...by), W = 600, H = 64, w = W / nd, today = now.getDate();
-  const bars = by.map((v, i) => { const h = v ? Math.max(4, (H - 6) * v / mx) : 2;
-    return `<rect x="${i * w + 2}" y="${H - h}" width="${Math.max(2, w - 4)}" height="${h}" rx="2.5" class="${v ? (i + 1 === today ? "now" : "on") : i + 1 > today ? "ahead" : ""}"><title>${i + 1} ${PY_MON[now.getMonth()]}: ${v ? "−" + pyMoney(Math.round(v * 100) / 100) : "без трат"}</title></rect>`; }).join("");
-  return `<div class="py-mo-days"><small>По дням</small><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Траты по дням месяца">${bars}</svg></div>`;
-}
 function pyMoWire() {
   const f = $("#py-mo-add"); if (!f) return;
   f.onsubmit = async (e) => {
@@ -91,13 +59,117 @@ function pyMoWire() {
     const amt = parseFloat(($("#py-mo-amt").value || "").replace(",", ".").replace(/\s/g, "")); if (!(amt > 0)) return $("#py-mo-amt").focus();
     try { await core.call("money_add", { kind: "expense", amount: amt, category: $("#py-mo-cat").value.trim(), note: $("#py-mo-note").value.trim() }); toast("Записано"); }
     catch (er) { toast(er.message); return; }
-    await pyMoLoad(); if (PY.tab === "month") pyRender();
+    await pyMoLoad(); SP.data = null; pyRender();
   };
   // «Все траты» — data-goto: переход делает общий обработчик студии (links.js)
+}
+/* ---------- «Траты» — первая вкладка (владелец 07.12: «каждый день после каждой траты записываю голосом… часто хочется
+   видеть, что по дневным тратам или за неделю… основные разделы — красивые иконки, сумма в каждом и процент»): период —
+   день / неделя / месяц со стрелками, итог и сравнение с прошлым таким же периодом, по дням столбиками, категории —
+   плитками (значок с кольцом доли, сумма, процент, сколько покупок); нажали плитку — ниже только её траты.
+   Категории — как их показывает ядро (money.show_category: «Еда» со столовой — «Кафе и рестораны», остальное — «Продукты»). */
+const SP = { per: "month", off: 0, cat: "", data: null, scope: "me", fam: false };
+const SP_ORDER = DewiarSpend.ORDER, spIcon = DewiarSpend.icon, spHue = DewiarSpend.hue;
+const spIso = DewiarSpend.iso, spRange = DewiarSpend.range;
+const spTitle = (per, off, a, b) => off === 0 && per === "month" ? PY_MONF[a.getMonth()] : DewiarSpend.title(per, off, a, b);
+/* «Я · Семья» (1.1.52, владелец 07.12: «если добавится супруга — органично, продуманно и чётко»): переключатель — только
+   когда в семье кто-то есть; «Семья» — траты всех из ядра (family.entries: свои из «Денег», близких — присланные, в валюте
+   человека по курсу), у каждой — кто; под итогом — кто сколько, лимит месяца — там же */
+async function spLoadFam(a, b, pa, pb) {
+  const [r, p] = await Promise.all([core.call("fam_spend", { from: spIso(a), to: spIso(b) }), core.call("fam_spend", { from: spIso(pa), to: spIso(pb) }).catch(() => null)]);
+  const norm = (l) => (l || []).map(e => ({ id: e.id + ":" + e.who, kind: "expense", amount: e.amount, currency: e.cur, in_base: e.cur !== e.base ? e.amount_base : null,
+    base: e.base, cat: e.cat, note: e.note, date: e.date, who: e.who, name: e.name }));
+  const list = norm(r.items), cur = (r.items[0] && r.items[0].base) || (PY.mo && PY.mo.cur) || "";
+  SP.data = { a, b, cur, list, prev: norm(p && p.items).reduce((s_, x) => s_ + pyAmt(x), 0), members: r.members, limit: r.limit };
+}
+async function spLoad() {
+  const [a, b] = spRange(SP.per, SP.off), [pa, pb] = spRange(SP.per, SP.off - 1);
+  try { const f = await core.call("fam_get"); SP.fam = !!(f && f.active); } catch (e) { SP.fam = false; }
+  if (!SP.fam) SP.scope = "me";
+  if (SP.scope === "fam") return spLoadFam(a, b, pa, pb);
+  const [list, prev, cal] = await Promise.all([core.call("money_list", { from: spIso(a), to: spIso(b) }),
+    core.call("money_list", { from: spIso(pa), to: spIso(pb) }).catch(() => []),
+    typeof calData !== "undefined" && calData ? Promise.resolve(calData) : core.call("calendar_month", {}).catch(() => null)]);
+  const cur = (cal && cal.currency) || (list[0] && (list[0].base || list[0].currency)) || (PY.mo && PY.mo.cur) || "";
+  const ex = (l) => l.filter(x => x.kind === "expense" && pyIn(x, cur));
+  SP.data = { a, b, cur, list: ex(list), prev: ex(prev).reduce((s_, x) => s_ + pyAmt(x), 0) };
+}
+function spCats(list) {
+  const by = new Map();
+  list.forEach(x => { const n = x.cat || x.category || "Другое", e = by.get(n) || { name: n, sum: 0, n: 0 }; e.sum += pyAmt(x); e.n++; by.set(n, e); });
+  return [...by.values()].sort((p, q) => q.sum - p.sum);
+}
+const spPlural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c;
+function spBars(d) {
+  if (SP.per === "day") return "";
+  const days = Math.round((d.b - d.a) / 864e5) + 1, by = Array(days).fill(0), today = spIso(new Date());
+  d.list.forEach(x => { const i = Math.round((new Date(x.date + "T12:00") - d.a) / 864e5); if (i >= 0 && i < days) by[i] += pyAmt(x); });
+  const mx = Math.max(1, ...by), WD = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
+  return `<div class="sp-days" style="--n:${days}">${by.map((v, i) => { const dd = new Date(d.a); dd.setDate(dd.getDate() + i); const iso = spIso(dd);
+    return `<div class="sp-day${iso === today ? " now" : iso > today ? " ahead" : ""}" title="${dd.getDate()} ${PY_MON[dd.getMonth()]}: ${v ? "−" + pyCash(Math.round(v * 100) / 100, d.cur) : "без трат"}">
+      <i style="height:${v ? Math.max(6, 100 * v / mx) : 2}%"></i><small>${SP.per === "week" ? WD[i] : (i + 1) % 5 === 0 || i === 0 ? dd.getDate() : ""}</small></div>`; }).join("")}</div>`;
+}
+function spTile(c, tot, on) {
+  const pct = tot ? Math.round(100 * c.sum / tot) : 0, h = spHue(c.name);
+  return `<button type="button" class="sp-tile${on ? " on" : ""}" data-cat="${escH(c.name)}" style="--c: var(--ser-${h}); --p:${Math.max(2, pct)}" aria-pressed="${on}">
+    <span class="sp-ic">${spIcon(c.name)}</span><span class="sp-pct">${pct}<small>%</small></span>
+    <b>${escH(c.name)}</b><em>${pyCash(Math.round(c.sum * 100) / 100, SP.data.cur)}</em>
+    <small>${c.n} ${spPlural(c.n, "покупка", "покупки", "покупок")}</small></button>`;
+}
+function spPeople(d, tot) {
+  const by = new Map((d.members || []).map(m => [m.pid, { name: m.pid ? m.name : (m.name || "Я"), me: !m.pid, sum: 0 }]));
+  d.list.forEach(x => { const e = by.get(x.who || "") || { name: x.name || "", me: !x.who, sum: 0 }; e.sum += pyAmt(x); by.set(x.who || "", e); });
+  const ppl = [...by.values()], lim = SP.per === "month" && d.limit ? d.limit : 0;
+  return `<div class="sp-ppl"><div class="sp-pbar" role="img" aria-label="Кто сколько потратил">${ppl.map((p, i) =>
+      `<i style="flex:${Math.max(0.001, p.sum)}; --c: var(--ser-${[7, 5, 3, 1, 4, 2][i % 6]})"></i>`).join("")}</div>
+    <ul>${ppl.map((p, i) => `<li style="--c: var(--ser-${[7, 5, 3, 1, 4, 2][i % 6]})"><i>${escH((p.name || "Я").slice(0, 1))}</i><b>${escH(p.me ? p.name + " (вы)" : p.name)}</b>
+      <em>${pyCash(Math.round(p.sum * 100) / 100, d.cur)}</em><small>${tot ? Math.round(100 * p.sum / tot) : 0}%</small></li>`).join("")}
+      ${lim ? `<li class="sp-lim${tot > lim ? " over" : ""}"><b>Лимит месяца</b><em>${pyCash(lim, d.cur)}</em><small>${tot > lim ? "больше на " + pyCash(Math.round((tot - lim) * 100) / 100, d.cur) : "осталось " + pyCash(Math.round((lim - tot) * 100) / 100, d.cur)}</small></li>` : ""}</ul></div>`;
+}
+function spOps(list) {
+  const ops = SP.cat ? list.filter(x => (x.cat || x.category || "Другое") === SP.cat) : list;
+  if (!ops.length) return "";
+  const show = ops.slice(0, 40);
+  return `<div class="sp-ops"><p class="sp-k">${SP.cat ? escH(SP.cat) + " · " : ""}${ops.length} ${spPlural(ops.length, "запись", "записи", "записей")}${SP.cat ? ' <button type="button" class="linkbtn" id="sp-all">все категории</button>' : ""}</p>
+    <ul>${show.map(x => `<li><span class="sp-oi" style="--c: var(--ser-${spHue(x.cat || x.category)})">${spIcon(x.cat || x.category)}${SP.scope === "fam" ? `<i class="sp-who${x.who ? "" : " me"}" title="${escH(x.name || "")}">${escH((x.name || "Я").slice(0, 1))}</i>` : ""}</span>
+      <span><b>${escH(x.note || x.cat || x.category || "Трата")}</b><small>${pyDay(x.date)}${x.note ? " · " + escH(x.cat || x.category || "") : ""}</small></span>
+      <em>−${pyCash(x.amount, x.currency)}${x.in_base != null ? `<small>≈ ${pyCash(x.in_base, SP.data.cur)}</small>` : ""}</em></li>`).join("")}</ul>
+    <button class="linkbtn py-mo-all" type="button" data-goto="calendar" data-ct="money">${ops.length > show.length ? `Ещё ${ops.length - show.length} — все траты и доходы` : "Все траты и доходы, любой период"} →</button></div>`;
+}
+async function pySpend(box) {
+  if (!SP.data) { box.innerHTML = '<p class="hint">Считаю траты…</p>'; try { await spLoad(); } catch (e) { box.innerHTML = `<p class="hint">${escH(e.message)}</p>`; return; } }
+  const d = SP.data, tot = d.list.reduce((s_, x) => s_ + pyAmt(x), 0), cats = spCats(d.list);
+  if (SP.cat && !cats.some(c => c.name === SP.cat)) SP.cat = "";
+  const diff = d.prev ? Math.round(100 * (tot - d.prev) / d.prev) : null;
+  const vs = { day: "к вчерашнему", week: "к прошлой неделе", month: "к прошлому месяцу" }[SP.per];
+  const cmp = diff == null ? "" : `<span class="sp-cmp ${diff > 0 ? "up" : "down"}">${diff > 0 ? "▲" : "▼"} ${Math.abs(diff)}% ${vs}</span>`;
+  box.innerHTML = `<div class="spd glass">
+    <div class="sp-top"><div class="sp-tl">${SP.fam ? `<div class="sp-per sp-scope" role="tablist" aria-label="Чьи траты">${[["me", "Я"], ["fam", "Семья"]].map(([k, t]) =>
+      `<button type="button" role="tab" data-scope="${k}" class="${SP.scope === k ? "on" : ""}" aria-selected="${SP.scope === k}">${t}</button>`).join("")}</div>` : ""}<div class="seg sp-per" role="tablist" aria-label="Период">${[["day", "День"], ["week", "Неделя"], ["month", "Месяц"]].map(([k, t]) =>
+      `<button type="button" role="tab" data-per="${k}" class="${SP.per === k ? "on" : ""}" aria-selected="${SP.per === k}">${t}</button>`).join("")}</div></div>
+      <div class="sp-nav"><button type="button" class="ib" id="sp-prev" aria-label="Раньше">‹</button><span class="sp-when"><b>${spTitle(SP.per, SP.off, d.a, d.b)}</b>${(() => { const u = DewiarSpend.sub(SP.per, SP.off, d.a, d.b); return u !== spTitle(SP.per, SP.off, d.a, d.b) ? `<small>${u}</small>` : ""; })()}</span>
+      <button type="button" class="ib" id="sp-next" aria-label="Позже" ${SP.off >= 0 ? "disabled" : ""}>›</button></div></div>
+    <div class="sp-hero"><div><small>${SP.scope === "fam" ? "Потратили вместе" : "Потрачено"}</small><b>${pyCash(Math.round(tot * 100) / 100, d.cur)}</b>${cmp}</div>${spBars(d)}</div>
+    ${SP.scope === "fam" ? spPeople(d, tot) : ""}
+    ${cats.length ? `<div class="sp-tiles">${cats.map(c => spTile(c, tot, SP.cat === c.name)).join("")}</div>`
+      : `<p class="sp-none">${SP.off === 0 ? "Трат пока нет" : "Трат не было"} — скажите Лире «купил продукты за 25» или запишите здесь.</p>`}
+    ${spOps(d.list)}
+    <form class="py-mo-add" id="py-mo-add" autocomplete="off"><input id="py-mo-amt" inputmode="decimal" placeholder="сумма" aria-label="Сумма траты">
+      <input id="py-mo-cat" list="py-mo-catl" placeholder="категория" aria-label="Категория"><datalist id="py-mo-catl">${SP_ORDER.map(c => `<option value="${escH(c)}">`).join("")}</datalist>
+      <input id="py-mo-note" placeholder="что именно — необязательно" aria-label="Что именно"><button class="btn primary" type="submit">Записать трату</button></form>
+  </div>`;
+  $$("#py-body .sp-per button[data-per]").forEach(b => b.onclick = () => { SP.per = b.dataset.per; SP.off = 0; SP.cat = ""; SP.data = null; pyRender(); });
+  $$("#py-body .sp-scope button").forEach(b => b.onclick = () => { SP.scope = b.dataset.scope; SP.cat = ""; SP.data = null; pyRender(); });
+  $("#sp-prev").onclick = () => { SP.off--; SP.data = null; pyRender(); };
+  $("#sp-next").onclick = () => { if (SP.off < 0) { SP.off++; SP.data = null; pyRender(); } };
+  $$("#py-body .sp-tile").forEach(t => t.onclick = () => { SP.cat = SP.cat === t.dataset.cat ? "" : t.dataset.cat; pySpend(box); });
+  const all = $("#sp-all"); if (all) all.onclick = () => { SP.cat = ""; pySpend(box); };
+  pyMoWire();
 }
 function pyTabs() { $$("#py-tabs button").forEach(b => { const on = b.dataset.t === PY.tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); }); }
 async function pyRender() {
   const box = $("#py-body"); if (!box || !PY.ov) return;
+  if (PY.tab === "spend") return pySpend(box);
   if (!PY.ov.bills.length) {
     box.innerHTML = `<div class="py-empty"><div class="py-empty-ic">🧾</div><h3>Здесь будут ваши обязательные платежи</h3>
       <p>Газ, свет, вода, интернет, кредит — у каждого реквизиты, срок и история оплат с показаниями. Лира напомнит накануне срока,
@@ -106,6 +178,7 @@ async function pyRender() {
       <button class="btn" id="py-imp2">Перенести из органайзера</button></div>
       <p class="hint">Голосом: «Лира, добавь платёж: газ, до 25-го» — и потом «оплатил газ 47,84, показания 28135».</p></div>`;
     $("#py-first").onclick = () => pyBillForm(null); $("#py-imp2").onclick = pyImport;
+    if (window.fmBillsMount) fmBillsMount(box);   // своих платежей нет, а общие с семьёй — есть
     return;
   }
   if (PY.tab === "month") pyMonth(box);
@@ -128,15 +201,17 @@ function pyMonth(box) {
       <b>Оплачено ${paid.length} из ${live.length}</b><span>${sum ? pyMoney(sum) + " за месяц · " : ""}${pyMoney(PY.ov.total_year)} за ${PY.ov.year} год</span></div>
       <div class="py-seg" role="img" aria-label="Оплачено ${paid.length} из ${live.length}">${seg}</div>
       ${mo ? `<div class="py-all"><small>Всего за месяц</small><b>${pyCash(sum + spent, mo.cur)}</b><span>платежи ${pyMoney(sum)} + траты ${pyMoney(spent)}</span></div>` : ""}</div>
-    <div class="py-cards">${live.map(pyCard).join("")}</div>
-    ${pyMoBlock()}
+    <div class="py-cards">${live.map(pyCard).join("")}${mo ? `<button type="button" class="py-card sp-card glass" id="sp-card">
+      <span class="sp-ic">${spIcon("Продукты")}</span><b>Траты за ${PY_MONF[now.getMonth()].toLowerCase()}</b>
+      <em>${pyCash(spent, mo.cur)}</em><small>всё, что продиктовали и записали · открыть</small></button>` : ""}</div>
     ${PY.ov.bills.some(b => b.archived) ? `<details class="py-arch"><summary>В архиве: ${PY.ov.bills.filter(b => b.archived).length}</summary><div class="py-cards">${PY.ov.bills.filter(b => b.archived).map(pyCard).join("")}</div></details>` : ""}`;
-  $$("#py-body .py-card").forEach(c => {
+  const spc = $("#sp-card"); if (spc) spc.onclick = () => { PY.tab = "spend"; SP.per = "month"; SP.off = 0; SP.data = null; pyTabs(); pyRender(); };
+  $$("#py-body .py-card:not(.sp-card)").forEach(c => {
     c.onclick = (e) => { if (e.target.closest(".py-pay")) return; pyOpen(c.dataset.b); };
     c.onkeydown = (e) => { if (e.key === "Enter" && e.target === c) pyOpen(c.dataset.b); };
   });
   $$("#py-body .py-pay").forEach(b => b.onclick = (e) => { e.stopPropagation(); pyPayForm(b.dataset.b); });
-  pyMoWire();
+  if (window.fmBillsMount) fmBillsMount(box);   // общие платежи семьи — здесь же (family.js), когда в семье кто-то есть
 }
 function pyCard(b) {
   const [cls, txt] = pyStatus(b.now, b), l = b.last;
@@ -517,4 +592,4 @@ if ($("#p-pay")) {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && PY.cur && !document.querySelector(".py-modal")) pyClose(); });
 }
 core.on("pay_saved", () => { if ($("#p-pay") && $("#p-pay").classList.contains("cur") && !document.querySelector(".py-modal")) pyReload().then(() => { if (PY.cur) pyOpen(PY.cur); }); });
-core.on("money_saved", () => { if ($("#p-pay") && $("#p-pay").classList.contains("cur") && PY.tab === "month" && !document.activeElement.closest("#py-mo-add")) pyMoLoad().then(pyRender); });
+core.on("money_saved", () => { SP.data = null; if ($("#p-pay") && $("#p-pay").classList.contains("cur") && !document.activeElement.closest("#py-mo-add")) pyMoLoad().then(pyRender); });

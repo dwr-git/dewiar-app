@@ -500,7 +500,7 @@
       <p class="lead">Обязательные оплаты с реквизитами, показаниями и квитанциями — и траты месяца, всё на одной странице.
         Голосом: «Лира, оплатил газ 47,84, показания 28135», «купил продукты за 25», «сколько я потратил за неделю?»</p></div>
       <div class="py-act"><button class="btn" id="py-imp">Перенести из органайзера</button><button class="btn primary" id="py-add">Новый платёж</button></div></div>
-    <div class="py-tabs" id="py-tabs" role="tablist"><button role="tab" data-t="month" class="on">Этот месяц</button><button role="tab" data-t="year">Год</button><button role="tab" data-t="stats">Аналитика</button></div>
+    <div class="py-tabs" id="py-tabs" role="tablist"><button role="tab" data-t="spend" class="on">Траты</button><button role="tab" data-t="month">Обязательные</button><button role="tab" data-t="year">Год</button><button role="tab" data-t="stats">Аналитика</button></div>
     <div id="py-body"></div>
     <aside id="py-drawer" class="py-drawer glass" hidden aria-label="Платёж"></aside>
   </section>
@@ -993,28 +993,17 @@
 
   <section id="p-family" class="wide">
     <h1>Семья</h1>
-    <p class="lead">Общий бюджет с близкими: кто сколько потратил за месяц, общие платежи и кто их оплатил. Траты записываются как обычно — голосом («продукты 46,20») или в «Деньгах». Всё идёт между вашими устройствами со сквозным шифрованием.</p>
+    <p class="lead">Общий бюджет с близкими: кто в семье, общий лимит месяца и делиться ли тратами. Сами траты семьи — в «Тратах» (переключатель «Семья»), общие платежи — в «Обязательных». Всё идёт между вашими устройствами со сквозным шифрованием.</p>
+    <!-- 1.1.52 (владелец 07.12: «органично, продуманно и чётко»): одна правда — траты и платежи семьи живут там же, где свои;
+         здесь — только кто в семье, лимит и «делиться» -->
     <div class="fm-grid">
-      <div class="fm-col">
       <div class="fm-card fm-month" id="fm-month"></div>
-      <div class="fm-card fm-bills"><h3>Общие платежи</h3><ul id="fm-bills"></ul>
-        <form class="fm-add" id="fm-add">
-          <input type="text" id="fm-bname" placeholder="Платёж" aria-label="Платёж" maxlength="60">
-          <input type="number" id="fm-bamt" placeholder="Сумма" aria-label="Сумма" step="0.01" min="0">
-          <input type="date" id="fm-bdue" aria-label="Оплатить до">
-          <select id="fm-bpayer" aria-label="Кто платит"></select>
-          <button class="btn" type="submit">Добавить</button>
-        </form></div>
-      </div>
-      <div class="fm-col">
       <div class="fm-card">
         <h3>Кто в семье</h3>
         <ul class="fm-people" id="fm-people"></ul>
         <div class="fm-inv"><select id="fm-pick" aria-label="Кого пригласить"></select><button class="btn primary" id="fm-invite">Пригласить</button></div>
         <small class="fm-note" id="fm-inv-note">Пригласить можно из «Близких». Когда человек примет — траты и платежи станут общими.</small>
         <div class="switch slim"><div>Делиться моими тратами<span>Расходы из «Денег» сразу видны семье</span></div><label class="tg"><input type="checkbox" id="fm-share"><i></i></label></div>
-      </div>
-      <div class="fm-card fm-feed"><h3>Траты за месяц</h3><ul id="fm-feed"></ul></div>
       </div>
     </div>
   </section>
@@ -3034,6 +3023,7 @@
 <script src="studio/meet.js"></script>
 <script src="studio/refs.js"></script>
 <script src="studio/notes.js"></script>
+<script src="assets/spend.js"></script>
 <script src="studio/pay.js"></script>
 <script src="assets/holo.js"></script>
 <script src="studio/mymusic.js"></script>
