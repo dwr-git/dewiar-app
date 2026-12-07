@@ -62,7 +62,10 @@
   function enter(auto) {
     if (!PU.on || PU.active) { if (PU.active && !auto) { PU.auto = false; } return; }
     if (document.body.classList.contains("play")) { if (auto) return; window.padMode && padMode("notes"); }
-    if (auto && document.body.classList.contains("scene")) return;   // смотрят «Образы» — Пульт сам не перебивает
+    // владелец 07.12: «даже если я на другой вкладке редактора, на флешке облачной или в „Образах“ — в момент рассуждения
+    // и сложных задач временно открывается Пульт и потом возвращается туда, где я был». Откуда пришли — туда и вернёмся
+    const bc = document.body.classList;
+    PU.from = auto ? (bc.contains("scene") ? "scene" : bc.contains("cloud") ? "cloud" : "notes") : "";
     keep = ED.contains((getSelection() || {}).anchorNode || null) ? sel() : null;
     if (window.cloudLeave) cloudLeave();
     if (window.sceneLeave) sceneLeave();             // «Образы» (ui/padscene.js)
@@ -78,11 +81,14 @@
   function leave(restore) {
     clearTimeout(PU.backT);
     if (!PU.active) return;
-    PU.active = false; PU.auto = false;
+    const from = restore && PU.auto ? PU.from : "";       // сам вернулся после ответа или задачи — туда, где был человек
+    PU.active = false; PU.auto = false; PU.from = "";
     document.body.classList.remove("pult");
     tab.classList.remove("on"); tab.setAttribute("aria-selected", "false");
     pop(false);
     const a = A(); if (a && a.pad_mode_mark && !document.body.classList.contains("play")) a.pad_mode_mark("notes");
+    if (from === "scene" && window.sceneOpen) { sceneOpen(); return; }
+    if (from === "cloud" && window.cloudOpen) { cloudOpen(); return; }
     if (restore) setTimeout(() => { try { ED.focus({ preventScroll: true }); if (keep) { const s = getSelection(); s.removeAllRanges(); s.addRange(keep); } } catch (e) { } }, 60);
   }
   window.pultOpen = () => enter(false);
@@ -122,6 +128,8 @@
   function backSoon(ms) {
     clearTimeout(PU.backT);
     if (!PU.active || !PU.auto) return;
+    if (taskLive().length) return;                     // идёт сложная задача — карта на Пульте, вернёмся, когда кончится
+    if (PU.ans && Date.now() - PU.ans.at < ANS_KEEP) ms = Math.max(ms, ANS_BACK);
     PU.backT = setTimeout(() => { if (PU.active && PU.auto && !PU.touched && el("#pu-ob").hidden && el("#pu-pop").hidden) leave(true); }, ms);
   }
 
@@ -147,14 +155,15 @@
   /* Схема ответа (владелец 06.12: «сложные вопросы… где нужно пояснять логику — рисовать красивыми и стильными схемами…
      на Пульте при пошаговых объяснениях»): ответ со схемой (```mermaid) или с шагами «1. 2. 3.» — на сцене Пульта схема
      целиком (ui/assets/ansmap.js; ту же видит виджет, когда Пульт закрыт). Уходит с новым вопросом, по «×» или через 5 минут. */
-  const ANS_KEEP = 5 * 60e3;
+  const ANS_KEEP = 5 * 60e3, ANS_BACK = 30000;          // сам открылся со схемой — полминуты, чтобы её разглядеть
   core.on("answer", (e) => {
     if (!e || !e.done || !e.text || !window.AnsMap) return;
     const m = AnsMap.of(e.text, PU.q || "");
     if (!m) return;
     PU.ans = Object.assign(m, { at: Date.now() });
-    if (!PU.active && cfg().auto) live();
+    if (!PU.active) maybeAuto("ans");                  // схема или шаги — на Пульт, откуда бы ни смотрели (07.12)
     ansDraw();
+    if (PU.active && PU.auto && PU.state !== "speaking" && PU.state !== "thinking") backSoon(ANS_BACK);
   });
   function ansDraw() {
     const b = el("#pu-ans"); if (!b) return;
@@ -292,8 +301,10 @@
   core.on("task", (e) => {
     const t = e && e.task; if (!t || !t.id) return;
     PU.tasks[t.id] = t;
+    const was = PU.taskOn; PU.taskOn = taskLive().length > 0;
     taskDraw();
-    if (["running"].includes(t.status) && !PU.active && cfg().auto) live();
+    if (PU.taskOn && !was) maybeAuto("task");          // сложная задача пошла — Пульт с её картой (а печатают — только полоса)
+    if (!PU.taskOn && was) backSoon(6000);             // кончилась — итог виден, затем обратно, где был человек
   });
   setInterval(() => { if (PU.active && Object.keys(PU.tasks).length) taskDraw(); }, 30000);
   core.on("diary", () => { if (PU.active) load(); else PU.at = 0; });
@@ -304,7 +315,16 @@
     if (e && e.t) PU.plug = { src: e.src || "Плагин", t: e.t, n: +e.n || 1, go: e.go || "skills", ts: Date.now() / 1000, seen: Date.now() };
     if (PU.active) load(); else live();
   });
-  core.on("insight", () => { PU.at = 0; if (PU.active && PU.state === "idle") load(); });
+  core.on("insight", (e) => {
+    PU.at = 0; if (PU.active && PU.state === "idle") load();
+    // владелец 07.12: «слушаю музыку, там образы… Лира что-то крутое нашла в Радаре — покажет на Пульте и через
+    // секунд 30 вернётся к образам или где я был»: «Главное за час» и важное Радара — на Пульт на полминуты
+    if (e && (e.what === "hour" || e.what === "urgent") && !busy() && !PU.active) {
+      maybeAuto("radar");
+      if (PU.active && PU.auto) { load(); backSoon(RADAR_BACK); }
+    }
+  });
+  const RADAR_BACK = 30000;
   core.on("sitechat", (e) => {
     const r = ((e && e.recent) || [])[0];
     if (!r) return;
@@ -544,6 +564,17 @@
     requestAnimationFrame(dial);
   }
   window.addEventListener("resize", () => { if (PU.active) dial(); });
+  /* владелец 07.12: «новая задача Jira сверху Пульта — нажал „понял“, она исчезает, круг сдвигается, а время остаётся
+     внизу; через минуту и время поднимается» — круг рисуется по размеру сцены, а сцена меняется не только с окном
+     (полоса плагина, заявка, карточки). Сцена изменилась — круг сразу по новому размеру, вместе с временем в центре */
+  if (window.ResizeObserver) {
+    let rq = 0, wh = "";
+    new ResizeObserver(() => {
+      const st = el("#pu-stage"); if (!st || !PU.active) return;
+      const k = st.clientWidth + "x" + st.clientHeight; if (k === wh) return; wh = k;
+      cancelAnimationFrame(rq); rq = requestAnimationFrame(dial);
+    }).observe(el("#pu-stage"));
+  }
 
   /* ---------- что показывать (шестерёнка) ---------- */
   const OPTS = [

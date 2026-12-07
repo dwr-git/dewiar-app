@@ -24,6 +24,7 @@ from pathlib import Path
 from plugins import data_dir
 
 MAX_TEXT = 400_000
+MAX_DATA = 40_000_000          # JSON для страницы плагина (картинки внутри) — до 40 МБ
 MAX_IMG = 6_000_000
 HIDE_EXT = {".part", ".tmp", ".pyc", ".lock"}
 
@@ -198,12 +199,16 @@ def shape(r):
     for c in r.get("content") or []:
         typ = c.get("type")
         if typ == "text":
-            t = str(c.get("text") or "")[:MAX_TEXT]
-            try:
-                d = json.loads(t) if t.strip()[:1] in "{[" else None
-            except ValueError:
-                d = None
-            parts.append({"type": "data", "data": d} if d is not None else {"type": "text", "text": t})
+            # данные для страницы (JSON) — целиком: «Рисунки» отдают картинки в ответе, и две по 16:9 больше 400 КБ — обрезанный
+            # JSON не разбирался, и страница получала пустое «null is not an object (r.items)» (владелец 07.12, «Маслом», 2 варианта)
+            full = str(c.get("text") or "")
+            d = None
+            if full.strip()[:1] in "{[" and len(full) <= MAX_DATA:
+                try:
+                    d = json.loads(full)
+                except ValueError:
+                    d = None
+            parts.append({"type": "data", "data": d} if d is not None else {"type": "text", "text": full[:MAX_TEXT]})
         elif typ == "image" and c.get("data") and len(c["data"]) < MAX_IMG:
             mime = c.get("mimeType") if re.fullmatch(r"image/[\w.+-]+", str(c.get("mimeType") or "")) else "image/png"
             parts.append({"type": "image", "src": f"data:{mime};base64,{c['data']}"})

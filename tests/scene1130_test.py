@@ -23,7 +23,8 @@ def ok(c, m):
 sj = (ROOT / "ui/assets/scene.js").read_text(encoding="utf-8")
 ok('core.call("mm_vis", { ext: 1 })' in sj and "loseContext" in sj and "Holo.ok" in sj, "сцена: спектр из ядра, видеокарту отдаёт, без WebGL — не запускается")
 pp = (ROOT / "ui/padpult.js").read_text(encoding="utf-8")
-ok('auto && document.body.classList.contains("scene")' in pp and "sceneLeave()" in pp, "Пульт сам не перебивает «Образы», а нажатый — закрывает их")
+# владелец 07.12: Пульт теперь открывается сам и из «Образов» (думает, задача, Радар, схема) и возвращает туда — pult_auto1207
+ok('bc.contains("scene") ? "scene"' in pp and "sceneOpen()" in pp and "sceneLeave()" in pp, "Пульт из «Образов» — на время и обратно в «Образы»; нажатый — закрывает их")
 app = (ROOT / "ui/app.py").read_text(encoding="utf-8")
 ok("def scene_open" in app and '"scene_open"' in app and '"scene_close"' in app and '"scene_show"' in app, "окно во весь экран: открыть, показать, закрыть — в мосте")
 HW = "Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 });"   # в контейнере проверок 2 ядра — сцена бы не запустилась

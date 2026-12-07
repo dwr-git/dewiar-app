@@ -7,7 +7,9 @@
 <link href="assets/fonts.css" rel="stylesheet">
 <style>
   /* Окно-будильник: по центру экрана, поверх всех окон. Звонит ядро (слышно и без окна), окно — чтобы заметить
-     и ответить одним нажатием: «Готово» или «Отложить». Enter, пробел, Esc — готово; 1–4 — отложить.
+     и ответить одним нажатием: «Готово» или «Отложить». Enter, пробел, Esc — готово; 1–4 — отложить (10 мин, 1 час,
+     «Завтра» в то же время, «Другое…» — день и время словами: «в пятницу в 18:00»; идея 07.12: «нет возможности
+     перенести сразу на другой день или время, только отложить до 1 часа»).
      Открывает его ui/app.py (show_alarm): напоминание приходит в адресе (id, text, title, rep, late, at, att), окно без
      рамки, а скругление 26px совпадает с формой окна ALARM_RADIUS там. Закрывает — api().close_alarm. */
   :root { --a1: #FFB547; --a2: #FF6A88; --ink: #F6F4FF; --muted: #B9B5CF; }
@@ -43,7 +45,7 @@
   /* №383 (28.10, Windows 11): «перекрывает поле с наименованием задачи, вторую строку не видно» — при масштабе экрана
      125–150 % окно ниже, чем задумано, и текст сжимался под кнопками. Текст и кнопки не сжимаются; в низком окне —
      колокол и время меньше, а не текст */
-  #kind, #time, #text, #sub, #ok, #snooze { flex-shrink: 0; }
+  #kind, #time, #text, #sub, #ok, #snooze, #move { flex-shrink: 0; }
   @media (max-height: 470px) { .bell { width: 76px; height: 76px; margin-bottom: 6px; } .bell .core { inset: 12px; } .bell svg { width: 30px; height: 30px; }
     #time { font-size: 36px; margin: 4px 0 2px; } #text { font-size: 20px; } #wrap { padding-top: 18px; padding-bottom: 18px; } }
   @media (max-height: 400px) { .bell { display: none; } }
@@ -58,10 +60,22 @@
   #snooze button { flex: 1; height: 40px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); cursor: pointer;
                    background: rgba(255,255,255,.06); color: var(--ink); font: 600 13.5px/1 "Manrope", sans-serif; transition: background .12s; }
   #snooze button:hover { background: rgba(255,255,255,.13); }
+  /* «Другое…»: поле «когда» словами, под ним — как поняли (тот же разбор, что у напоминаний), «Перенести» */
+  #move { display: none; width: 100%; margin-top: 10px; gap: 8px; }
+  .moving #move { display: flex; } .moving #snooze { display: none; }
+  #mv-in { flex: 1; min-width: 0; height: 40px; border-radius: 12px; border: 1px solid rgba(255,190,120,.35); padding: 0 12px;
+           background: rgba(255,255,255,.07); color: var(--ink); font: 600 14px/1 "Manrope", sans-serif; outline: none; user-select: text; }
+  #mv-in::placeholder { color: rgba(185,181,207,.6); font-weight: 500; }
+  #mv-in:focus { border-color: var(--a1); background: rgba(255,255,255,.1); }
+  #mv-go { flex: none; height: 40px; padding: 0 16px; border-radius: 12px; border: 0; cursor: pointer; color: #1a0f0a;
+           font: 700 13.5px/1 "Manrope", sans-serif; background: linear-gradient(135deg, #ffd08a 0%, var(--a1) 60%); }
+  #mv-go:disabled { opacity: .45; cursor: default; }
+  #mv-back { flex: none; width: 40px; height: 40px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); cursor: pointer;
+             background: rgba(255,255,255,.06); color: var(--muted); font: 600 16px/1 "Manrope", sans-serif; }
   #hint { margin-top: 10px; color: rgba(185,181,207,.65); font-size: 12px; text-align: center; }
   #hint.bad { color: #FF8FA6; font-size: 13px; }
   /* ждём ответа ядра на «Готово» / «Отложить» (GitHub №32): кнопки приглушены и не нажимаются дважды */
-  .wait #ok, .wait #snooze button { opacity: .55; pointer-events: none; }
+  .wait #ok, .wait #snooze button, .wait #move button { opacity: .55; pointer-events: none; }
   #x { position: absolute; top: 12px; right: 14px; width: 30px; height: 30px; border-radius: 50%; border: 0; cursor: pointer;
        background: rgba(255,255,255,.06); color: var(--muted); font-size: 16px; line-height: 30px; }
   #x:hover { background: rgba(255,255,255,.14); color: #fff; }
@@ -103,9 +117,10 @@
   <div class="grow"></div>
   <button id="ok">Готово</button>
   <div id="snooze">
-    <button data-m="5">5 мин</button><button data-m="10">10 мин</button><button data-m="30">30 мин</button><button data-m="60">1 час</button>
+    <button data-m="10">10 мин</button><button data-m="60">1 час</button><button id="sn-day" data-m="day">Завтра</button><button data-m="other">Другое…</button>
   </div>
-  <div id="hint">Или голосом: «понял», «отложи на 10 минут»</div>
+  <div id="move"><button id="mv-back" title="Назад">‹</button><input id="mv-in" placeholder="Когда: в пятницу в 18:00" autocomplete="off" spellcheck="false"><button id="mv-go" disabled>Перенести</button></div>
+  <div id="hint">Или голосом: «понял», «отложи на час», «перенеси на завтра»</div>
 </div>
 <script src="assets/dewiar.js"></script>
 <script>
@@ -126,6 +141,8 @@ function render() {
   if (A.late && A.at) parts.push("было на " + A.at.slice(11, 16));
   if (A.repeat_text) parts.push("повтор: " + A.repeat_text);
   $("sub").textContent = parts.join(" · ");
+  // повторяющееся завтра и так прозвенит — вместо «Завтра» полчаса
+  const d = $("sn-day"); if (A.repeat_text) { d.dataset.m = "30"; d.textContent = "30 мин"; } else { d.dataset.m = "day"; d.textContent = "Завтра"; }
   document.title = `⏰ ${$("text").textContent}`;
   loadAtt();
 }
@@ -173,7 +190,7 @@ function close(after = 0, n = 0) { setTimeout(() => { const a = api(); if (a && 
   else if (n < 40) close(250, n + 1); else window.close(); }, after); }
 function showDone(msg) {
   finished = true; $("wrap").classList.remove("missed"); $("wrap").classList.add("done");
-  $("kind").textContent = "Готово"; $("sub").textContent = msg || ""; $("snooze").style.visibility = "hidden";
+  $("kind").textContent = "Готово"; $("sub").textContent = msg || ""; $("snooze").style.visibility = "hidden"; $("wrap").classList.remove("moving");
   $("ok").style.visibility = "hidden"; $("hint").textContent = ""; close(1400);
 }
 /* GitHub №32: «Готово» и «Отложить» — итог показываем только после ответа ядра. Пока ждём — «Секунду…» и кнопки не
@@ -200,30 +217,54 @@ async function ack() {
   waitOn(false);
   if (A.id === id && !finished) showDone("");
 }
+// «Завтра» — в то же время, что звенело (у пропущенного — в его время)
+function tomorrow() { const t = A.late && A.at ? A.at.slice(11, 16) : $("time").textContent; return "завтра в " + t; }
 async function snooze(m) {
   if (finished || busy) return;
-  const id = A.id;
-  waitOn(true, "Откладываю…");
+  if (m === "other") return moveOpen();
+  if (m === "day") m = tomorrow();
+  const id = A.id, phrase = typeof m === "string" ? m : "";
+  waitOn(true, phrase ? "Переношу…" : "Откладываю…");
   let when = "";
   try {
-    const r = await core.call("alarm_snooze", { id, minutes: m });
+    const r = await core.call("alarm_snooze", phrase ? { id, when: phrase } : { id, minutes: m });
     if (r) when = r.when;
-    else { const x = await core.call("reminder_add", { text: A.text, in_minutes: m, from: id }); when = x && x.when; }   // звонок уже не звенит (пропущен) — откладывать нечего, ставим новое напоминание
-  } catch (e) { waitOn(false); if (A.id === id && !finished) failed("Не получилось отложить", e); return; }
+    else { const x = await core.call("reminder_add", phrase ? { text: A.text, phrase, when_only: true } : { text: A.text, in_minutes: m, from: id }); when = x && x.when; }   // звонок уже не звенит (пропущен) — откладывать нечего, ставим новое напоминание
+  } catch (e) { waitOn(false); if (A.id === id && !finished) failed(phrase ? "Не получилось перенести" : "Не получилось отложить", e); return; }
   waitOn(false);
   if (A.id === id && !finished) showDone(when ? `Напомню ${when}` : "Отложено");
 }
 $("ok").onclick = ack; $("x").onclick = ack;
-document.querySelectorAll("#snooze button").forEach((b, i) => b.onclick = () => snooze(+b.dataset.m));
+const mArg = (b) => isNaN(+b.dataset.m) ? b.dataset.m : +b.dataset.m;
+document.querySelectorAll("#snooze button").forEach((b) => b.onclick = () => snooze(mArg(b)));
+// «Другое…»: пишем когда — под полем, как поняли; Enter или «Перенести»
+let mvT = 0, mvOk = false;
+function moveOpen() { $("wrap").classList.add("moving"); $("hint").classList.remove("bad"); $("hint").textContent = "Например: «завтра в 10», «в пятницу вечером», «8 января в 9:00»";
+  setTimeout(() => $("mv-in").focus(), 30); }
+const HINT = $("hint").textContent;
+function moveClose() { $("wrap").classList.remove("moving"); $("mv-in").value = ""; mvOk = false; $("mv-go").disabled = true;
+  $("hint").classList.remove("bad"); $("hint").textContent = HINT; ATT.id = ""; render(); setTimeout(() => $("ok").focus(), 30); }
+$("mv-back").onclick = moveClose;
+$("mv-go").onclick = () => { const v = $("mv-in").value.trim(); if (v && mvOk) snooze(v); };
+$("mv-in").oninput = () => { clearTimeout(mvT); mvOk = false; $("mv-go").disabled = true; const v = $("mv-in").value.trim(); $("hint").classList.remove("bad");
+  if (!v) { $("hint").textContent = "Например: «завтра в 10», «в пятницу вечером», «8 января в 9:00»"; return; }
+  mvT = setTimeout(async () => { let r = null; try { r = await core.call("reminder_parse", { phrase: v, when_only: true }); } catch (e) {}
+    if ($("mv-in").value.trim() !== v) return;
+    mvOk = !!(r && r.when && !r.repeat_text); $("mv-go").disabled = !mvOk;
+    $("hint").textContent = mvOk ? `Напомню ${r.when}` : "Не поняла когда — например: «завтра в 10» или «в пятницу в 18:00»"; }, 250); };
 document.addEventListener("keydown", (e) => {
+  if ($("wrap").classList.contains("moving")) {                  // в поле «когда» Enter — перенести, Esc — назад
+    if (e.key === "Enter") { e.preventDefault(); $("mv-go").click(); } else if (e.key === "Escape") { e.preventDefault(); moveClose(); }
+    return;
+  }
   if (e.key === "Enter" || e.key === "Escape" || e.key === " ") { e.preventDefault(); ack(); }
-  const n = "1234".indexOf(e.key); if (n >= 0) snooze([5, 10, 30, 60][n]);
+  const n = "1234".indexOf(e.key); if (n >= 0) { const b = document.querySelectorAll("#snooze button")[n]; snooze(mArg(b)); }
 });
 core.on("hello", async () => {
   try { const a = await core.call("alarm_get"); if (a && (!A.id || a.id === A.id)) { A = Object.assign(A, a); render(); } } catch (e) {}
 });
 core.on("alarm", (e) => { A = { id: e.id, text: e.text, title: e.title, repeat_text: e.repeat_text, late: e.late, at: e.at, att: e.att || 0 };
-  finished = false; busy = false; $("wrap").className = ""; $("hint").classList.remove("bad"); $("snooze").style.visibility = ""; $("ok").style.visibility = ""; render(); });
+  finished = false; busy = false; $("wrap").className = ""; $("mv-in").value = ""; $("hint").classList.remove("bad"); $("snooze").style.visibility = ""; $("ok").style.visibility = ""; render(); });
 // звонок завершился не отсюда (голосом, в другом окне или сам) — показать итог
 core.on("alarm_done", (e) => {
   if (e.id !== A.id || finished) return;

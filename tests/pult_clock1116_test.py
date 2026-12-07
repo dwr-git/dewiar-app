@@ -93,6 +93,18 @@ with sync_playwright() as p:
     ok(st[0].count("inset") <= 2 and not st[0].startswith("rgb(184") and "rgba(36, 50, 74" in st[0] and "linear-gradient" in st[1] and "blur" in st[2],
        f"светлая тема: сцена — матовое стекло, не вдавленная (владелец 18.11): {st[0][:80]}…")
     pg.click(".pu-pick")
+    # владелец 07.12: «полоса Jira — нажал „понял“, она исчезла, круг сдвинулся, а время осталось внизу до следующей минуты»:
+    # сцена меняет размер без изменения окна — круг перерисовывается сразу, центр часов и круга совпадают
+    def centers():
+        return pg.evaluate("""() => { const st = document.querySelector('#pu-stage'), f = document.querySelector('.pu-face'),
+            c = document.querySelector('#pu-center').getBoundingClientRect(), r = st.getBoundingClientRect();
+            return { h: st.clientHeight, face: +f.getAttribute('cy'), text: c.top + c.height / 2 - r.top }; }""")
+    c0 = centers()
+    pg.evaluate("() => { const st = document.querySelector('#pu-stage'); st.style.flex = 'none'; st.style.height = (st.clientHeight - 90) + 'px'; }")
+    pg.wait_for_timeout(250)
+    c1 = centers()
+    ok(c1["h"] < c0["h"] and abs(c1["face"] - c1["h"] / 2) < 1.5 and abs(c1["text"] - c1["face"]) < 2,
+       f"сцена изменилась без изменения окна — круг сразу по новому размеру, время в его центре: {c0} → {c1}")
     ok(not errs, f"без ошибок: {errs}")
     if os.environ.get("PULT_SHOTS"):
         pg.screenshot(path=os.environ["PULT_SHOTS"] + "/clock-wide.png")

@@ -88,7 +88,47 @@ def matte_alpha(rgba, crop):
     return Image.fromarray(np.dstack([arr[..., :3], a]).clip(0, 255).astype(np.uint8), "RGBA")
 
 
-def smile_real(who, name, big):
+# владелец 07.12: «„Тёплая“ лучше… без улыбки, тёплая улыбка и как сейчас, но „как сейчас“ — реже всего: ощущение
+# динамики и подвижности лица». Обычная улыбка образа — тёплая (60 % пути к кадру с улыбкой), широкая — отдельный слой
+SMILE_WARM = 0.6
+
+
+def smiles_only(who, name):
+    """Пересобрать только слои улыбки образа (тёплая и широкая) — без портрета, глаз и рта."""
+    W = WHO[who]
+    full, rgba = source(who, name)
+    k = full.width / 512
+    crop = tuple(round(v * k) for v in W["crop"])
+    big = matte_alpha(rgba, crop) if rgba is not None else matte(full, crop, W["light_hair"], f"{who}-{name}" in NECK_GAP)
+    pre = f"{who}-{name}"
+    lay, box = smile_real(who, name, big, strength=SMILE_WARM)
+    if lay is None:
+        return None
+    lay.save(LIVE / f"{pre}-smile.webp", quality=92, method=6)
+    smile_real(who, name, big)[0].save(LIVE / f"{pre}-smile-big.webp", quality=92, method=6)
+    return box
+
+
+def soften(bb, out, k, box):
+    """Улыбка мягче (владелец 07.12: «чуть менее выраженная… нет нежности»): промежуточный кадр между основным (k=0) и
+    улыбкой (k=1) — по оптическому потоку, а не просвечиванием: губы и уголки едут на долю пути, рот не двоится."""
+    import cv2
+    X0, Y0, X1, Y1 = box
+    B, S = bb[Y0:Y1, X0:X1].astype(np.float32), out[Y0:Y1, X0:X1].astype(np.float32)
+    g = lambda im: cv2.cvtColor(im.clip(0, 255).astype(np.uint8), cv2.COLOR_RGB2GRAY)   # noqa: E731
+    prm = dict(pyr_scale=0.5, levels=4, winsize=21, iterations=5, poly_n=7, poly_sigma=1.5, flags=0)
+    fbs = cv2.calcOpticalFlowFarneback(g(B), g(S), None, **prm)       # B(x) ≈ S(x + fbs)
+    fsb = cv2.calcOpticalFlowFarneback(g(S), g(B), None, **prm)       # S(x) ≈ B(x + fsb)
+    h, w = B.shape[:2]
+    gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+    Bw = cv2.remap(B, gx - k * fbs[..., 0], gy - k * fbs[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    Sw = cv2.remap(S, gx - (1 - k) * fsb[..., 0], gy - (1 - k) * fsb[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+    res = out.copy()
+    res[Y0:Y1, X0:X1] = (1 - k) * Bw + k * Sw
+    return res
+
+
+def smile_real(who, name, big, strength=1.0):
     """Настоящая улыбка образа (владелец 21.11: сдвиг губ выходил гримасой — «если не так симпатично, как у оригинальной Лиры,
     лучше без улыбки»; владелец прислал тот же кадр с лёгкой улыбкой: design/looks/<who>-<name>-smile.png). Слой — низ лица
     (губы, щёки, складки) из кадра с улыбкой в рамке smile_box с мягким овальным краем; общий тон кадра с улыбкой подгоняется
@@ -155,6 +195,8 @@ def smile_real(who, name, big):
     d = gaussian_filter(lum(out) - lum(bb), 2.0 * K)
     up = np.clip((1.75 - rl) / 0.5, 0, 1) * np.clip(((ly + 3) * K - yy) / (4 * K), 0, 1) * (1 - mk)
     out = np.clip(out - (0.75 * np.maximum(d, 0) * up)[..., None], 0, 255)
+    if strength < 0.999:
+        out = soften(bb, out, float(strength), (X0, Y0, X1, Y1))
     a = np.clip((1.0 - r) / 0.42, 0, 1) ** 1.6                    # мягкий овал: к краю рамки — основной кадр
     a = a * (np.asarray(big.getchannel("A")).astype(np.float32) / 255.0 if big.mode == "RGBA" else 1.0) ** 2
     # ↑ только по самому портрету: за контуром лица (фон окна виден насквозь) кадр с улыбкой не рисуем — у скул на светлом
@@ -218,10 +260,11 @@ def build(name, who="lira"):
         LF.mouth_layer(big, open_px=op).save(LIVE / f"{pre}-mouth-{i}.webp", quality=92, method=6)
     geo = {"eyes": [[round(x - D / 2, 1), round(y - D / 2, 1)] for x, y in W["eyes"]], "iris": D,
            "mouth": list(W["mouth"]), "moveX": 2.2, "moveY": 0.9}
-    lay, box = smile_real(who, name, big)
+    lay, box = smile_real(who, name, big, strength=SMILE_WARM)
     if lay is not None:                          # настоящая улыбка из кадра с улыбкой — своя рамка (низ лица)
         lay.save(LIVE / f"{pre}-smile.webp", quality=92, method=6)
         geo["smile"] = box
+        smile_real(who, name, big)[0].save(LIVE / f"{pre}-smile-big.webp", quality=92, method=6)   # широкая — изредка
     else:                                        # кадра с улыбкой нет — образ без улыбки (слой — закрытый рот)
         LF.mouth_layer(big, smile_px=0.0).save(LIVE / f"{pre}-smile.webp", quality=92, method=6)
     return {"own": True, "soft": True, "iris": [f"{pre}-iris-l.png", f"{pre}-iris-r.png"], "geo": geo}
@@ -250,6 +293,12 @@ def thumb(who, look=""):
 LOOKS = {"lira": ["home", "hair", "silk", "curls", "buns", "street", "tails", "ties", "cyber", "braid", "kolos", "bob", "bangs"], "patrik": ["suit", "home", "silver", "coat", "beard", "shirt"]}
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--smiles"]:              # только улыбки (тёплая и широкая) у всех образов с кадром улыбки
+        for who, names in LOOKS.items():
+            for n in names:
+                if (SRC / f"{who}-{n}-smile.png").exists():
+                    print(who, n, smiles_only(who, n))
+        sys.exit(0)
     conf = {}
     for who, names in LOOKS.items():
         for n in names:

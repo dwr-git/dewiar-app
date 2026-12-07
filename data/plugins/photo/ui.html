@@ -17,6 +17,12 @@
 .stage img,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .stage canvas{touch-action:none}
 .stage.brush canvas{cursor:crosshair}
+/* пусто (владелец 07.12: «прямоугольник „Здесь появится картинка“ то большой, то по центру — неряшливо»): пустая сцена —
+   во всю ширину колонки и ровной высоты, а выбранные пропорции — пунктирной рамкой внутри; сцена не прыгает */
+.stage.blank{aspect-ratio:auto;max-width:none;height:clamp(300px,52vh,560px)}
+.stage.blank::before{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:78%;max-width:86%;aspect-ratio:var(--ar,1/1);
+  border:1.5px dashed rgba(255,255,255,.14);border-radius:16px;pointer-events:none}
+.stage.blank.drop::before{display:none}
 .empty{position:relative;text-align:center;color:var(--dim);padding:24px;max-width:300px;font-size:13.5px}
 .empty b{display:block;color:var(--ink);font-size:15px;margin-bottom:6px}
 .drop .empty{border-radius:18px;cursor:pointer;background:rgba(255,255,255,.05);transition:background .2s}
@@ -47,16 +53,23 @@
 .go{width:100%;padding:11px 16px;font-size:15px}
 .note{font-size:12.5px;color:var(--dim);min-height:18px}
 .note.bad{color:var(--bad)}
+.alt{align-self:center;margin-top:-4px;padding:4px 8px;border:0;background:none;color:var(--accent,#8b8cf7);font:600 13px/1.3 inherit;cursor:pointer;border-radius:8px}
+.alt:hover{text-decoration:underline}
 .strip{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px;margin-top:16px;scroll-snap-type:x proximity}
 .fr{flex:0 0 auto;width:112px;scroll-snap-align:start;position:relative}
 .fr img{width:112px;height:112px;object-fit:cover;border-radius:16px;display:block;cursor:pointer;background:var(--soft);
   box-shadow:0 12px 22px -14px rgba(14,20,44,.5);opacity:.78;transition:opacity .2s,transform .2s,box-shadow .2s}
 .fr img:hover{opacity:1}
 .fr.on img{opacity:1;transform:translateY(-3px);box-shadow:0 14px 30px rgba(124,140,255,.35),0 4px 10px rgba(0,0,0,.25)}
-.fr .acts{position:absolute;left:6px;right:6px;bottom:6px;display:flex;gap:4px;opacity:0;transition:opacity .15s}
+.fr .acts{position:absolute;right:6px;bottom:6px;display:flex;gap:4px;opacity:0;transition:opacity .15s}
 .fr:hover .acts,.fr:focus-within .acts{opacity:1}
-.fr .acts button{flex:1;border:0;border-radius:8px;padding:4px 0;font-size:11px;cursor:pointer;background:rgba(15,16,26,.7);color:#fff;backdrop-filter:blur(6px)}
-.fr .acts button[data-a=del]{flex:0 0 24px}
+/* владелец 07.12: «„Править“ и „Открыть“ — иконками»: три круглые кнопки, подпись — во всплывающей подсказке */
+.fr .acts button{width:28px;height:28px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;cursor:pointer;
+  background:rgba(15,16,26,.68);color:#fff;backdrop-filter:blur(6px);transition:background .15s,transform .15s}
+.fr .acts button:hover{background:rgba(15,16,26,.9);transform:translateY(-1px)}
+.fr .acts button[data-a=del]:hover{background:rgba(200,50,70,.85)}
+.fr .acts button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.fr .acts svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .cap{display:flex;justify-content:space-between;align-items:baseline;margin-top:18px}
 .cap h3{margin:0}
 .hide{display:none!important}
@@ -78,7 +91,7 @@
 </style></head>
 <body>
 <div class="top">
-  <div class="seg" role="tablist"><button id="m-make" class="on">Нарисовать</button><button id="m-banner" title="Шапка YouTube, превью, пост, сторис — нужного размера и с надписью">Обложка и баннер</button><button id="m-edit">Переделать фото</button></div>
+  <div class="seg" role="tablist"><button id="m-make" class="on">Нарисовать</button><button id="m-banner" title="Шапка YouTube, превью, пост, сторис — нужного размера и с надписью">Обложка и баннер</button><button id="m-edit">Переделать фото</button><button id="m-anim" class="hide" title="Снег, конфетти, звёзды, движущаяся надпись — Лира нарисует анимацию, её можно записать в видео">Анимация</button></div>
   <span class="st" id="st"><i></i><span>проверяю облако…</span></span>
 </div>
 <div class="ph">
@@ -124,6 +137,7 @@
       <div><p class="lbl">Где надпись</p><div class="magic" id="b-place"></div></div></div>
     <div id="cnt-box"><p class="lbl">Сколько вариантов</p><div class="magic" id="cnt"></div></div>
     <button class="btn primary go" id="go">Нарисовать</button>
+    <button class="alt hide" id="alt"></button>
     <div class="note" id="note"></div>
   </div>
 </div>
@@ -143,13 +157,16 @@ const MAGIC = {
          ["Маслом", "как картина маслом"], ["Как с образца", "возьми одежду и стиль со второго фото"]]
 };
 const AR = ["1:1", "4:3", "3:4", "16:9", "9:16"];
-const S = { mode: "make", ar: "1:1", n: 1, refs: [], items: [], cur: null, brush: false, caps: null, busy: false,
+const ANIM = ["Падает снег над ночным городом", "Конфетти и надпись «С днём рождения!»", "Звёздное небо, медленно летит комета",
+  "Логотип «Зерно» плавно появляется из точек", "Мыльные пузыри на голубом фоне"];
+const S = { mode: "make", ar: "1:1", n: 1, refs: [], items: [], cur: null, brush: false, caps: null, busy: false, pick: false,
   fmt: "yt_banner", font: "bright", place: "center", formats: [], fonts: [], safeOn: true, relay: 0 };
 const PLACES = [["left", "Слева"], ["center", "По центру"], ["right", "Справа"]];
 // что обычно на фоне у каждого формата — подсказка в поле
 const BG_HINT = { yt_banner: "Уютная кухня утром, свежие овощи на деревянном столе", yt_thumb: "Ноутбук с кодом на тёмном столе, неоновая подсветка",
   avatar: "Улыбающаяся девушка-повар в белом фартуке, мягкий свет", ig_post: "Чашка капучино и круассан на мраморном столе, утро",
-  story: "Подарочные коробки с лентами на розовом фоне, конфетти", vk_cover: "Горы на рассвете, туман в долине, простор" };
+  story: "Подарочные коробки с лентами на розовом фоне, конфетти", vk_cover: "Горы на рассвете, туман в долине, простор",
+  ig_square: "Букет пионов на светлом столе, мягкий дневной свет", fb_cover: "Уютная кофейня, тёплый свет, зёрна кофе на стойке" };
 const fmtOf = (id) => S.formats.find(f => f.id === id);
 const isBanner = (it) => !!(it && it.banner && it.banner.bg);
 
@@ -160,16 +177,18 @@ function chips(box, list, cur, on) {
 function note(t, bad) { const n = $("#note"); n.textContent = t || ""; n.className = "note" + (bad ? " bad" : ""); }
 
 function setMode(m) {
-  S.mode = m; ["make", "banner", "edit"].forEach(k => $("#m-" + k).classList.toggle("on", m === k));
+  S.mode = m; ["make", "banner", "edit", "anim"].forEach(k => $("#m-" + k).classList.toggle("on", m === k));
   $("#refs-box").classList.toggle("hide", m !== "edit"); $("#ar-box").classList.toggle("hide", m !== "make");
   ["fmt-box", "txt-box", "look-box"].forEach(id => $("#" + id).classList.toggle("hide", m !== "banner"));
-  $("#cnt-box").classList.toggle("hide", m === "banner");
-  $("#ask-l").textContent = m === "make" ? "Что нарисовать" : m === "banner" ? "Что на фоне" : "Что изменить";
-  $("#ask").placeholder = m === "make" ? "Рыжая лиса в снежном лесу на закате" : m === "banner" ? (BG_HINT[S.fmt] || "")
+  $("#cnt-box").classList.toggle("hide", m === "banner" || m === "anim");
+  $("#ask-l").textContent = m === "make" ? "Что нарисовать" : m === "banner" ? "Что на фоне" : m === "anim" ? "Что оживить" : "Что изменить";
+  $("#ask").placeholder = m === "make" ? "Рыжая лиса в снежном лесу на закате" : m === "banner" ? (BG_HINT[S.fmt] || "") : m === "anim" ? ANIM[0]
     : "Замени фон на вечерний город, остальное не трогай";
   goText();
   if (m === "banner" && !S.formats.length) loadFormats();
   const mm = m === "banner" ? "make" : m;
+  $("#magic").parentNode.classList.toggle("hide", m === "anim");
+  if (m === "anim") { animMode(); return; }
   $("#magic").innerHTML = MAGIC[mm].map(([t]) => `<button class="chip" data-t="${esc(t)}">${esc(t)}</button>`).join("");
   $("#magic").querySelectorAll(".chip").forEach(b => b.onclick = () => {
     const add = MAGIC[mm].find(x => x[0] === b.dataset.t)[1], a = $("#ask");
@@ -179,10 +198,43 @@ function setMode(m) {
   if (m === "edit" && S.refs.length) show(S.refs[0].src, true);
   else if (m === "banner" && isBanner(S.cur) && S.cur.banner.fmt === S.fmt) show(S.cur.src);
   else if (m === "make" && S.cur && !isBanner(S.cur)) show(S.cur.src); else blank();
+  pickUi();
   caps();
 }
+/* Выбрали готовую картинку (владелец 07.12: «выбрал широкоэкранное фото, хотел изменить платье и нос — а получилось
+   совершенно новое 1:1. Если я выбрал фото, правки — на основе выбранного, с его пропорциями и персонажем»): в
+   «Нарисовать» с выбранной картинкой просьба — правка ЕЁ (photo_edit: тот же размер, тот же человек); «Нарисовать новую» —
+   чистый лист. Только что нарисованное — по-прежнему «Нарисовать», а под кнопкой — «Изменить эту картинку». */
+function picked() { return S.mode === "make" && S.pick && !!S.cur && !isBanner(S.cur); }
+function pickUi() {
+  const p = picked(), can = S.mode === "make" && S.cur && !isBanner(S.cur), alt = $("#alt");
+  alt.classList.toggle("hide", !can);
+  alt.textContent = p ? "Нарисовать новую" : "Изменить эту картинку";
+  if (S.mode === "make") {
+    $("#ask-l").textContent = p ? "Что изменить в картинке" : "Что нарисовать";
+    $("#ask").placeholder = p ? "Платье — зелёным, нос — аккуратнее; остальное не трогай" : "Рыжая лиса в снежном лесу на закате";
+    $("#ar-box").classList.toggle("hide", p);              // правка — в пропорциях выбранной картинки
+  }
+  goText();
+}
+$("#alt").onclick = () => {
+  if (picked()) { S.pick = false; S.cur = null; blank(); renderStrip(); }
+  else if (S.cur && !isBanner(S.cur)) S.pick = true;
+  pickUi(); $("#ask").focus();
+};
+/* «Анимация» (1.1.51, «Рисунки» — одно место): её пишет Лира кодом («Художник») — просьба уходит в разговор, готовая
+   откроется в браузере (там «Записать видео») и появится во «Всех рисунках» */
+function animMode() {
+  blank(); goText(); caps();
+  $("#empty").innerHTML = "<b>Анимация</b>Опишите, что должно двигаться, — Лира нарисует её сама. Откроется в браузере: там можно записать видео. "
+    + "Готовая появится во «Всех рисунках».<div class=\"magic\" id=\"anim-ex\" style=\"justify-content:center;margin-top:14px\"></div>";
+  document.documentElement.style.setProperty("--ar", "16/9");
+  $("#anim-ex").innerHTML = ANIM.map(x => `<button class="chip" data-a="${esc(x)}">${esc(x)}</button>`).join("");
+  $("#anim-ex").querySelectorAll(".chip").forEach(b => b.onclick = () => { $("#ask").value = b.dataset.a; $("#ask").focus(); });
+}
 function goText() {
-  $("#go").textContent = S.mode === "make" ? "Нарисовать" : S.mode === "edit" ? "Переделать"
+  if (S.mode === "anim") { $("#go").textContent = "Сделать анимацию"; return; }
+  $("#go").textContent = picked() ? "Изменить картинку" : S.mode === "make" ? "Нарисовать" : S.mode === "edit" ? "Переделать"
     : isBanner(S.cur) && S.cur.banner.fmt === S.fmt ? "Новый фон" : "Сделать обложку";
 }
 
@@ -211,7 +263,7 @@ function setFmt(id) {
   S.fmt = id; renderFormats();
   $("#ask").placeholder = BG_HINT[id] || "";
   if (isBanner(S.cur) && S.cur.banner.fmt !== id) S.cur = null;
-  S.safeOn = id !== "yt_thumb" && id !== "ig_post";
+  S.safeOn = !["yt_thumb", "ig_post", "ig_square"].includes(id);
   goText(); if (S.cur) show(S.cur.src); else blank();
 }
 function placeSafe() {
@@ -244,6 +296,7 @@ function relayout() {
 ["#b-title", "#b-sub"].forEach(s => $(s).addEventListener("input", relayout));
 
 function blank() {
+  $("#stage").classList.add("blank");
   $("#pic").classList.add("hide"); $("#paint").classList.add("hide"); $("#tools").classList.add("hide"); $("#empty").classList.remove("hide");
   $("#empty").innerHTML = S.mode === "edit" ? "<b>Перетащите фото сюда</b>или нажмите — выберу с компьютера. Можно несколько: первое правим, остальные — образцы."
     : "<b>Здесь появится картинка</b>Опишите её справа — или выберите готовую внизу.";
@@ -262,6 +315,7 @@ function show(src, editable) {
   const im = $("#pic"); im.onload = () => {
     document.documentElement.style.setProperty("--ar", `${im.naturalWidth}/${im.naturalHeight}`);
     sizePaint(); };
+  $("#stage").classList.remove("blank");
   im.src = src; im.classList.remove("hide"); $("#empty").classList.add("hide");
   const ed = S.mode === "edit" && editable;
   $("#tools").classList.toggle("hide", !(ed || (S.cur && S.cur.before)));
@@ -351,7 +405,8 @@ async function caps() {
   try {
     S.caps = S.caps || await dewiar.run("photo_status", {}).then(r => {
       if (!r.ok || !r.data) throw new Error(r.error || "облако Dewiar сейчас не ответило — попробуйте через минуту"); return r.data; });
-    const c = S.caps, can = S.mode === "edit" ? c.edit : c.gen;
+    const c = S.caps, can = S.mode === "anim" ? true : S.mode === "edit" ? c.edit : c.gen;
+    if (S.mode === "anim") { box.className = "st ok"; box.querySelector("span").textContent = "рисует Лира — в разговоре"; $("#go").disabled = false; return; }
     box.className = "st " + (can ? "ok" : "bad");
     box.querySelector("span").textContent = can ? (S.mode === "edit" ? "облако правит фото" : "облако рисует") + (c.left >= 0 ? ` · сегодня ещё ${c.left}` : "")
       : (c.error || (S.mode === "edit" && c.gen ? "править фото облако пока не умеет — только рисовать" : "генератор картинок в облаке Dewiar пока не подключён"));
@@ -362,12 +417,19 @@ async function caps() {
 /* готовое: плёнка */
 function renderStrip() {
   $("#strip").innerHTML = S.items.length ? S.items.map((it, i) => `<div class="fr${S.cur === it ? " on" : ""}" data-i="${i}"><img src="${it.thumb}" alt="${esc(it.prompt || it.name)}" title="${esc(it.prompt || it.name)}">`
-    + `<div class="acts"><button data-a="edit" title="Переделать эту картинку">Править</button><button data-a="open" title="Открыть файл">Открыть</button><button data-a="del" title="Убрать">×</button></div></div>`).join("")
+    + `<div class="acts"><button data-a="edit" title="Править" aria-label="Править"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>`
+    + `<button data-a="open" title="Открыть файл" aria-label="Открыть файл"><svg viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>`
+    + `<button data-a="del" title="Убрать" aria-label="Убрать"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>`).join("")
+    : S.histErr ? `<p class="hint">Готовое не загрузилось: ${esc(S.histErr)} · <button class="alt" id="h-retry">Ещё раз</button></p>`
     : `<p class="hint">Пока пусто — нарисуйте что-нибудь.</p>`;
+  const hr = $("#h-retry"); if (hr) hr.onclick = loadHistory;
   $("#strip").querySelectorAll(".fr").forEach(d => d.onclick = async (e) => {
     const it = S.items[+d.dataset.i], a = e.target.dataset.a;
     if (a === "open") return dewiar.open(it.path).catch(x => note(x.message, true));
     if (a === "del") { try { await run("photo_remove", { path: it.path }); S.items.splice(+d.dataset.i, 1); if (S.cur === it) S.cur = null; renderStrip(); } catch (x) { note(x.message, true); } return; }
+    if (!it.src) {                                        // в ленте — миниатюры; большая — по нажатию
+      try { Object.assign(it, await run("photo_get", { path: it.path })); } catch (x) { note(x.message, true); return; }
+    }
     if (a === "edit") { S.refs = [{ src: it.src, name: it.name }]; renderRefs(); return setMode("edit"); }
     S.cur = it;
     if (isBanner(it)) {                                   // обложка — снова в редактор: та же надпись, шрифт и фон
@@ -376,29 +438,42 @@ function renderStrip() {
       setMode("banner"); if (S.formats.length) { renderFormats(); renderLook(); }
       renderStrip(); return;
     }
-    if (S.mode !== "make") setMode("make"); show(it.src); renderStrip(); if (it.prompt) $("#ask").placeholder = it.prompt;
+    S.pick = true;                                        // выбрали — правим её (с её пропорциями)
+    if (S.mode !== "make") setMode("make"); show(it.src); renderStrip(); pickUi();
   });
 }
-async function run(tool, args) { const r = await dewiar.run(tool, args); if (!r.ok) throw new Error(r.error || "не получилось"); return r.data; }
+async function run(tool, args) {
+  const r = await dewiar.run(tool, args); if (!r.ok) throw new Error(r.error || "не получилось");
+  if (r.data == null) throw new Error(r.text ? r.text.slice(0, 200) : "ответ не дошёл до страницы — готовое ищите во «Всех рисунках»");
+  return r.data;
+}
 
 $("#go").onclick = async () => {
   if (S.busy) return;
   const ask = $("#ask").value.trim();
   if (!ask) { note(S.mode === "make" ? "Опишите, что нарисовать" : S.mode === "banner" ? "Опишите, что на фоне" : "Скажите, что изменить", true); $("#ask").focus(); return; }
   if (S.mode === "edit" && !S.refs.length) { note("Сначала добавьте фото", true); return; }
+  if (S.mode === "anim") {                              // анимацию пишет Лира — просьба уходит в разговор
+    try { await dewiar.ask("Сделай анимацию: " + ask); note("Лира делает анимацию — ответ в «Чате», готовая откроется в браузере"); }
+    catch (e) { note(e.message, true); }
+    return;
+  }
   S.busy = true; $("#busy").classList.remove("hide"); note("");
-  const verb = S.mode === "make" ? "Рисую… " : S.mode === "banner" ? "Рисую фон… " : "Переделываю… ";
+  const edCur = picked() ? S.cur : null;
+  const verb = edCur ? "Меняю… " : S.mode === "make" ? "Рисую… " : S.mode === "banner" ? "Рисую фон… " : "Переделываю… ";
   $("#busy-t").textContent = verb;
   const t0 = Date.now(), tick = setInterval(() => { $("#busy-t").textContent = verb + Math.round((Date.now() - t0) / 1000) + " с"; }, 1000);
   try {
-    const src = S.mode === "edit" ? S.refs[0].src : null;
-    const r = S.mode === "make" ? await run("photo_make", { prompt: ask, aspect: S.ar, count: S.n })
+    const src = edCur ? edCur.src : S.mode === "edit" ? S.refs[0].src : null;
+    const r = edCur ? await run("photo_edit", { prompt: ask, images: [edCur.src], count: S.n })
+      : S.mode === "make" ? await run("photo_make", { prompt: ask, aspect: S.ar, count: S.n })
       : S.mode === "banner" ? await run("photo_banner", Object.assign(bannerArgs(), { prompt: ask }))
       : await run("photo_edit", { prompt: ask, images: S.refs.map(x => x.src), mask: maskData(), count: S.n });
     r.items.forEach(it => { if (src) it.before = src; });
     S.items = r.items.concat(S.items).slice(0, 60); S.cur = r.items[0];
+    S.pick = !!(edCur || S.mode === "edit");               // правили — дальше правим то же («а теперь нос»); нарисовали новое — «Нарисовать»
     if (S.mode === "edit") { S.mode = "make"; setMode("make"); }
-    show(S.cur.src); renderStrip(); goText();
+    show(S.cur.src); renderStrip(); pickUi();
     note(`Готово за ${r.seconds} с` + (r.prompt_en && r.prompt_en !== ask ? " · генератору: «" + r.prompt_en.slice(0, 90) + (r.prompt_en.length > 90 ? "…»" : "»") : ""));
     if (S.caps && S.caps.left > 0) { S.caps.left -= r.items.length > 0 ? 1 : 0; }
   } catch (e) { note(e.message, true); }
@@ -408,11 +483,18 @@ $("#go").onclick = async () => {
 $("#m-make").onclick = () => setMode("make");
 $("#m-edit").onclick = () => setMode("edit");
 $("#m-banner").onclick = () => setMode("banner");
+$("#m-anim").onclick = () => setMode("anim");
+if (window.dewiar && dewiar.plugin && dewiar.plugin.artist) $("#m-anim").classList.remove("hide");   // «Художник» стоит — анимации есть
 const cntOn = (v) => { S.n = +v; chips($("#cnt"), [1, 2, 3, 4], S.n, cntOn); };
 cntOn(1);
 const arOn = (v) => { S.ar = v; chips($("#ar"), AR, v, arOn); if (!S.cur && S.mode === "make") blank(); };
 arOn("1:1");
 renderRefs(); setMode("make");
-run("photo_history", { limit: 30 }).then(r => { S.items = r.items || []; renderStrip(); }).catch(() => renderStrip());
+function loadHistory() {
+  S.histErr = "";
+  run("photo_history", { limit: 30 }).then(r => { S.items = r.items || []; renderStrip(); })
+    .catch(e => { S.histErr = e.message; renderStrip(); });
+}
+loadHistory();
 </script>
 </body></html>

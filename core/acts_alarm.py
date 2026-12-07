@@ -238,9 +238,10 @@ class AlarmMixin:
                     self.turn = None
                     self.set_state("idle")
 
-    def alarm_finish(self, result="ack", minutes=0, rid=None, remote=False):
+    def alarm_finish(self, result="ack", minutes=0, rid=None, remote=False, at=None):
         """«Готово» или «Отложить на N минут» — кнопкой, голосом, из Telegram. remote — услышали на другом устройстве
-        (отметка из синхронизации): здесь просто замолкаем, отметку обратно не шлём."""
+        (отметка из синхронизации): здесь просто замолкаем, отметку обратно не шлём. at — «перенести» на день и время
+        (окно: «Завтра», «Другое…»; голосом: «перенеси на завтра в 9»), вместо минут."""
         with self._alarm_lock:
             a = self.alarm
             if a is None or (rid and a["item"]["id"] != rid):
@@ -263,8 +264,12 @@ class AlarmMixin:
         out = {"id": item["id"], "result": result}
         if result == "snooze":
             from when import human
-            minutes = max(1, int(minutes or 10))
-            when = datetime.now() + timedelta(minutes=minutes)
+            if at is not None and at > datetime.now():
+                when = at
+                minutes = max(1, int((at - datetime.now()).total_seconds() // 60))
+            else:
+                minutes = max(1, int(minutes or 10))
+                when = datetime.now() + timedelta(minutes=minutes)
             # то же напоминание переезжает (у повторяющегося — одна копия <id>-s), а не новое на каждое «Отложить» (07.12);
             # картинки и «лекарство» — и у отложенного
             new = self.reminders.snooze(item, when)
@@ -277,6 +282,25 @@ class AlarmMixin:
         if self.state == "listening" and self.turn is None:
             self.set_state("idle")
         return out
+
+    # «перенести» не на минуты, а на день и время: «завтра», «в пятницу в 18:00», «вечером», «на 15:30»
+    MOVE_RX = re.compile(r"(?<![а-яё])(?:завтра|послезавтра|вечер\w*|утр\w*|понедельник\w*|вторник\w*|сред[уаы]|четверг\w*|"
+                         r"пятниц\w*|суббот\w*|воскресень\w*|выходны\w*)(?![а-яё])|\b(?:в|на|к)\s+\d{1,2}(?::\d{2}|\s+час)|\d{1,2}:\d{2}")
+
+    @staticmethod
+    def _snooze_at(phrase):
+        """«завтра в 9:00», «в пятницу», «вечером» -> когда (только будущее); не понятно — None (тогда — минуты)."""
+        phrase = re.sub(r"(?i)^\s*(?:перенес\w*|отлож\w*|напомни\w*)\s*(?:(?:это|его|её|ее)\s+)?(?:на\s+)?", "", str(phrase or "")).strip()
+        if not phrase:
+            return None
+        from when import parse as parse_when
+        try:
+            r = parse_when("напомни " + phrase + " об этом")
+        except Exception:  # noqa: BLE001
+            return None
+        if not r or r.get("repeat") or not r.get("at") or r["at"] <= datetime.now() + timedelta(seconds=30):
+            return None
+        return r["at"]
 
     def reminder_acked(self, rid, at_ms):
         """С другого устройства пришло «услышали» напоминание rid (в at_ms): звенит здесь оно же (сработало не позже,
@@ -295,6 +319,12 @@ class AlarmMixin:
         if not self.alarm:
             return False
         low = _norm(text)
+        if self.SNOOZE_RX.search(low) and self.MOVE_RX.search(low) and (at := self._snooze_at(low)):
+            r = self.alarm_finish("snooze", rid=self.alarm["item"]["id"], at=at)   # «перенеси на завтра в 9», «отложи на вечер»
+            if r:
+                self.emit("heard", text=text)
+                self.announce(f"Хорошо, напомню {r['when']}.")
+            return True
         if self.SNOOZE_RX.search(low):
             from when import _num_words
             m = re.search(r"(\d+)\s*(час|мин)?", _num_words(low))
@@ -388,7 +418,8 @@ class AlarmMixin:
         if cmd == "alarm_ack":
             return self.alarm_finish("ack", rid=a.get("id"))
         if cmd == "alarm_snooze":
-            return self.alarm_finish("snooze", int(a.get("minutes") or 10), rid=a.get("id"))
+            at = self._snooze_at(a.get("when"))           # «Завтра», «Другое…»: день и время словами (идея 07.12)
+            return self.alarm_finish("snooze", int(a.get("minutes") or 10), rid=a.get("id"), at=at)
         if cmd == "alarm_test":                       # «Послушать звонок» в студии
             from audio_io import alarm_tone
             box = {"done": threading.Event()}
@@ -396,13 +427,16 @@ class AlarmMixin:
             threading.Thread(target=self._ring, args=(pcm, box), daemon=True).start()
             return True
         if cmd == "reminder_parse":                   # подсказка под полем ввода: как поняли фразу
-            r = parse_when("напомни " + (a.get("phrase") or ""))
+            # when_only — в фразе только «когда» (окно-будильник → «Другое…»): о чём — само напоминание
+            r = parse_when("напомни " + (a.get("phrase") or "") + (" об этом" if a.get("when_only") else ""))
             if not r:
                 return None
             from when import describe_repeat, human
             return {"text": r["text"], "when": human(r["at"]), "repeat_text": describe_repeat(r["repeat"]), "kind": r["kind"]}
         if cmd == "reminder_add":
             phrase = (a.get("phrase") or "").strip()
+            if phrase and a.get("when_only"):
+                phrase += " об этом"
             if phrase:
                 r = parse_when(phrase if re.match(r"(?i)\s*(напомни|напоминай|разбуди|будильник|таймер|засеки)", phrase)
                                else "напомни " + phrase)

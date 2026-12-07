@@ -94,6 +94,7 @@
     halt();
   }
   window.sceneLeave = leave;
+  window.sceneOpen = enter;                       // Пульт открылся сам (Лира думает) — после возвращает сюда
   tab.onclick = () => (SC.active ? null : enter());
   el("#tabs").addEventListener("click", leave, true);
   for (const id of ["#b-new", "#b-play", "#b-list", "#pt-tab", "#cl-tab"]) { const b = el(id); if (b) b.addEventListener("click", leave, true); }

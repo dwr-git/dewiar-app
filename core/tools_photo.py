@@ -171,6 +171,10 @@ def t_photo(a, ctx):
     op = str(a.get("op") or ("edit" if a.get("files") else "make")).strip().lower()
     if op not in ("make", "edit"):
         raise ToolError("op: make — нарисовать новое, edit — переделать приложенные фото (files)")
+    if op == "make" and a.get("files") and not a.get("format"):
+        # №1371 (07.12): «создай на основе прикреплённого изображения логотип» — модель звала make с files, и генератор
+        # рисовал новое, не глядя на фото. Есть фото — это правка по нему (облако видит его и держит его размер)
+        op = "edit"
     can = caps(s)
     if not can["gen"] or (op == "edit" and not can["edit"]):
         raise ToolError(("Править фото облако Dewiar сейчас не умеет" if op == "edit" and can["gen"] else

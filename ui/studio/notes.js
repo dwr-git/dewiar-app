@@ -81,6 +81,53 @@ function ntRender(text) {
   }
   return tpl.innerHTML;
 }
+/* Оформление текста (№1370, 07.12: «выделить, курсив, подчеркнуть, зачеркнуть; размер — от текста до заголовка; чек-боксы,
+   нумерация, пункты») — как панель блокнота, но без нового редактора: кнопка ставит Markdown вокруг выделенного или в начале
+   строк, просмотр заметки показывает уже оформленным. Ctrl+B, Ctrl+I — то же с клавиатуры. Подчёркивания в Markdown нет
+   (и блокнот его не хранит) — вместо него «выделить цветом» (==…==, как в блокноте). */
+const NT_SVG = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
+const NT_FMT = [
+  ["h1", "Заголовок", "<b>H1</b>"], ["h2", "Подзаголовок", "<b>H2</b>"], ["h3", "Малый заголовок", "<b>H3</b>"], ["p", "Обычный текст", "<b>T</b>"], null,
+  ["b", "Жирный (Ctrl+B)", "<b>B</b>"], ["i", "Курсив (Ctrl+I)", "<i>I</i>"], ["s", "Зачеркнуть", "<s>S</s>"],
+  ["mark", "Выделить цветом", NT_SVG('<path d="M5 19h14"/><path d="M8 15l7-9 3 3-7 9H8z"/>')], null,
+  ["ul", "Список", NT_SVG('<circle cx="5" cy="7" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="5" cy="17" r="1"/><path d="M9 7h11M9 12h11M9 17h11"/>')],
+  ["ol", "Нумерованный список", NT_SVG('<path d="M4 6h2v4M4 10h3M4 14h3l-3 4h3M10 7h10M10 12h10M10 17h10"/>')],
+  ["task", "Дела с галочками", NT_SVG('<rect x="3.5" y="4.5" width="6" height="6" rx="1.5"/><path d="m5 7.5 1.2 1.2L8.5 6M3.5 14.5h6v6h-6zM13 7.5h7M13 17.5h7"/>')],
+  ["quote", "Цитата", NT_SVG('<path d="M7 7H4v5h3v-1a3 3 0 0 1-3 3M17 7h-3v5h3v-1a3 3 0 0 1-3 3"/>')],
+];
+const NT_FMT_HTML = `<div class="nt-fmt" role="toolbar" aria-label="Оформление текста">${NT_FMT.map(x => x ? `<button type="button" data-f="${x[0]}" title="${x[1]}" aria-label="${x[1]}">${x[2]}</button>` : '<i aria-hidden="true"></i>').join("")}</div>`;
+const NT_WRAP = { b: ["**", "**"], i: ["_", "_"], s: ["~~", "~~"], mark: ["==", "=="] };
+const NT_LINE = { h1: "# ", h2: "## ", h3: "### ", p: "", ul: "- ", ol: "1. ", task: "- [ ] ", quote: "> " };
+const NT_LEAD = /^(?:#{1,6}\s+|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+|>\s?)/;
+function ntFmt(t, f) {
+  const v = t.value, a = t.selectionStart, z = t.selectionEnd;
+  if (NT_WRAP[f]) {
+    const [l, r] = NT_WRAP[f], sel = v.slice(a, z);
+    if (v.slice(a - l.length, a) === l && v.slice(z, z + r.length) === r) {          // уже оформлено — снять
+      t.setRangeText(sel, a - l.length, z + r.length, "select");
+    } else {
+      t.setRangeText(l + (sel || "") + r, a, z, "end");
+      if (sel) { t.selectionStart = a + l.length; t.selectionEnd = a + l.length + sel.length; } else t.selectionStart = t.selectionEnd = a + l.length;
+    }
+  } else {
+    const s0 = v.lastIndexOf("\n", a - 1) + 1, e0 = v.indexOf("\n", Math.max(z - (z > a && v[z - 1] === "\n" ? 1 : 0), a)), e = e0 < 0 ? v.length : e0;
+    const lines = v.slice(s0, e).split("\n"), want = NT_LINE[f];
+    const all = want && lines.filter(x => x.trim()).every(x => x.startsWith(want));                   // у всех уже есть — снять
+    let n = 0;
+    const out = lines.map(x => { if (!x.trim() && lines.length > 1) return x; const body = x.replace(NT_LEAD, "");
+      return all ? body : f === "ol" ? `${++n}. ${body}` : want + body; }).join("\n");
+    t.setRangeText(out, s0, e, "select");
+  }
+  t.focus(); t.dispatchEvent(new Event("input"));
+}
+function ntFmtBind(t) {
+  $$("#nt-view .nt-fmt button").forEach(b => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => ntFmt(t, b.dataset.f); });
+  t.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const f = { b: "b", i: "i", и: "b", ш: "i" }[e.key.toLowerCase()];
+    if (f) { e.preventDefault(); ntFmt(t, f); }
+  });
+}
 /* Строка-превью в списке — без значков Markdown: «**НА ПОНЕДЕЛЬНИК**» → «НА ПОНЕДЕЛЬНИК» */
 function ntPlain(t) {
   return String(t || "").replace(/```\s*mermaid[\s\S]*?(```|$)/g, " ◇ схема ").replace(/```[\s\S]*?(```|$)/g, " ")
@@ -309,6 +356,7 @@ function ntShow() {
     v.innerHTML = `<div class="nt-top"><input id="nt-title" class="nt-tedit" value="${escH(d.title)}" maxlength="80" placeholder="Название" aria-label="Название заметки">
         <span class="nt-act"><span class="res" id="nt-res"></span><button class="btn primary" id="nt-done">Готово</button></span></div>
       ${ntMetaHtml(d)}
+      ${NT_FMT_HTML}
       <textarea id="nt-text" spellcheck="true" placeholder="Текст заметки. Списки — с «- », дела — «- [ ] »">${escH(d.body)}</textarea>
       ${attHtml(true)}
       <label class="nt-drop" id="nt-drop"><input type="file" id="nt-file" multiple hidden>
@@ -316,6 +364,7 @@ function ntShow() {
         <span><b>Добавить фото или файл</b> — нажмите, перетащите сюда или вставьте снимок Ctrl+V</span></label>`;
     const t = $("#nt-text"), grow = () => { t.style.height = "auto"; t.style.height = Math.max(260, t.scrollHeight + 4) + "px"; };
     grow(); t.oninput = () => { grow(); d.body = t.value; ntDirty(); };
+    ntFmtBind(t);
     $("#nt-title").onchange = ntRename;
     $("#nt-title").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); t.focus(); } };      // Enter — к тексту
     ntMetaBind(d);

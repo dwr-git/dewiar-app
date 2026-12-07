@@ -149,14 +149,15 @@ def save(pics, title, meta):
     return out
 
 
-def item(f, im, meta=None):
+def item(f, im, meta=None, full=True):
     root = Path(os.environ.get("DEWIAR_WORKSPACE") or Path.home() / "Dewiar")
     try:
         rel = f.resolve().relative_to(root.resolve()).as_posix()
     except ValueError:
         rel = str(f)
     out = {"path": rel, "name": f.stem, "w": im.width, "h": im.height, "thumb": "data:image/jpeg;base64," + b64(im, side=320, q=80),
-           "src": "data:image/jpeg;base64," + b64(im, side=1600, q=90), **({"prompt": meta.get("prompt", "")} if meta else {})}
+           **({"src": "data:image/jpeg;base64," + b64(im, side=1600, q=90)} if full else {}),
+           **({"prompt": meta.get("prompt", "")} if meta else {})}
     if meta and meta.get("op") == "banner":           # обложка: из плёнки — снова в редактор, с той же надписью и фоном
         out["banner"] = {k: meta.get(k, "") for k in ("fmt", "title", "sub", "font", "place", "bg", "prompt")}
     return out
@@ -274,10 +275,27 @@ def history(limit=24):
         try:
             meta = json.loads(f.with_suffix(".json").read_text(encoding="utf-8")) if f.with_suffix(".json").exists() else {}
             with Image.open(f) as im:
-                out.append(item(f, im.convert("RGB"), meta))
+                # владелец 07.12: «вышел, снова зашёл — внизу пусто»: 30 картинок целиком (по 300–500 КБ) не пролезали в ответ
+                # странице; в ленте — только миниатюры, большую — по нажатию (photo_get)
+                out.append(item(f, im.convert("RGB"), meta, full=False))
         except (OSError, ValueError):
             continue
     return {"items": out}
+
+
+def get(path):
+    """Одна картинка целиком (для просмотра и правки) — по нажатию в ленте."""
+    from PIL import Image
+    root = folder().resolve()
+    f = (Path(os.environ.get("DEWIAR_WORKSPACE") or Path.home() / "Dewiar") / str(path or "")).resolve()
+    if not f.is_relative_to(root) or f.suffix.lower() != ".png" or not f.is_file():
+        raise ValueError("такой картинки в «Рисунки/Фото» нет")
+    try:
+        meta = json.loads(f.with_suffix(".json").read_text(encoding="utf-8")) if f.with_suffix(".json").exists() else {}
+    except (OSError, ValueError):
+        meta = {}
+    with Image.open(f) as im:
+        return item(f, im.convert("RGB"), meta)
 
 
 def remove(path):
@@ -311,6 +329,8 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "photo_history", "description": "Последние картинки «Фото».", "annotations": dict(RO, title="История"), "_meta": PAGE,
      "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer"}}}},
+    {"name": "photo_get", "description": "Одна картинка «Рисунков» целиком.", "annotations": dict(RO, title="Картинка"), "_meta": PAGE,
+     "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
     {"name": "photo_remove", "description": "Убрать картинку из «Рисунки/Фото».", "annotations": {"title": "Убрать"}, "_meta": PAGE,
      "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
 ]
@@ -330,6 +350,8 @@ def run(name, a):
         return formats()
     if name == "photo_history":
         return history(a.get("limit") or 24)
+    if name == "photo_get":
+        return get(a.get("path"))
     if name == "photo_remove":
         return remove(a.get("path"))
     raise ValueError("нет такого действия")

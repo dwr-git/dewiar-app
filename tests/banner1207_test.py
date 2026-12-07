@@ -33,6 +33,14 @@ ok(B.FORMATS["yt_banner"]["size"] == (2560, 1440) and B.safe_box("yt_banner", (2
 ok(all(w % 16 == 0 and h % 16 == 0 and max(w, h) <= 1536 for f in B.FORMATS.values() for w, h in [f["gen"]]),
    "генератору — стороны кратны 16 и не больше 1536")
 ok(all(abs(f["gen"][0] / f["gen"][1] - f["size"][0] / f["size"][1]) < .03 for f in B.FORMATS.values()), "пропорции фона — как у формата (обрезка не съест главное)")
+# владелец 07.12, 13:41: «для инстаграм ещё нужно обязательно, можно ещё популярные площадки»
+ok(B.FORMATS["ig_square"]["size"] == (1080, 1080) and B.FORMATS["ig_post"]["size"] == (1080, 1350) and "TikTok" in B.FORMATS["story"]["name"]
+   and B.FORMATS["fb_cover"]["size"] == (1640, 624), "Instagram — квадрат, 4:5, сторис и Reels (и TikTok); обложка Facebook")
+ok([B.guess(t)[0] for t in ("квадратный пост в инсту", "пост для инстаграм", "обложку для фейсбука «Кафе»", "видео для тиктока")]
+   == ["ig_square", "ig_post", "fb_cover", "story"], "словами: квадрат, инстаграм, фейсбук, тикток")
+import json as _j, re as _re  # noqa: E402
+_enum = _re.search(r'"format": \{"type": "string", "enum": (\[[^\]]*\])', (ROOT / "core/tools.py").read_text(encoding="utf-8"))
+ok(_enum and sorted(_j.loads(_enum.group(1))) == sorted(B.FORMATS), "у действия photo — все форматы")
 pub = B.formats_public()
 ok([f["id"] for f in pub][:2] == ["yt_banner", "yt_thumb"] and all(f["hint"] and f["w"] for f in pub), "страница получает форматы с подсказками")
 ok("no text" in B.bg_prompt("a cozy kitchen", "yt_banner") and "no letters" in B.bg_prompt("x", "avatar"), "фон просим без букв и логотипов")
@@ -110,6 +118,17 @@ meta = json.loads((tmp / "ws" / it["path"]).with_suffix(".json").read_text(encod
 ok(meta["title"] == "Готовим с Машей" and meta["font"] == "narrow" and meta["op"] == "banner", "в описании файла — новая надпись")
 ok(any((x.get("banner") or {}).get("title") == "Готовим с Машей" for x in P.run("photo_history", {})["items"]), "история знает обложку")
 ok(not any(x["path"].startswith("Рисунки/Фото/Фоны/") for x in P.run("photo_history", {})["items"]), "фоны в плёнку не попадают")
+# владелец 07.12, 15:14: «вышел, снова зашёл — внизу пусто»: в истории — только миниатюры (30 картинок целиком не пролезали),
+# большая — по нажатию (photo_get); чужое не отдаёт
+hs = P.run("photo_history", {})["items"]
+g = P.run("photo_get", {"path": it["path"]})
+ok(hs and all("src" not in x and x["thumb"] for x in hs) and g["src"].startswith("data:image/jpeg") and g["banner"]["title"] == "Готовим с Машей",
+   "история — миниатюры, большая картинка — по нажатию, с надписью обложки")
+try:
+    P.run("photo_get", {"path": "../../etc/passwd"}); e = ""
+except ValueError as x:
+    e = str(x)
+ok("нет" in e, "photo_get — только свои картинки")
 for bad, why in (({"fmt": "nope", "prompt": "x y z"}, "формат"), ({"fmt": "yt_banner", "bg": "../../etc/passwd"}, "фон"), ({"fmt": "yt_banner"}, "фон")):
     try:
         P.run("photo_banner", bad); e = ""
@@ -176,7 +195,7 @@ window.dewiar = { run: async (tool, a) => { CALLS.push([tool, a]);
   if (tool === "photo_history") return { ok: true, data: { items: [] } };
   if (tool === "photo_banner") return { ok: true, data: { seconds: 4, items: [{ path: "Рисунки/Фото/Готовим с Аней.png", name: "Готовим с Аней", w: 2560, h: 1440,
     thumb: PIC, src: PIC, banner: { fmt: a.fmt, title: a.title, sub: a.sub, font: a.font, place: a.place, bg: a.bg || "Рисунки/Фото/Фоны/фон.png", prompt: a.prompt } }] } };
-  return { ok: false, error: "нет" }; }, open: async () => true };""" % (json.dumps(P.run("photo_formats", {}), ensure_ascii=False), json.dumps(pic))
+  return { ok: false, error: "нет" }; }, open: async () => true, ask: async (x) => { CALLS.push(["ask", x]); return true; }, plugin: { id: "photo", artist: true } };""" % (json.dumps(P.run("photo_formats", {}), ensure_ascii=False), json.dumps(pic))
     with sync_playwright() as pw:
         br = pw.chromium.launch(); pg = br.new_page(viewport={"width": 1100, "height": 900})
         errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -197,6 +216,16 @@ window.dewiar = { run: async (tool, a) => { CALLS.push([tool, a]);
         pg.click('#fmts .fm[data-f="avatar"]')
         ok(pg.inner_text("#go") == "Сделать обложку" and "круг" in pg.inner_text("#safe"), "другой формат — новая обложка; аватар — круг")
         pg.click('#fmts .fm[data-f="yt_banner"]'); pg.wait_for_timeout(200)
+        # 1.1.51: «Художник» — внутри «Рисунков»: режим «Анимация» отдаёт просьбу Лире
+        ok(pg.is_visible("#m-anim"), "стоит «Художник» — есть режим «Анимация»")
+        pg.click("#m-anim"); pg.wait_for_timeout(200)
+        ok(pg.inner_text("#go") == "Сделать анимацию" and pg.is_hidden("#fmt-box") and pg.is_hidden("#cnt-box") and pg.locator("#anim-ex .chip").count() >= 3,
+           "«Анимация»: что оживить, примеры, без форматов и числа вариантов")
+        pg.click("#anim-ex .chip >> nth=0"); pg.click("#go"); pg.wait_for_timeout(200)
+        asks = [c for c in pg.evaluate("CALLS") if c[0] == "ask"]
+        ok(asks and asks[-1][1].startswith("Сделай анимацию: Падает снег"), f"«Сделать анимацию» — просьба Лире в разговор: {asks[-1:]}")
+        pg.click("#m-make"); pg.wait_for_timeout(100)
+        ok(pg.is_visible("#magic") and pg.inner_text("#go") == "Нарисовать", "назад в «Нарисовать» — всё на месте")
         out = os.environ.get("DEWIAR_SHOT_DIR")
         if out:
             pg.screenshot(path=str(Path(out) / "banner_page.png"))

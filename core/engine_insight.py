@@ -429,6 +429,8 @@ class Radar:
             oid = top["id"] if top["kind"] == "item" else top.get("open_id")
             self.e.push(title, text[:400], quiet=quiet, open="insight:" + oid if oid else "insight", head=str(top["title"])[:200],
                         body=str(top.get("text") or "")[:400])
+            if not quiet:
+                self.e.emit("insight", what="urgent", id=oid or "")   # Пульт показывает важное на полминуты (07.12)
         except Exception:  # noqa: BLE001
             log.debug("радар: весточка", exc_info=True)
         lg["urgent_at"] = time.time()

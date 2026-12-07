@@ -152,6 +152,7 @@
     tab.classList.remove("on"); tab.setAttribute("aria-selected", "false");
   }
   window.cloudLeave = leave;
+  window.cloudOpen = enter;                       // Пульт открылся сам (Лира думает) — после возвращает сюда
   // файл, брошенный на окно, отдало само окно (Linux: GTK видит адреса file://, а страница — не всегда; ui/app.py
   // _drop_hook): страница его уже приняла — ничего; облако открыто или файл бросили на облачко — кладём по путям
   window.dwNativeDrop = (paths) => {

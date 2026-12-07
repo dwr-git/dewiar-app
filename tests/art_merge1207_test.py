@@ -53,7 +53,7 @@ with sync_playwright() as p:
       const w = document.querySelector('#wlc'); if (w) w.remove(); plpNav(%s); artNav(); }""" % json.dumps(PLUGS, ensure_ascii=False))
     st.wait_for_timeout(300)
     ids = st.evaluate("[...document.querySelectorAll('#nav-plugins .nav-plg')].map(b => b.dataset.plg)")
-    ok("photo" not in ids and "artist" in ids, f"в «Плагинах» нет отдельного «Фото»: {ids}")
+    ok("photo" not in ids and "artist" not in ids and "kitchen" in ids, f"в «Плагинах» нет отдельных «Фото» и «Художника» — они в «Рисунках»: {ids}")
     ok(st.is_visible('nav button[data-p="art"]'), "«Рисунки» в меню")
     st.click('nav button[data-p="art"]'); st.wait_for_timeout(500)
     ok(st.evaluate("document.querySelector('#p-plg').classList.contains('cur') && PLP.cur === 'photo'"), "«Рисунки» открывают страницу «Фото»")
@@ -67,6 +67,7 @@ with sync_playwright() as p:
     ok(st.evaluate("document.querySelector('#help').classList.contains('open')") and "Обложка и баннер" in st.inner_text("#help-body"),
        "«?» — как работают «Рисунки», с обложками")
     st.click("#help-x")
+    ok('"artist":true' in st.evaluate("plpSrcdoc('<p>x</p>', PLP.page.plugin)"), "странице «Рисунков» мост говорит, что «Художник» стоит (режим «Анимация»)")
     st.click('#plp .plp-tabs button[data-tab="art"]'); st.wait_for_timeout(300)
     ok(st.locator("#plp-art .art-w").count() == 1 and st.locator("#plp-artall").count() == 0, "«Все рисунки» — галерея, без лишней кнопки")
     st.evaluate("plpOpen('kitchen')"); st.wait_for_timeout(400)

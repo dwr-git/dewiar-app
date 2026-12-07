@@ -47,7 +47,9 @@ function plpNav(list) {
   const box = $("#nav-plugins"), head = $("#nav-plg-h"); if (!box) return;
   const rank = typeof hmOrder === "function" ? hmOrder() : null;          // №558: в порядке значков на «Главной»
   // набор для бизнеса — в «Компании», «Фото» — это «Рисунки» в «Лира делает сама» (1.1.50: одна функция — одно место)
-  const on = PLP.cat.filter(p => p.installed && !p.business && p.id !== "photo").map((p, i) => [p, i])
+  // 1.1.51 (владелец 07.12: «свести в одно место „Рисунки“ — прекрасная идея»): стоит «Фото» — и «Художник» живёт в «Рисунках»
+  const photoOn = PLP.cat.some(p => p.id === "photo" && p.installed);
+  const on = PLP.cat.filter(p => p.installed && !p.business && p.id !== "photo" && !(photoOn && p.id === "artist")).map((p, i) => [p, i])
     .sort((a, b) => ((rank && rank["plg:" + a[0].id]) ?? 1e6) - ((rank && rank["plg:" + b[0].id]) ?? 1e6) || a[1] - b[1]).map(x => x[0]);
   const key = on.map(p => p.id + p.icon + p.name).join("|");
   box.hidden = !on.length; head.hidden = false;           // «Создать плагин» — всегда в группе
@@ -511,7 +513,9 @@ function plpTheme() {
 function plpFrameTheme() { const f = $("#plp-frame"); if (f && f.contentWindow) setTimeout(() => { try { f.contentWindow.postMessage({ __dwt: plpTheme() }, "*"); } catch (e) { } }, 30); }
 window.plpFrameTheme = plpFrameTheme;
 function plpSrcdoc(html, p) {
-  const info = JSON.stringify({ id: p.id, name: p.name, icon: p.icon, color: p.color }).replace(/</g, "\\u003c");
+  // «Рисунки» (1.1.51): стоит «Художник» — у страницы есть режим «Анимация» (его рисует Лира кодом, через разговор)
+  const withArtist = p.id === "photo" && PLP.cat.some(x => x.id === "artist" && x.installed);
+  const info = JSON.stringify({ id: p.id, name: p.name, icon: p.icon, color: p.color, artist: withArtist }).replace(/</g, "\\u003c");
   const bridge = `(()=>{let n=0;const w={};addEventListener("message",e=>{if(e.source!==parent)return;const d=e.data||{};if(typeof d.__dwt==="string"){let s=document.getElementById("dw-theme");if(!s){s=document.createElement("style");s.id="dw-theme";document.head.appendChild(s);}s.textContent=d.__dwt;return;}if(!d.__dwr||!w[d.rid])return;const x=w[d.rid];delete w[d.rid];d.ok?x[0](d.result):x[1](new Error(d.error||"ошибка"));});
 const q=(op,args)=>new Promise((ok,no)=>{const rid=++n;w[rid]=[ok,no];parent.postMessage({__dw:1,rid,op,args:args||{}},"*");});
 window.dewiar={plugin:${info},run:(tool,args)=>q("run",{tool,args:args||{}}),settings:()=>q("settings"),saveSettings:(values)=>q("save",{values}),open:(path)=>q("open",{path}),openUrl:(url)=>q("url",{url}),ask:(text)=>q("ask",{text}),toast:(text)=>q("toast",{text}),

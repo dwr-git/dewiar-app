@@ -27,7 +27,7 @@ function mdInline(t) {
   const put = (h) => { parts.push(h); return "\u0001" + (parts.length - 1) + "\u0001"; };
   const open = (x) => x.replace(PH, (_, i) => parts[+i] || "");
   const emph = (x) => x.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
-    .replace(/(^|\W)_([^_]+)_(?=\W|$)/g, "$1<em>$2</em>").replace(/~~([^~]+)~~/g, "<s>$1</s>");
+    .replace(/(^|\W)_([^_]+)_(?=\W|$)/g, "$1<em>$2</em>").replace(/~~([^~]+)~~/g, "<s>$1</s>").replace(/==([^=\n]+)==/g, "<mark>$1</mark>");    // ==выделенное== — как в блокноте
   t = String(t == null ? "" : t).replace(/[\u0000-\u0002]/g, "");
   t = t.replace(/`([^`]+)`/g, (_, c) => put(`<code>${escH(c)}</code>`));
   t = t.replace(/\[\[([^\]|\u0001]+)(?:\|([^\]]+))?\]\]/g, (_, a, b) => put(`<a class="wl" href="wiki:${encodeURIComponent(a.trim())}">${open(emph(escH(b || a)))}</a>`));

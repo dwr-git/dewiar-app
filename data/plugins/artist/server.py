@@ -358,7 +358,7 @@ document.getElementById("rec").onclick = () => {{
 
 
 def index_page(d: Path):
-    works = load_index(d)
+    works = all_works(d)
     cards = []
     for w in sorted(works, key=lambda x: x["at"], reverse=True):
         pv = (f'<img src="{html.escape(w["file"])}" alt="" loading="lazy">' if w["kind"] == "picture"
@@ -377,6 +377,25 @@ def index_page(d: Path):
 <meta http-equiv="Content-Security-Policy" content="{CSP}"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Галерея Лиры</title><style>{css}</style></head><body><header><h1>Галерея<small>{len(works)} · рисунки и анимации Лиры</small></h1></header>
 <div class="grid">{body}</div></body></html>""", encoding="utf-8")
+
+
+def photo_works(d: Path):
+    """Картинки «Рисунков» (плагин «Фото»: Рисунки/Фото, без фонов обложек) — в той же галерее. №1371 (07.12): Лира
+    нарисовала логотип в «Рисунки/Фото», а галерея «Рисунков» его не видела — «в галерее ничего нет»."""
+    out = []
+    for f in sorted((d / "Фото").glob("*.png")) if (d / "Фото").is_dir() else []:
+        try:
+            meta = json.loads(f.with_suffix(".json").read_text(encoding="utf-8")) if f.with_suffix(".json").exists() else {}
+        except (OSError, ValueError):
+            meta = {}
+        at = str(meta.get("at") or datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds"))
+        rel = "Фото/" + f.name
+        out.append({"title": f.stem, "kind": "picture", "file": rel, "page": rel, "at": at})
+    return out
+
+
+def all_works(d: Path):
+    return sorted(load_index(d) + photo_works(d), key=lambda w: w["at"])
 
 
 def load_index(d: Path):
@@ -491,7 +510,7 @@ def photo(title, prompt, size="", replace=False):
 def gallery(open_it=True, q=""):
     d = folder()
     index_page(d)
-    works = load_index(d)
+    works = all_works(d)
     if q:
         works = [w for w in works if q.lower() in w["title"].lower()]
     if open_it:

@@ -1310,6 +1310,15 @@ html.framed:not(.max) #fedge { display: block; position: fixed; inset: 0; border
 #p-notes input.nt-tedit { flex: 1; min-width: 220px; width: auto; height: 46px; margin: -6px 0 0 -12px; padding: 0 12px; border-radius: 14px;
   font: 600 24px/1.25 "Unbounded", sans-serif; color: var(--ink); background: transparent; text-overflow: ellipsis; }
 #p-notes input.nt-tedit:hover { background: var(--soft); }
+/* №1370: оформление текста заметки — тонкая панель над полем, как у блокнота */
+.nt-fmt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 0 8px; padding: 4px; border-radius: 12px; background: var(--soft); width: fit-content; max-width: 100%; }
+.nt-fmt button { min-width: 32px; height: 30px; padding: 0 7px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none;
+  color: var(--muted); font: 600 13px/1 "Manrope", sans-serif; cursor: pointer; transition: background .12s, color .12s; }
+.nt-fmt button:hover { background: var(--field); color: var(--ink, inherit); } .nt-fmt button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.nt-fmt button b { font-weight: 800; } .nt-fmt button i { font-family: Georgia, serif; font-size: 14px; }
+.nt-fmt svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.nt-fmt > i { width: 1px; height: 18px; margin: 0 4px; background: rgba(127,127,160,.25); }
+.nt-body mark, .md mark { background: color-mix(in srgb, #ffd54a 55%, transparent); color: inherit; border-radius: 3px; padding: 0 2px; }
 #p-notes input.nt-tedit:focus { background: var(--field); }
 #p-notes input.nt-tedit::placeholder { color: var(--muted); }
 .nt-view textarea { width: 100%; min-height: 260px; resize: none; line-height: 1.65; font-size: 15px; padding: 14px 16px; border-radius: 16px; overflow: hidden; }

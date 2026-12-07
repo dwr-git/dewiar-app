@@ -219,11 +219,11 @@ TOOLS = {
               "«1:1», «16:9», «9:16», «4:3», «3:4», count — 1–4. edit — переделать приложенные фото: files — пути из «Вложения» "
               "(первое — что правим, остальные — образцы: «платье со второго фото»); files пусто — правится последняя картинка, которую ты только что нарисовала («а платье — зелёным»), prompt — что изменить, по-английски "
               "(«replace the background with a sunny beach»). Обложка, шапка, баннер, превью — make с format: yt_banner (шапка "
-              "YouTube 2560×1440), yt_thumb (превью видео, пост VK/Telegram 1280×720), avatar, ig_post, story (сторис, Reels, "
-              "Shorts), vk_cover; prompt — только фон, text — надпись дословно (название канала), sub — подпись: буквы кладёт "
+              "YouTube 2560×1440), yt_thumb (превью видео, пост VK/Telegram 1280×720), ig_square (пост Instagram 1:1), ig_post (пост Instagram 4:5), story (сторис, Reels, "
+              "TikTok, Shorts), avatar, vk_cover, fb_cover; prompt — только фон, text — надпись дословно (название канала), sub — подпись: буквы кладёт "
               "программа ровно в видимую зону. Найти готовые картинки в интернете — не это, а show_images.",
               S({"op": {"type": "string", "enum": ["make", "edit"]}, "prompt": {"type": "string"}, "title": {"type": "string"},
-                 "format": {"type": "string", "enum": ["yt_banner", "yt_thumb", "avatar", "ig_post", "story", "vk_cover"]},
+                 "format": {"type": "string", "enum": ["yt_banner", "yt_thumb", "ig_square", "ig_post", "story", "avatar", "vk_cover", "fb_cover"]},
                  "text": {"type": "string"}, "sub": {"type": "string"},
                  "aspect": {"type": "string", "enum": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"]},
                  "count": {"type": "integer"}, "files": {"type": "array", "items": {"type": "string"}}, "mask": {"type": "string"}},

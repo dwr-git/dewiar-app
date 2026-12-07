@@ -880,9 +880,11 @@
     const L = LIVE_SETS[name] = { ready: false, failed: false, soft: !!C.soft, geo: Object.assign({}, LIVE_GEO, C.geo || {}) };
     const load = (f) => new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = LIVE_DIR + f; });
     const cols = C.eyes || LIVE_EYES[name];
+    // образы с кадром улыбки (geo.smile): обычная улыбка — тёплая (smile), изредка — широкая (smile-big; владелец 07.12)
+    const bigOf = C.own && C.geo && C.geo.smile ? load(pre + "smile-big.webp").catch(() => null) : Promise.resolve(null);
     Promise.all([load(name + ".webp"), load("iris.png"), load(pre + "smile.webp"), C.mask ? load(name + "-eyes.png") : Promise.resolve(null),
-      C.iris ? Promise.all(C.iris.map(load)) : Promise.resolve(null), ...[0, 1, 2, 3].map(i => load(`${pre}mouth-${i}.webp`))])
-      .then(([base, iris, smile, mask, own, ...mouths]) => Object.assign(L, { base, iris, smile, mask, mouths, ready: true,
+      C.iris ? Promise.all(C.iris.map(load)) : Promise.resolve(null), bigOf, ...[0, 1, 2, 3].map(i => load(`${pre}mouth-${i}.webp`))])
+      .then(([base, iris, smile, mask, own, smileBig, ...mouths]) => Object.assign(L, { base, iris, smile, smileBig, mask, mouths, ready: true,
         irises: own || (cols ? cols.map(irisOf) : [iris, iris]) }))
       .catch(() => { L.failed = true; });             // слоёв нет — остаётся обычное фото
     return L;
@@ -901,14 +903,17 @@
     const tnWarm = tnFresh && /^(joy|playful|surprise)$/.test(TN.tone), tnSoft = tnFresh && /^(sympathy|calm)$/.test(TN.tone);
     // образы с настоящей улыбкой (geo.smile — кадр с улыбкой) улыбаются втрое реже базовой Лиры: улыбка у них сильнее и
     // заметнее (владелец 22.11: «улыбается слишком часто… раза в 3 реже»); базовая — как была
-    const rare = L.geo && L.geo.smile ? 1 / 3 : 1;
+    // 07.12: обычная улыбка образа стала тёплой (мягче) — улыбается чуть чаще (1/2 вместо 1/3), а широкая («как раньше») —
+    // изредка, каждая пятая-седьмая: без улыбки, тёплая, изредка широкая — лицо живее («ощущение динамики»)
+    const rare = L.geo && L.geo.smile ? 1 / 2 : 1;
+    const smileStart = (ms, warm) => { A.smileTill = now + ms; A.big = !!L.smileBig && Math.random() < (warm ? 0.3 : 0.15); };
     if (speaking || e.state === "listening") { A.tx = vx; A.ty = vy; }
     else if (thinking) { A.tx = 0.9; A.ty = -0.9; }
     else if (e._looking && now <= A.nextEye) { A.tx = vx + (A.rx || 0) * 0.4; A.ty = vy + (A.ry || 0) * 0.4; }
     else if (now > A.nextEye) {
       A.rx = (Math.random() * 2 - 0.5) * L.geo.moveX / 2; A.ry = (Math.random() * 2 - 0.5) * L.geo.moveY / 2;
       A.tx = vx + A.rx * (e._looking ? 0.4 : 1); A.ty = vy + A.ry * (e._looking ? 0.4 : 1);
-      if (!A.smileTill && !tnSoft && Math.random() < 0.3 * rare) A.smileTill = now + 2000 + Math.random() * 2000;   // в тишине иногда улыбается
+      if (!A.smileTill && !tnSoft && Math.random() < 0.3 * rare) smileStart(2000 + Math.random() * 2000, false);   // в тишине иногда улыбается
       A.nextEye = now + (Math.random() > 0.8 ? 500 : 3000 + Math.random() * 2000);
     }
     const ease = Math.min(1, dt * 10);
@@ -930,7 +935,7 @@
     else want = 0;
     if (want !== A.mTarget) { A.mPrev = A.mTarget; A.mTarget = want; A.mBlend = 0; }
     A.mBlend = Math.min(1, A.mBlend + dt * (e.lipsync ? 18 : 9));
-    if (A.wasSpeaking && !speaking && (tnWarm ? Math.random() < rare : !tnSoft && Math.random() < 0.5 * rare)) A.smileTill = now + (tnWarm ? 3000 : 1500);   // договорила — улыбка
+    if (A.wasSpeaking && !speaking && (tnWarm ? Math.random() < rare : !tnSoft && Math.random() < 0.5 * rare)) smileStart(tnWarm ? 3000 : 1500, tnWarm);   // договорила — улыбка
     A.wasSpeaking = speaking;
     if (A.smileTill && now > A.smileTill) A.smileTill = 0;
     const talking = A.mTarget !== 0 || (A.mPrev !== 0 && A.mBlend < 1);
@@ -987,7 +992,7 @@
     if (talking) { put(L.mouths[A.mPrev], 1 - A.mBlend); put(L.mouths[A.mTarget], A.mBlend); }
     else if (G.smile) {                           // настоящая улыбка образа — низ лица целиком поверх закрытого рта
       put(L.mouths[0], 1);
-      if (A.smile > 0.01) { const [sx, sy, sw, sh] = G.smile; ctx.globalAlpha = A.smile; ctx.drawImage(L.smile, X(sx), Y(sy), sw * sc, sh * sc); }
+      if (A.smile > 0.01) { const [sx, sy, sw, sh] = G.smile; ctx.globalAlpha = A.smile; ctx.drawImage(A.big && L.smileBig ? L.smileBig : L.smile, X(sx), Y(sy), sw * sc, sh * sc); }
     }
     else { put(L.mouths[0], 1 - A.smile); put(L.smile, A.smile); }
     ctx.globalAlpha = 1;
@@ -1499,11 +1504,12 @@
       this._io = null; this._ro = null;
     }
   }
-  /* размер холста на экране — как он виден (масштаб студии, дробный масштаб Windows), а не clientWidth/Height: холст
-     получает ровно столько точек, сколько занимает, и круг портрета не вытягивается (владелец 07.12, «Оформление») */
+  /* размер холста — по раскладке (clientWidth/Height), НЕ по getBoundingClientRect: тот учитывает transform, а на телефоне
+     облик покачивается и «дышит» (scale/translate) — холст каждый кадр получал размер покачнувшегося прямоугольника, и
+     круг вытягивался вверх, а покачивание пропало (владелец 07.12, 14:48, телефон 1.0.28: «кружок то круглый, то
+     растягивается вверх… раньше Лира чуть покачивалась»). Овал в «Оформлении» чинил класс lk-face (1.1.50), не это */
   function box(cv) {
-    const r = cv.getBoundingClientRect ? cv.getBoundingClientRect() : null;
-    return r && r.width > 0 && r.height > 0 ? [r.width, r.height] : [cv.clientWidth, cv.clientHeight];
+    return [cv.clientWidth, cv.clientHeight];
   }
   /* живые облики — разбудить все разом, когда окно снова на экране */
   const LIVE = new Set();

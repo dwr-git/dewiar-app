@@ -107,6 +107,16 @@ first = Image.open(io.BytesIO(base64.b64decode(body["images"][0])))
 ok(path.endswith("p=/images/edits") and len(body["images"]) == 2 and first.format == "JPEG" and max(first.size) == 1024 and body.get("mask")
    and "size" not in body, f"правка: два фото (первое ужато до 1024, JPEG) и маска — {first.size}")
 ok("Переделала фото" in r and (ws.root / "Рисунки" / "Фото" / "Я в платье.png").is_file(), "переделанное — в «Рисунки»")
+# №1371 (07.12): «создай на основе прикреплённого изображения логотип» — модель звала make с files; это правка по фото
+P.t_photo({"op": "make", "prompt": "industrial company logo based on the attached tower", "files": ["Входящие/я.jpg"], "title": "Логотип"}, ctx)
+ok(SEEN[-1][0].endswith("p=/images/edits") and len(SEEN[-1][1]["images"]) == 1, "make с приложенным фото — правка по нему (облако видит фото)")
+# галерея «Рисунков» («Художник») видит и картинки из «Рисунки/Фото» — «в галерее ничего нет» (№1371)
+import importlib.util  # noqa: E402
+_sp = importlib.util.spec_from_file_location("artist_server", ROOT / "data/plugins/artist/server.py")
+AS = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(AS)
+gal = AS.all_works(ws.root / "Рисунки")
+ok(any(w["title"] == "Логотип" and w["file"].startswith("Фото/") for w in gal) and not any("Фоны" in w["file"] for w in gal),
+   f"галерея «Рисунков» — и картинки из «Рисунки/Фото»: {[w['title'] for w in gal][:6]}")
 try:
     P.t_photo({"op": "edit", "prompt": "x y z", "files": ["Входящие/нет.jpg"]}, ctx); bad = ""
 except ToolError as e:
