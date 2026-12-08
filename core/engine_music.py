@@ -22,7 +22,7 @@ class MusicMixin:
         from when import describe_repeat, human
         c = parse(text)
         if not c:
-            return False
+            return self._job_only_new(text, via)
         if c["op"] == "brief_now":
             if via:
                 return False                              # из Telegram — обычным ответом модели (там же и сводка)
@@ -47,6 +47,36 @@ class MusicMixin:
                f"Первый раз — {human(c['at'])}.{note} Отменить — в студии, «Напоминания».")
         self.emit("reminder_set", item=self._reminder_public(item))
         self._say_quick(msg, text, via)
+        return True
+
+    def _job_only_new(self, text, via=None):
+        """«Не говори ничего, если новых писем нет» про уже заведённое дело (№1388; стенд 08.12 — 1/5: модель записывала это в
+        память и обещала молчать, а дело не менялось). Гарантия программы: фраза из класса ONLY_NEW_RX без нового расписания →
+        свойство only_new у дел-проверок почты (о письмах сказано) или у единственного дела; иначе — модели с change_reminder."""
+        import job_watch
+        t = str(text or "")
+        if len(t) > 200 or not job_watch.only_new_said(t):
+            return False
+        # проверяющий 1.1.57: вопрос («почему ты молчишь, если…?»), диктовка («Напиши Маше: не пиши мне, если…») и другие
+        # просьбы («напомни…», «запиши в заметку…», «удали дело…») — не про тишину дела: модели
+        if "?" in t or ":" in t or re.match(r"^\W*(?:[а-яё]+,\s*)?(?:почему|зачем|напиши|отправь|ответь|перешли|напомни|запиши|"
+                                             r"добавь|передай|удали|отмени|убери|сотри)", t, re.I):
+            return False
+        jobs = [x for x in self.reminders.items if x.get("kind") == "job" and not x.get("paused")]
+        mail = re.compile(r"почт|письм|писем|ящик|e-?mail|имейл|мейл", re.I)
+        # тишина без нового есть только у проверки почты (job_watch.verdict): «промолчу» обещаем лишь ей — иначе модели
+        hit = [x for x in jobs if mail.search(str(x.get("text") or ""))]
+        if not mail.search(t) and not (len(jobs) == 1 and hit and re.search(r"(?<![а-яё])нов(?:ое|ого|ых|ые|ыми)(?![а-яё])", t, re.I)):
+            hit = []
+        if not hit:
+            return False
+        from tools_remind import job_short
+        for x in hit:
+            if x.get("only_new") is not True:
+                self.reminders.update(x["id"], {"only_new": True})
+            self.emit("reminder_set", item=self._reminder_public(self.reminders.get(x["id"]) or x))
+        names = ", ".join(f"«{job_short(x.get('text') or '', 60)}»" for x in hit[:3])
+        self._say_quick(f"Хорошо: {names} — если нового нет, промолчу.", text, via)
         return True
 
     def _weather_cmd(self, text, via=None):

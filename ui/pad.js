@@ -313,7 +313,9 @@ core.on("pad_changed", async (e) => {                 // правка с дру�
     status(was !== P.locked ? (P.locked ? "Заперта на другом устройстве — " + lockLine() : "Замок открыт на другом устройстве") : "Обновлено с другого устройства"); }
 });
 core.on("hello", (d) => { try { const u = (d && d.settings && d.settings.ui) || {}; if (u.skin || u.skin_auto) skin(u.skin, u.skin_auto === true); textSize(u.pad_text, true); colorScheme(u.pad_colors, true); gamesOn((d.settings || {}).features); } catch (e) { }
-  if (P.loaded) { P.loaded = false; refresh(); } });
+  // ядро перезапустилось — перечитать; и если первое чтение не удалось (окно застало прежнее ядро на выходе — обновление
+  // 08.12: Пульт оставался пустым с «Нет связи с Dewiar», хотя новое ядро уже работало)
+  P.loaded = false; refresh(); });
 core.on("settings", (e) => { try { const st = (e && e.settings) || e || {}, u = st.ui || {}; if (u.skin || "skin_auto" in u) skin(u.skin || padSkinId, u.skin_auto === true); textSize(u.pad_text, true); colorScheme(u.pad_colors, true); gamesOn(st.features); } catch (x) { } });   // тему сменили в студии        // ядро перезапустилось — перечитать
 
 /* ---------- картинки ---------- */

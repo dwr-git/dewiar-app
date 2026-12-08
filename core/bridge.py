@@ -97,10 +97,30 @@ class Bridge:
             from websockets.asyncio.server import serve
         except ImportError:                                  # websockets < 13: нового модуля asyncio.server ещё нет
             from websockets import serve
+        self._halt = asyncio.get_running_loop().create_future()
         async with serve(self._client, self.host, self.port, max_size=MSG_HARD):
             log.info("Интерфейс может подключаться: ws://%s:%d", self.host, self.port)
             self.ready.set()
-            await asyncio.Future()
+            await self._halt
+        # команды, что ещё выполнялись, — отменить и дождаться (проверяющий 1.1.57: иначе на выходе «Task was destroyed but it
+        # is pending!» уровнем ERROR — шум в пульсе и отчётах); окно их ответы и так отклонит как потерянные
+        rest = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+        for t in rest:
+            t.cancel()
+        await asyncio.gather(*rest, return_exceptions=True)
+        log.info("Окна отключены: ядро останавливается")
+
+    def stop(self):
+        """Ядро останавливается (обновление, выход): сразу закрыть сервер и подключения окон. Иначе до 5 с, пока ядро
+        выходит, окна получали на каждую команду «cannot schedule new futures after shutdown», считали ядро живым и не
+        переподключались к новому — Пульт оставался пустым с «Нет связи с Dewiar» (владелец 08.12, обновление 1.1.56)."""
+        halt, loop = getattr(self, "_halt", None), self.loop
+        if halt is None or loop is None or loop.is_closed():
+            return
+        try:
+            loop.call_soon_threadsafe(lambda: halt.done() or halt.set_result(None))
+        except RuntimeError:
+            pass
 
     async def _client(self, ws, *_):
         """Одно подключение: первым сообщением (за 5 секунд) — токен, сравнение за постоянное время (hmac).

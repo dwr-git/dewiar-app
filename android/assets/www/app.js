@@ -7574,7 +7574,11 @@ function closeSheets(keepDim) {
 }
 $("#dim").onclick = () => closeSheets();
 let touchY = null;
-document.addEventListener("touchstart", e => { const s = e.target.closest(".sheet"); touchY = s && s.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+// жест вниз закрывает лист, только если и лист, и всё прокручиваемое внутри него под пальцем — в самом верху (идея №589,
+// 08.12: в «Близких» листали переписку вниз — шторка закрывалась: лист стоял в начале, а прокручивался список сообщений)
+const sheetTop = (el, s) => { for (let x = el; x && x !== s.parentElement; x = x.parentElement) {
+  if (x.scrollTop > 0 && x.scrollHeight > x.clientHeight + 1) return false; } return true; };
+document.addEventListener("touchstart", e => { const s = e.target.closest(".sheet"); touchY = s && sheetTop(e.target, s) ? e.touches[0].clientY : null; }, { passive: true });
 document.addEventListener("touchend", e => { if (touchY != null && e.changedTouches[0].clientY - touchY > 90 && !document.body.classList.contains("tab")) closeSheets(); touchY = null; }, { passive: true });   // планшет: раздел — панель сбоку, жест вниз её не закрывает (крестик)
 /* №93 (идея: «прокрутка плавная нужна, как будто телефон тупит»): пока листают лист, портрет под затемнением не рисуется
    (он притушен и почти не виден — а кадр облика занимал главный поток и заставлял заново размывать фон под листом);

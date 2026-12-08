@@ -40,6 +40,18 @@ from settings import WS_PORT, Settings, ensure_token, migrate_from_cortex  # noq
 from version import VERSION  # noqa: E402
 
 
+
+def _pid_drop():
+    """core.pid — только свой: окна уже отключены при остановке (Bridge.stop), и новое ядро могло записать свой номер, пока
+    это ещё выходит (проверяющий 1.1.57) — чужой номер не стираем."""
+    try:
+        from settings import STATE_DIR
+        f = STATE_DIR / "core.pid"
+        if f.read_text(encoding="ascii").strip() == str(os.getpid()):
+            f.unlink(missing_ok=True)
+    except (OSError, ValueError):
+        pass
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--debug", action="store_true")
@@ -165,12 +177,16 @@ def main():
             STATE_DIR.mkdir(parents=True, exist_ok=True)
             (STATE_DIR / "core.pid").write_text(str(os.getpid()), encoding="ascii")
             import atexit
-            atexit.register(lambda: (STATE_DIR / "core.pid").unlink(missing_ok=True))
+            atexit.register(_pid_drop)
         except OSError:
             pass
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
     while not done.wait(0.5):                   # ждём по 0,5 с, а не бесконечно: так Python успевает обработать Ctrl+C
+        pass
+    try:
+        engine.bridge.stop()                    # окна — сразу к следующему ядру, а не ошибки на каждую команду до выхода
+    except Exception:  # noqa: BLE001
         pass
     engine.shutdown()
 
@@ -178,7 +194,7 @@ def main():
         log.info("Завершаюсь принудительно: фоновые дела не закончились за 5 с")    # которые заменяет установщик
         if os.name == "nt":
             try:
-                (STATE_DIR / "core.pid").unlink(missing_ok=True)
+                _pid_drop()
             except OSError:
                 pass
         logging.shutdown()
