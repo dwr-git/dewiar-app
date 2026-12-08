@@ -76,5 +76,19 @@
     return d.getFullYear() > 2000 ? ` · ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` : ""; };
   // новые сверху: день, потом когда записали
   const newest = (a, b) => String(b.date).localeCompare(String(a.date)) || (+b.created || 0) - (+a.created || 0);
-  window.DewiarSpend = { ICON, ORDER, show, icon, hue, iso, range, title, sub, plural, at, newest };
+  // время в строке дня — только если трату записали в тот же день (проверяющий 1.1.56: «вчера купил кофе», сказанное сегодня в
+  // 9:00, иначе стояло бы под «Вчера» с 09:00 — будто время покупки)
+  const clock = (x) => { const s = +(x && x.created) || 0; return s && iso(new Date(s * 1000)) === String(x.date || "").slice(0, 10) ? at(x).replace(/^ · /, "") : ""; };
+  // траты по дням (владелец 08.12: «много записей… чтобы по дням») — одинаково в студии и на телефоне: ops — новые сверху,
+  // amt(x) — сумма в валюте итога -> [{iso, title («Сегодня», «Вчера», «5 декабря»), sub («вторник, 8 декабря» — как под периодом, и так его переводит словарь / «суббота»), sum, items}]
+  function days(ops, amt) {
+    const by = new Map();
+    ops.forEach(x => { const k = String(x.date || "").slice(0, 10); let g = by.get(k); if (!g) by.set(k, g = { iso: k, sum: 0, items: [] }); g.items.push(x); g.sum += amt(x); });
+    const t = new Date(); t.setHours(12, 0, 0, 0); const today = iso(t); t.setDate(t.getDate() - 1); const yest = iso(t);
+    return [...by.values()].map(g => { const d = new Date(g.iso + "T12:00"), nm = isNaN(d) ? g.iso : `${d.getDate()} ${MG[d.getMonth()]}`, near = g.iso === today || g.iso === yest;
+      return Object.assign(g, { title: g.iso === today ? "Сегодня" : g.iso === yest ? "Вчера" : nm, sub: isNaN(d) ? "" : near ? `${WDN[d.getDay()]}, ${nm}` : WDN[d.getDay()] }); });
+  }
+  // сколько дней показать сразу и сколько добавляет «Ещё» — длинный месяц не строится целиком (там же: «скроллю, аж подтормаживает»)
+  const DAYS_PAGE = 7;
+  window.DewiarSpend = { ICON, ORDER, show, icon, hue, iso, range, title, sub, plural, at, clock, newest, days, DAYS_PAGE };
 })();

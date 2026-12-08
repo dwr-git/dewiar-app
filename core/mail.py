@@ -53,6 +53,29 @@ class MailError(Exception):
     pass
 
 
+def _net(fn):
+    """Сеть оборвалась посреди работы с ящиком (№1391, 08.12: Яндекс не ответил на fetch за 25 с — TimeoutError улетел мимо
+    MailError, ход упал с отчётом «сам при сбое», а соседние ящики не показались). Любой сбой связи или ответа IMAP после
+    входа — понятная MailError: read_emails назовёт ящик, остальные ящики покажет."""
+    import functools
+
+    @functools.wraps(fn)
+    def run(self, *a, **kw):
+        try:
+            return fn(self, *a, **kw)
+        except MailError:
+            raise
+        except (OSError, imaplib.IMAP4.error) as e:
+            host = self.data.get("imap_host") or "почта"
+            if isinstance(e, TimeoutError) or "timed out" in str(e):
+                raise MailError(f"{host} не ответил вовремя — попробуйте ещё раз через минуту") from e
+            if isinstance(e, (OSError, imaplib.IMAP4.abort)):
+                raise MailError(f"связь с {host} прервалась: {e}") from e
+            # сервер на связи, но команду не принял (неверный номер письма и т.п.) — это не сеть (проверяющий 1.1.56)
+            raise MailError(f"почта не приняла команду: {e}") from e
+    return run
+
+
 def guess(address):
     """Адрес → настройки серверов (по домену; неизвестный домен — smtp.<домен>:465 и imap.<домен>:993)."""
     dom = (address or "").rsplit("@", 1)[-1].lower().strip()
@@ -358,6 +381,10 @@ class Box:
             refused = s.send_message(msg) or {}
         except smtplib.SMTPException as e:
             raise MailError(f"письмо не отправилось: {e}") from e
+        except OSError as e:
+            # обрыв посреди отправки (проверяющий 1.1.56): письмо могло уже уйти — повтор отправит второе
+            raise MailError(f"связь с {self.data.get('smtp_host') or 'почтой'} оборвалась при отправке — письмо могло уйти: "
+                            "загляните в «Отправленные», прежде чем отправлять снова") from e
         finally:
             try:
                 s.quit()
@@ -369,6 +396,7 @@ class Box:
                  f"; почта отклонила: {', '.join(bad)}" if bad else "")
         return {"to": ok_to, "subject": msg["Subject"], "attachments": names, **({"refused": bad} if bad else {})}
 
+    @_net
     def inbox(self, limit=10, unread=False, query="", folder="INBOX"):
         """Последние письма: [{uid, from, subject, date, snippet, files, unread}] — новые сверху.
         Поиск query — по отправителю, теме и тексту, на нашей стороне, среди limit×4 последних писем."""
@@ -405,6 +433,7 @@ class Box:
             except Exception:  # noqa: BLE001
                 pass
 
+    @_net
     def headers(self, limit=500, folder="INBOX", since=None):
         """Список писем без текста — для таблицы (№541, 04.11: «Excel с содержимым ящика: отправитель, дата, тема, есть ли
         вложение»; inbox тянет каждое письмо целиком и отдаёт до 20). Заголовки и строение письма пачками по 100 ->
@@ -453,6 +482,7 @@ class Box:
             or next((f for n in names for f in fl if f[2].lower() == n), None)
         return (hit[1], hit[2]) if hit else None
 
+    @_net
     def peek(self, uid, folder="INBOX"):
         """От кого и тема письма — без текста и без отметок (для вопроса «Удалить письмо …?») -> {from, subject,
         reply (адрес, куда уйдёт ответ: Reply-To, иначе From — №1159), trash (есть ли «Корзина»: нет — удалить значит совсем)}."""
@@ -476,6 +506,7 @@ class Box:
             except Exception:  # noqa: BLE001
                 pass
 
+    @_net
     def move(self, uid, kind, folder="INBOX"):
         """Убрать письмо в «Корзину» (kind="trash") или в «Спам» ("junk") -> {ok, folder, permanent}.
         Как принято у почт: MOVE, если почта его знает (Яндекс, Gmail, Mail.ru), иначе COPY + \\Deleted + EXPUNGE этого
@@ -540,6 +571,7 @@ class Box:
             except Exception:  # noqa: BLE001
                 pass
 
+    @_net
     def forward(self, uid, to, note="", folder="INBOX"):
         """Переслать письмо -> {to, subject, attachments}. Письмо уходит целиком: сверху — note и «Пересланное сообщение»
         (от кого, когда, тема, текст), а оригинал со всеми вложениями и оформлением — вложением .eml (message/rfc822)."""
@@ -575,6 +607,7 @@ class Box:
         r = self.send(", ".join(to), subj, body, (), extra=[(orig, name + ".eml")])
         return dict(r, forwarded=_dec(orig.get("Subject")) or "", files=files)
 
+    @_net
     def read(self, uid, folder="INBOX", mark=False, html_view=False):
         """Письмо целиком по uid из inbox() -> {uid, from, to, subject, date, text, files}; html_view — ещё html (безопасный),
         html_links, html_remote и plain (есть ли в письме своя текстовая часть) — для студии (№562).

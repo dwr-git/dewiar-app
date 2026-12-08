@@ -554,7 +554,17 @@ function renderDay() {
    периодом, по дням столбиками, категории — плитками в две колонки (значок с кольцом доли, процент, сумма); нажали плитку —
    ниже её траты. Значки, цвета и «Еда» → «Продукты» / «Кафе и рестораны» — общие с компьютером (ui/assets/spend.js).
    Доходы — строкой под итогом; платежи с компьютера — ниже, как были. */
-const SPP = { per: "month", off: 0, cat: "" };
+const SPP = { per: "month", off: 0, cat: "", nd: 0, key: "" };
+/* по дням, как в студии (владелец 08.12: «много записей… чтобы по дням»): заголовок дня с суммой, в строке — время и
+   категория; сразу — неделя дней с тратами, «Ещё N дней» — следующие (DewiarSpend.days / DAYS_PAGE — общие) */
+function sppDays(days, m2) {
+  const S_ = window.DewiarSpend, key = [SPP.per, SPP.off, SPP.cat].join("|");
+  if (SPP.key !== key) { SPP.key = key; SPP.nd = S_.DAYS_PAGE; }
+  const left = days.length - SPP.nd, n = Math.min(left, S_.DAYS_PAGE);
+  return days.slice(0, SPP.nd).map(g => `<div class="spp-dh"><b>${esc(trL(g.title))}</b><small>${esc(trL(g.sub))}</small><i>−${m2(g.sum)}</i></div>`
+    + g.items.map(x => `<div class="it spp-it"><span class="sp-oi" style="--c: var(--ser-${S_.hue(x.cat)})">${S_.icon(x.cat)}</span><div class="bd"><b>${esc(x.note || x.cat)}</b><small>${[S_.clock(x), x.note ? esc(x.cat) : ""].filter(Boolean).join(" · ")}</small></div><b class="spp-am">−${m2(x.amount)}</b><button class="x" data-id="${esc(x.id)}" aria-label="Удалить">×</button></div>`).join("")).join("")
+    + (left > 0 ? `<button class="spp-more" id="spp-more">${esc(trL(`Ещё ${n} ${S_.plural(n, "день", "дня", "дней")}`))}</button>` : "");
+}
 function spendPhone(box) {
   const S_ = window.DewiarSpend; if (!S_) { box.innerHTML = '<div class="empty">Траты не открылись — обновите приложение.</div>'; return; }
   const [a, b] = S_.range(SPP.per, SPP.off), [pa, pb] = S_.range(SPP.per, SPP.off - 1), A = S_.iso(a), B = S_.iso(b), PA = S_.iso(pa), PB = S_.iso(pb);
@@ -593,7 +603,7 @@ function spendPhone(box) {
         <small>${c.n} ${S_.plural(c.n, "покупка", "покупки", "покупок")}</small></button>`; }).join("")}</div>`
       : `<div class="empty">${SPP.off === 0 ? "Трат пока нет" : "Трат не было"}.<br>Скажите: «купил кофе за восемь пятьдесят».</div>`}
     ${ops.length ? `<div class="spp-k">${SPP.cat ? esc(SPP.cat) + " · " : ""}${ops.length} ${S_.plural(ops.length, "запись", "записи", "записей")}${SPP.cat ? ' <button class="lnk" id="spp-all">все</button>' : ""}</div>`
-      + ops.slice(0, 60).map(x => `<div class="it spp-it"><span class="sp-oi" style="--c: var(--ser-${S_.hue(x.cat)})">${S_.icon(x.cat)}</span><div class="bd"><b>${esc(x.note || x.cat)}</b><small>${esc(String(x.date).slice(8, 10) + "." + String(x.date).slice(5, 7))}${S_.at(x)}${x.note ? " · " + esc(x.cat) : ""}</small></div><b class="spp-am">−${m2(x.amount)}</b><button class="x" data-id="${esc(x.id)}" aria-label="Удалить">×</button></div>`).join("") : ""}
+      + sppDays(S_.days(ops, x => x.amount), m2) : ""}
     ${payHtml()}
   </div>`;
   $$(".spp-per button", box).forEach(x => x.onclick = () => { SPP.per = x.dataset.per; SPP.off = 0; SPP.cat = ""; renderDay(); });
@@ -601,6 +611,7 @@ function spendPhone(box) {
   $("#spp-next").onclick = () => { if (SPP.off < 0) { SPP.off++; renderDay(); } };
   $$(".sp-tile", box).forEach(x => x.onclick = () => { SPP.cat = SPP.cat === x.dataset.cat ? "" : x.dataset.cat; renderDay(); });
   const al = $("#spp-all"); if (al) al.onclick = () => { SPP.cat = ""; renderDay(); };
+  const mo = $("#spp-more"); if (mo) mo.onclick = () => { SPP.nd += window.DewiarSpend.DAYS_PAGE; renderDay(); };
   $$(".x", box).forEach(b_ => b_.onclick = () => { saveMoney(money().filter(x => x.id !== b_.dataset.id)); try { famDelSpend(b_.dataset.id); } catch (e) { } renderDay(); });
 }
 

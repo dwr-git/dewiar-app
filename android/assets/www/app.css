@@ -2398,6 +2398,12 @@ body.light .spp-period { --trk: rgba(40,50,90,.08); --seg: #fff; --seg-sh: 0 1px
 .spp .sp-tile em { grid-area: sm; font-style: normal; font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .spp .sp-tile > small { grid-area: ct; color: var(--dim); font-size: 11.5px; }
 .spp-k { color: var(--muted); font-size: 13px; font-weight: 650; margin: 4px 2px -4px; } .spp-k .lnk { border: 0; background: none; color: var(--accent); font: inherit; padding: 0 4px; }
+/* по дням (08.12): заголовок дня — название, день недели, сумма дня */
+.spp-dh { display: flex; align-items: baseline; gap: 8px; margin: 12px 2px -2px; padding-bottom: 4px; border-bottom: 1px solid color-mix(in srgb, var(--muted) 22%, transparent); }
+.spp-dh b { font-size: 14px; font-weight: 750; } .spp-dh small { color: var(--muted); font-size: 12px; }
+.spp-dh i { margin-left: auto; font-style: normal; font-weight: 700; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.spp-more { display: block; width: 100%; margin: 10px 0 4px; height: 42px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--muted) 25%, transparent);
+  background: color-mix(in srgb, var(--muted) 8%, transparent); color: inherit; font-family: inherit; font-size: 14px; font-weight: 600; }
 .spp-it .sp-oi { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 16%, transparent); }
 .spp-it .sp-oi svg { width: 18px; height: 18px; }
 .spp-it .bd { flex: 1; min-width: 0; } .spp-it .bd b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

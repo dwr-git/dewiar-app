@@ -172,8 +172,11 @@ function newsCard(x) {
   cardSticky = Date.now() + 180000;
   const b = $("#rd-news-go"); if (b) b.onclick = () => { D.openUrl(x.url); if (w) worldFeel(w.topic, 0.5); };
   const up = $("#rd-news-up"), dn = $("#rd-news-down");
-  if (up) up.onclick = () => { worldFeel(w.topic, 1); up.disabled = true; up.textContent = "👍 " + trL("Понял"); };
-  if (dn) dn.onclick = () => { worldFeel(w.topic, -1.5); cardSticky = 0; showCard(`<div class="rd-news"><small>${esc(trL("Понял — такого будет меньше"))}</small></div>`); setTimeout(clearCard, 2500); };
+  // №1390 (08.12): после 👍 кнопка становилась серой «👍 Понял» и карточка висела ещё 3 минуты — её нажимали, чтобы
+  // убрать, «и ничего не происходит». Оценка — ответ на карточку: и 👍, и «Не моё» говорят, что поняли, и убирают её
+  const felt = (k, t) => { worldFeel(w.topic, k); cardSticky = 0; showCard(`<div class="rd-news"><small>${esc(trL(t))}</small></div>`); setTimeout(clearCard, 2500); };
+  if (up) up.onclick = () => felt(1, "Понял — такого будет больше");
+  if (dn) dn.onclick = () => felt(-1.5, "Понял — такого будет меньше");
 }
 function welcomeSeen() { S.welcome = Object.assign({}, S.welcome || {}, { seen: Date.now() }); saveS(); }
 let welcomeT = 0;

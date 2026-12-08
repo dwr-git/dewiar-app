@@ -126,15 +126,40 @@ function spPeople(d, tot) {
       <em>${pyCash(Math.round(p.sum * 100) / 100, d.cur)}</em><small>${tot ? Math.round(100 * p.sum / tot) : 0}%</small></li>`).join("")}
       ${lim ? `<li class="sp-lim${tot > lim ? " over" : ""}"><b>Лимит месяца</b><em>${pyCash(lim, d.cur)}</em><small>${tot > lim ? "больше на " + pyCash(Math.round((tot - lim) * 100) / 100, d.cur) : "осталось " + pyCash(Math.round((lim - tot) * 100) / 100, d.cur)}</small></li>` : ""}</ul></div>`;
 }
+// по дням (владелец 08.12: «много записей… может пагинацию или по дням, скроллю — аж подтормаживает»): заголовок дня с суммой,
+// в строке — время и категория; сразу — неделя дней с тратами, «Ещё N дней» дописывает следующие, не перестраивая страницу
 function spOps(list) {
-  const ops = (SP.cat ? list.filter(x => (x.cat || x.category || "Другое") === SP.cat) : list).slice().sort(DewiarSpend.newest);   // новые сверху (1.1.54)
+  const S_ = DewiarSpend, ops = (SP.cat ? list.filter(x => (x.cat || x.category || "Другое") === SP.cat) : list).slice().sort(S_.newest);   // новые сверху (1.1.54)
   if (!ops.length) return "";
-  const show = ops.slice(0, 40);
-  return `<div class="sp-ops"><p class="sp-k">${SP.cat ? escH(SP.cat) + " · " : ""}${ops.length} ${spPlural(ops.length, "запись", "записи", "записей")}${SP.cat ? ' <button type="button" class="linkbtn" id="sp-all">все категории</button>' : ""}</p>
-    <ul>${show.map(x => `<li><span class="sp-oi" style="--c: var(--ser-${spHue(x.cat || x.category)})">${spIcon(x.cat || x.category)}${SP.scope === "fam" ? `<i class="sp-who${x.who ? "" : " me"}" title="${escH(x.name || "")}">${escH((x.name || "Я").slice(0, 1))}</i>` : ""}</span>
-      <span><b>${escH(x.note || x.cat || x.category || "Трата")}</b><small>${pyDay(x.date)}${DewiarSpend.at(x)}${x.note ? " · " + escH(x.cat || x.category || "") : ""}</small></span>
-      <em>−${pyCash(x.amount, x.currency)}${x.in_base != null ? `<small>≈ ${pyCash(x.in_base, SP.data.cur)}</small>` : ""}</em></li>`).join("")}</ul>
-    <button class="linkbtn py-mo-all" type="button" data-goto="calendar" data-ct="money">${ops.length > show.length ? `Ещё ${ops.length - show.length} — все траты и доходы` : "Все траты и доходы, любой период"} →</button></div>`;
+  const key = [SP.per, SP.off, SP.cat, SP.scope].join("|");
+  if (SP.dkey !== key) { SP.dkey = key; SP.ndays = S_.DAYS_PAGE; }
+  const days = S_.days(ops, pyAmt), cur = SP.data.cur;
+  return `<div class="sp-ops" id="sp-ops"><p class="sp-k">${SP.cat ? escH(SP.cat) + " · " : ""}${ops.length} ${spPlural(ops.length, "запись", "записи", "записей")}${SP.cat ? ' <button type="button" class="linkbtn" id="sp-all">все категории</button>' : ""}</p>
+    ${spDays(days.slice(0, SP.ndays), cur)}${spMore(days)}
+    <button class="linkbtn py-mo-all" type="button" data-goto="calendar" data-ct="money">Все траты и доходы, любой период<span aria-hidden="true"> →</span></button></div>`;
+}
+function spDays(days, cur) {
+  return days.map(g => `<div class="sp-dg"><h4 tabindex="-1"><b>${escH(g.title)}</b><small>${escH(g.sub)}</small><em>−${pyCash(Math.round(g.sum * 100) / 100, cur)}</em></h4>
+    <ul>${g.items.map(x => `<li><span class="sp-oi" style="--c: var(--ser-${spHue(x.cat || x.category)})">${spIcon(x.cat || x.category)}${SP.scope === "fam" ? `<i class="sp-who${x.who ? "" : " me"}" title="${escH(x.name || "")}">${escH((x.name || "Я").slice(0, 1))}</i>` : ""}</span>
+      <span><b>${escH(x.note || x.cat || x.category || "Трата")}</b><small>${[DewiarSpend.clock(x), x.note ? escH(x.cat || x.category || "") : ""].filter(Boolean).join(" · ")}</small></span>
+      <em>−${pyCash(x.amount, x.currency)}${x.in_base != null ? `<small>≈ ${pyCash(x.in_base, cur)}</small>` : ""}</em></li>`).join("")}</ul></div>`).join("");
+}
+function spMore(days) {
+  const left = days.length - SP.ndays, n = Math.min(left, DewiarSpend.DAYS_PAGE);
+  return left > 0 ? `<button type="button" class="sp-more" id="sp-more">Ещё ${n} ${spPlural(n, "день", "дня", "дней")}</button>` : "";
+}
+function spMoreWire() {
+  const b = $("#sp-more"); if (!b) return;
+  b.onclick = () => {
+    if (!SP.data) return pySpend($("#py-body"));        // траты поменялись (голосом, с телефона) — список заново
+    const d = SP.data, ops = (SP.cat ? d.list.filter(x => (x.cat || x.category || "Другое") === SP.cat) : d.list).slice().sort(DewiarSpend.newest);
+    const days = DewiarSpend.days(ops, pyAmt), from = SP.ndays;
+    SP.ndays += DewiarSpend.DAYS_PAGE;
+    b.insertAdjacentHTML("beforebegin", spDays(days.slice(from, SP.ndays), d.cur));
+    const nb = document.createElement("div"); nb.innerHTML = spMore(days); b.replaceWith(...nb.childNodes);
+    // фокус — на кнопке, а когда дней больше нет — на первом дописанном дне (не теряется на body)
+    spMoreWire(); const f = $("#sp-more") || $$("#sp-ops .sp-dg h4")[from]; if (f) f.focus();
+  };
 }
 async function pySpend(box) {
   if (!SP.data) { box.innerHTML = '<p class="hint">Считаю траты…</p>'; try { await spLoad(); } catch (e) { box.innerHTML = `<p class="hint">${escH(e.message)}</p>`; return; } }
@@ -165,6 +190,7 @@ async function pySpend(box) {
   $("#sp-next").onclick = () => { if (SP.off < 0) { SP.off++; SP.data = null; pyRender(); } };
   $$("#py-body .sp-tile").forEach(t => t.onclick = () => { SP.cat = SP.cat === t.dataset.cat ? "" : t.dataset.cat; pySpend(box); });
   const all = $("#sp-all"); if (all) all.onclick = () => { SP.cat = ""; pySpend(box); };
+  spMoreWire();
   // владелец 07.12: «где делось приглашение супруги… не нахожу» — «Семья» была только вкладкой сверху и пряталась, если её
   // нет на «Главной»; вход — здесь же, у трат: включить (если выключена) и открыть «Кто в семье» → «Пригласить»
   const fa = $("#sp-famadd"); if (fa) fa.onclick = async () => {
