@@ -196,7 +196,16 @@ class Core:
         # и никаких настроек из пакета: provision.json рядом с программой (у владельца — личный, с его ключом и именем)
         # ядро экзамена применяло само («apply_on_upgrade») — и писало память экзамена в настоящий аккаунт
         env["DEWIAR_PROVISION"] = str(self.tmp / "нет-provision.json")
-        env["DEWIAR_EXAM_LAUNCH"] = str(self.tmp / "launch.jsonl")   # «включи видео» в экзамене — записано, а не браузер на сервере
+        env["DEWIAR_EXAM_LAUNCH"] = str(self.tmp / "launch.jsonl")
+        # «Загрузки» экзамена — своя папка с парой одинаковых файлов (стенд 08.12, «почисти Загрузки от дубликатов»: на сервере
+        # папки не было — «папка не найдена»; на компьютере — не трогаем настоящие загрузки человека)
+        dl = self.tmp / "Загрузки"
+        if not dl.is_dir():
+            dl.mkdir(parents=True, exist_ok=True)
+            (dl / "отчёт.pdf").write_bytes(b"%PDF-1.4 exam" * 40)
+            (dl / "отчёт (1).pdf").write_bytes(b"%PDF-1.4 exam" * 40)
+            (dl / "фото.jpg").write_bytes(b"\xff\xd8\xff exam photo")
+        env["DEWIAR_DOWNLOADS"] = str(dl)   # «включи видео» в экзамене — записано, а не браузер на сервере
         # своя группа процессов: stop() гасит и ядро, и всё, что оно запустило (скрипты задач) — без сирот (Б11 перезапускает)
         self.proc = subprocess.Popen([sys.executable, str(ROOT / "core/main.py"), "--server"], env=env,
                                      stdout=open(self.tmp / "core.log", "a"), stderr=subprocess.STDOUT,

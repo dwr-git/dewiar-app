@@ -30,6 +30,6 @@ ok(TT.guess_folders("разбери папку «Нет такой»", home=home
 anchor = Path(str(tr.resolve())).anchor
 ok(TT.guess_folders(f"посмотри весь диск {anchor}", home=home) == [], "весь диск — никогда")
 src = (ROOT / "core/tools_tasks.py").read_text(encoding="utf-8")
-ok("found = [x for x in guess_folders(goal) if x not in fl]" in src, "start_task: найденные папки — задаче сразу")
+ok("found = [x for x in guess_folders(goal) + known_dirs.named_in(goal) if x not in fl]" in src, "start_task: найденные папки — задаче сразу")
 print("ИТОГ:", "всё в порядке" if not bad else f"ошибок {bad}")
 sys.exit(1 if bad else 0)

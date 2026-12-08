@@ -164,6 +164,11 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
         fl = []
         for f in folders or ():
             fp = Path(str(f)).expanduser()
+            if not fp.is_dir() and ("/" not in str(f).replace("~/", "", 1) and "\\" not in str(f)):
+                # «Загрузки» или «~/Загрузки», а на диске «Downloads» (стенд 08.12) — настоящая папка; путь с папками
+                # («/mnt/usb/Downloads») не подменяем чужой (проверяющий 1.1.58) и пустую не создаём — «папки нет» честнее
+                import known_dirs
+                fp = known_dirs.resolve(str(f), create=False) or fp
             if not fp.is_dir():
                 raise ValueError(f"папки нет: {f}")
             if fp.resolve() == Path(fp.resolve().anchor):     # весь диск — никогда (откуда бы ни пришла просьба)

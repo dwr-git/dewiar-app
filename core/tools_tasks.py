@@ -92,7 +92,8 @@ def t_start_task(a, ctx):
     try:
         fl = a.get("folders") or []
         fl = [fl] if isinstance(fl, str) else [str(x) for x in fl if str(x).strip()]
-        found = [x for x in guess_folders(goal) if x not in fl]
+        import known_dirs                              # «Почисти Загрузки» — папку называют словом, без пути (стенд 08.12)
+        found = [x for x in guess_folders(goal) + known_dirs.named_in(goal) if x not in fl]
         if found:                                          # №935: папку назвали в цели — задача видит её сразу
             fl += found
         kw = {"folders": fl} if fl else {}

@@ -1507,3 +1507,96 @@ def hold_sentence(ask, text, sentence, called=(), names=(), known="", agenda="")
         return True
     return bool("money_add" not in c and money_claim(text, s, c))
 
+
+
+# ---------- ответ по найденному (стенд 08.12: «сколько стоит Сапсан» — найдены «от 2 026 ₽», а в ответе ещё «Эконом+ от
+# 2 500 ₽, Бизнес от 7 700 ₽»; «что хорошего в мире» — одна новость из выдачи и пять придуманных). Класс: числа с единицами
+# (деньги, проценты, тыс./млн, км, кг…) и имена собственные в новостях — только из найденного за ход (и из слов человека).
+# Проверка одна для всех ответов после поиска; не переписывает ответ, а один раз просит модель ответить по найденному.
+_UNIT = (r"(?:₽|руб\w*|р\.|\$|€|£|¥|₸|₴|byn|usd|eur|rub|долл\w*|евро|тенге|гривн\w*|%|процент\w*|тыс\.?|тысяч\w*|млн|"
+         r"миллион\w*|млрд|миллиард\w*|км|кг|тонн\w*|мест\w*|человек)")
+_NUM = r"\d{1,3}(?:[   ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?"
+_AMOUNT = re.compile(r"(?<![\w.,])((?:" + _NUM + r")(?:\s*[–—-]\s*(?:" + _NUM + r"))?)\s*" + _UNIT + r"(?![а-яёa-z])"
+                     r"|(?:[$€£¥₽])\s*(" + _NUM + r")", re.I)
+NEWS_ASK = re.compile(r"новост|что (?:хорошего |нового |интересного )?(?:в мире|в стране|происходит|случилось)|"
+                      r"что нового|события (?:дня|сегодня)|хорошего (?:там )?в мире", re.I)
+_NAME = re.compile(r"(?<=[\s«(,—-])([А-ЯЁ][а-яё]{3,}(?:[-\s][А-ЯЁ][а-яё]+)?)")
+_NAME_SKIP = re.compile(r"^(?:Сегодня|Вчера|Завтра|Это|Есть|Если|Также|Кроме|Источник|Лира|Москв\w*|России|Россия|Росси\w*|"
+                        r"Европ\w*|США|Китай|Китая|Украин\w*|Беларус\w*|Минск\w*|Интернет\w*|Новост\w*|Хорош\w*|Главн\w*|"
+                        r"Понедельник|Вторник|Среда|Четверг|Пятница|Суббота|Воскресенье|Январ\w*|Феврал\w*|Март\w*|Апрел\w*|Ма[йя]|"
+                        r"Июн\w*|Июл\w*|Август\w*|Сентябр\w*|Октябр\w*|Ноябр\w*|Декабр\w*)$")
+
+
+def _norm_num(s):
+    s = re.sub(r"[ \u00a0\u202f]", "", str(s)).replace(",", ".")
+    return s[:-2] if s.endswith(".0") else s
+
+
+def _fl(s):
+    try:
+        return float(_norm_num(s))
+    except ValueError:
+        return None
+
+
+def _nums_of(text):
+    out = []
+    for m in re.finditer(r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?", text or ""):
+        v = _fl(m.group(0))
+        if v is not None:
+            out.append(v)
+    return out
+
+
+def _backed(v, have, small):
+    """Число из найденного: то же (с точностью до округления), ×/÷ 1000 и 1 000 000 (тыс., млн), или посчитано из найденного и
+    чисел вопроса (на двоих, за год, по курсу — проверяющий 1.1.58)."""
+    near = lambda a, b: abs(a - b) <= max(0.006 * max(abs(a), abs(b)), 0.51)
+    for h in have:
+        if near(v, h) or any(near(v * k, h) or near(v, h * k) for k in (1000, 1e6, 1e9)):
+            return True
+    for h in have:
+        for k in small:
+            if k and (near(v, h * k) or near(v, h / k)):
+                return True
+    return False
+
+
+def unfound_facts(ask, answer, found, known=""):
+    """Ответ после поиска: числа с единицами, которых нет ни в найденном (found — что вернули действия хода), ни в словах
+    человека и справке (known), и не посчитаны из них; в новостях — и имена собственные внутри фраз, которых в найденном нет
+    -> подсказка или "". Переключатель llm.grounded (проба: по умолчанию выключено до стенда ×5)."""
+    a, pool = answer or "", (found or "") + "\n" + (ask or "") + "\n" + (known or "")
+    if not a.strip() or not (found or "").strip():
+        return ""
+    have = _nums_of(pool)[:400]
+    # множители из вопроса и обычные («на двоих», «за год», «за неделю», «в месяц») — посчитанное из найденного не выдумка
+    small = sorted({x for x in have if 0 < x <= 1000} | {2, 3, 4, 5, 6, 7, 10, 12, 24, 30, 52, 100, 365})[:80]
+    miss = []
+    for m in _AMOUNT.finditer(a):
+        raw = m.group(1) or m.group(2) or ""
+        parts = [p for p in re.split(r"\s*[–—-]\s*", raw) if p]
+        vals = [_fl(p) for p in parts]
+        if not parts or None in vals or all(v < 10 for v in vals):
+            continue                                       # «1 %», «2 места» — мелочь, не сведения
+        if any(not _backed(v, have, small) for v in vals) and m.group(0).strip() not in miss:
+            miss.append(m.group(0).strip())
+    names = []
+    cyr = len(re.findall(r"[а-яё]", found or "", re.I)) >= 0.3 * max(1, len(re.findall(r"[a-zа-яё]", found or "", re.I)))
+    if NEWS_ASK.search(ask or "") and cyr:                 # выдача по-английски — имена не сверяем (Trump / Трамп)
+        low = pool.lower().replace("ё", "е")
+        for m in _NAME.finditer(a):
+            w, pre = m.group(1), a[:m.start(1)]
+            if re.search(r"(?:^|[.!?:…]\s*|\n\s*(?:[-–—•*]|\d+[.)])?\s*)[«(\"]?$", pre):
+                continue                                   # начало фразы или пункта: «Кстати», «Саммит» — не имя
+            if _NAME_SKIP.match(w) or w.lower().replace("ё", "е")[:4] in low:
+                continue
+            if w not in names:
+                names.append(w)
+    if not miss and len(names) < 2:                        # одно имя могло прийти другим падежом или переводом
+        return ""
+    bad = miss[:4] + names[:4]
+    return ("ПРОВЕРКА: в ответе есть то, чего нет в найденном: " + ", ".join(f"«{x}»" for x in bad) + ". Отвечай только по "
+            "тому, что вернули поиск и прочитанные страницы: цифры, цены, имена и события — оттуда; чего в найденном нет — не "
+            "дописывай по памяти, а коротко скажи, что этого в найденном нет (и где проверить). Если число посчитала сама — "
+            "так и скажи: «по моему расчёту».")

@@ -65,7 +65,7 @@ with sync_playwright() as p:
     ok(len(seen) == n0 and pg.evaluate("!netRetry"), "за это время спросили другое — старый вопрос не отправляется")
     # больше 10 минут — не к месту
     NET["up"] = False
-    pg.evaluate("async () => { await ask('Напомни, что сегодня?'); }"); pg.wait_for_timeout(200)
+    pg.evaluate("async () => { await ask('Расскажи короткий анекдот про кота');  /* «Напомни, что сегодня?» теперь отвечает телефон сам (дела без модели) */ }"); pg.wait_for_timeout(200)
     pg.evaluate("() => { netRetry.opts.netFirst = Date.now() - 11 * 60e3; }")
     NET["up"] = True; n0 = len(seen)
     pg.evaluate("() => window.dispatchEvent(new Event('online'))"); pg.wait_for_timeout(2600)

@@ -25,6 +25,22 @@ from answer_direct import DirectMixin, LookMixin
 HABIT_TURN_RX = re.compile(r"\[Дело по расписанию\][^«]*«[^»]*(?:итог|подвед|сводк|что сделано)|^\W*(?:[а-яё]+,\s*)?(?:итог(?:и)? (?:дня|недели)|"
                            r"подвед[её]?\w* итог|что я (?:сегодня|за день) сделал)", re.I)
 
+# картинка приложена, и просят сделать по ней новую или поправить саму картинку (без слов «нарисуй», «картинка»): «сделай
+# девушку с тёмными волосами», «поменяй фон», «убери очки», «такую же, но зимой». Не правка — текст, таблица, заметка, перевод,
+# календарь, контакт по картинке (проверяющий 1.1.58: «добавь в календарь это мероприятие», «сделай текст с фото»)
+IMG_EDIT_RX = re.compile(r"(?<![а-яё])(?:поменяй|замени|измени|перекрась|покрась|убери|дорисуй|нарисуй|переделай|преврати|состарь|"
+                         r"омолод\w*|сделай(?=\s+(?:\w+\s+){0,2}?(?:с|со|без|в|на|из)\s)|такую\s+же|такого\s+же|такой\s+же|"
+                         r"в\s+стиле(?!\s+какого|\s+чего))", re.I)
+IMG_NOT_EDIT_RX = re.compile(r"текст|таблиц|заметк|список|перевод|переведи|календар|напоминани|контакт|визитк|содержани|выжимк|"
+                             r"расшифр|резюме|вывод|отч[её]т|бюджет|трат|расход|чек|настройк|ошибк|опечатк|код|формул|документ", re.I)
+
+
+def img_edit_ask(text):
+    """Картинка + просьба переделать саму картинку -> True (к ходу — «Фото»)."""
+    t = str(text or "")
+    return bool(IMG_EDIT_RX.search(t)) and not IMG_NOT_EDIT_RX.search(t)
+
+
 class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin):
     # ---------- ответ ----------
     CODER_RX = re.compile(r"coder|codellama|codegemma|starcoder|codestral|devstral|sqlcoder|code-?llama|wizardcoder", re.I)
@@ -530,7 +546,14 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             # попросит сама (more_tools) — вопрос легче вдвое: окно своей модели, свой ключ, очередь облака
             slim_text = ask_core(text) + "\n" + "\n".join(
                 str(m.get("content") or "")[:300] for m in self.history[-4:] if m.get("role") == "user" and isinstance(m.get("content"), str))
-            specs = self.toolbox.specs(slim_text) if self.s.get("tools", "enabled_all") is not False else []
+            if images and img_edit_ask(ask_core(text)):
+                # владелец 08.12: «Сделай девушку с тёмными волосами» и картинка — слов «нарисуй» нет, и действия «Фото» в ходе
+                # не было: модель писала скрипт или создавала плагин (стенд 0–1 из 5). Картинка + «сделай / поменяй / убери…» —
+                # это правка по образцу: пачка «Фото» в ход (если облако рисует — modules.ready; нет — модель о ней и не узнает)
+                turn.packs = set(getattr(turn, "packs", None) or ()) | {"photo"}
+                turn.img_edit = True
+            specs = (self.toolbox.specs(slim_text, keep=getattr(turn, "packs", None) or ()) if getattr(turn, "packs", None)
+                     else self.toolbox.specs(slim_text)) if self.s.get("tools", "enabled_all") is not False else []
             if specs and getattr(turn, "via_job", False) and "[Дело по расписанию]" in text:
                 from engine_music import SUMMARY_JOB_RX
                 if SUMMARY_JOB_RX.search(text.split("»", 1)[0]):
@@ -588,6 +611,14 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     specs, turn.expert = sub_, ex_
                 if ex_:                                    # настоящее состояние направления — к вопросу (видеть, а не догадываться);
                     turn.expert_state = _dom.state_line(self, ex_)   # и без своих действий: «почта не подключена» — это и есть ответ
+            if specs and not turn.expert_state and not getattr(turn, "via_job", False) and not getattr(turn, "raw", False):
+                # «что я умею здесь» — по настоящим настройкам (стенд 08.12: «Ты с почтой работаешь?» — «Да, с почтой работаю»
+                # без подключённой почты; «прочитай мой навык» — а его нет): о почте и своих навыках — правда к вопросу. Слова —
+                # строгие (проверяющий 1.1.58: «почти», «ящик», «навыки программиста» — не о том)
+                import domains as _dom
+                d_ = _dom.truth_topic(ask_core(text))
+                if d_:
+                    turn.expert_state = _dom.state_line(self, d_)
             mode = (self.s.get("llm", "tools_modes") or {}).get(self._tools_key(prof))
             if mode in ("native", "prompt"):
                 prof = dict(prof, tools_mode=mode)
@@ -630,6 +661,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             except Exception as e:  # noqa: BLE001
                 log.info("Поиск по записям: %s", e)
             ctx = [self._turn_context(text)] + ([pdelta] if pdelta else []) + [n.strip() for n in notes]   # меняющееся — в справку к вопросу, подсказка остаётся прежней
+            if getattr(turn, "img_edit", False) and "photo" not in {x.get("name") for x in specs or []}:
+                # «что я умею здесь» — по настоящему: рисовать сейчас нечем — так и сказать, а не писать скрипт
+                ctx.append("Если просят нарисовать или изменить саму картинку: рисовать и править картинки сейчас нечем — генератор "
+                           "картинок Dewiar недоступен (нужен вход в аккаунт dewiar.pro и заряд). Тогда скажи это прямо одной-двумя "
+                           "фразами; не пиши скриптов и не создавай плагинов. О другом по картинке — отвечай как обычно.")
             if getattr(turn, "expert_state", ""):
                 ctx.append(turn.expert_state)          # эксперт: настоящее состояние направления (domains.state_line)
             turn.read = read_mode(text, getattr(turn, "typed", False))
@@ -1327,6 +1363,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     from quality import agenda_invented, council_missing, feature_deny, invented_numbers, open_claim, poem_check, \
                         songs_count, url_unread, writing_missing, agenda_missed, weather_invented, system_invented, plugin_offer_missed, habit_said, \
                         looked_claim, LOOK_TOOLS
+                    from quality_answer import unfound_facts
                     names_ = {x.get("name") for x in specs or []}
                     # №1286 (03.12, «два раза утренняя сводка»): в данных сводки — напоминание «…для домена dvr.com», и
                     # проверка «в вопросе ссылка, а страницу не прочитала» заставила переделать ответ. Служебное поручение
@@ -1336,6 +1373,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         or (url_unread(ask_u, step_text, called) if "read_webpage" in names_ else "") \
                         or (invented_numbers(text, step_text, called, known=text + "\n" + "\n".join(c for c in ctx if c))
                             if names_ & {"weather", "web_search"} else "") \
+                        or (unfound_facts(text, step_text, getattr(turn, "found", ""), known="\n".join(c for c in ctx if c))
+                            if getattr(turn, "searched", False) and self.s.get("llm", "grounded") is True else "") \
                         or (writing_missing(ask0, step_text, called) if "writing_today" in names_ else "") \
                         or (system_invented(ask0, step_text, called) if "system_status" in names_ else "") \
                         or (council_missing(ask0, step_text, called) if "council" in names_ else "") \
@@ -1401,6 +1440,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     if c.get("name") == "write_diary":
                         seen_calls["write_diary"] = True
                     results.append(r_)
+                    if c.get("name") in ("web_search", "read_webpage", "search_documents", "ask_knowledge"):
+                        turn.searched = True                 # ответ после поиска — по найденному (unfound_facts)
+                    turn.found = (getattr(turn, "found", "") + "\n" + str(r_))[-400000:]   # всё, что вернули действия хода
                     done_calls.append({"name": c.get("name"), "args": c.get("args") or {}, "result": __import__("outside_guard").plain(r_)[:300]})
                 if turn.cancel.is_set():
                     break
