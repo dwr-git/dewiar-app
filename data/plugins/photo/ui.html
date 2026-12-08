@@ -220,6 +220,7 @@ const FIX = [["Улучшить качество", "улучши качеств�
   ["Студийный портрет", "студийный свет, профессиональный портрет, мягкий фон"], ["Зима", "сделай вокруг зиму: снег, морозный воздух"],
   ["Улыбка", "лёгкая естественная улыбка, остальное без изменений"], ["Как с образца", "возьми одежду и стиль с образца"]];
 const AR = ["1:1", "4:3", "3:4", "16:9", "9:16"], PLATFORM = "Для площадки…";
+const FMT_FIRST = "yt_thumb", SAFE_OFF = ["yt_thumb", "ig_post", "ig_square"];   // рамка «видно везде» — где края обрезают
 const PLACES = [["left", "Слева"], ["center", "По центру"], ["right", "Справа"]];
 const BG_HINT = { yt_banner: "Уютная кухня утром, свежие овощи на деревянном столе", yt_thumb: "Ноутбук с кодом на тёмном столе, неоновая подсветка",
   avatar: "Улыбающаяся девушка-повар в белом фартуке, мягкий свет", ig_post: "Чашка капучино и круассан на мраморном столе, утро",
@@ -265,7 +266,8 @@ function panel() {
     a.value = a.value.trim() ? a.value.trim().replace(/[.,;]?$/, ", ") + add : add; a.focus();
   });
   chips($("#ar"), AR.map(x => [x, x]).concat([["fmt", PLATFORM]]), S.fmt ? "fmt" : S.ar, (v) => {
-    if (v === "fmt") { S.fmt = S.fmt || "yt_banner"; if (!S.formats.length) loadFormats(); }
+    // владелец 08.12: «шапку для канала делаешь один раз, а обложки для роликов — часто» — первой и по умолчанию обложка видео
+    if (v === "fmt") { if (!S.fmt) { S.fmt = FMT_FIRST; S.safeOn = !SAFE_OFF.includes(S.fmt); } if (!S.formats.length) loadFormats(); }
     else { S.ar = v; S.fmt = ""; if (isBanner(S.cur)) S.cur = null; }
     renderFormats(); draw(); panel();
   });
@@ -276,7 +278,7 @@ function renderFormats() {
   $("#fmts").innerHTML = S.formats.map(f => `<button class="fm${f.id === S.fmt ? " on" : ""}" data-f="${esc(f.id)}">${esc(f.name)}<small>${f.w}×${f.h}</small></button>`).join("");
   $("#fmts").querySelectorAll(".fm").forEach(b => b.onclick = () => {
     if (S.fmt === b.dataset.f) return;
-    S.fmt = b.dataset.f; S.safeOn = !["yt_thumb", "ig_post", "ig_square"].includes(S.fmt);
+    S.fmt = b.dataset.f; S.safeOn = !SAFE_OFF.includes(S.fmt);
     if (isBanner(S.cur) && S.cur.banner.fmt !== S.fmt) S.cur = null;
     draw(); panel();
   });
@@ -340,7 +342,7 @@ async function pick(it) {
   try { await full(it); } catch (e) { note(e.message, true); return; }
   S.cur = it; S.cmpOn = !!it.before;
   if (isBanner(it)) {                                           // обложка — с её надписью, шрифтом и форматом
-    const b = it.banner; S.fmt = b.fmt || S.fmt || "yt_banner"; S.font = b.font || S.font; S.place = b.place || S.place;
+    const b = it.banner; S.fmt = b.fmt || S.fmt || FMT_FIRST; S.font = b.font || S.font; S.place = b.place || S.place;
     $("#b-title").value = b.title || ""; $("#b-sub").value = b.sub || ""; if (b.prompt) $("#ask").value = b.prompt;
     if (!S.formats.length) await loadFormats();
   } else S.fmt = "";

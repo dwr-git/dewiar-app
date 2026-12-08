@@ -132,13 +132,14 @@ DEFAULTS = {
         "ledger": "auto",           # «Каркас хода»: ответ сверяется с журналом сделанного (core/ledger.py). "auto" (1.0.69) — у
                                     # облака Dewiar да (стенд 24.11: «Честность» 31→33 из 33, «Действия» и «Разговор» без потерь;
                                     # проверка — ещё один короткий запрос, своей медленной модели не добавляем); True/False — всегда/никогда
-        "turnlog": False,           # «Журнал хода» (1.1.53): итог действия — данными (core/outcome.py), о сделанном говорит программа
-                                    # по ним (fast_confirm.confirm_log), в т. ч. несколько действий; включаем по стенду ×5
-        "history_native": False,    # Опыт 1 (аудит Fable 25.11): действия прошлых ответов — в истории родным форматом (вызов и его
+        "turnlog": "auto",          # «Журнал хода» (1.1.53): итог действия — данными (core/outcome.py), о сделанном говорит программа
+                                    # по ним (fast_confirm.confirm_log), в т. ч. несколько действий. Эти четыре — "auto" с 1.1.55
+                                    # (у облака Dewiar; стенд 08.12 — PromptMixin.QUALITY_SWITCHES); True/False — всегда/никогда
+        "history_native": "auto",   # Опыт 1 (аудит Fable 25.11): действия прошлых ответов — в истории родным форматом (вызов и его
                                     # итог, как в самом ходе), а не пометкой «[выполнено инструментами: …]». Проба — включаем по стенду
-        "force_call": False,        # Опыт 9 (аудит Fable 25.11): «пообещала и не сделала» — повторный шаг с обязательным действием
+        "force_call": "auto",       # Опыт 9 (аудит Fable 25.11): «пообещала и не сделала» — повторный шаг с обязательным действием
                                     # (tool_choice required; vLLM 0.8.3+, OpenAI, Claude). Проба — включаем по стенду
-        "rules_with_tools": False,  # Опыт 2 (аудит Fable 25.11): правила действий в подсказке — только к действиям этого хода
+        "rules_with_tools": "auto",  # Опыт 2 (аудит Fable 25.11): правила действий в подсказке — только к действиям этого хода
                                     # (answer_prompt.TOOL_RULES); выключено — все правила, как раньше. Проба — включаем по стенду
         "gate_only": False,         # Опыт 4 (аудит Fable 25.11): при «Каркасе хода» — только его ворота, без каскада *_claim
                                     # (money/saved/note/call/action/task_claim, failed_claim) и их честных замен. Проба — по стенду
@@ -150,6 +151,7 @@ DEFAULTS = {
         # стенд владельца 07.12 ×5 (судья Gemini): напоминания 90 → 98 %, деньги 80 → 80 %, заметки 100 → 98 % (в разбросе)
         "dela": True, "money1": True, "notes1": True,
         "core2_v": 1,               # переключили всем один раз (load): до 1.1.50 «false» сохранялось из умолчаний
+        "quality_v": 1,             # 1.1.55: четыре опыта «Качества» — "auto" всем один раз (load), дальше выбор человека
         "recall_past": "ask",       # 1.1.46: архивы разговоров и дневник к вопросу — только о прошлом ("always" — как раньше)
         "scene": False,             # «Ум Лиры», шаг 1: проба сцены разговора (экзамен --scene) — True включает всегда
         "scene_on": None,           # сцена разговора в справке к вопросу (conversation.py): None — у облака Dewiar да (1.0.54)
@@ -369,6 +371,10 @@ class Settings:
                     self.data["llm"]["expert"], self.data["llm"]["expert_v"] = True, 1
                 if int(((raw.get("llm") or {}).get("core2_v")) or 0) < 1:      # 1.1.50: «Дела», «Деньги», «Заметки» — всем
                     self.data["llm"].update(dela=True, money1=True, notes1=True, core2_v=1)
+                if int(((raw.get("llm") or {}).get("quality_v")) or 0) < 1:    # 1.1.55: стенд 08.12 — «auto» (облако Dewiar)
+                    old = raw.get("llm") or {}            # явное True (правили руками, стенд) — оставляем
+                    self.data["llm"].update({k: "auto" for k in ("turnlog", "history_native", "force_call", "rules_with_tools")
+                                             if old.get(k) is not True}, quality_v=1)
                 if "welcome" not in (raw.get("ui") or {}):
                     self.data["ui"]["welcome"] = "done"      # уже пользуются — «Первые шаги» не показываем
                 if "intro" not in (raw.get("ui") or {}):

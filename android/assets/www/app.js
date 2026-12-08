@@ -126,6 +126,9 @@ const N = window.N = {
   back() { if (gameOn()) { gameClose(); return true; } if (imgViewClose()) return true;
     const pv = $("#picview"); if (pv && pv.classList.contains("on")) { pv.classList.remove("on"); return true; }
     const sn = $("#sh-note.on.nte"); if (sn && noteCur) { noteMode = "view"; notePend = []; renderNote(); return true; }   // правка → назад к чтению
+    /* идея №582 (08.12, Xiaomi): «Назад» в разделе настроек закрывал все настройки — теперь шаг назад, к списку разделов
+       (как стрелка «Назад» в шапке раздела); со списка — закрывает, как раньше */
+    const ss = $("#sh-set.on.sub"); if (ss && typeof setTab !== "undefined" && setTab !== "menu") { setTab = "menu"; renderSettings(); return true; }
     const s = $(".sheet.on"); if (s) { closeSheets(); return true; } if (state !== "idle") { interrupt(); return true; } return false; },
 };
 /* Приложение свёрнуто (MainActivity.onPause → событие «pause»): WebView не всегда ставит document.hidden, и фоновые опросы
@@ -2575,8 +2578,15 @@ function bareCalls(text, known, opt = {}) {
   // №603 (07.11): и «[Вызов инструмента: search_documents, query=…]» / «[Tool call: …]» в конце ответа — ход обрывался на этой строке
   // 08.12: «[Вызвать инструмент] use_skill {"name": "photo"}» — метка в скобках, вызов за ними; после JSON — хвост с новой строки
   // («[Сейчас запущу…») ещё вызов; имя и рассказ, хвост в той же строке или вторая запись — нет (как bracket_call на компьютере)
-  const tag = raw.length < 1000 ? BR_TAG_RX.exec(raw) : null;
-  if (tag && known.has(tag[1]) && !inCode(tag.index)) {
+  // метка с чужим именем («[Инструмент] Python — язык…») — не вызов, но запись ниже ещё может быть (как на компьютере;
+  // проверяющий 1.1.54): берём первую метку со знакомым именем вне ```
+  let tag = null;
+  // следующая метка ищется со следующего знака, а не после пробелов чужой: иначе перевод строки съеден и «\n[…» не найти
+  if (raw.length < 700) for (let rx = new RegExp(BR_TAG_RX.source, "gi"), m; (m = rx.exec(raw));) {   // 700 — как BR_MAX на компьютере
+    if (known.has(m[1]) && !inCode(m.index)) { tag = m; break; }
+    rx.lastIndex = m.index + 1;
+  }
+  if (tag) {
     const nm = tag[1], rest = raw.slice(tag.index + tag[0].length);
     if (!(opt.ext ? BR_LOCAL : BR_READ).has(nm)) return [];
     if (!rest.startsWith("{")) return rest.trim() ? [] : [{ name: nm, args: {} }];

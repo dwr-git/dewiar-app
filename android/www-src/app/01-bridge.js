@@ -127,6 +127,9 @@ const N = window.N = {
   back() { if (gameOn()) { gameClose(); return true; } if (imgViewClose()) return true;
     const pv = $("#picview"); if (pv && pv.classList.contains("on")) { pv.classList.remove("on"); return true; }
     const sn = $("#sh-note.on.nte"); if (sn && noteCur) { noteMode = "view"; notePend = []; renderNote(); return true; }   // правка → назад к чтению
+    /* идея №582 (08.12, Xiaomi): «Назад» в разделе настроек закрывал все настройки — теперь шаг назад, к списку разделов
+       (как стрелка «Назад» в шапке раздела); со списка — закрывает, как раньше */
+    const ss = $("#sh-set.on.sub"); if (ss && typeof setTab !== "undefined" && setTab !== "menu") { setTab = "menu"; renderSettings(); return true; }
     const s = $(".sheet.on"); if (s) { closeSheets(); return true; } if (state !== "idle") { interrupt(); return true; } return false; },
 };
 /* Приложение свёрнуто (MainActivity.onPause → событие «pause»): WebView не всегда ставит document.hidden, и фоновые опросы

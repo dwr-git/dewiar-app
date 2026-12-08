@@ -21,8 +21,7 @@ import engine_answer as EA  # noqa: E402
 import answer_rules as AR  # noqa: E402
 import settings as ST  # noqa: E402
 
-ok(ST.DEFAULTS["llm"]["history_native"] is False if hasattr(ST, "DEFAULTS") else '"history_native": False' in (ROOT / "core/settings.py").read_text(encoding="utf-8"),
-   "переключатель есть и по умолчанию выключен")
+ok(ST.DEFAULTS["llm"]["history_native"] == "auto", "переключатель есть, по умолчанию — auto (облако Dewiar, стенд 08.12)")
 
 # 1) что уходит в историю
 done = [{"name": "more_tools", "args": {"packs": ["core"]}, "result": "Добавлены: core"},
@@ -67,7 +66,7 @@ class C:
 
 
 cls = next(v for v in vars(EA).values() if isinstance(v, type) and "_messages" in vars(v))
-eng = type("E", (), {"s": S(True), "conv": C(), "history": H, "personas": P()})()
+eng = type("E", (), {"s": S(True), "conv": C(), "history": H, "personas": P(), "_llm_switch": cls._llm_switch})()
 m = cls._messages(eng, "а что нашла в последний раз?", (), {"model": "chat", "cloud": True})
 tc = [x for x in m if x.get("tool_calls")]
 ok(tc and m[-1]["role"] == "user" and any(x["role"] == "tool" for x in m), "OpenAI: tool_calls и tool в истории")
@@ -84,13 +83,13 @@ ok(not llm._has_tool_history(flat) and any("<tool_call>" in str(x["content"]) fo
 ma = cls._messages(eng, "а что нашла?", (), {"model": "claude", "kind": "anthropic"})
 ok(not any(x.get("tool_calls") or isinstance(x.get("content"), list) for x in ma) and "выполнено инструментами" in ma[-2]["content"],
    "Claude — пометкой (без описаний действий запрос с вызовами в истории не примут)")
-eng0 = type("E", (), {"s": S(False), "conv": C(), "history": H, "personas": P()})()
+eng0 = type("E", (), {"_llm_switch": cls._llm_switch, "s": S(False), "conv": C(), "history": H, "personas": P()})()
 m0 = cls._messages(eng0, "а что нашла?", (), {"model": "chat", "cloud": True})
 ok(not any(x.get("tool_calls") for x in m0) and all(set(x) == {"role", "content"} for x in m0), "выключено — только слова и пометки, как раньше")
 
 # 4) ход пишет вызовы в историю только при включённом переключателе
 src = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok('turn.done_calls = done_calls' in src and 'hist_calls(getattr(turn, "done_calls", None)) if self.s.get("llm", "history_native") is True' in src,
+ok('turn.done_calls = done_calls' in src and 'hist_calls(getattr(turn, "done_calls", None)) if PromptMixin._llm_switch(self, "history_native")' in src,
    "_turn_finish: calls — из вызовов хода, только при llm.history_native")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 print("ALL OK" if not fails else "")

@@ -1044,10 +1044,39 @@ _READ_ASK = re.compile(r"(?<![а-яё])(?:посмотри|глянь|прочи
                        r"что\s+(?:там|на\s+(?:нём|нем|сайте|странице))|о\s+ч[её]м|какие\s+разделы|что\s+есть)", re.I)
 
 
+_MAIL_CTX = re.compile(r"(?<![а-яё])(?:письм|почт|ящик|рассылк|e-?mail|имейл|отправител)", re.I)
+
+
+def ask_urls(ask):
+    """Все ссылки-страницы в просьбе человека (без вложений) -> [адрес, …], без отправителей писем.
+    №1388 (08.12): «письма от hh.ru (…@hh.ru) или LinkedIn — разобрать и кратко записать» — hh.ru здесь отправитель письма,
+    а не страница: проверка каждый час заставляла читать главную hh.ru. Голый домен (без http и пути) в просьбе о почте —
+    отправитель, если он есть адресом @домен, стоит после «от», после «письма / рассылка … из / с» (до трёх слов между) или
+    продолжает такой перечень («от hh.ru или linkedin.com»). «Статью с habr.com … перешли по почте» — сайт."""
+    t = str(ask or "").split("\n\nВложения:")[0]
+    mail = bool(_MAIL_CTX.search(t))
+    out, prev_sender = [], None
+    for m in URL_RX.finditer(t):
+        u = m.group(0).rstrip(".,;:!?")
+        bare = not u.lower().startswith(("http://", "https://")) and "/" not in u
+        before = t[max(0, m.start() - 60):m.start()]
+        sender = bare and mail and bool(
+            "@" + u.lower().removeprefix("www.") in t.lower()
+            or re.search(r"(?:^|[^а-яё])от\s+$", before, re.I)
+            or re.search(r"(?:письм|писем|рассылк|ящик|e-?mail|имейл)\w*(?:\s+(?!и\s)[^\s,.;]+)?\s+(?:из|с|со)\s+$", before, re.I)
+            or prev_sender is not None and re.fullmatch(r"\W*(?:\([^)]*\))?\s*(?:,|или|и)\s*", t[prev_sender:m.start()], re.I))
+        if sender:
+            prev_sender = m.end()
+            continue
+        prev_sender = None
+        out.append(u)
+    return out
+
+
 def ask_url(ask):
-    """Ссылка в вопросе человека (без вложений) -> адрес или ""."""
-    m = URL_RX.search(str(ask or "").split("\n\nВложения:")[0])
-    return m.group(0).rstrip(".,;:!?") if m else ""
+    """Первая ссылка-страница в просьбе человека -> адрес или "" (ask_urls)."""
+    u = ask_urls(ask)
+    return u[0] if u else ""
 
 
 def url_unread(ask, answer, called=()):

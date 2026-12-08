@@ -66,7 +66,7 @@ sysp = "ХАРАКТЕР" + old_r + "НАВЫКИ"
 e._rule_names = {"web_search", "calc", "play_radio"}
 new_r = e._tool_rules()
 ok(sysp.replace(old_r, new_r, 1) == "ХАРАКТЕР" + new_r + "НАВЫКИ" and "МУЗЫКА" in new_r and "МУЗЫКА" not in old_r, "пришла группа — правила заменены на месте, остальное цело")
-ok('"rules_with_tools": False' in (ROOT / "core/settings.py").read_text(encoding="utf-8"), "переключатель по умолчанию выключен")
+ok('"rules_with_tools": "auto"' in (ROOT / "core/settings.py").read_text(encoding="utf-8"), "по умолчанию — auto (облако Dewiar, стенд 08.12)")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 print("ALL OK" if not fails else "")
 sys.exit(1 if fails else 0)

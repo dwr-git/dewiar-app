@@ -1035,7 +1035,7 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
             if i18n.resolve(self.s.get("ui", "lang")) != i18n.SOURCE:
                 return ""
             from fast_confirm import confirm
-            out = confirm(ask, calls, results, said, turnlog=self.s.get("llm", "turnlog") is True)
+            out = confirm(ask, calls, results, said, turnlog=self._llm_switch("turnlog"))
             return self._g(out) if out else ""
         except Exception:  # noqa: BLE001 — не вышло — как раньше, модель
             log.debug("fast_confirm", exc_info=True)

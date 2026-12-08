@@ -797,7 +797,7 @@ class Mail:
     def send(self, to="", subject="", body="", attachments=(), box=None, headers=None):
         return self.box(box).send(to, subject, body, attachments, headers=headers)
 
-    def inbox(self, limit=10, unread=False, query="", folder="INBOX", box=None):
+    def inbox(self, limit=10, unread=False, query="", folder="INBOX", box=None, empty_ok=False):
         if box not in (None, ""):
             b = self.box(box)
             i = self.boxes.index(b)
@@ -811,9 +811,12 @@ class Mail:
                 out += [dict(x, uid=(f"{i}:{x['uid']}" if i else x["uid"]), box=b.data.get("address", "")) for x in b.inbox(limit, unread, query, folder)]
             except MailError as e:
                 errs.append(f"{b.data.get('address')}: {e}")
-        if errs and not out:
+        # №1142: один ящик не ответил — read_emails скажет об этом. У остальных пусто — для read_emails (empty_ok) это ответ, а не
+        # ошибка (проверяющий 1.1.55: иначе дело-проверка не видела списка и говорила «ящик не ответил» каждый час); поиску
+        # письма, «Утру», студии и задачам — ошибка, как раньше (письмо может лежать как раз в сломанном ящике)
+        if errs and (len(errs) == len(live) or not (out or empty_ok)):
             raise MailError("; ".join(errs))
-        self.last_errs = errs                          # №1142: один ящик не ответил — read_emails скажет об этом
+        self.last_errs = errs
 
         def when(x):
             try:

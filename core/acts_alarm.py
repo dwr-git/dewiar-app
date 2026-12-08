@@ -16,6 +16,8 @@ class AlarmMixin:
         except (KeyError, ValueError):
             at, when = None, x.get("at", "")
         out = dict(x, when=when, repeat_text=describe_repeat(x.get("repeat")), at_hm=f"{at:%H:%M}" if at else "")
+        out.pop("seen", None)                      # память дела-проверки (job_watch) — окну не нужна
+        out.pop("err_said", None)
         if x.get("note") or x.get("note_id"):
             rel = self._reminder_note(x)
             out.update(note=rel, att=len(self.workspace.note_atts(rel)) if rel else 0)

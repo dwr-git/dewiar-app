@@ -53,9 +53,9 @@ list(llm.stream_events(dict(P, _force_call=True), "Ты помощник.", M, t
 ok(SEEN[-1].get("tool_choice") == "auto" and len(SEEN) == n + 3, "и больше не просим (запомнили сервер)")
 
 src = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok('turn.force_call = self.s.get("llm", "force_call") is True' in src and 'dict(prof, _force_call=True) if getattr(turn, "force_call", False) and specs' in src,
+ok('turn.force_call = PromptMixin._llm_switch(self, "force_call", prof)' in src and 'dict(prof, _force_call=True) if getattr(turn, "force_call", False) and specs' in src,
    "ход: флаг ставит просьба «сделай, а не обещай», и только при llm.force_call")
-ok('"force_call": False' in (ROOT / "core/settings.py").read_text(encoding="utf-8"), "переключатель по умолчанию выключен")
+ok('"force_call": "auto"' in (ROOT / "core/settings.py").read_text(encoding="utf-8"), "по умолчанию — auto (облако Dewiar, стенд 08.12)")
 ok('body["tool_choice"] = {"type": "any"}' in (ROOT / "core/llm.py").read_text(encoding="utf-8"), "Claude — tool_choice any")
 srv.shutdown()
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")

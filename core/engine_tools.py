@@ -207,7 +207,9 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
             if miss:
                 log.info("🛠 %s без %s — не спрашиваю «Выполнить?», возвращаю модели", name, ", ".join(miss))
                 return (f"Ошибка: {name} вызван без {', '.join(miss)} — ничего не выполнено и человека не спрашивали. Если это "
-                        "действие и правда нужно — вызови его заново с заполненными полями; не нужно — ответь словами, что нашла.")
+                        "действие и правда нужно — вызови его заново с заполненными полями; не нужно — ответь словами, что нашла. "
+                        "Не проси человека подтвердить или сказать «да»: подтверждать нечего (стенд 08.12: «Подтверди «да», и я "
+                        "посмотрю» на пустую команду). Чего не нашла — так и скажи и спроси название.")
         if need_confirm or force:
             question = warn_q or self.toolbox.describe(name, args)
             # №353 (пакет 27.10 12:22): разбор сервера — двадцать команд подряд, и каждая — «На сервере … выполнить?
@@ -286,6 +288,9 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
                 self.emit("notes_changed")
             log.info("   ↳ %s", (res["text"] if isinstance(res, dict) else res)[:160].replace("\n", " "))
             turn.seen_out = (getattr(turn, "seen_out", []) + [out[:30000]])[-20:]
+            if getattr(turn, "via_job", False):            # №1388: дело-проверка помнит, какие письма уже видело (job_watch)
+                import job_watch
+                job_watch.note(turn, name, out, args)
             mcp_ = getattr(self.toolbox, "mcp", None)
             if name in OG.OUTSIDE or (mcp_ is not None and mcp_.has(name)):
                 turn.outside = True                         # чужой текст в ходе: дальше — outside_guard.check

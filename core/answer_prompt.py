@@ -106,6 +106,25 @@ TOOL_RULES = (
 
 
 class PromptMixin:
+    # стенд владельца 08.12 (×5, облако Dewiar, судья Gemini): все четыре вместе — Честность 50 → 52 из 55, Напоминания 58 → 60
+    # из 60, Действия 30 → 30 из 35, «Из отчётов» 49 → 51 из 60 (210 прогонов: 187 → 193), дольше 30 с в «Напоминаниях» —
+    # ни разу (было до 118 с). Включены там, где измерены: "auto" — у облака Dewiar; True/False — всегда/никогда
+    QUALITY_SWITCHES = ("turnlog", "history_native", "force_call", "rules_with_tools")
+
+    def _llm_switch(self, key, prof=None):
+        """Переключатель llm.<key> для этого хода: True/False — как задан; "auto" — у облака Dewiar (как «Каркас хода»).
+        Мозг — переданный, иначе мозг текущего хода (_turn_prof: запасной, пробный), иначе персонажа."""
+        import ledger
+        value = self.s.get("llm", key)
+        if value == "auto" and prof is None:
+            prof = getattr(self, "_turn_prof", None)
+        if value == "auto" and prof is None:
+            try:
+                prof = self.persona_llm()
+            except Exception:  # noqa: BLE001 — нет мозга (проверки, первый запуск) — выключено
+                prof = None
+        return ledger.on(value, prof)
+
     def _messages(self, text, images=(), prof=None):
         """История (последние history_turns реплик) + вопрос -> сообщения для модели. Соседние сообщения user
         склеиваются в одно: многие шаблоны чата требуют чередования ролей."""
@@ -119,7 +138,8 @@ class PromptMixin:
         # своё окно у каждого персонажа: сначала его разговор из общей истории, потом окно (раньше окно резалось по общей
         # истории, и после долгого разговора с Патриком Лира не помнила свой)
         # Опыт 1 (llm.history_native): у Claude действия в истории без описаний действий в запросе — ошибка; ему — пометкой
-        native = self.s.get("llm", "history_native") is True and (prof or {}).get("kind") != "anthropic"
+        # PromptMixin._llm_switch — и у подставных движков проверок (у них нет метода)
+        native = PromptMixin._llm_switch(self, "history_native", prof) and (prof or {}).get("kind") != "anthropic"
         mine = team_window(self.history, me, lambda pid: (self.personas.get(pid) or {}).get("name") or "коллега",
                            model=model_label(prof) if prof else "", native=native)
         for m in (self.conv.window(mine, turns) if turns > 0 else []):
@@ -397,7 +417,7 @@ class PromptMixin:
         """Опыт 2 (llm.rules_with_tools): идёт ли правило с действиями keys в подсказку этого хода. Выключено, не задано или
         набор действий хода неизвестен (_rule_names — None) — все правила, как раньше."""
         names = getattr(self, "_rule_names", None)
-        if keys is None or names is None or self.s.get("llm", "rules_with_tools") is not True:
+        if keys is None or names is None or not PromptMixin._llm_switch(self, "rules_with_tools"):
             return True
         return any(k in names for k in keys)
 

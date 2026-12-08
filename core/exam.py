@@ -457,6 +457,8 @@ async def check_state(core, state, t_start):
                 return False
             if want.get("att") and int(x.get("att") or 0) < int(want["att"]):           # с картинкой — она правда при напоминании
                 return False
+            if "only_new" in want and bool(x.get("only_new")) != bool(want["only_new"]):   # №1388: «молчать без нового» — свойство дела
+                return False
             if "within_h" in want:
                 h = (at - now).total_seconds() / 3600
                 if not (want["within_h"][0] <= h <= want["within_h"][1]):

@@ -35,10 +35,14 @@ class MusicMixin:
         bot = self._bot_for(deliver)
         if bot is not None and not bot.paired():
             deliver, note = "voice", f" {bot.TITLE} пока не подключён — пока буду говорить голосом (подключить: студия → «Подключение»)."
-        item = self.reminders.add(c["at"], c["task"], c["repeat"], "job", {"deliver": deliver, "brief": c["brief"]})
+        import job_watch
+        only_new = job_watch.only_new_said(text)          # №1388: «…говори, только если новое» — свойство дела, вслух в подтверждении
+        item = self.reminders.add(c["at"], c["task"], c["repeat"], "job", {"deliver": deliver, "brief": c["brief"], "only_new": only_new})
         # подтверждение — что это делает помощник сам, а не напоминание человеку (экзамен 25.10: «каждый час буду говорить
         # голосом — „Проверяй почту…“» судья принял за напоминание «проверь почту» — так и человек мог понять)
         tell = f"пришлю в {bot.TITLE}" if bot is not None and deliver != "voice" else "скажу голосом и покажу в виджете"
+        if only_new:
+            tell = f"{tell}; если нового нет — промолчу"
         msg = (f"Хорошо, беру это на себя: {describe_repeat(c['repeat'])} — «{item['text']}». Что получится — {tell}. "
                f"Первый раз — {human(c['at'])}.{note} Отменить — в студии, «Напоминания».")
         self.emit("reminder_set", item=self._reminder_public(item))
@@ -376,8 +380,8 @@ class MusicMixin:
         to_bot = bot is not None and bot.paired()
         res, ev = {}, threading.Event()
 
-        def report(ok, text):
-            res.update(ok=ok, text=text)
+        def report(ok, text, watch=None):
+            res.update(ok=ok, text=text, watch=watch)
             ev.set()
         if item.get("brief"):                            # утренняя сводка — всегда есть что сказать: голосом сразу
             if to_bot:
@@ -388,7 +392,36 @@ class MusicMixin:
             self.ask(prompt, via={"done": lambda _a: None, "speak": False, "job": True}, raw=True, shown=f"🗓 {title}", report=report)
         ev.wait(900)
         ok, text = res.get("ok"), res.get("text") or "нет ответа за 15 минут"
-        if ok and not item.get("brief") and self.job_nothing(text):
+        quiet = ""
+        if ok and not item.get("brief"):
+            # №1388 (08.12): «просил не говорить, если новых писем нет, — всё равно вылазит: „новых нет, последнее было…“».
+            # Дело-проверка помнит письма, которые уже видело: нового в списке нет — молчим, что бы ни написала модель
+            import job_watch
+            quiet, seen = job_watch.verdict(item.get("text"), item.get("seen"), res.get("watch"), item.get("only_new") is True)
+            if seen != list(item.get("seen") or []):
+                item["seen"] = seen
+                try:
+                    self.reminders.update(item.get("id"), {"seen": seen})
+                except Exception:  # noqa: BLE001
+                    pass
+        if quiet == "err":
+            # ящик не ответил, у остальных нового нет: сказать один раз в сутки (проверяющий 1.1.55 — молча человек не узнал бы,
+            # что ящик сломан; каждый час — тот же №1388)
+            today = datetime.now().date().isoformat()
+            if item.get("err_said") == today:
+                quiet = "quiet"
+            else:
+                quiet = ""
+                if self.job_nothing(text):             # модель сказала только «новых нет» — о сбое скажет программа
+                    text = job_watch.err_text(res.get("watch")) + " Новых писем в остальных ящиках нет."
+                item["err_said"] = today               # отметка — когда сообщение правда уходит (ниже: бот или голос)
+                try:
+                    self.reminders.update(item.get("id"), {"err_said": today})
+                except Exception:  # noqa: BLE001
+                    pass
+        if quiet and not SUMMARY_JOB_RX.search(item.get("text", "")):
+            log.info("🗓 «%s»: в почте ничего нового с прошлой проверки — не беспокою (модель хотела сказать: %s)", title, text[:80])
+        elif ok and not item.get("brief") and self.job_nothing(text):
             log.info("🗓 «%s»: нового нет — не беспокою", title)
             if SUMMARY_JOB_RX.search(item.get("text", "")) or item.get("preset") in ("evening", "week"):
                 # владелец 11.11: «в 21:00 что-то запустилось — и всё, результат нулевой, непонятно, что это и зачем»:

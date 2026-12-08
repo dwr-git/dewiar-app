@@ -599,6 +599,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             pmsg = self._profile_in_msgs(prof)
             full_ = bool(specs) and not turn.lean       # «Чистый разговор» — подсказка как без действий, плюс короткое правило
             self._rule_names = spec_names(specs)        # Опыт 2 (llm.rules_with_tools): правила — только к действиям этого хода
+            self._turn_prof = prof                       # «auto»-переключатели хода — по его мозгу (_llm_switch), а не persona_llm()
             system = self._system(full_, personal=not pmsg, talk=turn.lean)
             if turn.lean:
                 import talk_lean
@@ -937,6 +938,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                             raise LLMError(f"{e4} Отрывки из ваших папок и прошлую переписку я тоже убирала — фильтр срабатывает на сам вопрос.") from e4
                     elif fb:                                # облако не ответило / заряд кончился — отвечает запасной мозг
                         prof = fb
+                        self._turn_prof = prof
                         events = _first_then_stream(stream_events(prof, system, msgs, cancel=turn.cancel, tools=specs or None))
                     elif not _has_images(msgs):
                         if "без текста" in str(e) and specs and not turn.cancel.is_set() and not getattr(turn, "blank_nudged", False):
@@ -1174,7 +1176,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         log.info("✋ Модель %s — прошу сделать, а не обещать%s", "не запустила задачу" if want_task else
                                  f"написала вызов «{faked}» текстом" if faked else "только пообещала", " (ещё раз)" if nudged > 1 else "")
                         retract(drop=bool(faked))                    # текст с выдуманным вызовом — не в ответ
-                        turn.force_call = self.s.get("llm", "force_call") is True
+                        turn.force_call = PromptMixin._llm_switch(self, "force_call", prof)
                         msgs = msgs + [{"role": "assistant", "content": step_text or "…"},
                                        {"role": "user", "content": FAKE_NUDGE if faked else promise_nudge(want_task, again=nudged > 1,
                                                                                  hint=getattr(turn, "plugin_hint", ""))}]
@@ -1421,7 +1423,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 elif more and specs:                    # модель попросила группу действий — следующий шаг уже с ними
                     turn.packs = set(getattr(turn, "packs", None) or ()) | set(more)
                     specs = self.toolbox.specs(slim_text, keep=turn.packs)
-                    if self.s.get("llm", "rules_with_tools") is True:   # Опыт 2: пришла группа — с ней её правила (на месте прежних)
+                    if PromptMixin._llm_switch(self, "rules_with_tools", prof):   # Опыт 2: пришла группа — с ней её правила (на месте прежних)
                         old_r = self._tool_rules()
                         self._rule_names = spec_names(specs)
                         new_r = self._tool_rules()
@@ -1737,7 +1739,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         if turn.report:
             try:
                 turn.report(None if turn.cancel.is_set() else bool(turn.full.strip()) and not turn.error,
-                            turn.full.strip() or turn.error)
+                            turn.full.strip() or turn.error, getattr(turn, "watch", None))
             except Exception:  # noqa: BLE001
                 log.exception("итог хода")
         if turn.cancel.is_set():
@@ -1769,7 +1771,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             said = text + (" [к сообщению была приложена картинка]" if images else "")
             acts = list(dict.fromkeys(getattr(turn, "tools_ok", None) or []))
             facts = list(getattr(turn, "facts", None) or [])
-            calls = hist_calls(getattr(turn, "done_calls", None)) if self.s.get("llm", "history_native") is True else []
+            calls = hist_calls(getattr(turn, "done_calls", None)) if PromptMixin._llm_switch(self, "history_native") else []
             # передал слово явно (call_persona) или специалист, позванный на вопрос, возвращает слово главному — тому
             # его разговор справкой; просто переключились — нет
             hand = getattr(turn, "switch_to", None) or getattr(turn, "back_to", None)

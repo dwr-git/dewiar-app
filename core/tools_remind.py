@@ -73,7 +73,7 @@ class Reminders:
                     "text": (text or "Напоминание").strip(), "repeat": repeat or None, "kind": kind,
                     "created": datetime.now().isoformat(timespec="seconds")}
             item.update({k: v for k, v in (extra or {}).items() if k in ("deliver", "brief", "preset", "note", "note_id", "title",
-                         "care", "care_n", "care_of", "care_root", "care_at", "who") and v not in (None, "")})   # care — лекарство (senior.py)
+                         "care", "care_n", "care_of", "care_root", "care_at", "who", "only_new") and v not in (None, "")})   # care — лекарство (senior.py)
             # владелец 25.11 (третий раз, №980): «активная Лира, напоминание ставил через неё — в уведомлении Патрик». Кто
             # ставил — с записью, и через синхронизацию на телефон (там его лицо и имя в уведомлении), а не «текущий» телефона
             if "who" not in item and callable(getattr(self, "who", None)):
@@ -219,7 +219,7 @@ class Reminders:
                 if x["id"] == rid:
                     if "text" in patch and patch["text"] != x.get("text") and "title" not in patch:
                         x.pop("title", None)                 # поручение переписали — прежнее короткое имя ему уже не подходит
-                    for k in ("text", "at", "repeat", "paused", "kind", "deliver", "last_run", "last_ok", "last_error", "note", "note_id", "title"):
+                    for k in ("text", "at", "repeat", "paused", "kind", "deliver", "last_run", "last_ok", "last_error", "note", "note_id", "title", "seen", "err_said", "only_new"):
                         if k in patch:
                             x[k] = patch[k]
                     self._save()
@@ -557,11 +557,15 @@ def t_schedule_job(a, ctx):
                         "сделай сейчас или set_reminder")
     deliver = a.get("deliver") if a.get("deliver") in ("telegram", "max", "voice") else "voice"
     title = " ".join(str(a.get("title") or "").split())[:80]           # имя для людей (дело плагина: «Дача: заморозки и полив»)
-    item = ctx["reminders"].add(r["at"], task[0].upper() + task[1:], r["repeat"], "job", {"deliver": deliver, "brief": False, "title": title})
+    only_new = a.get("only_new") is True                               # №1388: «говори, только если новое» — свойство дела
+    item = ctx["reminders"].add(r["at"], task[0].upper() + task[1:], r["repeat"], "job",
+                                {"deliver": deliver, "brief": False, "title": title, "only_new": only_new})
     from when import guess_note
     return (f"Дело «{item['text']}» заведено: {describe_repeat(r['repeat'])}, первый раз {human(r['at'])} (id {item['id']}). "
             "В срок его выполнишь ты сам и сообщишь итог"
-            + (" в Telegram" if deliver == "telegram" else " в Max" if deliver == "max" else " голосом") + ". Подтверди одной фразой."
+            + (" в Telegram" if deliver == "telegram" else " в Max" if deliver == "max" else " голосом")
+            + (" — только если появилось новое: у проверки почты без новых писем программа промолчит сама" if only_new else "")
+            + ". Подтверди одной фразой" + (" и скажи, что без нового промолчишь" if only_new else "") + "."
             + guess_note(r))
 
 
@@ -599,13 +603,23 @@ def t_change_reminder(a, ctx):
         if rep and when < datetime.now() - timedelta(minutes=1):
             when = next_time(rep, datetime.now())
         patch.update(at=when.replace(microsecond=0).isoformat(timespec="seconds"), repeat=rep)
+    if isinstance(a.get("only_new"), bool):
+        # №1388: «не говори, если новых писем нет» про уже заведённое дело — свойство этого дела, а не новое дело
+        if x.get("kind") != "job":
+            return "only_new — только для дел по расписанию (schedule_job), а это напоминание человеку."
+        patch["only_new"] = a["only_new"]
     if not patch:
-        return "Что изменить? Нужен when (время и повтор) или new_text."
+        return "Что изменить? Нужен when (время и повтор), new_text или only_new."
     y = rs.update(x["id"], patch)
     from when import guess_note
     from outcome import Done
     gn = guess_note(r) if str(a.get("when") or "").strip() else ""
     w_ = human(datetime.fromisoformat(y['at'])) + (f", {describe_repeat(y['repeat'])}" if y.get("repeat") else "")
+    if set(patch) == {"only_new"}:
+        quiet = "Если нового нет — промолчу." if y.get("only_new") else "Буду сообщать итог каждый раз, даже если нового нет."
+        return Done(f"Изменено дело «{y['text']}»: {quiet} (id {y['id']}). Подтверди коротко.", cap="dela", op="move",
+                    say=f"Хорошо: «{job_short(y['text'], 60)}» — {quiet[0].lower() + quiet[1:]}",
+                    state={"id": y["id"], "only_new": bool(y.get("only_new"))})
     return Done(f"Изменено: «{y['text']}» — {w_} (id {y['id']}). Подтверди коротко." + gn,
                 cap="dela", op="move", say=None if gn else f"Перенёс: «{y['text']}» — {w_}.",
                 state={"id": y["id"], "at": y.get("at"), "text": y["text"]})
@@ -762,7 +776,7 @@ def t_dela(a, ctx):
         out = t_reminder({k: a[k] for k in ("text", "when", "in_minutes", "at", "repeat", "_guessed") if a.get(k) is not None}, ctx)
     elif op == "move":
         out = t_change_reminder({"id": a.get("find") or a.get("id"), "text": a.get("find") or a.get("text"), "when": a.get("when"),
-                                 "new_text": a.get("new_text")}, ctx)
+                                 "new_text": a.get("new_text"), "only_new": a.get("only_new")}, ctx)
     else:
         out = t_cancel_reminder({"id": a.get("find") or a.get("id") or a.get("text")}, ctx)
     if out.startswith(("Не нашёл", "Подходит несколько", "Что изменить")):

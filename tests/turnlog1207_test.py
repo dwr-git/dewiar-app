@@ -96,7 +96,7 @@ ok(len(outs) == 1 and next(iter(outs)) == O.say_of(r1), f"класс прось�
 
 # переключатель и журнал хода
 import settings as ST  # noqa: E402
-ok(ST.DEFAULTS["llm"].get("turnlog") is False, "llm.turnlog по умолчанию выключен — включаем по стенду ×5")
+ok(ST.DEFAULTS["llm"].get("turnlog") == "auto", "llm.turnlog по умолчанию — auto (облако Dewiar, стенд 08.12)")
 import xray as X  # noqa: E402
 X.setup(tmp / "xr", True)
 xr = X.begin("напомни завтра в 9 позвонить маме")
@@ -107,7 +107,7 @@ ok('xr_fc["said_by"] = "program"' in ea, "рентген: ответ, сказа
 et = (ROOT / "core/engine_tools.py").read_text(encoding="utf-8")
 ok("outcome=out_of(res)" in et, "данные итога уходят в журнал из одного места — обёртки действий")
 eng = (ROOT / "core/engine.py").read_text(encoding="utf-8")
-ok('turnlog=self.s.get("llm", "turnlog") is True' in eng, "быстрый итог читает переключатель")
+ok('turnlog=self._llm_switch("turnlog")' in eng, "быстрый итог читает переключатель (auto — облако Dewiar)")
 import ledger as LG  # noqa: E402
 h = LG.honest(["Записала: продукты в Евроопте — 21,00 руб."], [], "Записала: продукты в Евроопте — 21,00 руб.")
 ok("Евроопт" not in h and h.startswith("Поправлюсь: на самом деле я этого не сделал"), f"№1374: «Поправлюсь» не повторяет неправду дословно: {h}")

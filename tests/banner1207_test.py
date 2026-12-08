@@ -42,7 +42,7 @@ import json as _j, re as _re  # noqa: E402
 _enum = _re.search(r'"format": \{"type": "string", "enum": (\[[^\]]*\])', (ROOT / "core/tools.py").read_text(encoding="utf-8"))
 ok(_enum and sorted(_j.loads(_enum.group(1))) == sorted(B.FORMATS), "у действия photo — все форматы")
 pub = B.formats_public()
-ok([f["id"] for f in pub][:2] == ["yt_banner", "yt_thumb"] and all(f["hint"] and f["w"] for f in pub), "страница получает форматы с подсказками")
+ok([f["id"] for f in pub][:2] == ["yt_thumb", "ig_square"] and [f["id"] for f in pub].index("yt_banner") > 3 and all(f["hint"] and f["w"] for f in pub), "страница получает форматы с подсказками")
 ok("no text" in B.bg_prompt("a cozy kitchen", "yt_banner") and "no letters" in B.bg_prompt("x", "avatar"), "фон просим без букв и логотипов")
 
 # надпись: точный размер, только в безопасной зоне, на месте
@@ -202,7 +202,9 @@ window.dewiar = { run: async (tool, a) => { CALLS.push([tool, a]);
         errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.set_content(ui.replace("<script>", "<script>" + mock + "</script><script>", 1)); pg.wait_for_timeout(300)
         pg.click('#ar .chip[data-v="fmt"]'); pg.wait_for_selector("#fmts .fm")
-        ok(pg.locator("#fmts .fm").count() == len(B.FORMATS) and "2560×1440" in pg.inner_text("#fmts .fm.on"), "форматы — карточками с размером")
+        ok(pg.locator("#fmts .fm").count() == len(B.FORMATS) and "1280×720" in pg.inner_text("#fmts .fm.on") and pg.is_hidden("#safe"),
+           "форматы — карточками с размером; первой и по умолчанию — обложка видео (владелец 08.12: шапку делают один раз)")
+        pg.click('#fmts .fm[data-f="yt_banner"]'); pg.wait_for_timeout(100)
         ok(pg.inner_text("#go") == "Сделать обложку" and pg.is_hidden("#cnt") and not pg.is_hidden("#b-title"), "надпись, без «сколько вариантов»")
         pg.fill("#b-title", "Готовим с Аней"); pg.fill("#ask", "Уютная кухня утром"); pg.click("#go"); pg.wait_for_timeout(600)
         call = [c for c in pg.evaluate("CALLS") if c[0] == "photo_banner"]
