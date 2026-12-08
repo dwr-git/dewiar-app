@@ -315,43 +315,41 @@ async function quick(text) {
   if (/^(выключи|отключи) звук$|^без звука$/.test(t)) { devVolume("mute", 0); return { say: "Звук выключен.", silent: true }; }
   { const tc = timerVoice(t); if (tc) return tc; }        // «сколько осталось?», «добавь минуту», «отмени таймер»
   // 1.1.29: «засеки 5 минут», «таймер на полчаса», «таймер на час» — как на компьютере (уходили модели)
-  if ((m = t.match(/^(?:засеки(?: мне)?|(?:поставь |заведи |запусти )?(?:(?:ещ[её] )(?:один )?|второй |новый )?таймер(?: на)?) (?:(полчаса|полтора часа|час|минуту)|(.+?) (секунд[а-яё]*|минут[а-яё]*|час[а-яё]*))$/))) {
-    const one = m[1], n = one ? (/^полч/.test(one) ? 30 : /^полт/.test(one) ? 90 : 1) : wordsNum(m[2]);
-    const unit = one ? (/^час/.test(one) ? 3600000 : 60000) : /^сек/.test(m[3]) ? 1000 : /^мин/.test(m[3]) ? 60000 : 3600000;
-    if (n != null && n > 0) {
-      const label = one || `${m[2]} ${m[3]}`;
-      addAlarm(`Таймер на ${label}`, new Date(Date.now() + n * unit), "timer", "");
-      return { say: `Таймер на ${label}.` };                  // отсчёт — сразу под обликом (#tmrs), без карточки
-    }
-  }
-  // №1253: «разбуди завтра в 6:41» (без «меня») из «Записать» уходило в «Идеи»
-  if ((m = t.match(/^(?:поставь |заведи )?(?:будильник|разбуди(?: меня| нас)?(?= |$))(.*)$/))) {
-    const w = parseWhen(" в " + m[1].replace(/^\s*(на|в)\s+/, "").trim() + " ") || parseWhen(m[1]);
-    if (w) { const x = addAlarm("Будильник", w.at, "alarm", w.repeat); return { say: `Будильник ${repRu(w.repeat) ? repRu(w.repeat) + ", " : ""}${whenText(w.at)}.`, card: alarmCard(x) }; }
-  }
-  // №1369 (07.12, телефон): «Запиши на 12:00 спустить яблоки в подвал», «Запиши в задачи что в 12:00 …» уходили в заметки,
-  // «Добавь задачу на 13:30 вытащить шланг» — модели, и она не ставила. Дело со временем — напоминание, как «напомни …»
-  const tr = taskAsRemind(t);
-  if ((m = (tr || t).match(/^напомни(?:те)?(?: мне)?\s+(.+)$/)) || (m = t.match(/^напоминай(?: мне)?\s+(.+)$/))) {
-    // сказанное в кавычках — сам текст напоминания, не время (владелец 19.11: «напомни "ЗАВТРА СКАЧАТЬ…"»): прячем на разбор
-    const qs = [], src = m[1].replace(/«[^»]*»|"[^"]*"|„[^“]*“|“[^”]*”/g, (x) => (qs.push(x.slice(1, -1).trim()), ` zq${qs.length - 1}z `));
-    const w = parseWhen(src, undefined, /^напоминай/.test(t));        // «напоминай, кроме пятницы, в 9…» — каждый день, кроме пятницы
-    const half = dayHalf(w);                                        // «в 3», а 3:00 прошло — 15:00 и как поправить (№350)
-    if (w) {
-      let what = remindWhat(w.rest);
-      if (LEFT_DAY.test(what)) return null;                 // непонятые слова о дне — пусть решает модель (№897)
-      what = what.replace(/zq(\d+)z/g, (_, i) => qs[+i] || "").replace(/\s+/g, " ").trim();
+  // 1.1.54 «Дела» — один слой: напоминание, будильник и таймер — тем же разбором, что на компьютере (whenparse.js ↔
+  // core/when.py, общий набор data/dela_phrases.json; tests/dela_layer1208_test.py). Было три своих ветки, и на наборе фраз
+  // телефон ошибался в 9 из 57: «пожалуйста напомни», «через 15 минут напомни…», «каждые 2 часа», «сегодня в 8», когда уже
+  // прошло, — молча на завтра. №1369: «Запиши на 12:00 спустить яблоки» — дело со временем, тоже напоминание (taskAsRemind).
+  {
+    const tr = taskAsRemind(t);
+    const w = window.DewiarWhen ? DewiarWhen.parse(tr || t, new Date()) : null;
+    const rep = w ? repFromDict(w.repeat) : "";
+    if (w && (!w.repeat || rep)) {          // повтор, который телефон не хранит («с 9 до 18», «с 15 по 19 число»), — модели
+      if (w.kind === "timer") {
+        const label = durRu(w.at - Date.now());
+        addAlarm(`Таймер на ${label}`, w.at, "timer", "");
+        return { say: `Таймер на ${label}.` };                // отсчёт — сразу под обликом (#tmrs), без карточки
+      }
+      if (w.kind === "alarm") {
+        const x = addAlarm("Будильник", w.at, "alarm", rep);
+        return { say: `Будильник ${repRu(rep) ? repRu(rep) + ", " : ""}${whenText(x.at ? new Date(x.at) : w.at)}.`, card: alarmCard(x) };
+      }
+      let what = w.text;
       // «напомни об этом / о ней / о последней заметке завтра в 10» — про что-то сказанное раньше (отчёт №66: вышло
       // напоминание «Этом часов утра»). Только что записанная заметка — она; иначе пусть решает модель (она видит разговор)
-      if (/^(?:об?\s+)?(?:этом|это|этой|этого|ней|нем|нём|нему|ней|том|последн[а-яё]*\s+заметк[а-яё]*|заметк[а-яё]*|сказанном|нашем разговоре)(?:\s|$)/.test(what) || !what) {
+      if (/^(?:об?\s+)?(?:этом|это|этой|этого|ней|нем|нём|нему|том|последн[а-яё]*\s+заметк[а-яё]*|заметк[а-яё]*|сказанном|нашем разговоре)(?:\s|$)/.test(what.toLowerCase())
+          || /^напоминание$/i.test(what)) {
         const last = notes().slice().sort((a, b) => (+b.time || 0) - (+a.time || 0))[0];
         const fresh = last && Date.now() - (+last.time || 0) < 30 * 60e3;
-        if (!fresh && what) return null;
-        const body = fresh ? noteShown(last.text || last.title || "").split(/\n/)[0].trim() : "";
+        if (!fresh) return null;
+        const body = noteShown(last.text || last.title || "").split(/\n/)[0].trim();
         what = body ? "Заметка: " + (body.length > 90 ? body.slice(0, 90).replace(/\s+\S*$/, "") + "…" : body) : "";
+        if (!what) return null;
       }
-      if (what) { const x = addAlarm(what[0].toUpperCase() + what.slice(1), w.at, "reminder", w.repeat);
-        return { say: `Напомню ${repRu(w.repeat) ? repRu(w.repeat) + ", " : ""}${whenText(w.at)}: ${what}.${half}`, card: alarmCard(x) }; }
+      // час без «утра/вечера» сочли дневным (как на компьютере, №350) — сказать, как поправить
+      const half = w.guessed ? ` Если нужно в ${w.guessed[0].replace(/^0/, "").replace(/:00$/, "")} утра — поправьте время в карточке.` : "";
+      const x = addAlarm(what, w.at, "reminder", rep);
+      const shown = what.length > 1 && what[1] === what[1].toLowerCase() ? what[0].toLowerCase() + what.slice(1) : what;
+      return { say: `Напомню ${repRu(rep) ? repRu(rep) + ", " : ""}${whenText(x.at ? new Date(x.at) : w.at)}: ${shown}.${half}`, card: alarmCard(x) };
     }
   }
   // «напиши в телеграм: …» и «напиши Ане в телеграм: …» (идея №4: получатель — из контактов, «Отправить» нажимает человек)

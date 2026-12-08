@@ -557,6 +557,7 @@
   "ws_delete",
   "ws_delete_dir",
   "ws_export",
+  "ws_image",
   "ws_move",
   "ws_new_note",
   "ws_open",

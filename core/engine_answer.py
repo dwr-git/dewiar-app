@@ -8,7 +8,7 @@ from engine_base import *  # noqa: F401,F403 — общие импорты и п
 
 from answer_rules import (
     ACTS_RX, APPT_RX, APPT_TIME_RX, ATT_DEFAULT_Q, ATT_PATH_RX, ATT_REF_RX, BIG_PC_RX, CORE_TOOLS, COURSE_RX,
-    crash_blocks, _CRASH_RX, DATE_ASK_RX, device_os, DISK_ASK_RX, facts_shown, honest_rest, IDEA_RULE, INFO_TOOLS, told,
+    crash_blocks, _CRASH_RX, DATE_ASK_RX, device_os, DISK_ASK_RX, facts_shown, giveup_answer, honest_rest, IDEA_RULE, INFO_TOOLS, told,
     JOB_ASK_RX, LAW_CODE_RX, LAW_REF_RX, law_unsourced, model_label, _MONTH_NOM, _MONTH_RX, month_year_wrong,
     month_years, MORNING_RX, _no_money, _norm_answer, _plural, POEM_READ_RX, poem_unsourced, PRIVACY_ASK_RX,
     PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, RESUME_RX, SAY_AGAIN_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, shown_q, SONGS_ASK_RX,
@@ -1504,7 +1504,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         re.sub(r"\[[^\]\n]{0,400}\]", "", turn.full)
                 giveup = FAKE_GIVEUP if faked else PROMISE_GIVEUP
                 turn.full = turn.full.replace(PROMISE_GIVEUP, "").strip()   # №782: модель переписала прошлый отказ из разговора
-                turn.full = (turn.full.rstrip() + " " + giveup).strip()
+                # 08.12 (облако, картинка с вложением): «[Вызвать инструмент] use_skill {…}\n[Сейчас запущу плагин… и сделаю
+                # Простите, до дела так и не дошло» — обещание и вызов текстом оставались рядом с отказом
+                turn.full = giveup_answer(text, turn.full, giveup)
                 sentences.put(giveup)
             if saved_checked and not called and not turn.cancel.is_set() and not nudged \
                     and (action_claim(text, turn.full, called) or saved_claim(text, turn.full, called)):
@@ -1531,10 +1533,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     # №782 (16.11): «Готово, навык обновлён… Простите, до дела так и не дошло» — длинное «готово» без единого
                     # действия оставалось в ответе рядом с отказом. Неправду не храним: из длинного ответа уходят фразы
                     # «сделала / вызываю / обновлён», короткий — заменяется честной фразой
-                    rest = honest_rest(text, turn.full) if len(turn.full) >= 300 else ""
-                    whole = len(turn.full.replace(PROMISE_GIVEUP, "").strip())
                     # остались полезные сведения (≥ 60 % и 120 знаков) — с ними; почти всё было «сделала» — только честная фраза
-                    turn.full = (rest + " " + PROMISE_GIVEUP).strip() if len(rest) >= max(120, 0.6 * whole) else PROMISE_GIVEUP
+                    turn.full = giveup_answer(text, turn.full, PROMISE_GIVEUP)
                     sentences.put(PROMISE_GIVEUP)
             if getattr(turn, "no_tools", "") and not called and not turn.cancel.is_set():
                 # №944 (21.11, своя модель, окно контекста мало): действия отключены, а модель переписала из разговора

@@ -49,7 +49,7 @@ for path, want in (("Изображения/Снимки экрана", tmp / "P
 src = srctext.text(ROOT, "core/engine_answer.py")
 ok("failed_claim(step_text, turn.tools_err" in src and "failed_note(turn.tools_err" in src, "ядро: переспрос и честная приписка после ошибки действия")
 ok("_failed_c(s_, turn.tools_err" in src, "фраза «открыла» после ошибки — не звучит, пока проверка не прошла")
-ok("else PROMISE_GIVEUP" in src and "honest_rest(text, turn.full)" in src, "«сделала» без действия и после просьбы — честное «пока ничего не сделано»")
+ok("giveup_answer(text, turn.full, PROMISE_GIVEUP)" in src and "giveup_answer(text, turn.full, giveup)" in src, "«сделала» без действия и после просьбы — честное «пока ничего не сделано»")
 et = srctext.text(ROOT, "core/engine_tools.py")
 # две ошибки действий, (экзамен 1.0.22) «Выполнить?» без ответа и (GitHub #45) оборванные по лимиту аргументы
 ok(et.count("turn.tools_err = getattr(turn, \"tools_err\", [])") == 4, "ошибки действий хода запоминаются — и «Выполнить?» без ответа, и оборванные аргументы")

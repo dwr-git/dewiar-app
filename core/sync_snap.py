@@ -120,6 +120,8 @@ class SnapMixin:
             out["reminder:ack-" + rid] = {"text": "", "at": 0, "kind": "ack", "ack_of": rid, "acked": int(ms), "repeat": None, "paused": False}
         for m in list(self.host.money.items):
             d = {k: m.get(k) for k in ("date", "kind", "amount", "currency", "category", "note")}
+            if m.get("created"):
+                d["created"] = int(m["created"])          # когда записали — время траты в списке (1.1.54)
             out["money:" + m["id"]] = d
         cache = self.state.setdefault("mt", {})
         seen_paths = set()

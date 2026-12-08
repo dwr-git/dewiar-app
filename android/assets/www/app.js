@@ -1600,7 +1600,8 @@ function toast(t, ms = 2200) { const el = $("#toast"); el.textContent = t; el.cl
 /* Версия движка страниц (Android System WebView / Chrome): у части планшетов (Huawei без сервисов Google) он старый,
    и новое оформление может выглядеть иначе — в жалобе и пульсе видно, какой. -> " · WebView 99" или "" */
 function webviewVer() { const m = /(?:Chrome|Chromium)\/(\d+)/.exec(navigator.userAgent || ""); return m ? " · WebView " + m[1] : ""; }
-function showYou(t) { const en = !!(window.dwLang && dwLang() !== "ru"); $("#you").textContent = t ? (en ? "“" + t + "”" : "«" + t + "»") : ""; quietCheck(); }   // не по-русски — английские кавычки (0.96)
+let youAt = 0;                                     // когда показан вопрос человека: схема шагов сверяет ответ только со свежим (08.12)
+function showYou(t) { const en = !!(window.dwLang && dwLang() !== "ru"); $("#you").textContent = t ? (en ? "“" + t + "”" : "«" + t + "»") : ""; youAt = t ? Date.now() : 0; quietCheck(); }   // не по-русски — английские кавычки (0.96)
 /* Длинный ответ (список, таблица, план) — в рамке: облик уменьшается, текст слева и мельче; когда ответ готов
    (frameAnswer) — разметка и кнопки «Копировать», «В заметки», «Скачать». Отзыв: длинный ответ налезал на облик и поле
    ввода, а сохранить его было нечем. */
@@ -1617,7 +1618,7 @@ function showBot(t, cls) {
   // 22.11 (владелец: «маркдаун сырой — видны звёздочки там, где должен быть заголовок»): длинный ответ с разметкой — уже
   // пока идёт, через тот же mdAnswer (он экранирует), а не голым текстом до самого конца
   // схема ответа (владелец 06.12, как в виджете): шаги «1. 2. 3.» и пункты «Термин — пояснение» — узлами с линией (ansmap.js)
-  const sp = long && window.AnsMap ? AnsMap.split(t) : null;
+  const sp = long && window.AnsMap ? AnsMap.split(t, Date.now() - youAt < 3 * 60e3 ? $("#you").textContent : "") : null;   // шаги — только последовательность, вопрос — свежий (08.12)
   if (sp) {
     b.innerHTML = `<div class="ans">${sp.before ? mdAnswer(sp.before) : ""}<div class="am-host"></div>${sp.after ? mdAnswer(sp.after) : ""}</div>`;
     const ol = AnsMap.steps(sp), was = +b.dataset.amN || 0;
@@ -2552,8 +2553,13 @@ const callArgs = (o) => { const src = o.function && typeof o.function === "objec
 /* рецензия 0.86 (№603): «[Вызов инструмента: …]» текстом — не настоящий вызов, его легко подсунуть пересказом письма или
    страницы. На телефоне подтверждения нет — из такой записи выполняем только чтение (BR_READ), и только если в этом ходе
    ещё не читали внешнего (результатов действий после вопроса и вложений нет — turnReadOutside). */
-const BR_READ = new Set(["search_documents", "find_notes", "read_file", "web_search", "weather", "world_time", "calc", "list_reminders",
-  "calendar_list", "money_report", "app_help", "ask_knowledge", "pc_documents", "recall"]);
+const BR_READ = new Set(["use_skill", "more_tools", "find_tool", "search_documents", "find_notes", "read_file", "web_search", "weather", "world_time",
+  "calc", "list_reminders", "calendar_list", "money_report", "app_help", "ask_knowledge", "pc_documents", "recall"]);
+/* 08.12 (проверяющий 1.1.54): в ходе с вложением или прочитанным письмом — только то, что не уходит наружу (как BRACKET_LOCAL
+   в core/llm_text.py): поиск в интернете из скобок унёс бы чужие слова. Набор записей обеих сторон — data/bracket_phrases.json */
+const BR_LOCAL = new Set([...BR_READ].filter(n => !["web_search", "weather", "world_time", "ask_knowledge", "read_file"].includes(n)));
+const BR_LABEL = String.raw`(?:вызов\s+инструмента|вызываю\s+инструмент|вызвать\s+инструмент|вызов\s+функции|инструмент|tool[\s_]*call|calling\s+tool|call\s+tool|function\s+call)`;
+const BR_TAG_RX = new RegExp(String.raw`(?:^|\n|[.!?…:]\s)\[\s*` + BR_LABEL + String.raw`\s*\]\s*([A-Za-z_][\w.-]*)\s*`, "i");
 function turnReadOutside(messages) {
   const m = messages || []; let i = m.length - 1;
   while (i >= 0 && m[i].role !== "user") i--;
@@ -2562,13 +2568,27 @@ function turnReadOutside(messages) {
   return /\n\nВложения:/.test(t) || m.slice(i + 1).some(x => x.role === "tool" || (x.tool_calls && x.tool_calls.length));
 }
 function bareCalls(text, known, opt = {}) {
-  const t = String(text || "").replace(/```[a-zA-Z]*/g, "").trim();
+  const raw = String(text || "").trim(), t = raw.replace(/```[a-zA-Z]*/g, "").trim();
+  // запись внутри ```…``` — пример, а не вызов (как _br_place_ok на компьютере; проверяющий 1.1.54)
+  const inCode = (i) => raw.slice(0, i).split("```").length % 2 === 0;
   // экзамен 17.10: ответ целиком «[Действие: calendar_list]» — так модель «вызвала» функцию текстом (и человек это видел)
   // №603 (07.11): и «[Вызов инструмента: search_documents, query=…]» / «[Tool call: …]» в конце ответа — ход обрывался на этой строке
-  const act = /(?:^|\n|[.!?…:]\s)\[\s*(?:действие|действия|action|tool|tool[\s_]*call|calling\s+tool|вызов\s+инструмента|вызываю\s+инструмент)\s*:\s*([A-Za-z_][\w.-]*)\s*(?:(\{[\s\S]*\})|[,;(]\s*([\s\S]*?)\)?)?\s*\]\s*$/i.exec(t.length < 700 ? t : "");
+  // 08.12: «[Вызвать инструмент] use_skill {"name": "photo"}» — метка в скобках, вызов за ними; после JSON — хвост с новой строки
+  // («[Сейчас запущу…») ещё вызов; имя и рассказ, хвост в той же строке или вторая запись — нет (как bracket_call на компьютере)
+  const tag = raw.length < 1000 ? BR_TAG_RX.exec(raw) : null;
+  if (tag && known.has(tag[1]) && !inCode(tag.index)) {
+    const nm = tag[1], rest = raw.slice(tag.index + tag[0].length);
+    if (!(opt.ext ? BR_LOCAL : BR_READ).has(nm)) return [];
+    if (!rest.startsWith("{")) return rest.trim() ? [] : [{ name: nm, args: {} }];
+    const e = jsonEnd(rest), tail = e < 0 ? "" : rest.slice(e);
+    if (e < 0 || tail.trim() && (tail.trim().length > 300 || !/^[ \t]*\n/.test(tail) || new RegExp(String.raw`\[\s*` + BR_LABEL, "i").test(tail))) return [];
+    let a; try { a = JSON.parse(rest.slice(0, e)); } catch (x) { return []; }
+    return a && typeof a === "object" && !Array.isArray(a) ? [{ name: nm, args: a }] : [];
+  }
+  let act = /(?:^|\n|[.!?…:]\s)\[\s*(?:действие|действия|action|tool|tool[\s_]*call|calling\s+tool|call\s+tool|function\s+call|вызов\s+инструмента|вызываю\s+инструмент|вызвать\s+инструмент|вызов\s+функции|инструмент)\s*:\s*([A-Za-z_][\w.-]*)\s*(?:(\{[\s\S]*\})|[,;(]\s*([\s\S]*?)\)?)?\s*\]\s*$/i.exec(t.length < 700 ? t : "");
   if (act || /^\[/.test(t) && (act = /^\[\s*(?:действие|действия|action|tool)\s*:\s*([A-Za-z_]\w*)\s*(\{[\s\S]*\})?\s*\]$/i.exec(t))) {
-    if (!known.has(act[1]) || opt.ext) return [];
-    if (/вызов|вызываю|call/i.test(act[0].slice(0, 30)) && !BR_READ.has(act[1])) return [];
+    if (!known.has(act[1]) || opt.ext && !BR_LOCAL.has(act[1]) || inCode(t.length < 700 ? raw.lastIndexOf("[") : 0)) return [];
+    if (/вызов|вызываю|вызвать|инструмент|call/i.test(act[0].slice(0, 30)) && !BR_READ.has(act[1])) return [];
     let a = {};
     if (act[2]) { try { a = JSON.parse(act[2]); } catch (e) { a = {}; } }
     else if (act[3]) for (const part of act[3].split(/[,;]\s*(?=[A-Za-z_][\w-]*\s*[=:])/)) {
@@ -3874,6 +3894,13 @@ const whenText = (d) => { const now = new Date(), tm = `${pad(d.getHours())}:${p
   return dd === 0 ? (now.getHours() < 4 && d.getHours() < 12 && d > now ? "утром в " : "сегодня в ") + tm : dd === 1 ? "завтра в " + tm : dd === 2 ? "послезавтра в " + tm : `${d.getDate()} ${MON[d.getMonth()]} в ${tm}`; };
 /* №563: сколько осталось — часами и минутами: «1 ч 27 мин», а не «87 мин» (как when.span на компьютере) */
 const spanRu = (mins) => { const t = Math.max(0, Math.round(mins)), h = Math.floor(t / 60), m = t % 60; return [h ? h + " ч" : "", m || !h ? m + " мин" : ""].filter(Boolean).join(" "); };
+/* таймер словами для ответа: «30 секунд», «5 минут», «полчаса», «час», «1 ч 30 мин» (1.1.54; ms — сколько осталось) */
+const durRu = (ms) => { const s = Math.max(1, Math.round(ms / 1000)), m = Math.round(s / 60), w = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
+  if (s < 60) return `${s} ${w(s, "секунду", "секунды", "секунд")}`;
+  if (m === 30) return "полчаса";
+  if (m === 60) return "час";
+  if (m < 60) return `${m} ${w(m, "минуту", "минуты", "минут")}`;
+  return m % 60 ? spanRu(m) : `${m / 60} ${w(m / 60, "час", "часа", "часов")}`; };
 const REP_RU = { daily: "каждый день", weekdays: "по будням", weekly: "каждую неделю" };
 /* Повтор по дням недели (30.10, владелец: «просил по будням, кроме пятницы» — на компьютере сделано в 0.71, а телефон
    такой повтор не понимал: звонил раз и ждал следующий срок от компьютера). Строка «d:0123» — дни как в Python
@@ -3907,6 +3934,9 @@ const DDAT = ["понедельникам", "вторникам", "средам"
 function repRu(rep) {
   if (!rep) return "";
   if (REP_RU[rep]) return REP_RU[rep];
+  // 1.1.54: «каждые 2 часа» и «каждый месяц 5 числа» — телефон хранит и звонит сам (Alarms.java next), как компьютер
+  if (/^i:\d+$/.test(rep)) { const n = +rep.slice(2); return n % 60 ? `каждые ${n} мин` : n === 60 ? "каждый час" : `каждые ${n / 60} ч`; }
+  if (/^m:\d+$/.test(rep)) return `каждый месяц ${rep.slice(2)}-го`;
   const d = repDays(rep); if (!d.length) return "";
   const wd = [0, 1, 2, 3, 4], miss = wd.filter(x => !d.includes(x));
   if (d.every(x => x < 5) && d.length === 4) return `по будням, кроме ${DGEN[miss[0]]}`;
@@ -3939,6 +3969,10 @@ function whenDays(t, base, again) {
 }
 // повторяющееся напоминание: первый раз — ближайший подходящий момент не раньше «сейчас» (будни — без субботы и воскресенья)
 function rollRepeat(at, rep, now = Date.now()) {
+  if (/^i:\d+$/.test(rep || "")) { const d = new Date(at), st = Math.max(1, +rep.slice(2)) * 60000; while (d.getTime() < +now) d.setTime(d.getTime() + st); return d; }
+  if (/^m:\d+$/.test(rep || "")) { const d = new Date(at), want = +rep.slice(2);
+    for (let i = 0; i < 40 && d.getTime() < +now; i++) { d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(want, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+    return d; }
   const set = /^d:/.test(rep || "") ? repDays(rep) : null;
   const d = new Date(at), step = rep === "weekly" ? 7 : 1, off = x => (rep === "weekdays" && (x.getDay() === 0 || x.getDay() === 6)) || (set && !set.includes((x.getDay() + 6) % 7));
   for (let i = 0; i < 800 && (d.getTime() < +now || off(d)); i++) d.setDate(d.getDate() + step);
@@ -4638,43 +4672,41 @@ async function quick(text) {
   if (/^(выключи|отключи) звук$|^без звука$/.test(t)) { devVolume("mute", 0); return { say: "Звук выключен.", silent: true }; }
   { const tc = timerVoice(t); if (tc) return tc; }        // «сколько осталось?», «добавь минуту», «отмени таймер»
   // 1.1.29: «засеки 5 минут», «таймер на полчаса», «таймер на час» — как на компьютере (уходили модели)
-  if ((m = t.match(/^(?:засеки(?: мне)?|(?:поставь |заведи |запусти )?(?:(?:ещ[её] )(?:один )?|второй |новый )?таймер(?: на)?) (?:(полчаса|полтора часа|час|минуту)|(.+?) (секунд[а-яё]*|минут[а-яё]*|час[а-яё]*))$/))) {
-    const one = m[1], n = one ? (/^полч/.test(one) ? 30 : /^полт/.test(one) ? 90 : 1) : wordsNum(m[2]);
-    const unit = one ? (/^час/.test(one) ? 3600000 : 60000) : /^сек/.test(m[3]) ? 1000 : /^мин/.test(m[3]) ? 60000 : 3600000;
-    if (n != null && n > 0) {
-      const label = one || `${m[2]} ${m[3]}`;
-      addAlarm(`Таймер на ${label}`, new Date(Date.now() + n * unit), "timer", "");
-      return { say: `Таймер на ${label}.` };                  // отсчёт — сразу под обликом (#tmrs), без карточки
-    }
-  }
-  // №1253: «разбуди завтра в 6:41» (без «меня») из «Записать» уходило в «Идеи»
-  if ((m = t.match(/^(?:поставь |заведи )?(?:будильник|разбуди(?: меня| нас)?(?= |$))(.*)$/))) {
-    const w = parseWhen(" в " + m[1].replace(/^\s*(на|в)\s+/, "").trim() + " ") || parseWhen(m[1]);
-    if (w) { const x = addAlarm("Будильник", w.at, "alarm", w.repeat); return { say: `Будильник ${repRu(w.repeat) ? repRu(w.repeat) + ", " : ""}${whenText(w.at)}.`, card: alarmCard(x) }; }
-  }
-  // №1369 (07.12, телефон): «Запиши на 12:00 спустить яблоки в подвал», «Запиши в задачи что в 12:00 …» уходили в заметки,
-  // «Добавь задачу на 13:30 вытащить шланг» — модели, и она не ставила. Дело со временем — напоминание, как «напомни …»
-  const tr = taskAsRemind(t);
-  if ((m = (tr || t).match(/^напомни(?:те)?(?: мне)?\s+(.+)$/)) || (m = t.match(/^напоминай(?: мне)?\s+(.+)$/))) {
-    // сказанное в кавычках — сам текст напоминания, не время (владелец 19.11: «напомни "ЗАВТРА СКАЧАТЬ…"»): прячем на разбор
-    const qs = [], src = m[1].replace(/«[^»]*»|"[^"]*"|„[^“]*“|“[^”]*”/g, (x) => (qs.push(x.slice(1, -1).trim()), ` zq${qs.length - 1}z `));
-    const w = parseWhen(src, undefined, /^напоминай/.test(t));        // «напоминай, кроме пятницы, в 9…» — каждый день, кроме пятницы
-    const half = dayHalf(w);                                        // «в 3», а 3:00 прошло — 15:00 и как поправить (№350)
-    if (w) {
-      let what = remindWhat(w.rest);
-      if (LEFT_DAY.test(what)) return null;                 // непонятые слова о дне — пусть решает модель (№897)
-      what = what.replace(/zq(\d+)z/g, (_, i) => qs[+i] || "").replace(/\s+/g, " ").trim();
+  // 1.1.54 «Дела» — один слой: напоминание, будильник и таймер — тем же разбором, что на компьютере (whenparse.js ↔
+  // core/when.py, общий набор data/dela_phrases.json; tests/dela_layer1208_test.py). Было три своих ветки, и на наборе фраз
+  // телефон ошибался в 9 из 57: «пожалуйста напомни», «через 15 минут напомни…», «каждые 2 часа», «сегодня в 8», когда уже
+  // прошло, — молча на завтра. №1369: «Запиши на 12:00 спустить яблоки» — дело со временем, тоже напоминание (taskAsRemind).
+  {
+    const tr = taskAsRemind(t);
+    const w = window.DewiarWhen ? DewiarWhen.parse(tr || t, new Date()) : null;
+    const rep = w ? repFromDict(w.repeat) : "";
+    if (w && (!w.repeat || rep)) {          // повтор, который телефон не хранит («с 9 до 18», «с 15 по 19 число»), — модели
+      if (w.kind === "timer") {
+        const label = durRu(w.at - Date.now());
+        addAlarm(`Таймер на ${label}`, w.at, "timer", "");
+        return { say: `Таймер на ${label}.` };                // отсчёт — сразу под обликом (#tmrs), без карточки
+      }
+      if (w.kind === "alarm") {
+        const x = addAlarm("Будильник", w.at, "alarm", rep);
+        return { say: `Будильник ${repRu(rep) ? repRu(rep) + ", " : ""}${whenText(x.at ? new Date(x.at) : w.at)}.`, card: alarmCard(x) };
+      }
+      let what = w.text;
       // «напомни об этом / о ней / о последней заметке завтра в 10» — про что-то сказанное раньше (отчёт №66: вышло
       // напоминание «Этом часов утра»). Только что записанная заметка — она; иначе пусть решает модель (она видит разговор)
-      if (/^(?:об?\s+)?(?:этом|это|этой|этого|ней|нем|нём|нему|ней|том|последн[а-яё]*\s+заметк[а-яё]*|заметк[а-яё]*|сказанном|нашем разговоре)(?:\s|$)/.test(what) || !what) {
+      if (/^(?:об?\s+)?(?:этом|это|этой|этого|ней|нем|нём|нему|том|последн[а-яё]*\s+заметк[а-яё]*|заметк[а-яё]*|сказанном|нашем разговоре)(?:\s|$)/.test(what.toLowerCase())
+          || /^напоминание$/i.test(what)) {
         const last = notes().slice().sort((a, b) => (+b.time || 0) - (+a.time || 0))[0];
         const fresh = last && Date.now() - (+last.time || 0) < 30 * 60e3;
-        if (!fresh && what) return null;
-        const body = fresh ? noteShown(last.text || last.title || "").split(/\n/)[0].trim() : "";
+        if (!fresh) return null;
+        const body = noteShown(last.text || last.title || "").split(/\n/)[0].trim();
         what = body ? "Заметка: " + (body.length > 90 ? body.slice(0, 90).replace(/\s+\S*$/, "") + "…" : body) : "";
+        if (!what) return null;
       }
-      if (what) { const x = addAlarm(what[0].toUpperCase() + what.slice(1), w.at, "reminder", w.repeat);
-        return { say: `Напомню ${repRu(w.repeat) ? repRu(w.repeat) + ", " : ""}${whenText(w.at)}: ${what}.${half}`, card: alarmCard(x) }; }
+      // час без «утра/вечера» сочли дневным (как на компьютере, №350) — сказать, как поправить
+      const half = w.guessed ? ` Если нужно в ${w.guessed[0].replace(/^0/, "").replace(/:00$/, "")} утра — поправьте время в карточке.` : "";
+      const x = addAlarm(what, w.at, "reminder", rep);
+      const shown = what.length > 1 && what[1] === what[1].toLowerCase() ? what[0].toLowerCase() + what.slice(1) : what;
+      return { say: `Напомню ${repRu(rep) ? repRu(rep) + ", " : ""}${whenText(x.at ? new Date(x.at) : w.at)}: ${shown}.${half}`, card: alarmCard(x) };
     }
   }
   // «напиши в телеграм: …» и «напиши Ане в телеграм: …» (идея №4: получатель — из контактов, «Отправить» нажимает человек)
@@ -5700,6 +5732,17 @@ function moneySayAmt(n, cur) {
   const r = Math.round(+n * 100) / 100;
   return r.toLocaleString("ru-RU", { minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " " + (CUR_SAY[cur] || cur);
 }
+/* Время напоминания из аргументов модели — как tools_remind._when на компьютере (1.1.54, «Дела» — один слой): when разбирает
+   общий разбор (whenparse.js); у when свои день и час — берём их, а из текста — ничего. -> итог DewiarWhen.parse или null */
+function whenArgs(a) {
+  if (!window.DewiarWhen) { const w = parseWhen(a.when); return w && { at: w.at, repeat: repToDict(w.repeat, w.at), kind: "reminder" }; }
+  const text = String(a.text || "").trim(), phrase = String(a.when || "").trim();
+  if (!phrase) return null;
+  const r = DewiarWhen.parse("напомни " + phrase + " " + text), alone = text ? DewiarWhen.parse("напомни " + phrase) : null;
+  if (alone && /\d|через|полчаса|час|утр|вечер|дн[её]м|ночь|полдень|полночь|кажд|будн|выходн/i.test(phrase)
+      && (!r || +alone.at !== +r.at || JSON.stringify(alone.repeat) !== JSON.stringify(r.repeat))) return alone;
+  return r;
+}
 async function runTool(name, a) {
   hUse("pt:" + name);
   TOOL_SAY = "";
@@ -5715,7 +5758,9 @@ async function runTool(name, a) {
     case "set_reminder": {
       let at = null;
       if (a.in_minutes) at = new Date(Date.now() + a.in_minutes * 60000);
-      else if (a.when && !a.at) { const w = parseWhen(a.when); if (w) { at = w.at; if ((!a.repeat || /^d:/.test(w.repeat)) && w.repeat) a.repeat = w.repeat; } }
+      // 1.1.54: when от модели — тем же разбором и правилом, что на компьютере (tools_remind._when): свои день и час в when —
+      // главное, текст напоминания дня не меняет («завтра в 9» + «встреча — послезавтра в 12» — завтра в 9)
+      else if (a.when && !a.at) { const w = whenArgs(a); if (w) { at = w.at; const rp = repFromDict(w.repeat); if (rp) a.repeat = rp; if (!a.kind && w.kind === "alarm") a.kind = "alarm"; } }
       else if (a.at) { at = new Date(a.at); if (isNaN(at)) { const w = parseWhen(a.at); at = w && w.at; } }
       // «по будням, кроме пятницы» (30.10): модель часто передаёт repeat: weekdays и теряет «кроме» — дни берём из слов человека
       { const said = String(turnAsk || "").split("\n\nВложения:")[0];
@@ -5932,7 +5977,8 @@ async function runTool(name, a) {
       // №549 / №1314 (04.12: «в среду получил зарплату» — calc узнал среду, а запись легла на сегодня): день — из date, как на компьютере
       const day = moneyDay(a.date); if (day && day.err) return day.err;
       const m = money(); const x = { id: uid("m"), date: day || isoLocal(new Date()).slice(0, 10), kind: a.kind === "income" ? "income" : "expense", amount: +a.amount || 0,
-        currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "" };
+        currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "",
+        created: Math.floor(Date.now() / 1000) };                 // когда записали — время в списке (1.1.54, как created на компьютере)
       if (!x.amount) return "Ошибка: нет суммы."; m.push(x); saveMoney(m);
       try { famShareSpend(x); } catch (e) { plog("warn", "семья: " + e.message); }   // общий бюджет: расход — семье
       { const S_ = window.DewiarSpend, cat = S_ ? S_.show(x.category, x.note) : x.category, d = day && day !== isoLocal(new Date()).slice(0, 10)
@@ -8085,7 +8131,7 @@ function spendPhone(box) {
     bars = `<div class="sp-days" style="--n:${n}">${v.map((x, i) => { const d = new Date(a); d.setDate(d.getDate() + i); const iso = S_.iso(d);
       return `<div class="sp-day${iso === today ? " now" : iso > today ? " ahead" : ""}"><i style="height:${x ? Math.max(6, 100 * x / mx) : 2}%"></i><small>${SPP.per === "week" ? WD[i] : (i + 1) % 10 === 0 || i === 0 ? d.getDate() : ""}</small></div>`; }).join("")}</div>`;
   }
-  const ops = (SPP.cat ? ex.filter(x => x.cat === SPP.cat) : ex).slice().sort((p, q) => String(q.date).localeCompare(String(p.date)) || (q.ts || 0) - (p.ts || 0));
+  const ops = (SPP.cat ? ex.filter(x => x.cat === SPP.cat) : ex).slice().sort((p, q) => String(q.date).localeCompare(String(p.date)) || (+q.created || 0) - (+p.created || 0));   // новые сверху (1.1.54)
   box.innerHTML = `<div class="spp">
     <div class="spp-period"><div class="spp-per" role="tablist" aria-label="Период">${[["day", "День"], ["week", "Неделя"], ["month", "Месяц"]].map(([k, t]) => `<button data-per="${k}" class="${SPP.per === k ? "on" : ""}" role="tab" aria-selected="${SPP.per === k}">${t}</button>`).join("")}</div>
       <div class="spp-nav"><button class="ib" id="spp-prev" aria-label="Раньше"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
@@ -8102,7 +8148,7 @@ function spendPhone(box) {
         <small>${c.n} ${S_.plural(c.n, "покупка", "покупки", "покупок")}</small></button>`; }).join("")}</div>`
       : `<div class="empty">${SPP.off === 0 ? "Трат пока нет" : "Трат не было"}.<br>Скажите: «купил кофе за восемь пятьдесят».</div>`}
     ${ops.length ? `<div class="spp-k">${SPP.cat ? esc(SPP.cat) + " · " : ""}${ops.length} ${S_.plural(ops.length, "запись", "записи", "записей")}${SPP.cat ? ' <button class="lnk" id="spp-all">все</button>' : ""}</div>`
-      + ops.slice(0, 60).map(x => `<div class="it spp-it"><span class="sp-oi" style="--c: var(--ser-${S_.hue(x.cat)})">${S_.icon(x.cat)}</span><div class="bd"><b>${esc(x.note || x.cat)}</b><small>${esc(String(x.date).slice(8, 10) + "." + String(x.date).slice(5, 7))}${x.note ? " · " + esc(x.cat) : ""}</small></div><b class="spp-am">−${m2(x.amount)}</b><button class="x" data-id="${esc(x.id)}" aria-label="Удалить">×</button></div>`).join("") : ""}
+      + ops.slice(0, 60).map(x => `<div class="it spp-it"><span class="sp-oi" style="--c: var(--ser-${S_.hue(x.cat)})">${S_.icon(x.cat)}</span><div class="bd"><b>${esc(x.note || x.cat)}</b><small>${esc(String(x.date).slice(8, 10) + "." + String(x.date).slice(5, 7))}${S_.at(x)}${x.note ? " · " + esc(x.cat) : ""}</small></div><b class="spp-am">−${m2(x.amount)}</b><button class="x" data-id="${esc(x.id)}" aria-label="Удалить">×</button></div>`).join("") : ""}
     ${payHtml()}
   </div>`;
   $$(".spp-per button", box).forEach(x => x.onclick = () => { SPP.per = x.dataset.per; SPP.off = 0; SPP.cat = ""; renderDay(); });
@@ -9938,6 +9984,8 @@ function repToDict(rep, at) {
   if (rep === "weekdays") return { kind: "weekly", days: [0, 1, 2, 3, 4], time };
   if (rep === "weekly") return { kind: "weekly", days: [(d.getDay() + 6) % 7], time };
   if (/^d:[0-6]+$/.test(rep)) return { kind: "weekly", days: repDays(rep), time };
+  if (/^i:\d+$/.test(rep)) return { kind: "interval", minutes: +rep.slice(2) };
+  if (/^m:\d+$/.test(rep)) return { kind: "monthly", day: +rep.slice(2), time };
   return null;
 }
 function repFromDict(r) {
@@ -9947,7 +9995,11 @@ function repFromDict(r) {
   if ((r.kind === "daily" || r.kind === "weekly") && days === "0,1,2,3,4") return "weekdays";
   if (r.kind === "weekly" && (r.days || []).length === 1) return "weekly";
   if ((r.kind === "weekly" || r.kind === "daily") && (r.days || []).length > 1) return repNorm(r.days);   // «пн–чт», «кроме пятницы» (30.10)
-  return "";                                  // раз в месяц, через N минут и т. п. — телефон позвонит один раз, а следующий срок пришлёт компьютер
+  // 1.1.54: «каждые 2 часа» и «каждый месяц 5 числа» — телефон хранит сам («i:120», «m:5»); с окном («с 9 до 18», по дням)
+  // и «с 15 по 19 число» — нет: позвонит один раз, следующий срок пришлёт компьютер
+  if (r.kind === "interval" && +r.minutes >= 1 && !r.from && !(r.days || []).length) return "i:" + Math.floor(+r.minutes);
+  if (r.kind === "monthly" && +r.day >= 1 && +r.day <= 31 && !r.to_day) return "m:" + Math.floor(+r.day);
+  return "";
 }
 /* ---------- душа, конституция, дневник и задачи — с компьютера через синхронизацию (хранятся в файле mind.json) ----------
    Душу персонажа и конституцию можно править и здесь; дневник пишет компьютер ночью — по разговорам и с компьютером, и с
@@ -10043,7 +10095,8 @@ function syncSnapshot(st) {
     x.note ? { note: x.note } : {}, x.who ? { who: x.who } : {}); });   // note — id заметки с фото и файлами; who — кто ставил
   notes().forEach(x => { out["note:" + x.id] = { title: x.title || "", text: x.text || "", folder: x.folder || "" };
     if (+x.time) Object.defineProperty(out["note:" + x.id], "t", { value: +x.time, enumerable: false }); });   // когда написана: старая копия не перебьёт новую
-  money().forEach(x => { out["money:" + x.id] = { date: x.date, kind: x.kind, amount: +x.amount, currency: x.currency, category: x.category || "", note: x.note || "" }; });
+  money().forEach(x => { out["money:" + x.id] = Object.assign({ date: x.date, kind: x.kind, amount: +x.amount, currency: x.currency, category: x.category || "", note: x.note || "" },
+    x.created ? { created: +x.created } : {}); });
   (S.memory || []).forEach(f => { out["memory:" + factId(f)] = { text: f }; });
   const ks = ((st || syncSt()) || {}).kinds || [];
   if (ks.includes("client") && typeof cliSnap === "function") cliSnap(out);   // «Клиенты»: в канал без шифрования не уходят (syncOne)
@@ -10105,7 +10158,8 @@ function syncApply(it) {
     fileSave("notes.json", JSON.stringify(n));
   } else if (it.kind === "money") {
     let m = money().filter(x => x.id !== it.id);
-    if (!del && +d.amount > 0) m.push({ id: it.id, date: d.date, kind: d.kind, amount: +d.amount, currency: d.currency, category: d.category || "", note: d.note || "" });
+    if (!del && +d.amount > 0) m.push(Object.assign({ id: it.id, date: d.date, kind: d.kind, amount: +d.amount, currency: d.currency, category: d.category || "", note: d.note || "" },
+      d.created ? { created: +d.created } : {}));
     fileSave("money.json", JSON.stringify(m));
   } else if (it.kind === "client") {
     return typeof cliApply === "function" ? cliApply(it.id, d, del, syncChans().find(x => x.key === syncCurKey)) : false;

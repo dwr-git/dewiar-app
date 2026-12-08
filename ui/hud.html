@@ -1159,8 +1159,10 @@ function linkify(el, text) {
   }
   if (at < text.length) el.appendChild(document.createTextNode(text.slice(at)));
 }
+let youAt = 0;                                     // когда показан вопрос человека (#you)
 function capSet(text) {
-  const b = $("bot"), sp = window.AnsMap ? AnsMap.split(text) : null;
+  // вопрос — только свежий: сводка и Радар без вопроса не сверяются со старым «как…» (как Пульт, 08.12)
+  const b = $("bot"), sp = window.AnsMap ? AnsMap.split(text, Date.now() - youAt < 3 * 60e3 ? $("you").textContent : "") : null;
   const was = sp ? +b.dataset.amN || 0 : 0;
   b.textContent = "";
   if (sp) {                                        // шаги и пункты — узлами с линией (ansmap.js); уже показанные — без анимации
@@ -1179,7 +1181,7 @@ function capSet(text) {
   b.classList.toggle("long", String(text).length > 360);
 }
 function showCap(you, bot, err) {
-  if (you !== null) { $("you").textContent = you; $("media").innerHTML = ""; $("bot").scrollTop = 0; capScrolled = false; }
+  if (you !== null) { $("you").textContent = you; youAt = you ? Date.now() : 0; $("media").innerHTML = ""; $("bot").scrollTop = 0; capScrolled = false; }
   $("you").style.display = $("you").textContent ? "" : "none";
   if (bot === WAIT) { $("bot").innerHTML = "<i></i>"; $("bot").classList.add("wait"); }
   else if (bot !== null) { $("bot").classList.remove("wait"); capSet(bot); }

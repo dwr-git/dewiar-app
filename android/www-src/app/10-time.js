@@ -126,6 +126,13 @@ const whenText = (d) => { const now = new Date(), tm = `${pad(d.getHours())}:${p
   return dd === 0 ? (now.getHours() < 4 && d.getHours() < 12 && d > now ? "утром в " : "сегодня в ") + tm : dd === 1 ? "завтра в " + tm : dd === 2 ? "послезавтра в " + tm : `${d.getDate()} ${MON[d.getMonth()]} в ${tm}`; };
 /* №563: сколько осталось — часами и минутами: «1 ч 27 мин», а не «87 мин» (как when.span на компьютере) */
 const spanRu = (mins) => { const t = Math.max(0, Math.round(mins)), h = Math.floor(t / 60), m = t % 60; return [h ? h + " ч" : "", m || !h ? m + " мин" : ""].filter(Boolean).join(" "); };
+/* таймер словами для ответа: «30 секунд», «5 минут», «полчаса», «час», «1 ч 30 мин» (1.1.54; ms — сколько осталось) */
+const durRu = (ms) => { const s = Math.max(1, Math.round(ms / 1000)), m = Math.round(s / 60), w = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
+  if (s < 60) return `${s} ${w(s, "секунду", "секунды", "секунд")}`;
+  if (m === 30) return "полчаса";
+  if (m === 60) return "час";
+  if (m < 60) return `${m} ${w(m, "минуту", "минуты", "минут")}`;
+  return m % 60 ? spanRu(m) : `${m / 60} ${w(m / 60, "час", "часа", "часов")}`; };
 const REP_RU = { daily: "каждый день", weekdays: "по будням", weekly: "каждую неделю" };
 /* Повтор по дням недели (30.10, владелец: «просил по будням, кроме пятницы» — на компьютере сделано в 0.71, а телефон
    такой повтор не понимал: звонил раз и ждал следующий срок от компьютера). Строка «d:0123» — дни как в Python
@@ -159,6 +166,9 @@ const DDAT = ["понедельникам", "вторникам", "средам"
 function repRu(rep) {
   if (!rep) return "";
   if (REP_RU[rep]) return REP_RU[rep];
+  // 1.1.54: «каждые 2 часа» и «каждый месяц 5 числа» — телефон хранит и звонит сам (Alarms.java next), как компьютер
+  if (/^i:\d+$/.test(rep)) { const n = +rep.slice(2); return n % 60 ? `каждые ${n} мин` : n === 60 ? "каждый час" : `каждые ${n / 60} ч`; }
+  if (/^m:\d+$/.test(rep)) return `каждый месяц ${rep.slice(2)}-го`;
   const d = repDays(rep); if (!d.length) return "";
   const wd = [0, 1, 2, 3, 4], miss = wd.filter(x => !d.includes(x));
   if (d.every(x => x < 5) && d.length === 4) return `по будням, кроме ${DGEN[miss[0]]}`;
@@ -191,6 +201,10 @@ function whenDays(t, base, again) {
 }
 // повторяющееся напоминание: первый раз — ближайший подходящий момент не раньше «сейчас» (будни — без субботы и воскресенья)
 function rollRepeat(at, rep, now = Date.now()) {
+  if (/^i:\d+$/.test(rep || "")) { const d = new Date(at), st = Math.max(1, +rep.slice(2)) * 60000; while (d.getTime() < +now) d.setTime(d.getTime() + st); return d; }
+  if (/^m:\d+$/.test(rep || "")) { const d = new Date(at), want = +rep.slice(2);
+    for (let i = 0; i < 40 && d.getTime() < +now; i++) { d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(want, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+    return d; }
   const set = /^d:/.test(rep || "") ? repDays(rep) : null;
   const d = new Date(at), step = rep === "weekly" ? 7 : 1, off = x => (rep === "weekdays" && (x.getDay() === 0 || x.getDay() === 6)) || (set && !set.includes((x.getDay() + 6) % 7));
   for (let i = 0; i < 800 && (d.getTime() < +now || off(d)); i++) d.setDate(d.getDate() + step);

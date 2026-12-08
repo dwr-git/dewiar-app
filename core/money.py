@@ -303,6 +303,13 @@ def show_category(category, kind="expense", note=""):
         return "Кафе и рестораны"
     if low in FOOD_WORDS:
         return "Кафе и рестораны" if CAFE_NOTE.search(note or "") else "Продукты"
+    # 1.1.54 (владелец 08.12: «в „Транспорте“ такси, и тут же отдельно „Такси“ — с другим такси»): своя категория, которую
+    # назвала модель («Такси», «Парикмахер», «Сладости», «Связь и сервисы»), в итогах — внутри общей, по тем же словам, что
+    # и запись (EXPENSE_CATS). Данные не переписываются; не узнали («Работа») — остаётся своей. Так же в spend.js (show)
+    if c and c not in {n for n, _ in EXPENSE_CATS}:
+        g = _category(c, "expense")
+        if g != "Другое":
+            return g
     return c or "Другое"
 
 
@@ -596,7 +603,11 @@ class Money:
             it = next((x for x in self.items if x["id"] == item["id"]), None)
             old = it["date"][:7] if it else day[:7]
             if it is None:
-                it = {"id": item["id"], "created": int(time.time()), "said": ""}
+                try:                                    # когда записали на том устройстве (1.1.54: время траты в списке)
+                    made = int(item.get("created") or 0)
+                except (TypeError, ValueError):
+                    made = 0
+                it = {"id": item["id"], "created": made if 1_500_000_000 < made <= time.time() + 600 else int(time.time()), "said": ""}
                 self.items.append(it)
             it.update(date=day, kind=item.get("kind") if item.get("kind") in ("expense", "income") else "expense",
                       amount=round(float(item.get("amount") or 0), 2), currency=str(item.get("currency") or self.currency()).upper(),

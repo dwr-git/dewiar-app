@@ -104,7 +104,7 @@ with sync_playwright() as p:
                                                     capture_output=True, text=True, check=True).stdout, encoding="utf-8")
     pg = b.new_page(viewport={"width": 400, "height": 820}); pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto((www / "index.html").as_uri()); pg.wait_for_timeout(900)
-    pg.evaluate("(t) => showBot(t)", STEPS); pg.wait_for_timeout(600)
+    pg.evaluate("(t) => { showYou('как переводятся деньги'); showBot(t); }", STEPS); pg.wait_for_timeout(600)
     r = pg.evaluate("() => ({ li: document.querySelectorAll('#bot .am-steps li').length, text: document.getElementById('bot').innerText })")
     ok(r["li"] == 4 and "Вот как устроен" in r["text"] and "Обычно это занимает" in r["text"], f"телефон: шаги в ответе — узлами, как в виджете ({r['li']})")
     SHOTS and pg.screenshot(path=SHOTS + "/phone-ans.png")

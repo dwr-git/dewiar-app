@@ -141,22 +141,46 @@
      масштаб, перетаскивание — сдвиг, «По размеру», Esc — закрыть. */
   function view(fig) {
     const src = fig.querySelector("svg"); if (!src) return;
-    const dark = darkAt(fig.parentNode || document.body);
-    const ov = document.createElement("div");
-    ov.className = "dw-view" + (dark ? " dark" : ""); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Схема крупно"); ov.tabIndex = -1;
-    ov.innerHTML = '<div class="dw-stage"></div><div class="dw-vbar"><button type="button" data-z="-" aria-label="Мельче">−</button>'
-      + '<button type="button" data-z="fit">По размеру</button><button type="button" data-z="+" aria-label="Крупнее">+</button>'
-      + '<button type="button" data-z="x" aria-label="Закрыть">✕</button></div>';
-    const stage = ov.firstChild, svg = src.cloneNode(true);
-    svg.removeAttribute("style"); stage.appendChild(svg);
+    const svg = src.cloneNode(true);
+    svg.removeAttribute("style");
     const vb = (src.getAttribute("viewBox") || "0 0 400 300").split(/[\s,]+/).map(Number), W = vb[2] || 400, H = vb[3] || 300;
     svg.setAttribute("width", W); svg.setAttribute("height", H);
+    stageOpen(svg, W, H, { dark: darkAt(fig.parentNode || document.body), label: "Схема крупно" });
+  }
+  /* Картинка на весь экран — тот же просмотр, что у схем (владелец 08.12: «в Личке сделанное изображение не увеличивается
+     в полный просмотр кликом»). Одно место для всех картинок студии: чат, «Близкие», группы, нарисованное Лирой.
+     opts: {title, open: () => …} — «В папке» (открыть файл в программе компьютера), только если передано. */
+  function picture(src, opts) {
+    if (!src) return;
+    opts = opts || {};
+    const im = new Image();
+    im.alt = opts.title || ""; im.decoding = "async"; im.draggable = false; im.referrerPolicy = "no-referrer";
+    im.onload = () => {
+      const W = im.naturalWidth || 800, H = im.naturalHeight || 600;
+      im.width = W; im.height = H;
+      stageOpen(im, W, H, { dark: true, label: opts.title || "Картинка", open: opts.open, fitMax: 1, title: opts.title });
+    };
+    im.onerror = () => { if (opts.fallback && im.src !== opts.fallback) im.src = opts.fallback; };
+    im.src = src;
+  }
+  function stageOpen(node, W, H, o) {
+    const ov = document.createElement("div");
+    ov.className = "dw-view" + (o.dark ? " dark" : "") + (node.tagName === "IMG" ? " pic" : ""); ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-label", o.label || ""); ov.tabIndex = -1;
+    ov.innerHTML = '<div class="dw-stage"></div><div class="dw-vbar"><button type="button" data-z="-" aria-label="Мельче">−</button>'
+      + '<button type="button" data-z="fit">По размеру</button><button type="button" data-z="+" aria-label="Крупнее">+</button>'
+      + (o.open ? '<button type="button" data-z="open" title="Открыть файл в программе компьютера">В папке</button>' : '')
+      + '<button type="button" data-z="x" aria-label="Закрыть">✕</button></div>'
+      + (o.title ? '<div class="dw-vt"></div>' : '');
+    if (o.title) ov.querySelector(".dw-vt").textContent = o.title;
+    const stage = ov.firstChild, svg = node;
+    stage.appendChild(node);
     document.body.appendChild(ov);
     let k = 1, x = 0, y = 0;
     const put = () => { svg.style.transform = `translate(${x}px, ${y}px) scale(${k})`; };
     const fit = () => {
       const r = ov.getBoundingClientRect();
-      k = Math.max(0.2, Math.min((r.width - 48) / W, (r.height - 110) / H, 2.2));
+      k = Math.max(0.05, Math.min((r.width - 48) / W, (r.height - 110) / H, o.fitMax || 2.2));
       x = (r.width - W * k) / 2; y = Math.max(24, (r.height - 70 - H * k) / 2); put();
     };
     const zoom = (f, cx, cy) => {
@@ -171,7 +195,8 @@
     document.addEventListener("keydown", key, true);
     ov.querySelector(".dw-vbar").onclick = (e) => {
       const z = e.target.closest("button"); if (!z) return;
-      if (z.dataset.z === "x") close(); else if (z.dataset.z === "fit") fit(); else zoom(z.dataset.z === "+" ? 1.25 : 0.8);
+      if (z.dataset.z === "x") close(); else if (z.dataset.z === "fit") fit(); else if (z.dataset.z === "open") o.open();
+      else zoom(z.dataset.z === "+" ? 1.25 : 0.8);
     };
     ov.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0016), e.clientX, e.clientY); }, { passive: false });
     const pts = new Map(); let last = null, dist = 0, moved = false;
@@ -248,7 +273,10 @@ color:inherit;background:rgba(127,127,127,.14);opacity:.45;transition:opacity .1
 animation:dwIn .16s ease-out}.dw-view.dark{background:#161925;color:#eceef4}
 @keyframes dwIn{from{opacity:0}}@media (prefers-reduced-motion:reduce){.dw-view{animation:none}}
 .dw-stage{position:absolute;inset:0;cursor:grab;touch-action:none}.dw-stage:active{cursor:grabbing}
-.dw-stage svg{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none!important}
+.dw-stage :is(svg,img){position:absolute;left:0;top:0;transform-origin:0 0;max-width:none!important;max-height:none!important}
+.dw-view.pic{background:rgba(8,10,16,.94);color:#eceef4}.dw-view.pic .dw-stage img{border-radius:6px;box-shadow:0 20px 60px -20px rgba(0,0,0,.7);user-select:none}
+.dw-vt{position:absolute;left:50%;top:14px;transform:translateX(-50%);max-width:min(80vw,720px);font-size:13px;opacity:.75;text-align:center;
+white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 .dw-vbar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:4px;padding:5px;border-radius:14px;
 background:rgba(255,255,255,.86);box-shadow:0 10px 30px -10px rgba(20,30,60,.35),inset 0 0 0 1px rgba(36,50,74,.1);backdrop-filter:blur(10px)}
 .dw-view.dark .dw-vbar{background:rgba(38,42,58,.9);box-shadow:0 10px 30px -10px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,255,255,.08)}
@@ -262,5 +290,5 @@ pre[data-mmd="bad"]{border-left:3px solid rgba(255,143,166,.7)}
 .dw-credit{grid-column:1/-1;font-size:11px;opacity:.6}`;
   (document.head || document.documentElement).appendChild(css);
 
-  window.DewiarRich = { diagrams, gallery, isDiagram, KW };
+  window.DewiarRich = { diagrams, gallery, isDiagram, KW, picture };
 })();

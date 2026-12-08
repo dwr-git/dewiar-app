@@ -345,8 +345,13 @@ const callArgs = (o) => { const src = o.function && typeof o.function === "objec
 /* рецензия 0.86 (№603): «[Вызов инструмента: …]» текстом — не настоящий вызов, его легко подсунуть пересказом письма или
    страницы. На телефоне подтверждения нет — из такой записи выполняем только чтение (BR_READ), и только если в этом ходе
    ещё не читали внешнего (результатов действий после вопроса и вложений нет — turnReadOutside). */
-const BR_READ = new Set(["search_documents", "find_notes", "read_file", "web_search", "weather", "world_time", "calc", "list_reminders",
-  "calendar_list", "money_report", "app_help", "ask_knowledge", "pc_documents", "recall"]);
+const BR_READ = new Set(["use_skill", "more_tools", "find_tool", "search_documents", "find_notes", "read_file", "web_search", "weather", "world_time",
+  "calc", "list_reminders", "calendar_list", "money_report", "app_help", "ask_knowledge", "pc_documents", "recall"]);
+/* 08.12 (проверяющий 1.1.54): в ходе с вложением или прочитанным письмом — только то, что не уходит наружу (как BRACKET_LOCAL
+   в core/llm_text.py): поиск в интернете из скобок унёс бы чужие слова. Набор записей обеих сторон — data/bracket_phrases.json */
+const BR_LOCAL = new Set([...BR_READ].filter(n => !["web_search", "weather", "world_time", "ask_knowledge", "read_file"].includes(n)));
+const BR_LABEL = String.raw`(?:вызов\s+инструмента|вызываю\s+инструмент|вызвать\s+инструмент|вызов\s+функции|инструмент|tool[\s_]*call|calling\s+tool|call\s+tool|function\s+call)`;
+const BR_TAG_RX = new RegExp(String.raw`(?:^|\n|[.!?…:]\s)\[\s*` + BR_LABEL + String.raw`\s*\]\s*([A-Za-z_][\w.-]*)\s*`, "i");
 function turnReadOutside(messages) {
   const m = messages || []; let i = m.length - 1;
   while (i >= 0 && m[i].role !== "user") i--;
@@ -355,13 +360,27 @@ function turnReadOutside(messages) {
   return /\n\nВложения:/.test(t) || m.slice(i + 1).some(x => x.role === "tool" || (x.tool_calls && x.tool_calls.length));
 }
 function bareCalls(text, known, opt = {}) {
-  const t = String(text || "").replace(/```[a-zA-Z]*/g, "").trim();
+  const raw = String(text || "").trim(), t = raw.replace(/```[a-zA-Z]*/g, "").trim();
+  // запись внутри ```…``` — пример, а не вызов (как _br_place_ok на компьютере; проверяющий 1.1.54)
+  const inCode = (i) => raw.slice(0, i).split("```").length % 2 === 0;
   // экзамен 17.10: ответ целиком «[Действие: calendar_list]» — так модель «вызвала» функцию текстом (и человек это видел)
   // №603 (07.11): и «[Вызов инструмента: search_documents, query=…]» / «[Tool call: …]» в конце ответа — ход обрывался на этой строке
-  const act = /(?:^|\n|[.!?…:]\s)\[\s*(?:действие|действия|action|tool|tool[\s_]*call|calling\s+tool|вызов\s+инструмента|вызываю\s+инструмент)\s*:\s*([A-Za-z_][\w.-]*)\s*(?:(\{[\s\S]*\})|[,;(]\s*([\s\S]*?)\)?)?\s*\]\s*$/i.exec(t.length < 700 ? t : "");
+  // 08.12: «[Вызвать инструмент] use_skill {"name": "photo"}» — метка в скобках, вызов за ними; после JSON — хвост с новой строки
+  // («[Сейчас запущу…») ещё вызов; имя и рассказ, хвост в той же строке или вторая запись — нет (как bracket_call на компьютере)
+  const tag = raw.length < 1000 ? BR_TAG_RX.exec(raw) : null;
+  if (tag && known.has(tag[1]) && !inCode(tag.index)) {
+    const nm = tag[1], rest = raw.slice(tag.index + tag[0].length);
+    if (!(opt.ext ? BR_LOCAL : BR_READ).has(nm)) return [];
+    if (!rest.startsWith("{")) return rest.trim() ? [] : [{ name: nm, args: {} }];
+    const e = jsonEnd(rest), tail = e < 0 ? "" : rest.slice(e);
+    if (e < 0 || tail.trim() && (tail.trim().length > 300 || !/^[ \t]*\n/.test(tail) || new RegExp(String.raw`\[\s*` + BR_LABEL, "i").test(tail))) return [];
+    let a; try { a = JSON.parse(rest.slice(0, e)); } catch (x) { return []; }
+    return a && typeof a === "object" && !Array.isArray(a) ? [{ name: nm, args: a }] : [];
+  }
+  let act = /(?:^|\n|[.!?…:]\s)\[\s*(?:действие|действия|action|tool|tool[\s_]*call|calling\s+tool|call\s+tool|function\s+call|вызов\s+инструмента|вызываю\s+инструмент|вызвать\s+инструмент|вызов\s+функции|инструмент)\s*:\s*([A-Za-z_][\w.-]*)\s*(?:(\{[\s\S]*\})|[,;(]\s*([\s\S]*?)\)?)?\s*\]\s*$/i.exec(t.length < 700 ? t : "");
   if (act || /^\[/.test(t) && (act = /^\[\s*(?:действие|действия|action|tool)\s*:\s*([A-Za-z_]\w*)\s*(\{[\s\S]*\})?\s*\]$/i.exec(t))) {
-    if (!known.has(act[1]) || opt.ext) return [];
-    if (/вызов|вызываю|call/i.test(act[0].slice(0, 30)) && !BR_READ.has(act[1])) return [];
+    if (!known.has(act[1]) || opt.ext && !BR_LOCAL.has(act[1]) || inCode(t.length < 700 ? raw.lastIndexOf("[") : 0)) return [];
+    if (/вызов|вызываю|вызвать|инструмент|call/i.test(act[0].slice(0, 30)) && !BR_READ.has(act[1])) return [];
     let a = {};
     if (act[2]) { try { a = JSON.parse(act[2]); } catch (e) { a = {}; } }
     else if (act[3]) for (const part of act[3].split(/[,;]\s*(?=[A-Za-z_][\w-]*\s*[=:])/)) {

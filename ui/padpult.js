@@ -148,7 +148,7 @@
   core.on("heard", (e) => {
     const t = String((e && e.text) || "").split("\n\nВложения:")[0].trim();
     if (!t) return;
-    PU.q = t.slice(0, 160); PU.steps = []; PU.recall = null;
+    PU.q = t.slice(0, 160); PU.qAt = Date.now(); PU.steps = []; PU.recall = null;
     if (PU.ans) { PU.ans = null; ansDraw(); }                // новый вопрос — схема прежнего ответа уходит
     if (PU.active) draw();
   });
@@ -158,7 +158,8 @@
   const ANS_KEEP = 5 * 60e3, ANS_BACK = 30000;          // сам открылся со схемой — полминуты, чтобы её разглядеть
   core.on("answer", (e) => {
     if (!e || !e.done || !e.text || !window.AnsMap) return;
-    const m = AnsMap.of(e.text, PU.q || "");
+    // вопрос — только свежий: сводка, Радар, дело по расписанию приходят без вопроса, и старое «как…» не делает их «шагами» (08.12)
+    const m = AnsMap.of(e.text, Date.now() - (PU.qAt || 0) < 3 * 60e3 ? PU.q || "" : "");
     if (!m) return;
     PU.ans = Object.assign(m, { at: Date.now() });
     if (!PU.active) maybeAuto("ans");                  // схема или шаги — на Пульт, откуда бы ни смотрели (07.12)

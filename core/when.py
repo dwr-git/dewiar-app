@@ -482,7 +482,12 @@ def parse(text, now=None):
     будильник — как сказано. Прошедшее время без дня — завтра; с явным днём («сегодня в 8», уже прошло) — None."""
     now =(now or datetime.now()).replace(microsecond=0)
     guessed = None                                      # №857: час без «утра/вечера» сочли вечерним — сказать модели
-    t = _norm(text)
+    # сказанное в кавычках — сам текст напоминания: его слова о дне и времени — не время (1.1.54: «напомни мне «завтра
+    # скачать отчёт» в 18:00» ставилось на завтра). Прячем на разбор и возвращаем в текст (так же в whenparse.js)
+    quoted = [next(g for g in q.groups() if g is not None).strip() for q in QUOTED_RX.finditer(text or "")]
+    _qi = iter(range(len(quoted)))
+    src = QUOTED_RX.sub(lambda q: f" zq{next(_qi)}z ", text or "")
+    t = _norm(src)
     # 03.12: «поставь ещё один таймер на 5 минут», «второй таймер на 5» — уходило модели
     t = re.sub(r"(?:(?:^|(?<=\s))(?:еще|ещё)\s+(?:(?:один|одну|1)\s+)?|(?:^|(?<=\s))(?:второй|третий|новый|другой)\s+)(?=таймер|будильник)", "", t)
     if re.search(r"(?:^|\s)(?:если|ежели|в случае|когда будет|если не)\s", t) or re.search(r"\b(?:иначе|а если|если нет)\b", t):
@@ -608,19 +613,18 @@ def parse(text, now=None):
         if days:
             rep["days"] = days
         when = next_time(rep, now)                     # внутри окна — через интервал, вне — в начале следующего
-    what = _restore_case(_clean_text(_cut(rest, spans)), text)
-    chk = what.lower().replace("ё", "е")
-    quoted = [next(g for g in q.groups() if g is not None) for q in QUOTED_RX.finditer(text or "")]
-    for q in quoted:
-        chk = chk.replace(_norm(q), " ")                   # сказанное в кавычках — текст, а не время
+    what = _clean_text(_cut(rest, spans))
+    chk = re.sub(r"zq\d+z", " ", what)                    # сказанное в кавычках — текст, а не время
     if LEFT_DAY_RX.search(chk):
         # в «о чём напомнить» остались слова о дне, которые разбор не понял («через неделю в понедельник», «на следующей
         # неделе») — не угадываем дату, решает модель (19.11: «в следующий понедельник» уходило на завтра). Слова в
         # кавычках — сам текст напоминания (владелец 19.11: «напомни "ЗАВТРА СКАЧАТЬ…"» — «зачем-то спросила разрешение»:
         # фраза уходила модели, а та записала вызов текстом)
         return None
-    if len(quoted) == 1 and not _clean_text(chk.strip()):
-        what = quoted[0].strip()                           # всё напоминание в кавычках — дословно, как сказали
+    what = re.sub(r"\s+", " ", re.sub(r"zq(\d+)z", lambda x: quoted[int(x.group(1))], what)).strip()
+    what = _restore_case(what, src)
+    if len(quoted) == 1 and not _clean_text(re.sub(r"\s+", " ", chk).strip()):
+        what = quoted[0]                                   # всё напоминание в кавычках — дословно, как сказали
     if not what:
         what = {"alarm": "Будильник", "timer": "Таймер"}.get(kind, "Напоминание")
     what = what[:1].upper() + what[1:]

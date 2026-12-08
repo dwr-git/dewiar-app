@@ -576,7 +576,7 @@ function spendPhone(box) {
     bars = `<div class="sp-days" style="--n:${n}">${v.map((x, i) => { const d = new Date(a); d.setDate(d.getDate() + i); const iso = S_.iso(d);
       return `<div class="sp-day${iso === today ? " now" : iso > today ? " ahead" : ""}"><i style="height:${x ? Math.max(6, 100 * x / mx) : 2}%"></i><small>${SPP.per === "week" ? WD[i] : (i + 1) % 10 === 0 || i === 0 ? d.getDate() : ""}</small></div>`; }).join("")}</div>`;
   }
-  const ops = (SPP.cat ? ex.filter(x => x.cat === SPP.cat) : ex).slice().sort((p, q) => String(q.date).localeCompare(String(p.date)) || (q.ts || 0) - (p.ts || 0));
+  const ops = (SPP.cat ? ex.filter(x => x.cat === SPP.cat) : ex).slice().sort((p, q) => String(q.date).localeCompare(String(p.date)) || (+q.created || 0) - (+p.created || 0));   // новые сверху (1.1.54)
   box.innerHTML = `<div class="spp">
     <div class="spp-period"><div class="spp-per" role="tablist" aria-label="Период">${[["day", "День"], ["week", "Неделя"], ["month", "Месяц"]].map(([k, t]) => `<button data-per="${k}" class="${SPP.per === k ? "on" : ""}" role="tab" aria-selected="${SPP.per === k}">${t}</button>`).join("")}</div>
       <div class="spp-nav"><button class="ib" id="spp-prev" aria-label="Раньше"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
@@ -593,7 +593,7 @@ function spendPhone(box) {
         <small>${c.n} ${S_.plural(c.n, "покупка", "покупки", "покупок")}</small></button>`; }).join("")}</div>`
       : `<div class="empty">${SPP.off === 0 ? "Трат пока нет" : "Трат не было"}.<br>Скажите: «купил кофе за восемь пятьдесят».</div>`}
     ${ops.length ? `<div class="spp-k">${SPP.cat ? esc(SPP.cat) + " · " : ""}${ops.length} ${S_.plural(ops.length, "запись", "записи", "записей")}${SPP.cat ? ' <button class="lnk" id="spp-all">все</button>' : ""}</div>`
-      + ops.slice(0, 60).map(x => `<div class="it spp-it"><span class="sp-oi" style="--c: var(--ser-${S_.hue(x.cat)})">${S_.icon(x.cat)}</span><div class="bd"><b>${esc(x.note || x.cat)}</b><small>${esc(String(x.date).slice(8, 10) + "." + String(x.date).slice(5, 7))}${x.note ? " · " + esc(x.cat) : ""}</small></div><b class="spp-am">−${m2(x.amount)}</b><button class="x" data-id="${esc(x.id)}" aria-label="Удалить">×</button></div>`).join("") : ""}
+      + ops.slice(0, 60).map(x => `<div class="it spp-it"><span class="sp-oi" style="--c: var(--ser-${S_.hue(x.cat)})">${S_.icon(x.cat)}</span><div class="bd"><b>${esc(x.note || x.cat)}</b><small>${esc(String(x.date).slice(8, 10) + "." + String(x.date).slice(5, 7))}${S_.at(x)}${x.note ? " · " + esc(x.cat) : ""}</small></div><b class="spp-am">−${m2(x.amount)}</b><button class="x" data-id="${esc(x.id)}" aria-label="Удалить">×</button></div>`).join("") : ""}
     ${payHtml()}
   </div>`;
   $$(".spp-per button", box).forEach(x => x.onclick = () => { SPP.per = x.dataset.per; SPP.off = 0; SPP.cat = ""; renderDay(); });

@@ -180,7 +180,8 @@ ok('"format": {"type": "string", "enum": ["yt_banner"' in spec and "text — н�
 
 # страница: режим «Обложка и баннер» (мост — заглушка)
 ui = (ROOT / "data/plugins/photo/ui.html").read_text(encoding="utf-8")
-ok('id="m-banner"' in ui and "Обложка и баннер" in ui and 'id="safe"' in ui, "на странице — режим «Обложка и баннер» и рамка")
+ok('["fmt", PLATFORM]' in ui and "Для площадки" in ui and 'id="safe"' in ui and 'id="fmt-box"' in ui,
+   "на странице — обложка в том же экране («Размер → Для площадки…») и рамка (1.1.54: без вкладок)")
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:
@@ -200,32 +201,19 @@ window.dewiar = { run: async (tool, a) => { CALLS.push([tool, a]);
         br = pw.chromium.launch(); pg = br.new_page(viewport={"width": 1100, "height": 900})
         errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.set_content(ui.replace("<script>", "<script>" + mock + "</script><script>", 1)); pg.wait_for_timeout(300)
-        pg.click("#m-banner"); pg.wait_for_selector("#fmts .fm")
+        pg.click('#ar .chip[data-v="fmt"]'); pg.wait_for_selector("#fmts .fm")
         ok(pg.locator("#fmts .fm").count() == len(B.FORMATS) and "2560×1440" in pg.inner_text("#fmts .fm.on"), "форматы — карточками с размером")
-        ok(not pg.is_hidden("#safe") and "телефоне" in pg.inner_text("#safe"), "рамка «видно на телефоне, компьютере и ТВ» — сразу")
-        ok(pg.inner_text("#go") == "Сделать обложку" and pg.is_hidden("#cnt-box") and not pg.is_hidden("#b-title"), "надпись, без «сколько вариантов»")
-        pg.fill("#b-title", "Готовим с Аней"); pg.fill("#ask", "Уютная кухня утром"); pg.click("#go")
-        pg.wait_for_function("document.querySelector('#go').textContent === 'Новый фон'")
+        ok(pg.inner_text("#go") == "Сделать обложку" and pg.is_hidden("#cnt") and not pg.is_hidden("#b-title"), "надпись, без «сколько вариантов»")
+        pg.fill("#b-title", "Готовим с Аней"); pg.fill("#ask", "Уютная кухня утром"); pg.click("#go"); pg.wait_for_timeout(600)
         call = [c for c in pg.evaluate("CALLS") if c[0] == "photo_banner"]
         ok(call and call[0][1]["fmt"] == "yt_banner" and call[0][1]["title"] == "Готовим с Аней" and not call[0][1].get("bg"), "«Сделать обложку» — новый фон с надписью")
+        ok(not pg.is_hidden("#safe") and "телефоне" in pg.inner_text("#safe"), "на готовой обложке — рамка «видно на телефоне, компьютере и ТВ»")
         pg.fill("#b-title", "Готовим с Машей"); pg.wait_for_timeout(900)
         call = [c for c in pg.evaluate("CALLS") if c[0] == "photo_banner"]
         ok(len(call) == 2 and call[1][1]["bg"] and call[1][1]["replace"] and call[1][1]["title"] == "Готовим с Машей", "надпись меняется сама — тот же фон, тот же файл")
         pg.click('#b-place .chip[data-v="left"]'); pg.wait_for_timeout(900)
         ok([c for c in pg.evaluate("CALLS") if c[0] == "photo_banner"][-1][1]["place"] == "left", "«Слева» — сразу на обложке")
-        pg.click('#fmts .fm[data-f="avatar"]')
-        ok(pg.inner_text("#go") == "Сделать обложку" and "круг" in pg.inner_text("#safe"), "другой формат — новая обложка; аватар — круг")
-        pg.click('#fmts .fm[data-f="yt_banner"]'); pg.wait_for_timeout(200)
-        # 1.1.51: «Художник» — внутри «Рисунков»: режим «Анимация» отдаёт просьбу Лире
-        ok(pg.is_visible("#m-anim"), "стоит «Художник» — есть режим «Анимация»")
-        pg.click("#m-anim"); pg.wait_for_timeout(200)
-        ok(pg.inner_text("#go") == "Сделать анимацию" and pg.is_hidden("#fmt-box") and pg.is_hidden("#cnt-box") and pg.locator("#anim-ex .chip").count() >= 3,
-           "«Анимация»: что оживить, примеры, без форматов и числа вариантов")
-        pg.click("#anim-ex .chip >> nth=0"); pg.click("#go"); pg.wait_for_timeout(200)
-        asks = [c for c in pg.evaluate("CALLS") if c[0] == "ask"]
-        ok(asks and asks[-1][1].startswith("Сделай анимацию: Падает снег"), f"«Сделать анимацию» — просьба Лире в разговор: {asks[-1:]}")
-        pg.click("#m-make"); pg.wait_for_timeout(100)
-        ok(pg.is_visible("#magic") and pg.inner_text("#go") == "Нарисовать", "назад в «Нарисовать» — всё на месте")
+        ok(pg.locator("[id^=m-]").count() == 0, "вкладок «Нарисовать / Обложка / Анимация» нет — один экран (владелец 08.12)")
         out = os.environ.get("DEWIAR_SHOT_DIR")
         if out:
             pg.screenshot(path=str(Path(out) / "banner_page.png"))

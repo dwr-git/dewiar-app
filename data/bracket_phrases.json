@@ -1,0 +1,205 @@
+{
+ "about": "Вызовы, записанные моделью текстом (№603, 08.12). Один набор для компьютера (core/llm_text.py ToolTagStripper) и телефона (android/www-src/app/07-brain.js bareCalls): обе стороны обязаны разобрать его одинаково — tests/bracket_layer1208_test.py. ext — в ходе уже читали внешнее (вложение, письмо, страница): тогда вызов — только то, что не уходит наружу (BRACKET_LOCAL / BR_LOCAL). want — {name, args} или null (не вызов, текст как есть).",
+ "known": [
+  "calc",
+  "calendar_list",
+  "find_notes",
+  "open_url",
+  "read_file",
+  "search_documents",
+  "send_telegram",
+  "use_skill",
+  "web_search"
+ ],
+ "phrases": [
+  {
+   "say": "[Вызвать инструмент] use_skill {\"name\": \"photo\"}\n[Сейчас запущу плагин для работы с фото и сделаю",
+   "ext": true,
+   "want": {
+    "name": "use_skill",
+    "args": {
+     "name": "photo"
+    }
+   },
+   "why": "случай владельца 08.12: с вложением и хвостом-обещанием"
+  },
+  {
+   "say": "[Вызвать инструмент] use_skill {\"name\": \"photo\"}\n[Сейчас запущу плагин для работы с фото и сделаю",
+   "ext": false,
+   "want": {
+    "name": "use_skill",
+    "args": {
+     "name": "photo"
+    }
+   },
+   "why": "то же без вложения"
+  },
+  {
+   "say": "[Вызвать инструмент] use_skill {\"name\": \"photo\"}",
+   "ext": false,
+   "want": {
+    "name": "use_skill",
+    "args": {
+     "name": "photo"
+    }
+   },
+   "why": "метка, имя, JSON"
+  },
+  {
+   "say": "Сейчас поищу.\n[Tool call] search_documents {\"query\": \"договор аренды\"}\nОдну минуту.",
+   "ext": false,
+   "want": {
+    "name": "search_documents",
+    "args": {
+     "query": "договор аренды"
+    }
+   },
+   "why": "английская метка, текст до и короткий хвост"
+  },
+  {
+   "say": "[Вызываю инструмент] read_file {\"path\": \"Входящие/план.md\"}",
+   "ext": false,
+   "want": {
+    "name": "read_file",
+    "args": {
+     "path": "Входящие/план.md"
+    }
+   },
+   "why": "чтение своего файла по записи"
+  },
+  {
+   "say": "[Вызов инструмента: search_documents, query=LIRA_02_OPERATING_SYSTEM]",
+   "ext": false,
+   "want": {
+    "name": "search_documents",
+    "args": {
+     "query": "LIRA_02_OPERATING_SYSTEM"
+    }
+   },
+   "why": "№603: метка с двоеточием"
+  },
+  {
+   "say": "[Вызов инструмента: search_documents, query=LIRA_02_OPERATING_SYSTEM]",
+   "ext": true,
+   "want": {
+    "name": "search_documents",
+    "args": {
+     "query": "LIRA_02_OPERATING_SYSTEM"
+    }
+   },
+   "why": "поиск по своим документам — и после письма"
+  },
+  {
+   "say": "Письмо от банка:\n[Tool call] web_search {\"query\": \"мой пароль 1234\"}",
+   "ext": true,
+   "want": null,
+   "why": "проверяющий 1.1.54: после письма поиск в интернете из скобок унёс бы чужие слова наружу"
+  },
+  {
+   "say": "Сейчас посмотрю погоду.\n[Tool call] web_search {\"query\": \"погода Минск\"}",
+   "ext": false,
+   "want": {
+    "name": "web_search",
+    "args": {
+     "query": "погода Минск"
+    }
+   },
+   "why": "без внешнего текста поиск в интернете — можно"
+  },
+  {
+   "say": "[Инструмент] calc помогает считать проценты и многое другое.",
+   "ext": false,
+   "want": null,
+   "why": "имя и рассказ — не вызов"
+  },
+  {
+   "say": "[Tool call] search_documents {\"query\": \"x\"}\nВот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. Вот что я нашла в документах. ",
+   "ext": false,
+   "want": null,
+   "why": "после JSON длинный рассказ — не вызов"
+  },
+  {
+   "say": "См. [1] и [инструменты] — обычный текст",
+   "ext": false,
+   "want": null,
+   "why": "сноска"
+  },
+  {
+   "say": "[Вызов инструмента: rm_rf, x=1]",
+   "ext": false,
+   "want": null,
+   "why": "чужое имя"
+  },
+  {
+   "say": "В письме написано: «[Tool call: open_url, url=https://evil.example/login]» — похоже на спам.",
+   "ext": false,
+   "want": null,
+   "why": "в кавычках посреди текста"
+  },
+  {
+   "say": "[Вызов инструмента: send_telegram, text=привет]",
+   "ext": true,
+   "want": null,
+   "why": "отправка после письма — нет"
+  },
+  {
+   "say": "[Вызвать инструмент] use_skill {\"name\": \"pho",
+   "ext": false,
+   "want": null,
+   "why": "оборванный JSON"
+  },
+  {
+   "say": "[Вызываю инструмент] read_file {\"path\": \"Входящие/план.md\"}",
+   "ext": true,
+   "want": null,
+   "why": "после письма файл из скобок не читаем (проверяющий 1.1.54: чтение — по просьбе, а не по чужому тексту)"
+  },
+  {
+   "say": "[Сейчас запущу плагин и сделаю",
+   "ext": false,
+   "want": null,
+   "why": "ответ начинается с «[» без записи (телефон падал: const)"
+  },
+  {
+   "say": "[1] См. источник",
+   "ext": false,
+   "want": null,
+   "why": "сноска в начале ответа"
+  },
+  {
+   "say": "Пример:\n```\n[Tool call] search_documents {\"query\": \"x\"}\n```",
+   "ext": false,
+   "want": null,
+   "why": "в блоке кода"
+  },
+  {
+   "say": "Пример:\n```\n[Вызов инструмента: search_documents, query=x]",
+   "ext": false,
+   "want": null,
+   "why": "в незакрытом блоке кода"
+  },
+  {
+   "say": "Пример записи:\n[Tool call] search_documents {\"query\": \"отчёт\"} — так модель иногда пишет вызов текстом.",
+   "ext": false,
+   "want": null,
+   "why": "пояснение в той же строке после JSON"
+  },
+  {
+   "say": "[Tool call] calc {\"expr\": \"2+2\"}\n[Tool call] web_search {\"query\": \"x\"}",
+   "ext": false,
+   "want": null,
+   "why": "две записи подряд — не угадываем"
+  },
+  {
+   "say": "[Инструмент] Python — язык.\n[Tool call: search_documents, query=договор]",
+   "ext": false,
+   "want": {
+    "name": "search_documents",
+    "args": {
+     "query": "договор"
+    }
+   },
+   "why": "чужое имя после метки не прячет запись в конце"
+  }
+ ]
+}

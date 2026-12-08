@@ -35,6 +35,9 @@
     if (SYN_CAFE.test(low) || CAFE_WORDS.test(low)) return "Кафе и рестораны";
     if (SYN_FOOD.test(low)) return "Продукты";
     if (FOOD_WORDS.test(low)) return CAFE_NOTE.test(note || "") ? "Кафе и рестораны" : "Продукты";
+    // своя категория («Такси», «Парикмахер», «Сладости») — внутри общей по тем же словам, что и запись (как show_category;
+    // слова — в moneyparse.js; в студии категорию для показа присылает ядро — x.cat)
+    if (!ORDER.includes(c) && window.DewiarMoney && DewiarMoney.category) { const g = DewiarMoney.category(low, "expense"); if (g && g !== "Другое") return g; }
     return c;
   }
   function key(n) {
@@ -68,5 +71,10 @@
     return `${a.getDate()}${a.getMonth() !== b.getMonth() ? " " + MG[a.getMonth()] : ""} — ${b.getDate()} ${MG[b.getMonth()]}`;
   }
   const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c;
-  window.DewiarSpend = { ICON, ORDER, show, icon, hue, iso, range, title, sub, plural };
+  // время записи (created — секунды, 1.1.54, владелец 08.12: «может быть время траты?») — « · 14:05» или ""
+  const at = (x) => { const s = +(x && x.created) || 0; if (!s) return ""; const d = new Date(s * 1000);
+    return d.getFullYear() > 2000 ? ` · ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}` : ""; };
+  // новые сверху: день, потом когда записали
+  const newest = (a, b) => String(b.date).localeCompare(String(a.date)) || (+b.created || 0) - (+a.created || 0);
+  window.DewiarSpend = { ICON, ORDER, show, icon, hue, iso, range, title, sub, plural, at, newest };
 })();

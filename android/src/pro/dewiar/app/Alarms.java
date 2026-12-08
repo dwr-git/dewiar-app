@@ -28,7 +28,7 @@ public final class Alarms {
         CaptureWidget.refresh(c);           // на значке «Записать» — ближайшее напоминание
     }
 
-    /** item: {id, at (мс), title, kind: reminder|alarm|timer, repeat: ""|daily|weekdays|weekly|d:0123 (дни, пн = 0)} */
+    /** item: {id, at (мс), title, kind: reminder|alarm|timer, repeat: ""|daily|weekdays|weekly|d:0123 (дни, пн = 0)|i:120 (минут)|m:5 (число месяца)} */
     public static synchronized void put(Context c, JSONObject item) throws Exception {
         JSONArray a = list(c), out = new JSONArray();
         for (int i = 0; i < a.length(); i++) if (!a.getJSONObject(i).getString("id").equals(item.getString("id"))) out.put(a.getJSONObject(i));
@@ -151,6 +151,15 @@ public final class Alarms {
         java.util.Calendar k = java.util.Calendar.getInstance();
         k.setTimeInMillis(x.getLong("at"));
         String r = x.optString("repeat");
+        // 1.1.54: «i:120» — каждые 120 минут, «m:5» — каждый месяц 5-го (в коротком месяце — последний день)
+        if (r.matches("i:\\d+")) { k.add(java.util.Calendar.MINUTE, Math.max(1, Integer.parseInt(r.substring(2)))); return k.getTimeInMillis(); }
+        if (r.matches("m:\\d+")) {
+            int want = Integer.parseInt(r.substring(2));
+            k.set(java.util.Calendar.DAY_OF_MONTH, 1);
+            k.add(java.util.Calendar.MONTH, 1);
+            k.set(java.util.Calendar.DAY_OF_MONTH, Math.min(Math.max(1, want), k.getActualMaximum(java.util.Calendar.DAY_OF_MONTH)));
+            return k.getTimeInMillis();
+        }
         String set = r.startsWith("d:") ? r.substring(2) : null;
         if (set != null && !set.matches("[0-6]+")) set = null;
         for (int i = 0; i < 8; i++) {

@@ -36,7 +36,7 @@ m.add("expense", 5, "XYZ", "Другое", "непонятная валюта", 
 sm = m.summary("2026-12-01", "2026-12-31")
 b = sm["by_currency"][0]
 ok(b["currency"] == "BYN" and abs(b["expense"] - 65.9) < 0.001, f"итог — в валюте человека: 1,90 + 20 $ × 3,2 = 65,90: {b['expense']}")
-ok(any(c["name"] == "Связь и сервисы" and abs(c["sum"] - 64) < 0.001 for c in b["expense_cats"]), "категория — тоже пересчитана")
+ok(any(c["name"] == "Дом и связь" and abs(c["sum"] - 64) < 0.001 for c in b["expense_cats"]), "категория — тоже пересчитана (своя «Связь и сервисы» — в общей «Дом и связь», 08.12)")
 ok(b.get("converted") == [{"currency": "USD", "kind": "expense", "sum": 20.0, "in_base": 64.0}] and b.get("approx") is False, f"что пересчитано: {b.get('converted')}")
 ok(abs(sm["days"]["2026-12-02"]["expense"] - 65.9) < 0.001, "по дням — с пересчётом")
 ok([c["currency"] for c in sm["by_currency"]] == ["BYN", "XYZ"], "курса нет — валюта отдельно, как раньше")

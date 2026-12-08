@@ -6,7 +6,7 @@
 
    AnsMap.of(text, q) -> {kind: "model"|"steps"|"points", src, items, title} или null
    AnsMap.full(box, map) -> Promise: схема Mermaid целиком (через DewiarRich — те же цвета и скругления, что в «Чате»)
-   AnsMap.split(text) -> {kind, items, before, after} — список шагов/пунктов в ответе; AnsMap.steps(sp) -> элемент «узлы и линия»
+   AnsMap.split(text, ask) -> {kind, items, before, after} — список шагов/пунктов в ответе; AnsMap.steps(sp) -> элемент «узлы и линия»
    AnsMap.follow(ol, фраза) -> какой шаг звучит (подсвечен); AnsMap.mark(ol, i) — подсветить i-й (-1 — снять)
    Где видно: Пульт — схема целиком на сцене; виджет и телефон — шаги и пункты узлами прямо в ответе (лицо говорит как обычно). */
 (function () {
@@ -25,6 +25,27 @@
   }
   const q = (s) => '"' + String(s).replace(/"/g, "'").replace(/[\[\]{}()<>#;|]/g, " ").replace(/\s+/g, " ").trim() + '"';
 
+  /* Шаги — только последовательность (владелец 08.12: дайджест новостей на Пульте выглядел «последовательностью шагов»).
+     Нумерованный список — шаги, если просили порядок («как…», «по шагам», «инструкция», «что делать») или пункты начинаются
+     с действия («Откройте…», «Нажать…»). Новости, подборки, факты по номерам — просто список, без схемы. */
+  // ВРЕМЕННО (правило 07.12; «Карта» → «Вид ответа — от того, кто его сделал»): вид угадывается по словам вопроса и пунктов.
+  // Слой: ответ несёт свой вид (сводка, новости, инструкция) от того, кто его собрал, — тогда угадывать не нужно.
+  // Шаги — по двум признакам (проверяющий 1.1.54: «любое „как“ и любые слова — бесконечная подгонка»):
+  //  1) пункты сами говорят «делай»: ≥ 60 % начинаются с повелительного глагола («Откройте», «Нажмите», «Open») — шаги при
+  //     любом вопросе; 2) вопрос просит способ: «как» + неопределённая форма («как посмотреть», «как мне настроить»),
+  //     «как работает / устроен / происходит», «по шагам», «инструкция», «how to». Остальное — список: новости, дела,
+  //     «что умеешь» («Ставить напоминания» — не приказ), «как называются», «как тебе».
+  const SEQ_ASK = /(?:^|[^а-яё])(?:как\s+(?:(?:мне|нам|можно|правильно|лучше|быстро|бы|же|теперь|вообще)\s+){0,2}[а-яё]{2,}(?:ть|ться|ти|чь)(?![а-яё])|как\s+(?:работа\w*|устро\w*|происход\w*|проход\w*|действу\w*|функционир\w*|переводя\w*|переводи\w*|делают\w*|делается|начисля\w*|оформля\w*)|каким\s+образом|по\s*шагам|пошагов|шаг\s+за\s+шагом|инструкц|алгоритм|порядок\s+действ|с\s+чего\s+начать)|\b(?:how\s+(?:to|do\s+i|can\s+i|does)|step\s+by\s+step|instructions?)\b/i;
+  const IMP_W = /^[а-яё]{3,}(?:ите|йте|ьте)$/;
+  const EN_ACT = /^(?:open|click|go|install|download|add|select|choose|press|run|set|create|enter|type|check|wait|copy|paste|save|restart|sign|send|tap|turn|connect|remove|delete)$/;
+  function acts(x) {
+    const w = (plain(x).toLowerCase().replace(/^[^—–:]{2,40}\s[—–]\s/, "").match(/[a-zа-яё]+/) || [""])[0];
+    return IMP_W.test(w) || EN_ACT.test(w);
+  }
+  function sequence(items, ask) {
+    return items.filter(acts).length >= Math.ceil(items.length * 0.6) || SEQ_ASK.test(String(ask || ""));
+  }
+
   function of(text, ask) {
     const t = String(text || "");
     const m = t.match(/```\s*mermaid\s*\n([\s\S]*?)```/i);
@@ -41,7 +62,7 @@
       if (cur.length > best.length) best = cur; cur = []; want = 1;
     }
     if (cur.length > best.length) best = cur;
-    if (best.length >= 3 && best.length <= 8) {
+    if (best.length >= 3 && best.length <= 8 && sequence(best, ask)) {
       const items = best.map(x => label(x, 42));
       const src = (items.length <= 5 ? "flowchart LR\n" : "flowchart TD\n") + items.map((x, i) => `  s${i}(${q((i + 1) + ". " + x)})`).join("\n") + "\n"
         + items.slice(1).map((_, i) => `  s${i} --> s${i + 1}`).join("\n");
@@ -61,7 +82,7 @@
 
   /* Список шагов или пунктов внутри ответа -> {before, items, after, kind} или null: виджет рисует его наглядно (узлы и линия)
      вместо строк «1. … 2. …» — текст тот же, только вид (владелец 06.12: «не обязательно в круге… более наглядно»). */
-  function split(text) {
+  function split(text, ask) {
     const lines = String(text || "").split("\n");
     const isStep = (ln, n) => { const m = ln.match(/^\s*(\d{1,2})[.)]\s+(.{2,})$/); return m && +m[1] === n ? m[2] : null; };
     for (let i = 0; i < lines.length; i++) {
@@ -74,7 +95,7 @@
         if (!lines[j].trim() && isStep(lines[j + 1] || "", n) !== null) continue;
         break;
       }
-      if (items.length >= 3 && items.length <= 8)
+      if (items.length >= 3 && items.length <= 8 && sequence(items, ask))
         return { kind: "steps", items, before: lines.slice(0, at).join("\n").trim(), after: lines.slice(j).join("\n").trim() };
       i = j - 1;
     }

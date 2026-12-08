@@ -110,8 +110,8 @@ ok('"photo")' in mcp.split("CLOUD_PLUGINS =")[1].split("\n")[0], "ядро да�
 ui = (ROOT / "data/plugins/photo/ui.html").read_text(encoding="utf-8")
 calls = set(__import__("re").findall(r'run\("(\w+)"', ui))
 ok(calls <= {t["name"] for t in P.TOOLS} and "fetch(" not in ui and "XMLHttpRequest" not in ui, f"страница — только свои действия, без сети: {sorted(calls)}")
-ok(all(x in ui for x in ("Волшебные команды", "Пропорции", "Сколько вариантов", "Кисть", "Готовое", "Переделать фото")),
-   "на странице: команды, пропорции, число, кисть, плёнка, два режима")
+ok(all(x in ui for x in ("Волшебные команды", "Размер", "Сколько вариантов", "Кисть", "Готовое", "Образцы", "Во весь экран")),
+   "на странице (один экран, 08.12): команды, размер, число, кисть, образцы, лента, во весь экран")
 manifest = json.loads((ROOT / "data/plugins/photo/plugin.json").read_text(encoding="utf-8"))
 ok(manifest["ui"]["folder"] == "Рисунки/Фото" and not manifest["words"], "папка плагина — «Рисунки/Фото»; слов нет — в разговоре рисует действие ядра")
 

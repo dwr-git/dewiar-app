@@ -54,21 +54,20 @@ with sync_playwright() as p:
     ok(pg.evaluate("CALLS.some(c => c[0] === 'photo_history')") and pg.locator("#strip .fr").count() == 1, "внизу — готовое (миниатюры), и после повторного входа")
     pg.click("#strip .fr img"); pg.wait_for_timeout(300)
     ok(pg.evaluate("CALLS.some(c => c[0] === 'photo_get')") and pg.is_visible("#pic"), "нажали на миниатюру — большая подгружается по нажатию")
-    ok(pg.inner_text("#go") == "Изменить картинку" and "изменить" in pg.inner_text("#ask-l").lower() and pg.is_hidden("#ar-box")
-       and pg.inner_text("#alt") == "Нарисовать новую", "выбрали готовую — «Изменить картинку», пропорции не предлагаются")
+    ok(pg.inner_text("#go") == "Изменить" and "изменить" in pg.inner_text("#ask-l").lower() and pg.is_hidden("#ar-box")
+       and pg.inner_text("#alt") == "Нарисовать новую", "выбрали готовую — «Изменить», пропорции не предлагаются")
     pg.fill("#ask", "Сделай платье зелёного цвета, нос аккуратнее"); pg.click("#go"); pg.wait_for_timeout(400)
     c = pg.evaluate("CALLS.filter(c => c[0] === 'photo_edit' || c[0] === 'photo_make')")
     ok(c and c[-1][0] == "photo_edit" and c[-1][1]["images"] == [WIDE] and "aspect" not in c[-1][1],
        f"правка выбранной картинки (photo_edit с ней), а не новая 1:1: {[x[0] for x in c]}")
-    ok(pg.inner_text("#go") == "Изменить картинку", "после правки — дальше правим её же («а теперь фон»)")
+    ok(pg.inner_text("#go") == "Изменить", "после правки — дальше правим её же («а теперь фон»)")
     pg.click("#alt"); pg.wait_for_timeout(200)
     ok(pg.inner_text("#go") == "Нарисовать" and pg.is_visible("#ar-box") and pg.is_visible("#empty"), "«Нарисовать новую» — чистый лист и пропорции")
     pg.fill("#ask", "Рыжая лиса в лесу"); pg.click("#go"); pg.wait_for_timeout(400)
     c = pg.evaluate("CALLS.filter(c => c[0] === 'photo_edit' || c[0] === 'photo_make')")
-    ok(c[-1][0] == "photo_make" and pg.inner_text("#go") == "Нарисовать" and pg.inner_text("#alt") == "Изменить эту картинку",
-       "нарисовали новое — «Нарисовать»; под кнопкой — «Изменить эту картинку»")
-    pg.click("#alt"); pg.wait_for_timeout(150)
-    ok(pg.inner_text("#go") == "Изменить картинку", "«Изменить эту картинку» — правим только что нарисованную")
+    # 08.12 (один экран): нарисованное — на холсте, значит, дальше правим его; новая — «Нарисовать новую»
+    ok(c[-1][0] == "photo_make" and pg.inner_text("#go") == "Изменить" and pg.inner_text("#alt") == "Нарисовать новую",
+       "нарисовали новое — оно на холсте, дальше правим его; под кнопкой — «Нарисовать новую»")
     ok(not errs, f"без ошибок на странице: {errs[:2]}")
     br.close()
 print("ИТОГ: " + ("всё прошло" if not fails else f"провалов {len(fails)}"))

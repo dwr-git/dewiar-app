@@ -23,7 +23,7 @@ import money as M  # noqa: E402
 CASES = [("Еда", "Столовая"), ("Еда", "Пирожное Картошка"), ("Кофе", ""), ("Питание", "обед с коллегами"), ("продукты", "хлеб"),
          ("кафе", ""), ("Такси", ""), ("", "что-то"), ("Работа", "сервер"), ("Продукты питания", ""), ("Рестораны", "")]
 py = [M.show_category(c, "expense", n) for c, n in CASES]
-ok(py[:3] == ["Кафе и рестораны", "Продукты", "Кафе и рестораны"] and py[6] == "Такси" and py[7] == "Другое", f"ядро: «Еда» по записи, своя — как есть: {py}")
+ok(py[:3] == ["Кафе и рестораны", "Продукты", "Кафе и рестораны"] and py[6] == "Транспорт" and py[7] == "Другое" and py[8] == "Работа", f"ядро: «Еда» по записи, своя — внутри общей (1.1.54: «Такси» — «Транспорт»), неузнанная — как есть: {py}")
 now = dt.date.today()
 items = [{"id": f"m{i}", "kind": "expense", "amount": a, "currency": "BYN", "category": c, "note": n, "date": (now - dt.timedelta(days=o)).isoformat(), "ts": i}
          for i, (a, c, n, o) in enumerate([(20, "Кофе", "кофе", 0), (7.8, "Еда", "Столовая", 0), (2.24, "Продукты", "Пирожное", 0), (48, "Такси", "Такси", 1),
@@ -31,7 +31,8 @@ items = [{"id": f"m{i}", "kind": "expense", "amount": a, "currency": "BYN", "cat
 with sync_playwright() as p:
     b = p.chromium.launch()
     # общий модуль — те же категории, что ядро
-    pg = b.new_page(); pg.set_content("<script>" + (ROOT / "ui/assets/spend.js").read_text(encoding="utf-8") + "</script>")
+    pg = b.new_page(); pg.set_content("<script>" + (ROOT / "android/assets/www/moneyparse.js").read_text(encoding="utf-8") + "</script><script>"
+                   + (ROOT / "ui/assets/spend.js").read_text(encoding="utf-8") + "</script>")   # как на телефоне: с общим разбором (1.1.54)
     js = pg.evaluate("(cs) => cs.map(([c, n]) => DewiarSpend.show(c, n))", CASES)
     ok(js == py, f"телефон и студия считают категории как ядро: {[(c, a, b_) for (c, _), a, b_ in zip(CASES, py, js) if a != b_]}")
     ok(pg.evaluate("DewiarSpend.icon('Такси').includes('<svg') && DewiarSpend.hue('Продукты') === 1"), "значок по смыслу своей категории, цвет — постоянный")

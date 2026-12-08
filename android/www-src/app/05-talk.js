@@ -488,7 +488,8 @@ function toast(t, ms = 2200) { const el = $("#toast"); el.textContent = t; el.cl
 /* Версия движка страниц (Android System WebView / Chrome): у части планшетов (Huawei без сервисов Google) он старый,
    и новое оформление может выглядеть иначе — в жалобе и пульсе видно, какой. -> " · WebView 99" или "" */
 function webviewVer() { const m = /(?:Chrome|Chromium)\/(\d+)/.exec(navigator.userAgent || ""); return m ? " · WebView " + m[1] : ""; }
-function showYou(t) { const en = !!(window.dwLang && dwLang() !== "ru"); $("#you").textContent = t ? (en ? "“" + t + "”" : "«" + t + "»") : ""; quietCheck(); }   // не по-русски — английские кавычки (0.96)
+let youAt = 0;                                     // когда показан вопрос человека: схема шагов сверяет ответ только со свежим (08.12)
+function showYou(t) { const en = !!(window.dwLang && dwLang() !== "ru"); $("#you").textContent = t ? (en ? "“" + t + "”" : "«" + t + "»") : ""; youAt = t ? Date.now() : 0; quietCheck(); }   // не по-русски — английские кавычки (0.96)
 /* Длинный ответ (список, таблица, план) — в рамке: облик уменьшается, текст слева и мельче; когда ответ готов
    (frameAnswer) — разметка и кнопки «Копировать», «В заметки», «Скачать». Отзыв: длинный ответ налезал на облик и поле
    ввода, а сохранить его было нечем. */
@@ -505,7 +506,7 @@ function showBot(t, cls) {
   // 22.11 (владелец: «маркдаун сырой — видны звёздочки там, где должен быть заголовок»): длинный ответ с разметкой — уже
   // пока идёт, через тот же mdAnswer (он экранирует), а не голым текстом до самого конца
   // схема ответа (владелец 06.12, как в виджете): шаги «1. 2. 3.» и пункты «Термин — пояснение» — узлами с линией (ansmap.js)
-  const sp = long && window.AnsMap ? AnsMap.split(t) : null;
+  const sp = long && window.AnsMap ? AnsMap.split(t, Date.now() - youAt < 3 * 60e3 ? $("#you").textContent : "") : null;   // шаги — только последовательность, вопрос — свежий (08.12)
   if (sp) {
     b.innerHTML = `<div class="ans">${sp.before ? mdAnswer(sp.before) : ""}<div class="am-host"></div>${sp.after ? mdAnswer(sp.after) : ""}</div>`;
     const ol = AnsMap.steps(sp), was = +b.dataset.amN || 0;

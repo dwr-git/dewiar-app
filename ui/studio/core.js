@@ -147,6 +147,15 @@ const brand = new DewiarEntity($("#brand"), { style: "nexus", color: "#8A9BFF", 
 const COLORS = ["#FFB547", "#3DF5C8", "#4FC3FF", "#9BD4FF", "#B78CFF", "#FF7AB6", "#FF6B5A", "#9BE15D", "#F5E663", "#7C8CFF", "#E6EEFF", "#16181D"];   // чёрный (владелец 22.11) — диск облика у него светлый (entities.js dark)
 const STYLE_NAMES = { nexus: "Нейросфера", aura: "Сфера", holobrain: "Голограмма мозга", lattice: "Кристалл", orbital: "Орбиты", tactical: "Радар", rings: "Кольца", strings: "Струны", particles: "Частицы" };
 
+/* Картинка из папки ассистента — на весь экран в самой студии (владелец 08.12: «не увеличивается в полный просмотр кликом»);
+   «В папке» — открыть файл программой компьютера, как раньше. thumb — пока грузится оригинал или если он не дался. */
+function picOpen(path, title, thumb) {
+  const inFolder = path ? () => core.call("ws_open", { path }).catch(e => toast(e.message)) : null;
+  if (!window.DewiarRich || !DewiarRich.picture) { if (inFolder) inFolder(); return; }
+  if (!path) { if (thumb) DewiarRich.picture(thumb, { title }); return; }
+  core.call("ws_image", { path }).then(r => DewiarRich.picture(r.data, { title: title || r.name, open: inFolder, fallback: thumb }))
+    .catch(() => thumb ? DewiarRich.picture(thumb, { title, open: inFolder }) : inFolder());
+}
 function toast(t, ms) { const el = $("#toast"); el.textContent = t; el.classList.add("show"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), ms || 1800); }
 const get = (path) => path.split(".").reduce((o, k) => (o || {})[k], S);
 function patchOf(path, v) { const keys = path.split("."), out = {}; let cur = out; keys.slice(0, -1).forEach(k => cur = cur[k] = {}); cur[keys.at(-1)] = v; return out; }

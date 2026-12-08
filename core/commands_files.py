@@ -137,6 +137,19 @@ class FilesCommands:
                             "page": f.relative_to(d.parent).as_posix(), "preview": prev})
             out.sort(key=lambda x: x.get("at", ""), reverse=True)
             return {"items": out[:int(a.get("limit") or 60)], "folder": str(d)}
+        if cmd == "ws_image":                           # картинка папки ассистента на весь экран в студии (DewiarRich.picture)
+            import base64
+            import mimetypes
+            try:
+                p = self.workspace.safe(a.get("path", ""))
+            except WorkspaceError as e:
+                raise ValueError(str(e)) from e
+            mt = mimetypes.guess_type(p.name)[0] or ""
+            if not mt.startswith("image/") or not p.is_file():
+                raise ValueError("это не картинка")
+            if p.stat().st_size > 25 * 1024 * 1024:
+                raise ValueError("картинка больше 25 МБ — откройте её в папке")
+            return {"data": f"data:{mt};base64," + base64.b64encode(p.read_bytes()).decode("ascii"), "name": p.name}
         if cmd == "ws_open":
             from tools import launch
             import export as X

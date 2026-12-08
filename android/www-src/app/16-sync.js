@@ -170,6 +170,8 @@ function repToDict(rep, at) {
   if (rep === "weekdays") return { kind: "weekly", days: [0, 1, 2, 3, 4], time };
   if (rep === "weekly") return { kind: "weekly", days: [(d.getDay() + 6) % 7], time };
   if (/^d:[0-6]+$/.test(rep)) return { kind: "weekly", days: repDays(rep), time };
+  if (/^i:\d+$/.test(rep)) return { kind: "interval", minutes: +rep.slice(2) };
+  if (/^m:\d+$/.test(rep)) return { kind: "monthly", day: +rep.slice(2), time };
   return null;
 }
 function repFromDict(r) {
@@ -179,7 +181,11 @@ function repFromDict(r) {
   if ((r.kind === "daily" || r.kind === "weekly") && days === "0,1,2,3,4") return "weekdays";
   if (r.kind === "weekly" && (r.days || []).length === 1) return "weekly";
   if ((r.kind === "weekly" || r.kind === "daily") && (r.days || []).length > 1) return repNorm(r.days);   // «пн–чт», «кроме пятницы» (30.10)
-  return "";                                  // раз в месяц, через N минут и т. п. — телефон позвонит один раз, а следующий срок пришлёт компьютер
+  // 1.1.54: «каждые 2 часа» и «каждый месяц 5 числа» — телефон хранит сам («i:120», «m:5»); с окном («с 9 до 18», по дням)
+  // и «с 15 по 19 число» — нет: позвонит один раз, следующий срок пришлёт компьютер
+  if (r.kind === "interval" && +r.minutes >= 1 && !r.from && !(r.days || []).length) return "i:" + Math.floor(+r.minutes);
+  if (r.kind === "monthly" && +r.day >= 1 && +r.day <= 31 && !r.to_day) return "m:" + Math.floor(+r.day);
+  return "";
 }
 /* ---------- душа, конституция, дневник и задачи — с компьютера через синхронизацию (хранятся в файле mind.json) ----------
    Душу персонажа и конституцию можно править и здесь; дневник пишет компьютер ночью — по разговорам и с компьютером, и с
@@ -275,7 +281,8 @@ function syncSnapshot(st) {
     x.note ? { note: x.note } : {}, x.who ? { who: x.who } : {}); });   // note — id заметки с фото и файлами; who — кто ставил
   notes().forEach(x => { out["note:" + x.id] = { title: x.title || "", text: x.text || "", folder: x.folder || "" };
     if (+x.time) Object.defineProperty(out["note:" + x.id], "t", { value: +x.time, enumerable: false }); });   // когда написана: старая копия не перебьёт новую
-  money().forEach(x => { out["money:" + x.id] = { date: x.date, kind: x.kind, amount: +x.amount, currency: x.currency, category: x.category || "", note: x.note || "" }; });
+  money().forEach(x => { out["money:" + x.id] = Object.assign({ date: x.date, kind: x.kind, amount: +x.amount, currency: x.currency, category: x.category || "", note: x.note || "" },
+    x.created ? { created: +x.created } : {}); });
   (S.memory || []).forEach(f => { out["memory:" + factId(f)] = { text: f }; });
   const ks = ((st || syncSt()) || {}).kinds || [];
   if (ks.includes("client") && typeof cliSnap === "function") cliSnap(out);   // «Клиенты»: в канал без шифрования не уходят (syncOne)
@@ -337,7 +344,8 @@ function syncApply(it) {
     fileSave("notes.json", JSON.stringify(n));
   } else if (it.kind === "money") {
     let m = money().filter(x => x.id !== it.id);
-    if (!del && +d.amount > 0) m.push({ id: it.id, date: d.date, kind: d.kind, amount: +d.amount, currency: d.currency, category: d.category || "", note: d.note || "" });
+    if (!del && +d.amount > 0) m.push(Object.assign({ id: it.id, date: d.date, kind: d.kind, amount: +d.amount, currency: d.currency, category: d.category || "", note: d.note || "" },
+      d.created ? { created: +d.created } : {}));
     fileSave("money.json", JSON.stringify(m));
   } else if (it.kind === "client") {
     return typeof cliApply === "function" ? cliApply(it.id, d, del, syncChans().find(x => x.key === syncCurKey)) : false;

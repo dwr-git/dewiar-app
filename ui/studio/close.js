@@ -154,6 +154,10 @@ function clRePick(el, m) {
   setTimeout(() => document.addEventListener("pointerdown", function out(ev) { if (!ev.target.closest(".cl-repick")) { clReClose(); document.removeEventListener("pointerdown", out, true); } }, true), 0);
 }
 /* открыть скачанное: путь — от папки «Близкие» (№1223, 01.12: на Windows путь с «\\» — «Открыть» молчал у видео и файлов) */
+function clOpenPic(path, title, thumb) {
+  const p = String(path || "").replace(/\\/g, "/"), i = p.lastIndexOf("/Близкие/");
+  if (i >= 0) picOpen(p.slice(i + 1), title, thumb); else if (thumb) picOpen("", title, thumb);
+}
 function clOpenFile(path) {
   const p = String(path || "").replace(/\\/g, "/"), i = p.lastIndexOf("/Близкие/");
   if (i >= 0) core.call("ws_open", { path: p.slice(i + 1) }).catch(e => toast(e.message));
@@ -179,7 +183,9 @@ function clMsgs() {
       ph.classList.add("noposter");                                        // кадра нет (нет ffmpeg) — плитка с ▶ и именем
     }); });
   $$("#cl-msgs .cl-f[data-path], #cl-msgs .cl-ph[data-path]").forEach(b => b.onclick = () => {
-    clOpenFile(b.dataset.path);
+    const im = b.querySelector("img");                   // фото — на весь экран в студии; видео и файлы — программой компьютера
+    if (b.classList.contains("cl-ph") && !b.classList.contains("vid")) clOpenPic(b.dataset.path, im && im.alt, im && im.src);
+    else clOpenFile(b.dataset.path);
   });
   if (CL.pick) { clPickWire(); return; }
   $$("#cl-msgs .cl-m").forEach(el => {

@@ -22,7 +22,7 @@ CYR = re.compile(r"[А-Яа-яЁё]")
 GLOBS = ["ui/*.html", "ui/studio/*.js", "ui/assets/*.js", "android/assets/www/*.js", "android/assets/www/*.html"]
 SKIP = {"ui/assets/i18n.data.js", "ui/assets/i18n.tx.js",
         "ui/assets/speechnorm.js", "android/assets/www/exam.js", "ui/assets/tone.js",
-        "ui/assets/holo.js", "android/assets/www/moneyparse.js"}   # русская речь и фразы экзамена — не интерфейс; holo.js — слова для подбора образа (1.0.95); moneyparse.js — слова для разбора трат (1.1.53)
+        "ui/assets/holo.js", "android/assets/www/moneyparse.js", "android/assets/www/whenparse.js"}   # русская речь и фразы экзамена — не интерфейс; holo.js — слова для подбора образа (1.0.95); moneyparse.js — слова для разбора трат (1.1.53)
 REGEX_BEFORE = set("(,=:[!&|?{};+-*%<>~^")
 TEXT = ROOT / "data" / "i18n" / "text" / "en.json"
 _TX = None

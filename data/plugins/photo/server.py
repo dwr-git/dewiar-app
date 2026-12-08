@@ -145,6 +145,8 @@ def item(f, im, meta=None, full=True):
     out = {"path": rel, "name": f.stem, "w": im.width, "h": im.height, "thumb": "data:image/jpeg;base64," + b64(im, side=320, q=80),
            **({"src": "data:image/jpeg;base64," + b64(im, side=1600, q=90)} if full else {}),
            **({"prompt": meta.get("prompt", "")} if meta else {})}
+    if meta and meta.get("op") == "upload":           # своё фото (с компьютера) — в ленте с пометкой «фото»
+        out["uploaded"] = True
     if meta and meta.get("op") == "banner":           # обложка: из плёнки — снова в редактор, с той же надписью и фоном
         out["banner"] = {k: meta.get(k, "") for k in ("fmt", "title", "sub", "font", "place", "bg", "prompt")}
     return out
@@ -249,6 +251,17 @@ def banner(fmt, prompt="", title="", sub="", font="bright", place="center", bg="
     return {"items": [item(f, im, meta)], "bg": bg_rel, "prompt_en": en, "seconds": round(time.time() - t0, 1)}
 
 
+def keep(image, name=""):
+    """Своё фото — в ленту «Рисунков» (08.12, владелец: «загрузил фото с компьютера… хотел бы вернуться к загруженной картинке
+    и повторить эксперимент — и никак»): загруженное, перетащенное, вставленное — сохраняем рядом с работами, с пометкой
+    «загружено»; дальше оно в ленте, как любая картинка, и его можно править снова."""
+    im = img_of(image)
+    nm = re.sub(r"\.[a-z0-9]{2,5}$", "", str(name or "").strip(), flags=re.I) or "Фото"
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return {"items": save([base64.b64encode(buf.getvalue()).decode()], nm, {"op": "upload", "prompt": nm})}
+
+
 def formats():
     B = banner_mod()
     return {"formats": B.formats_public(), "fonts": [{"id": k, "name": v} for k, v in B.FONT_NAMES.items()]}
@@ -296,10 +309,10 @@ def original(path):
 
 
 def remove(path):
-    root = folder().resolve()
+    """Убрать картинку из ленты (и с диска): любую из «Рисунки/Фото» — нарисованную, правку, загруженное фото, обложку."""
     f = (Path(os.environ.get("DEWIAR_WORKSPACE") or Path.home() / "Dewiar") / str(path or "")).resolve()
-    if not f.is_relative_to(root) or f.suffix.lower() != ".png" or not f.is_file():
-        raise ValueError("убрать можно только свои картинки из «Рисунки/Фото»")
+    if not f.is_relative_to(folder().resolve()) or f.suffix.lower() != ".png" or not f.is_file():
+        raise ValueError("убрать можно только свои картинки из «Рисунков»")
     f.unlink()
     f.with_suffix(".json").unlink(missing_ok=True)
     return {"ok": True}
@@ -332,6 +345,8 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
     {"name": "photo_remove", "description": "Убрать картинку из «Рисунки/Фото».", "annotations": {"title": "Убрать"}, "_meta": PAGE,
      "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
+    {"name": "photo_keep", "description": "Своё фото — в ленту «Рисунков».", "annotations": {"title": "Добавить фото"}, "_meta": PAGE,
+     "inputSchema": {"type": "object", "properties": {"image": {"type": "string"}, "name": {"type": "string"}}, "required": ["image"]}},
 ]
 
 
@@ -355,6 +370,8 @@ def run(name, a):
         return original(a.get("path"))
     if name == "photo_remove":
         return remove(a.get("path"))
+    if name == "photo_keep":
+        return keep(a.get("image"), a.get("name") or "")
     raise ValueError("нет такого действия")
 
 

@@ -44,7 +44,7 @@ with sync_playwright() as p:
     op0 = pg.evaluate("getComputedStyle(document.getElementById('sacts')).opacity")
     pg.hover("#stage"); pg.wait_for_timeout(350)
     op1 = pg.evaluate("getComputedStyle(document.getElementById('sacts')).opacity")
-    ok(op0 == "0" and op1 == "1" and pg.is_visible("#s-dl") and pg.is_visible("#s-new"), f"навели на картинку — «Скачать» и «+» ({op0} → {op1})")
+    ok(op0 == "0" and op1 == "1" and pg.is_visible("#s-dl") and pg.is_visible("#s-full"), f"навели на картинку — «Скачать» и «Во весь экран» ({op0} → {op1})")
     pg.click("#s-dl"); pg.wait_for_timeout(300)
     dl = pg.evaluate("DL")
     ok(dl and dl[-1][1] == "Горы.png" and dl[-1][0].startswith("data:image/png") and pg.evaluate("CALLS.some(c => c[0] === 'photo_file')")
@@ -72,17 +72,10 @@ with sync_playwright() as p:
     ok(pg.is_hidden("#cmp"), "«До / после» — спрятать сравнение")
     pg.click("#t-before"); pg.wait_for_timeout(150)
     ok(pg.is_visible("#cmp"), "и снова показать")
-    # «+» — чистый лист: «Нарисовать», без выбранной картинки
-    pg.hover("#stage"); pg.click("#s-new"); pg.wait_for_timeout(200)
+    # «Нарисовать новую» — чистый лист (08.12: один экран; «+» на сцене больше нет — одна кнопка под «Изменить»)
+    pg.click("#alt"); pg.wait_for_timeout(200)
     ok(pg.evaluate("document.getElementById('stage').classList.contains('blank')") and pg.inner_text("#go") == "Нарисовать" and pg.is_hidden("#cmp")
-       and pg.is_hidden("#sacts"), "«+» на сцене — чистый лист, «Нарисовать»")
-    # «Переделать фото»: «+» убирает фото
-    pg.click("#m-edit"); pg.set_input_files("#file", files=[{"name": "me.jpg", "mimeType": "image/jpeg", "buffer": base64.b64decode(A.split(",")[1])}])
-    pg.wait_for_timeout(500)
-    ok(pg.is_visible("#pic") and pg.is_hidden("#s-dl"), "своё фото — без «Скачать» (оно и так у вас)")
-    pg.hover("#stage"); pg.click("#s-new"); pg.wait_for_timeout(200)
-    ok(pg.evaluate("document.querySelectorAll('#refs .ref').length") == 0 and pg.evaluate("document.getElementById('stage').classList.contains('blank')"),
-       "«+» в «Переделать фото» — убрать фото")
+       and pg.is_hidden("#sacts"), "«Нарисовать новую» — чистый лист, «Нарисовать»")
     ok(not errs, f"без ошибок JavaScript: {errs[:2]}")
     br.close()
 # мост студии: только картинки и окно «Сохранить как…»

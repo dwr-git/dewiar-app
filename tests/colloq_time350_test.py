@@ -65,6 +65,8 @@ console.log(JSON.stringify(out));
        "телефон: «в 3», а 3:00 прошло — 15:00 и как поправить; «в 10» — без подсказки")
     f.unlink()
 cmd = (ROOT / "android/www-src/app/11-commands.js").read_text(encoding="utf-8")
-ok("const half = dayHalf(w);" in cmd and "${what}.${half}`" in cmd, "телефон: подсказка — только у напоминаний (будильник — как сказано)")
+# 1.1.54 («Дела» одним слоем): подсказка — из разбора (DewiarWhen: guessed), только в ветке напоминания — будильник выходит раньше
+ok("const half = w.guessed ?" in cmd and "${shown}.${half}`" in cmd and cmd.index('if (w.kind === "alarm")') < cmd.index("const half = w.guessed ?"),
+   "телефон: подсказка — только у напоминаний (будильник — как сказано)")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

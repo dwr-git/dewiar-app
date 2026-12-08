@@ -177,7 +177,8 @@ function grAlbum(box) {
   $$("#cl-gp img[data-thumb]").forEach(im => { const k = im.dataset.thumb;
     (CL.thumbs[k] = CL.thumbs[k] || core.call("close_thumb", { path: k }).then(r => r.data || "").catch(() => "")).then(d => { if (d) im.src = d; }); });
   const open = (path) => clOpenFile(path);
-  $$("#cl-gp [data-path]").forEach(b => b.onclick = () => open(b.dataset.path));
+  $$("#cl-gp [data-path]").forEach(b => b.onclick = () => { const im = b.querySelector("img");
+    if (b.classList.contains("cl-ph")) clOpenPic(b.dataset.path, im && im.alt, im && im.src); else open(b.dataset.path); });
   $$("#cl-gp [data-open]").forEach(b => b.onclick = () => open(b.dataset.open));
   $$("#cl-gp [data-fw]").forEach(b => b.onclick = () => clFwd(h[+b.dataset.fw]));
   $("#gr-ax").onclick = () => { grPanel(""); clHead(); };

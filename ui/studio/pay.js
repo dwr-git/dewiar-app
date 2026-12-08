@@ -127,12 +127,12 @@ function spPeople(d, tot) {
       ${lim ? `<li class="sp-lim${tot > lim ? " over" : ""}"><b>Лимит месяца</b><em>${pyCash(lim, d.cur)}</em><small>${tot > lim ? "больше на " + pyCash(Math.round((tot - lim) * 100) / 100, d.cur) : "осталось " + pyCash(Math.round((lim - tot) * 100) / 100, d.cur)}</small></li>` : ""}</ul></div>`;
 }
 function spOps(list) {
-  const ops = SP.cat ? list.filter(x => (x.cat || x.category || "Другое") === SP.cat) : list;
+  const ops = (SP.cat ? list.filter(x => (x.cat || x.category || "Другое") === SP.cat) : list).slice().sort(DewiarSpend.newest);   // новые сверху (1.1.54)
   if (!ops.length) return "";
   const show = ops.slice(0, 40);
   return `<div class="sp-ops"><p class="sp-k">${SP.cat ? escH(SP.cat) + " · " : ""}${ops.length} ${spPlural(ops.length, "запись", "записи", "записей")}${SP.cat ? ' <button type="button" class="linkbtn" id="sp-all">все категории</button>' : ""}</p>
     <ul>${show.map(x => `<li><span class="sp-oi" style="--c: var(--ser-${spHue(x.cat || x.category)})">${spIcon(x.cat || x.category)}${SP.scope === "fam" ? `<i class="sp-who${x.who ? "" : " me"}" title="${escH(x.name || "")}">${escH((x.name || "Я").slice(0, 1))}</i>` : ""}</span>
-      <span><b>${escH(x.note || x.cat || x.category || "Трата")}</b><small>${pyDay(x.date)}${x.note ? " · " + escH(x.cat || x.category || "") : ""}</small></span>
+      <span><b>${escH(x.note || x.cat || x.category || "Трата")}</b><small>${pyDay(x.date)}${DewiarSpend.at(x)}${x.note ? " · " + escH(x.cat || x.category || "") : ""}</small></span>
       <em>−${pyCash(x.amount, x.currency)}${x.in_base != null ? `<small>≈ ${pyCash(x.in_base, SP.data.cur)}</small>` : ""}</em></li>`).join("")}</ul>
     <button class="linkbtn py-mo-all" type="button" data-goto="calendar" data-ct="money">${ops.length > show.length ? `Ещё ${ops.length - show.length} — все траты и доходы` : "Все траты и доходы, любой период"} →</button></div>`;
 }

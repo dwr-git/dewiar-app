@@ -417,6 +417,17 @@ function moneySayAmt(n, cur) {
   const r = Math.round(+n * 100) / 100;
   return r.toLocaleString("ru-RU", { minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " " + (CUR_SAY[cur] || cur);
 }
+/* Время напоминания из аргументов модели — как tools_remind._when на компьютере (1.1.54, «Дела» — один слой): when разбирает
+   общий разбор (whenparse.js); у when свои день и час — берём их, а из текста — ничего. -> итог DewiarWhen.parse или null */
+function whenArgs(a) {
+  if (!window.DewiarWhen) { const w = parseWhen(a.when); return w && { at: w.at, repeat: repToDict(w.repeat, w.at), kind: "reminder" }; }
+  const text = String(a.text || "").trim(), phrase = String(a.when || "").trim();
+  if (!phrase) return null;
+  const r = DewiarWhen.parse("напомни " + phrase + " " + text), alone = text ? DewiarWhen.parse("напомни " + phrase) : null;
+  if (alone && /\d|через|полчаса|час|утр|вечер|дн[её]м|ночь|полдень|полночь|кажд|будн|выходн/i.test(phrase)
+      && (!r || +alone.at !== +r.at || JSON.stringify(alone.repeat) !== JSON.stringify(r.repeat))) return alone;
+  return r;
+}
 async function runTool(name, a) {
   hUse("pt:" + name);
   TOOL_SAY = "";
@@ -432,7 +443,9 @@ async function runTool(name, a) {
     case "set_reminder": {
       let at = null;
       if (a.in_minutes) at = new Date(Date.now() + a.in_minutes * 60000);
-      else if (a.when && !a.at) { const w = parseWhen(a.when); if (w) { at = w.at; if ((!a.repeat || /^d:/.test(w.repeat)) && w.repeat) a.repeat = w.repeat; } }
+      // 1.1.54: when от модели — тем же разбором и правилом, что на компьютере (tools_remind._when): свои день и час в when —
+      // главное, текст напоминания дня не меняет («завтра в 9» + «встреча — послезавтра в 12» — завтра в 9)
+      else if (a.when && !a.at) { const w = whenArgs(a); if (w) { at = w.at; const rp = repFromDict(w.repeat); if (rp) a.repeat = rp; if (!a.kind && w.kind === "alarm") a.kind = "alarm"; } }
       else if (a.at) { at = new Date(a.at); if (isNaN(at)) { const w = parseWhen(a.at); at = w && w.at; } }
       // «по будням, кроме пятницы» (30.10): модель часто передаёт repeat: weekdays и теряет «кроме» — дни берём из слов человека
       { const said = String(turnAsk || "").split("\n\nВложения:")[0];
@@ -649,7 +662,8 @@ async function runTool(name, a) {
       // №549 / №1314 (04.12: «в среду получил зарплату» — calc узнал среду, а запись легла на сегодня): день — из date, как на компьютере
       const day = moneyDay(a.date); if (day && day.err) return day.err;
       const m = money(); const x = { id: uid("m"), date: day || isoLocal(new Date()).slice(0, 10), kind: a.kind === "income" ? "income" : "expense", amount: +a.amount || 0,
-        currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "" };
+        currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "",
+        created: Math.floor(Date.now() / 1000) };                 // когда записали — время в списке (1.1.54, как created на компьютере)
       if (!x.amount) return "Ошибка: нет суммы."; m.push(x); saveMoney(m);
       try { famShareSpend(x); } catch (e) { plog("warn", "семья: " + e.message); }   // общий бюджет: расход — семье
       { const S_ = window.DewiarSpend, cat = S_ ? S_.show(x.category, x.note) : x.category, d = day && day !== isoLocal(new Date()).slice(0, 10)
