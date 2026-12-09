@@ -1,0 +1,1265 @@
+{
+ "about": "Общий набор фраз «Музыки» (1.1.63, «один слой»): каждую разбирают одинаково core/music.py parse()/control() на компьютере и android/assets/www/musicparse.js на телефоне — tests/music_layer1209_test.py. want: parse — без музыки; active — радио играет или на паузе; asked — только что спросили «какую музыку?»; control — кнопки плеера (play/pause/next/previous); resume — своё радио на паузе продолжить («продолжай» одно — кнопкой не считается: это и «продолжай рассказ»). Что делать с итогом, решает плеер каждой стороны. Жалоба о музыке — новые фразы сюда классом.",
+ "phrases": [
+  {
+   "say": "включи музыку",
+   "want": {
+    "parse": {
+     "op": "ask"
+    },
+    "active": {
+     "op": "ask"
+    },
+    "asked": {
+     "op": "ask"
+    },
+    "control": null,
+    "resume": true
+   }
+  },
+  {
+   "say": "включи радио",
+   "want": {
+    "parse": {
+     "op": "ask"
+    },
+    "active": {
+     "op": "ask"
+    },
+    "asked": {
+     "op": "ask"
+    },
+    "control": null,
+    "resume": true
+   }
+  },
+  {
+   "say": "давай музыку",
+   "want": {
+    "parse": {
+     "op": "ask"
+    },
+    "active": {
+     "op": "ask"
+    },
+    "asked": {
+     "op": "ask"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи мне какую-нибудь музыку",
+   "want": {
+    "parse": {
+     "op": "ask"
+    },
+    "active": {
+     "op": "ask"
+    },
+    "asked": {
+     "op": "ask"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "что-нибудь послушать",
+   "want": {
+    "parse": {
+     "op": "ask"
+    },
+    "active": {
+     "op": "ask"
+    },
+    "asked": {
+     "op": "ask"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "поставь джаз",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "джаз",
+     "strict": true
+    },
+    "active": {
+     "op": "play",
+     "query": "джаз",
+     "strict": true
+    },
+    "asked": {
+     "op": "play",
+     "query": "джаз",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "хочу джаз",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "джаз",
+     "strict": true
+    },
+    "active": {
+     "op": "play",
+     "query": "джаз",
+     "strict": true
+    },
+    "asked": {
+     "op": "play",
+     "query": "джаз",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи что-нибудь спокойное",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "что-нибудь спокойное",
+     "strict": false
+    },
+    "active": {
+     "op": "play",
+     "query": "что-нибудь спокойное",
+     "strict": false
+    },
+    "asked": {
+     "op": "play",
+     "query": "что-нибудь спокойное",
+     "strict": false
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи радио рекорд",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "радио рекорд",
+     "strict": false
+    },
+    "active": {
+     "op": "play",
+     "query": "радио рекорд",
+     "strict": false
+    },
+    "asked": {
+     "op": "play",
+     "query": "радио рекорд",
+     "strict": false
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "музыку для сна",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "для сна",
+     "strict": false
+    },
+    "active": {
+     "op": "play",
+     "query": "для сна",
+     "strict": false
+    },
+    "asked": {
+     "op": "play",
+     "query": "для сна",
+     "strict": false
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "поставь русский рок",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "русский рок",
+     "strict": true
+    },
+    "active": {
+     "op": "play",
+     "query": "русский рок",
+     "strict": true
+    },
+    "asked": {
+     "op": "play",
+     "query": "русский рок",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи Европу плюс",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "европу плюс",
+     "strict": true
+    },
+    "active": {
+     "op": "play",
+     "query": "европу плюс",
+     "strict": true
+    },
+    "asked": {
+     "op": "play",
+     "query": "европу плюс",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи песню Кино группа крови",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "песню кино группа крови",
+     "strict": true
+    },
+    "active": {
+     "op": "play",
+     "query": "песню кино группа крови",
+     "strict": true
+    },
+    "asked": {
+     "op": "play",
+     "query": "песню кино группа крови",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи электронную музыку в Яндекс Музыке",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "электронную музыку",
+     "strict": false,
+     "service": "yandex"
+    },
+    "active": {
+     "op": "play",
+     "query": "электронную музыку",
+     "strict": false,
+     "service": "yandex"
+    },
+    "asked": {
+     "op": "play",
+     "query": "электронную музыку",
+     "strict": false,
+     "service": "yandex"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "поставь джаз через приложение яндекс музыка",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "джаз",
+     "strict": false,
+     "service": "yandex"
+    },
+    "active": {
+     "op": "play",
+     "query": "джаз",
+     "strict": false,
+     "service": "yandex"
+    },
+    "asked": {
+     "op": "play",
+     "query": "джаз",
+     "strict": false,
+     "service": "yandex"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "открой Яндекс Музыку",
+   "want": {
+    "parse": {
+     "op": "app",
+     "service": "yandex"
+    },
+    "active": {
+     "op": "app",
+     "service": "yandex"
+    },
+    "asked": {
+     "op": "app",
+     "service": "yandex"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "запусти приложение яндекс музыка",
+   "want": {
+    "parse": {
+     "op": "app",
+     "service": "yandex"
+    },
+    "active": {
+     "op": "app",
+     "service": "yandex"
+    },
+    "asked": {
+     "op": "app",
+     "service": "yandex"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "можно это как-то поправить",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "давай проверим",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "хочу узнать курс доллара",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "давай заполним расписание",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "можно джаз",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "джаз",
+     "strict": true
+    },
+    "active": {
+     "op": "play",
+     "query": "джаз",
+     "strict": true
+    },
+    "asked": {
+     "op": "play",
+     "query": "джаз",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "давай рок",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "рок",
+     "strict": true
+    },
+    "active": {
+     "op": "play",
+     "query": "рок",
+     "strict": true
+    },
+    "asked": {
+     "op": "play",
+     "query": "рок",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "выключи музыку",
+   "want": {
+    "parse": {
+     "op": "stop"
+    },
+    "active": {
+     "op": "stop"
+    },
+    "asked": {
+     "op": "stop"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "выключи, пожалуйста, радио",
+   "want": {
+    "parse": {
+     "op": "stop"
+    },
+    "active": {
+     "op": "stop"
+    },
+    "asked": {
+     "op": "stop"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "хватит музыки",
+   "want": {
+    "parse": {
+     "op": "stop"
+    },
+    "active": {
+     "op": "stop"
+    },
+    "asked": {
+     "op": "stop"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "останови радио",
+   "want": {
+    "parse": {
+     "op": "stop"
+    },
+    "active": {
+     "op": "stop"
+    },
+    "asked": {
+     "op": "stop"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "выруби музыку",
+   "want": {
+    "parse": {
+     "op": "stop"
+    },
+    "active": {
+     "op": "stop"
+    },
+    "asked": {
+     "op": "stop"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "ну выключи уже музыку",
+   "want": {
+    "parse": {
+     "op": "stop"
+    },
+    "active": {
+     "op": "stop"
+    },
+    "asked": {
+     "op": "stop"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "дальше",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "дальше",
+     "strict": true
+    },
+    "control": "next",
+    "resume": false
+   }
+  },
+  {
+   "say": "следующая станция",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "следующая станция",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "другую",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "другую",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "другое радио поставь",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "другое радио поставь",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "не нравится",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "не нравится",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "пропусти трек",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "пропусти трек",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "смени радиостанцию",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "смени радиостанцию",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "следующая композиция",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "следующая композиция",
+     "strict": true
+    },
+    "control": "next",
+    "resume": false
+   }
+  },
+  {
+   "say": "а давай другую",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "а давай другую",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "некст",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "некст",
+     "strict": true
+    },
+    "control": "next",
+    "resume": false
+   }
+  },
+  {
+   "say": "назад",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "prev"
+    },
+    "asked": {
+     "op": "play",
+     "query": "назад",
+     "strict": true
+    },
+    "control": "previous",
+    "resume": false
+   }
+  },
+  {
+   "say": "предыдущая",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "prev"
+    },
+    "asked": {
+     "op": "play",
+     "query": "предыдущая",
+     "strict": true
+    },
+    "control": "previous",
+    "resume": false
+   }
+  },
+  {
+   "say": "верни прошлую станцию",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "prev"
+    },
+    "asked": {
+     "op": "play",
+     "query": "верни прошлую станцию",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "прошлая песня",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "prev"
+    },
+    "asked": {
+     "op": "play",
+     "query": "прошлая песня",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "обратно",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "prev"
+    },
+    "asked": {
+     "op": "play",
+     "query": "обратно",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "играй",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "играй",
+     "strict": true
+    },
+    "control": "play",
+    "resume": true
+   }
+  },
+  {
+   "say": "пауза",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "пауза",
+     "strict": true
+    },
+    "control": "pause",
+    "resume": false
+   }
+  },
+  {
+   "say": "поставь на паузу",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": "pause",
+    "resume": false
+   }
+  },
+  {
+   "say": "приостанови",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "приостанови",
+     "strict": true
+    },
+    "control": "pause",
+    "resume": false
+   }
+  },
+  {
+   "say": "нажми play",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "нажми play",
+     "strict": true
+    },
+    "control": "play",
+    "resume": false
+   }
+  },
+  {
+   "say": "нажми на кнопку паузу",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "нажми на кнопку паузу",
+     "strict": true
+    },
+    "control": "pause",
+    "resume": false
+   }
+  },
+  {
+   "say": "сними с паузы",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "сними с паузы",
+     "strict": true
+    },
+    "control": "play",
+    "resume": true
+   }
+  },
+  {
+   "say": "продолжи",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "продолжи",
+     "strict": true
+    },
+    "control": null,
+    "resume": true
+   }
+  },
+  {
+   "say": "продолжай",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "продолжай",
+     "strict": true
+    },
+    "control": null,
+    "resume": true
+   }
+  },
+  {
+   "say": "продолжи музыку",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "продолжи музыку",
+     "strict": true
+    },
+    "control": "play",
+    "resume": true
+   }
+  },
+  {
+   "say": "включи обратно",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "prev"
+    },
+    "asked": null,
+    "control": null,
+    "resume": true
+   }
+  },
+  {
+   "say": "верни музыку",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "верни музыку",
+     "strict": true
+    },
+    "control": null,
+    "resume": true
+   }
+  },
+  {
+   "say": "дальше играй",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "дальше играй",
+     "strict": true
+    },
+    "control": null,
+    "resume": true
+   }
+  },
+  {
+   "say": "следующий трек",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "следующий трек",
+     "strict": true
+    },
+    "control": "next",
+    "resume": false
+   }
+  },
+  {
+   "say": "другую песню",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "другую песню",
+     "strict": true
+    },
+    "control": "next",
+    "resume": false
+   }
+  },
+  {
+   "say": "предыдущий трек",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "prev"
+    },
+    "asked": {
+     "op": "play",
+     "query": "предыдущий трек",
+     "strict": true
+    },
+    "control": "previous",
+    "resume": false
+   }
+  },
+  {
+   "say": "назад трек",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "prev"
+    },
+    "asked": {
+     "op": "play",
+     "query": "назад трек",
+     "strict": true
+    },
+    "control": "previous",
+    "resume": false
+   }
+  },
+  {
+   "say": "любую",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "*",
+     "strict": false
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "на твой вкус",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "*",
+     "strict": false
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "без разницы",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "*",
+     "strict": false
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "джаз",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "джаз",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "что-нибудь бодрое",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "что-нибудь бодрое",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "спасибо",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "спасибо",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "какая погода",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "какая погода",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "музыку погромче",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "погромче",
+     "strict": false
+    },
+    "active": {
+     "op": "play",
+     "query": "погромче",
+     "strict": false
+    },
+    "asked": {
+     "op": "play",
+     "query": "погромче",
+     "strict": false
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "Включи, пожалуйста, радио!",
+   "want": {
+    "parse": {
+     "op": "ask"
+    },
+    "active": {
+     "op": "ask"
+    },
+    "asked": {
+     "op": "ask"
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "Продолжай, пожалуйста!",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "продолжай пожалуйста",
+     "strict": true
+    },
+    "control": null,
+    "resume": true
+   }
+  },
+  {
+   "say": "продолжай рассказ",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "продолжай рассказ",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "нет, не то",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "next"
+    },
+    "asked": {
+     "op": "play",
+     "query": "нет не то",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "вернись назад",
+   "want": {
+    "parse": null,
+    "active": {
+     "op": "prev"
+    },
+    "asked": {
+     "op": "play",
+     "query": "вернись назад",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "давай Рекорд",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи снова радио",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "снова радио",
+     "strict": false
+    },
+    "active": {
+     "op": "play",
+     "query": "снова радио",
+     "strict": false
+    },
+    "asked": {
+     "op": "play",
+     "query": "снова радио",
+     "strict": false
+    },
+    "control": null,
+    "resume": true
+   }
+  },
+  {
+   "say": "play",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "play",
+     "strict": true
+    },
+    "control": "play",
+    "resume": true
+   }
+  },
+  {
+   "say": "снова играй",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "снова играй",
+     "strict": true
+    },
+    "control": null,
+    "resume": true
+   }
+  }
+ ]
+}

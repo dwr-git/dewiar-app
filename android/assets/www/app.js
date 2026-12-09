@@ -4786,16 +4786,18 @@ async function quick(text) {
   return null;
 }
 
-/* радио голосом без модели: «включи радио», «поставь джаз», «Европа Плюс», «дальше», «пауза», «продолжи», «выключи радио» */
-const R_VERBS = "(?:включи(?:те)?|поставь(?:те)?|запусти(?:те)?|вруби|врубай|давай|хочу|сыграй|играй|поиграй)";
-/* идея №170: «следующий трек», «предыдущая песня», «пауза» — плееру другого приложения, когда наше радио не играет, а в
-   телефоне звучит музыка (или прямо сказали «трек», «песню»). В браузере другими приложениями не управляем. */
-const MEDIA_NEXT_RX = /^(?:(?:а|ну|давай|включи|поставь)\s+)*(?:следующ[а-яё]*|дальше|переключи|пропусти|смени|некст)(?:\s+(?:трек[а-яё]*|песн[а-яё]*|композици[а-яё]*))?(?:\s+пожалуйста)?$/;
-const MEDIA_PREV_RX = /^(?:(?:а|ну|давай|верни|включи|поставь)\s+)*(?:предыдущ[а-яё]*|прошл[а-яё]*|назад)(?:\s+(?:трек[а-яё]*|песн[а-яё]*|композици[а-яё]*))?(?:\s+пожалуйста)?$/;
+/* радио голосом без модели: «включи радио», «поставь джаз», «Европа Плюс», «дальше», «пауза», «продолжи», «выключи радио».
+   Что сказано — общий разбор с компьютером (musicparse.js = core/music.py parse/control, 1.1.63); что делать — здесь:
+   своё радио, а если оно молчит, а в телефоне звучит музыка, — кнопки плеера другого приложения (идея №170). */
+const RADIO_HUSH = /^(?:стоп|хватит|тихо|замолчи)$/;    // пока играет своё радио — это «пауза» ему (а не просьба замолчать Лире)
 function mediaQuick(t) {
   if (D.web || radio.on()) return null;
-  const track = /трек|песн|композици/.test(t), act = MEDIA_NEXT_RX.test(t) ? "next" : MEDIA_PREV_RX.test(t) ? "prev"
-    : /^(?:стоп|пауза|паузу|поставь на паузу|останови музыку|выключи музыку)$/.test(t) ? "pause" : "";
+  // чужому плееру — только кнопки (control) и «выключи музыку»; «не то», «другое», «обратно» — слова разговора, а «радио,
+  // станция, волна» — про своё радио (ревью 1.1.63)
+  if (/радио|станци|волн/.test(t)) return null;
+  const c = DewiarMusic.control(t), p = DewiarMusic.parse(t);
+  const act = c === "next" ? "next" : c === "previous" ? "prev" : c === "pause" || (p && p.op === "stop") || t === "стоп" ? "pause" : "";
+  const track = /трек|песн|композици/.test(t);
   if (!act || !(track || devMusicActive()) || (act === "pause" && !devMusicActive())) return null;
   const r = devMedia(act); if (!r.sent) return null;
   return { say: act === "next" ? "Следующий трек." : act === "prev" ? "Предыдущий трек." : "Пауза.", silent: true };
@@ -4803,26 +4805,22 @@ function mediaQuick(t) {
 async function radioQuick(t) {
   { const m = mediaQuick(t); if (m) return m; }
   const said = (r) => r.superseded ? { say: "", silent: true } : r.ok ? { say: `Играет «${r.station.name}».`, silent: false } : { say: r.text.replace(/^Ошибка: /, "").replace(/ Похоже на сеть.*$| Предложи.*$| Скажи пользователю.*$/, "") };
-  if (radio.on() && /^(стоп|хватит|пауза|паузу|поставь на паузу|тихо|замолчи|приостанови)$/.test(t)) { radio.pause(); return { say: "Пауза.", silent: true }; }
+  const c = DewiarMusic.control(t);
+  if (radio.on() && (c === "pause" || RADIO_HUSH.test(t))) { radio.pause(); return { say: "Пауза.", silent: true }; }
   // «дальше», «другое радио поставь», «смени станцию» — и пока играет, и сразу после станции, которая не заиграла
-  if ((radio.on() || radio.recent()) && /^(?:(?:а|ну|нет|не|давай|включи|поставь|еще|ещё)\s+)*(?:дальше|следующ[а-яё]*|другую|другое|друго[йе]|переключи(?:сь)?|смени|поменяй|не нравится|некст)(?:\s+(?:станци[а-яё]*|радио|радиостанци[а-яё]*|волн[а-яё]*|музык[а-яё]*))?(?:\s+(?:поставь|включи|давай))?(?:\s+пожалуйста)?$/.test(t.replace(/,/g, "")))
-    return said(await radio.next());
-  // идея №170: «предыдущая», «назад», «верни прошлую станцию»
-  if ((radio.on() || radio.recent()) && /^(?:(?:а|ну|давай|верни|включи|поставь)\s+)*(?:предыдущ[а-яё]*|прошл[а-яё]*|прежн[а-яё]*|назад|обратно)(?:\s+(?:станци[а-яё]*|радио|радиостанци[а-яё]*|волн[а-яё]*))?(?:\s+пожалуйста)?$/.test(t))
-    return said(await radio.prev());
-  if (radio.state().state === "paused" && /^(продолжи|продолжай|играй|сними с паузы|включи обратно|верни( радио| музыку)?|дальше играй|play|плей)$/.test(t)) {
-    radio.resume(); return { say: "Продолжаю.", silent: true };
-  }
-  if (/^(?:выключи|останови|убери|отключи|заглуши|хватит)\s+(?:музык[уи]|радио|музычк[уи])$/.test(t)) {
+  // на паузе — сначала «продолжить» (как компьютер: answer_rules.RESUME_RX раньше музыки), потом «дальше / назад»
+  if (radio.state().state === "paused" && (c === "play" || DewiarMusic.resume(t))) { radio.resume(); return { say: "Продолжаю.", silent: true }; }
+  const live = radio.on() || radio.recent(), p = DewiarMusic.parse(t, live);
+  if (live && p && p.op === "next") return said(await radio.next());
+  if (live && p && p.op === "prev") return said(await radio.prev());           // идея №170: «предыдущая», «назад»
+  if (!p) return null;
+  if (p.op === "stop") {
     if (!radio.on()) return { say: "Радио и так не играет." }; radio.stop(); return { say: persona().gender === "female" ? "Выключила радио." : "Выключил радио.", silent: true };
   }
-  if (new RegExp(`^(?:${R_VERBS}\\s+)?(?:мне\\s+)?(?:какую-нибудь\\s+|какую-то\\s+|немного\\s+)?(?:музыку|музычку|радио|что-нибудь\\s+послушать)(?:\\s+пожалуйста)?$`).test(t))
-    return said(await radio.play(""));
-  let m = t.match(new RegExp(`^${R_VERBS}\\s+(.+)$`)) || t.match(/^(?:музыку|радио)\s+(.+)$/);
-  if (m && !/яндекс|ютуб|youtube|spotify|спотифай|вк музык/.test(m[1])) {
-    const rest = m[1].replace(/\s+пожалуйста$/, "");
-    const exact = radio.list().some(x => [x.name.toLowerCase().replace(/ё/g, "е"), ...x.aliases].includes(rest.replace(/^радио\s+/, "").replace(/^станцию\s+/, "")) ||
-      [x.name.toLowerCase().replace(/ё/g, "е"), ...x.aliases].includes(rest));
+  if (p.op === "ask") return said(await radio.play(""));          // телефон не спрашивает «какую?» — сразу своё радио
+  if (p.op === "play" && !p.service && !/яндекс|ютуб|youtube|spotify|спотифай|вк музык/.test(p.query)) {
+    const rest = p.query.replace(/\s+пожалуйста$/, ""), nm = (x) => [x.name.toLowerCase().replace(/ё/g, "е"), ...x.aliases];
+    const exact = radio.list().some(x => nm(x).includes(rest.replace(/^радио\s+/, "").replace(/^станцию\s+/, "")) || nm(x).includes(rest));
     if (exact || (/радио|музык|музычк|станци|волн/.test(rest) && radio.match(rest).length)) return said(await radio.play(rest));
   }
   return null;
