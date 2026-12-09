@@ -505,7 +505,8 @@ class VerifyMixin:
                     continue
             except (OSError, ValueError):
                 pass
-            miss.append(cands[0])
+            whole = re.split(r"[«\"`“„]", cands[-1])[-1].strip(" '’\"«»“”„`")
+            miss.append(whole if 0 < len(whole) <= 80 and whole != cands[-1] else cands[0])
         return miss
 
     def _finish_gates(self, t, summary):
@@ -535,7 +536,7 @@ class VerifyMixin:
         why = {"loop": "задача несколько раз повторила одно и то же действие с тем же результатом",
                "idle": "модель перестала выполнять действия — несколько раз подряд отвечала только текстом",
                "badcall": "модель пишет действия в виде, который Dewiar не смог разобрать",
-               "budget": "у части кончился бюджет шагов или токенов"}.get(
+               "budget": "часть задачи дошла до своего предела шагов (это предел длины работы, не деньги — баланс тут ни при чём)"}.get(
             t.data.get("force_why") or "", "задача повторяла одно и то же или перестала действовать")
         did = {}
         for k, n in (self._q(t).get("tools") or {}).items():

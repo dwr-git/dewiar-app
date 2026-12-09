@@ -40,8 +40,9 @@ late = rs[-1]["messages"]
 lj = json.dumps(late, ensure_ascii=False)
 ok("[убрано из памяти: результат run_python" in lj, "старые результаты run_python заменены заглушкой")
 ok("очень важно очень важно" in lj, "ответ человека (ask_user) не убирается")
-ok("абзац текста. абзац текста. абзац" not in lj and "[убрано из памяти: 4200 знаков — в файле outputs/большой.md]" in lj,
-   "содержимое write_file в старом вызове — короткой пометкой с путём")
+import re  # noqa: E402
+ok("абзац текста. абзац текста. абзац" not in lj and re.search(r"\[убрано из памяти: 4200 знаков · #[0-9a-f]{8} — в файле outputs/большой\.md\]", lj),
+   "содержимое write_file в старом вызове — короткой пометкой с ключом и путём (№1394: программа вернёт текст по ключу)")
 tail = [m for m in late if m["role"] == "tool"][-3:]
 ok(all("[убрано" not in m["content"] for m in tail), "свежие результаты на месте")
 ok("🧹" in (t.dir / "журнал.md").read_text(encoding="utf-8"), "чистка отмечена в журнале")

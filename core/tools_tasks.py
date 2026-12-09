@@ -38,13 +38,23 @@ def guess_folders(goal, home=None, limit=4000):
     Весь диск и домашняя папка целиком — никогда. -> [полные пути]."""
     out = []
     text = str(goal or "")
-    for m in re.finditer(r"(?:(?<![\w:/.])[A-Za-z]:\\|(?<![\w:/.])/(?=\w)|~/)[^\s«»\"'<>|*?]+", text):
-        fp = Path(m.group(0).rstrip(".,;:)»")).expanduser()
-        try:
-            if fp.is_dir() and fp.resolve() != Path(fp.resolve().anchor) and fp.resolve() != Path.home().resolve():
-                out.append(str(fp.resolve()))
-        except OSError:
-            continue
+    # №1394 (09.12): «в папке E:\\№ 4 Галатея\\Договора 2026\\48 Дальторг» — путь с пробелами обрывался на «E:\\№», задача
+    # не получала папку и «Переместить в E:\\…» стояло «заблокировано песочницей». Путь — до конца строки или кавычки, а
+    # дальше самая длинная его часть по словам, которая есть на диске
+    starts = [m.start() for m in re.finditer(r"(?:(?<![\w:/.])[A-Za-z]:\\|(?<![\w:/.])/(?=\w)|~/)", text)]
+    for j, st in enumerate(starts):
+        # путь — до следующего начала пути, конца строки или кавычки (ревью 1.1.59: «сравни /data/a и /data/b» — обе)
+        span = re.split(r"[\n«»\"'<>|*?]", text[st:starts[j + 1] if j + 1 < len(starts) else len(text)])[0]
+        words = span.split(" ")[:16]
+        for k in range(len(words), 0, -1):
+            fp = Path(" ".join(words[:k]).rstrip(" .,;:)»").rstrip("\\/") or "/").expanduser()
+            try:
+                if fp.is_dir():
+                    if fp.resolve() != Path(fp.resolve().anchor) and fp.resolve() != Path.home().resolve() and str(fp.resolve()) not in out:
+                        out.append(str(fp.resolve()))
+                    break
+            except OSError:
+                continue
     names = {n.strip() for n in re.findall(r"папк\w*\s+[«\"'„“]([^»\"'“”]{2,60})[»\"'“”]", text, re.I)}
     if names:
         home = Path(home or Path.home())

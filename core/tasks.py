@@ -516,7 +516,7 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
 
 
     # №516 (04.11): апостроф в имени («…You Don't.md») обрывал имя — проверка искала «t.md» и трижды отклоняла верный итог
-    PROMISE_RX = re.compile(r"([\wА-Яа-яЁё][\wА-Яа-яЁё .()\-'’]{0,80}\.(?:html?|xlsx|xls|csv|pdf|docx|pptx|png|jpe?g|webp|gif|svg|mp3|wav|ogg|mp4|webm|zip|md|py|js))\b", re.I)
+    PROMISE_RX = re.compile(r"([\wА-Яа-яЁё][\wА-Яа-яЁё .()\-'’№#]{0,80}\.(?:html?|xlsx|xls|csv|pdf|docx|pptx|png|jpe?g|webp|gif|svg|mp3|wav|ogg|mp4|webm|zip|md|py|js))\b", re.I)
 
 
     GATE_MAX = 3                     # итог отклонён столько раз — задача честно останавливается «не выполнено»
@@ -710,7 +710,7 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
                     over = (int(lim.get("steps") or 0) and used >= int(lim["steps"])) or (int(lim.get("tokens") or 0) and tok >= int(lim["tokens"]))
                     if over and "budget_warned" not in t.data:
                         t.data["budget_warned"] = used
-                        t.journal(f"💰 Бюджет части исчерпан (шагов {used}, токенов ≈{tok // 1000} тыс.) — прошу подвести итог.")
+                        t.journal(f"⏱ Часть дошла до своего предела шагов (шагов {used}, токенов ≈{tok // 1000} тыс.; это не деньги) — прошу подвести итог.")
                         self._add_user(msgs, "БЮДЖЕТ ЧАСТИ ИСЧЕРПАН (шаги или токены). Новую работу не начинай: прямо сейчас вызови "
                                              "finish — что сделано, чего не успела, пути к файлам в outputs/.")
                     elif over and used >= int(t.data["budget_warned"]) + 3:

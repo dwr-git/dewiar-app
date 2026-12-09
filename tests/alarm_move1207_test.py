@@ -25,11 +25,13 @@ import acts_alarm as AA  # noqa: E402
 import tools_remind as TR  # noqa: E402
 S = AA.AlarmMixin._snooze_at
 now = datetime.now()
+# ночью, до 4 утра, «завтра» — наступающее утро (№1253): ожидания считаем от «логических суток»
+day0 = now - timedelta(hours=4)
 t = S("завтра в 9:00")
-ok(t and t.date() == (now + timedelta(days=1)).date() and (t.hour, t.minute) == (9, 0), f"«завтра в 9:00» — завтра в 9: {t}")
+ok(t and t.date() == (day0 + timedelta(days=1)).date() and (t.hour, t.minute) == (9, 0), f"«завтра в 9:00» — завтра в 9: {t}")
 t = S("в пятницу в 18:00")
 ok(t and t.weekday() == 4 and t.hour == 18, f"«в пятницу в 18:00»: {t}")
-ok(S("перенеси на послезавтра утром") and S("перенеси на послезавтра утром").date() == (now + timedelta(days=2)).date(), "«перенеси на послезавтра утром»")
+ok(S("перенеси на послезавтра утром") and S("перенеси на послезавтра утром").date() == (day0 + timedelta(days=2)).date(), "«перенеси на послезавтра утром»")
 ok(S("") is None and S("абракадабра") is None and S("каждый день в 9") is None, "непонятное и повтор — не перенос")
 import types  # noqa: E402
 fake = types.SimpleNamespace(reminders=None)
@@ -69,14 +71,14 @@ e.reminders.items = [i for i in e.reminders.items if i["id"] != x["id"]]        
 e.ring(dict(x))
 r = e._reminder_cmd("alarm_snooze", {"id": x["id"], "when": "завтра в 10:00"})
 it = [i for i in e.reminders.items if i["id"] == x["id"]]
-ok(r and r.get("snooze_id") == x["id"] and len(e.reminders.items) == 1 and it and it[0]["at"].startswith((now + timedelta(days=1)).strftime("%Y-%m-%dT10:00")),
+ok(r and r.get("snooze_id") == x["id"] and len(e.reminders.items) == 1 and it and it[0]["at"].startswith((day0 + timedelta(days=1)).strftime("%Y-%m-%dT10:00")),
    f"окно «Завтра»/«Другое…» — то же напоминание переехало на завтра в 10:00: {r} {[i['at'] for i in e.reminders.items]}")
 e.ring(dict(it[0]))
 r = e._reminder_cmd("alarm_snooze", {"id": x["id"], "minutes": 30})
 ok(r and len(e.reminders.items) == 1, "минуты — как раньше, без копий")
 e.ring(dict(e.reminders.items[0]))
-ok(e._alarm_voice("перенеси на завтра в 9") and e.said and "завтра" in e.said[-1] and e.alarm is None
-   and e.reminders.items[0]["at"].startswith((now + timedelta(days=1)).strftime("%Y-%m-%dT09:00")),
+ok(e._alarm_voice("перенеси на завтра в 9") and e.said and ("завтра" in e.said[-1] or (now.hour < 4 and "утром" in e.said[-1])) and e.alarm is None
+   and e.reminders.items[0]["at"].startswith((day0 + timedelta(days=1)).strftime("%Y-%m-%dT09:00")),
    f"голосом «перенеси на завтра в 9» — на завтра в 9, а не на 10 минут: {e.said[-1:]} {[i['at'] for i in e.reminders.items]}")
 
 # окно-будильник

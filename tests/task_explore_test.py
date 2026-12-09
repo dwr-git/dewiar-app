@@ -169,14 +169,14 @@ ok(wait_for(lambda: t.status in ("done", "failed") and not t.thread.is_alive(), 
 kid = next((c for c in tm.tasks.values() if c.data.get("parent") == t.id), None)
 ok(kid is not None and kid.data.get("search_url") == t.data.get("search_url") and kid.data.get("brief", {}).get("output") == "outputs/погода.md: таблица",
    "часть получила тот же поиск задачи и поручение")
-ok(kid is not None and kid.data.get("limits", {}).get("steps") == 4 and kid.status == "failed" and "бюджет" in (kid.error or ""),
+ok(kid is not None and kid.data.get("limits", {}).get("steps") == 4 and kid.status == "failed" and "предел" in (kid.error or ""),
    f"бюджет шагов части: итог с тем, что есть ({kid and kid.status}, {kid and kid.error})")
 ok(kid is not None and kid.steps <= 4 + 3 + 1, f"часть не ушла дальше бюджета ({kid and kid.steps} шагов)")
 ksys = [r for r in mock.of("Бесконечная часть")][0]["system"]
 ok("Формат результата: outputs/погода.md: таблица" in ksys and "Границы: не больше 3 источников" in ksys and "Источники: поиск задачи" in ksys,
    "поручение части — по форме: цель, формат, источники, границы")
 wr = tool_results(mock.of("Части с бюджетом")[2])
-ok(wr and "Бесконечная часть" in wr[-1] and "бюджет" in wr[-1], f"главная задача знает, почему часть не доделала: {wr[-1][:200] if wr else ''}")
+ok(wr and "Бесконечная часть" in wr[-1] and "предел" in wr[-1], f"главная задача знает, почему часть не доделала: {wr[-1][:200] if wr else ''}")
 hp = [h for h in tm.helpers(t) if h["kind"] == "part"]
 ok(hp and hp[0]["limit"] == 4 and hp[0]["what"] == "outputs/погода.md: таблица", f"часть — в «Помощниках» студии: {hp[:1]}")
 tm.delete(t.id)

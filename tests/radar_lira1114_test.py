@@ -44,6 +44,15 @@ r.st.save("brief", {"headline": "ИИ уходит в критическую и�
 h = r.highlights()
 ok([x["title"][:3] for x in h["items"]] == ["FAA", "Май"], f"главное брифа — первым, затем сильнейшее; «Не то» и слабое — нет: {h['items']}")
 ok(h["items"][0]["why"] == "первое такое внедрение в стране" and h["items"][0]["url"] == "https://x/2", "с объяснением и ссылкой")
+# №1395 (09.12): вчерашний бриф — не «бриф дня» (утро в 8:00, до нового брифа, рассказывало вчерашние новости как сегодняшние)
+import datetime as _dt  # noqa: E402
+r.st.save("brief", {"headline": "Вчерашний заголовок", "main": [{"id": "low", "why": "вчера главное"}],
+                    "day": (_dt.date.today() - _dt.timedelta(days=1)).isoformat()})
+hy = r.highlights()
+ok(hy["headline"] == "" and [x["title"][:3] for x in hy["items"]] == ["Май", "FAA"] and "Вчерашний" not in r.prompt_line(),
+   f"вчерашний бриф не выдаётся за бриф дня — только свежее сильное: {hy}")
+r.st.save("brief", {"headline": "ИИ уходит в критическую инфраструктуру", "main": [{"id": "faa", "why": "первое такое внедрение в стране"}],
+                    "day": time.strftime("%Y-%m-%d")})
 pl = r.prompt_line()
 ok("РАДАР" in pl and "FAA" in pl and "ОДНО" in pl and "не чаще раза за разговор" in pl and "Кликбейт" not in pl, f"подсказка Лиры: {pl[:120]!r}")
 ans = srctext.text(ROOT, "core/engine_answer.py")

@@ -189,6 +189,54 @@ def _ts(v):
         return 0
 
 
+_RU_MON = {"январ": 1, "феврал": 2, "март": 3, "апрел": 4, "ма": 5, "июн": 6, "июл": 7, "август": 8, "сентябр": 9, "октябр": 10,
+           "ноябр": 11, "декабр": 12}
+_EN_MON = {m: i + 1 for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"))}
+_DATE_RX = re.compile(
+    r"\b(?P<d>[0-3]?\d)\s+(?P<ru>января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?![а-яё])(?:\s+(?P<y>\d{4}))?"
+    r"|\b(?P<d2>[0-3]?\d)\.(?P<m2>[01]?\d)\.(?P<y2>20\d\d)\b"
+    r"|\b(?P<y3>20\d\d)-(?P<m3>[01]\d)-(?P<d3>[0-3]\d)\b"
+    r"|\b(?P<en>(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z]))\.?\s+(?P<d4>[0-3]?\d)(?:st|nd|rd|th)?(?:,?\s+(?P<y4>\d{4}))?\b"
+    r"|\b(?P<d5>[0-3]?\d)(?:st|nd|rd|th)?\s+(?P<en5>(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z]))\.?(?:\s+(?P<y5>\d{4}))?\b",
+    re.I)
+
+
+def text_date(text, now=None, window=60):
+    """№1395 (09.12): «в бриф дня — новости трёх дней назад». У материала без даты в ленте (страница сайта, поиск, VK) датой
+    было «когда прочли» — и новость от 7 декабря 9-го попадала в «за сутки». Дата из заголовка и начала текста: «7 декабря»,
+    «07.12.2026», «2026-12-07», «December 7» / «7 Dec» -> секунды (полдень того дня) или 0. Берём самую позднюю дату не позже
+    сегодня и не старше window дней (будущее — анонс, давнее — история: не дата материала)."""
+    now = now or time.time()
+    today = datetime.fromtimestamp(now)
+    best = None
+    for m in _DATE_RX.finditer(str(text or "")[:700]):
+        g = m.groupdict()
+        try:
+            if g["ru"]:
+                mon = next(v for k, v in _RU_MON.items() if g["ru"].lower().startswith(k))
+                d, y = int(g["d"]), int(g["y"] or 0)
+            elif g["d2"]:
+                d, mon, y = int(g["d2"]), int(g["m2"]), int(g["y2"])
+            elif g["y3"]:
+                d, mon, y = int(g["d3"]), int(g["m3"]), int(g["y3"])
+            elif g["en"]:
+                d, mon, y = int(g["d4"]), _EN_MON[g["en"][:3].lower()], int(g["y4"] or 0)
+            else:
+                d, mon, y = int(g["d5"]), _EN_MON[g["en5"][:3].lower()], int(g["y5"] or 0)
+            dt = datetime(y or today.year, mon, d, 12)
+            if not y and dt.date() > today.date():
+                dt = dt.replace(year=today.year - 1)                # «28 декабря» в начале января — прошлый год
+        except (ValueError, StopIteration, KeyError):
+            continue
+        if dt.date() > today.date() or (today - dt).days > window:
+            continue
+        if best is None or dt > best:
+            best = dt
+    if best is None:
+        return 0
+    return int(min(best.timestamp(), now))
+
+
 def parse_feed(text, base=""):
     """RSS 2.0 / Atom / RDF -> [{title, url, ts, text}] (без сторонних библиотек). Не лента — []."""
     # №1248 (01.12): лента в windows-1251 уже раскодирована в строку, а в шапке осталось encoding="windows-1251" — парсер
@@ -375,8 +423,10 @@ class Store:
                 if hid in have:
                     continue
                 have.add(hid)
+                # №1395: без даты в ленте — дата из заголовка и начала текста, и только потом «когда прочли»
+                ts = int(f.get("ts") or 0) or text_date(f"{f.get('title') or ''}\n{(f.get('text') or '')[:500]}", now) or now
                 items.append({"id": hid, "src": src["id"], "src_name": src.get("name") or "", "kind": src.get("kind") or "",
-                              "title": f.get("title") or "", "url": f.get("url") or "", "ts": int(f.get("ts") or now),
+                              "title": f.get("title") or "", "url": f.get("url") or "", "ts": ts,
                               "seen": now, "text": (f.get("text") or "")[:TEXT_MAX], **({"video": True} if f.get("video") else {})})
                 n += 1
             if len(items) > ITEMS_MAX:

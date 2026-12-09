@@ -278,6 +278,36 @@ class PlanMixin:
             self._save_todos(t, items, source="md", render=False)
         return weak
 
+    @staticmethod
+    def _spaced_proof(t, ev):
+        """№1394 (09.12): «outputs/Генеральный договор № 48.docx, 41294 байта» — имя с пробелами, а путь в доказательстве
+        обрывался на первом пробеле («outputs/Генеральный» — нет такого), пункт «не принят» по кругу. Имя файла с пробелами
+        — как есть: перед расширением берём от 1 до 12 слов и ищем такой файл в папке задачи."""
+        names = None
+        for m in re.finditer(r"\.(?:md|csv|tsv|xlsx|xls|html?|json|py|txt|pdf|docx?|pptx|png|jpe?g|webp|svg|mp3|wav|mp4|zip|js|css)\b", ev, re.I):
+            head = re.split(r"[\n,;()«»\"`]", ev[:m.end()])[-1]
+            words = head.strip().split()
+            if len(words) < 2:
+                continue
+            if names is None:
+                names = set()
+                try:                                       # ревью 1.1.59: свои файлы задачи, без рабочей копии и служебного, не больше 20 тыс.
+                    for i, p in enumerate(t.dir.rglob("*")):
+                        if i > 20000:
+                            break
+                        rel = p.relative_to(t.dir)
+                        if rel.parts[0] in ("рабочая копия", "node_modules", ".git", "_out", "downloads") or not p.is_file() or p.is_symlink():
+                            continue
+                        names.add(rel.as_posix().lower())
+                except (OSError, ValueError):
+                    return False
+                names |= {n.rsplit("/", 1)[-1] for n in names}
+            for k in range(min(len(words), 12), 1, -1):
+                cand = " ".join(words[-k:]).strip(" '’\"«»“”`").lstrip("./").replace("\\", "/").lower()
+                if cand in names and Path(cand).name not in Q.SERVICE:
+                    return True
+        return False
+
     def _proof_bad(self, t, ev):
         """Доказательство пункта «done» -> "" (годится) или почему нет. Годится: ссылка; путь к файлу, который есть (не
         служебный: журнал, план, блокнот — не доказательство); вывод с цифрами («код 0: 12 passed»). «USD/RUB», «05/11» —
@@ -286,6 +316,8 @@ class PlanMixin:
         if not ev:
             return "нет доказательства (evidence)"
         if re.search(r"https?://(?:[\w-]+\.)+[\w-]{2,}|https?://(?:localhost|127\.0\.0\.1)", ev):
+            return ""
+        if self._spaced_proof(t, ev):
             return ""
         paths = [m.group(0).rstrip(".,;:") for m in self.PROOF_PATH.finditer(ev)]
         for rel in paths:

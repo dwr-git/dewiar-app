@@ -7812,7 +7812,15 @@ function ntCard(x) {
    (сжатые); поиск по словам (как core/knowledge, BM25) — в инструменте pc_documents, даже когда компьютер выключен;
    список — в «Заметках» отдельной папкой «Мои файлы», нажали — текст файла. Оригинал остаётся на компьютере. */
 const DOC_F = "\u0001files";                     // «папка» в фильтре «Заметок» — не может совпасть с настоящей
-function docIdx() { try { return JSON.parse(fileGet("docs.json") || "{}") || {}; } catch (e) { return {}; } }
+/* №1394 (09.12): «после привязки к компьютеру приложение сразу зависает и даже не даёт обновиться» — с компьютера пришло
+   ~9000 кусков «Моих файлов» (8667 файлов в папках Знаний), и на каждый кусок оглавление читалось из файла и писалось целиком
+   заново: квадрат от числа файлов, минуты на главном потоке. Оглавление — в памяти, на диск — одним разом после пачки. */
+let DOCX = null, docTimer = 0;
+function docIdx() { if (DOCX) return DOCX; try { DOCX = JSON.parse(fileGet("docs.json") || "{}") || {}; } catch (e) { DOCX = {}; } return DOCX; }
+function docFlush() { clearTimeout(docTimer); docTimer = 0; if (DOCX) fileSave("docs.json", JSON.stringify(DOCX)); }
+function docSaveSoon() { if (!docTimer) docTimer = setTimeout(docFlush, 300); }
+addEventListener("pagehide", () => { if (docTimer) docFlush(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && docTimer) docFlush(); });
 const docCache = {};
 function docApply(id, d, del) {
   const m = /^([0-9a-f]{12})\.(\d{1,4})$/.exec(String(id || "")); if (!m) return;
@@ -7828,7 +7836,7 @@ function docApply(id, d, del) {
     fileSave(`doc-${fid}.${i}`, d.z);
   }
   delete docCache[m[1]];
-  fileSave("docs.json", JSON.stringify(x));
+  docSaveSoon();
 }
 /* файлы, пришедшие целиком (все куски), — свежие первыми */
 function docList() {
@@ -10444,7 +10452,11 @@ async function syncOne(c, opts) {
       const old = st.sid; st.sid = d.sid; save();
       if (old) { st.rev = 0; body.since = 0; save(); plog("info", "🔗 одна Лира с другими устройствами — забираю всё с начала"); continue; }
     }
+    let nIt = 0;
     for (let it of d.items || []) {
+      // большая пачка «Моих файлов» (№1394) — экран живой; уступаем только на кусках файлов: их здесь не правят (ревью 1.1.59 —
+      // правка заметки, пришедшей в той же пачке, не должна потеряться за отпечатком после цикла)
+      if (it.kind === "doc" && ++nIt % 150 === 0) await new Promise(r => setTimeout(r, 0));
       const k = it.kind + ":" + it.id, e = st.idx[k] || {};
       if (it.dev === st.device && e.u === it.updated) continue;     // наша же правка вернулась — уже применена
       if (k === "mind:e2e") {                                         // метка: шифрование включено на другом устройстве
@@ -10508,6 +10520,7 @@ async function syncOne(c, opts) {
   if (got) { const s2 = syncSnapFor(st); for (const k in st.idx) { const e = st.idx[k]; if (e.h === null && !e.del && !e.skip && k in s2) e.h = syncHash(s2[k]); } }
   if (st.ali) for (const r in st.ali) { const e = st.idx["note:" + r]; if (e && e.del) delete st.ali[r]; }
   if (ek) { delete st.resealAll; changes.forEach(x => { const e = st.idx[x.kind + ":" + x.id]; if (e) delete e.reseal; }); }
+  if (docTimer) docFlush();                          // оглавление «Моих файлов» — на диск раньше, чем «получено» (№1394)
   save();
   if (!c.home && st.e2eRemote && !syncKeyGet() && Date.now() - (window._keyAsk || 0) > 600000) { window._keyAsk = Date.now(); ownShare(["sync_key"]).catch(() => { }); }   // в облаке зашифрованное, а ключа нет — просим у своих (раз в 10 мин)
   if (!c.home && +d.box > (+clLoad().cursor || 0)) setTimeout(() => clPoll().catch(() => { }), 0);   // в ящике своих устройств новое — сразу

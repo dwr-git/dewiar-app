@@ -173,6 +173,67 @@ def _fold(t):
     return str(t).casefold().replace("ё", "е")
 
 
+_WRX = re.compile(r"[0-9]+(?:[.,][0-9]+)*|[^\W\d_]+", re.U)
+_SMALL = {"в", "во", "и", "а", "на", "по", "о", "об", "с", "со", "к", "ко", "у", "из", "за", "для", "от", "до", "the", "of", "and",
+          "a", "an", "in", "on", "for", "to"}
+
+
+def _keys(text):
+    """Значимые слова -> [(основа rustem, слово)]; числа — как есть, без пробелов-разделителей тысяч."""
+    from knowledge import stem
+    out = []
+    for w in _WRX.findall(_fold(re.sub(r"(?<=\d)[ \u00a0\u202f](?=\d{3}\b)", "", str(text)))):
+        if w in _SMALL:
+            continue
+        out.append((w, w) if w[0].isdigit() else (stem(w), w))
+    return out
+
+
+_ENDS = {"а", "я", "ы", "и", "у", "ю", "е", "о", "ой", "ей", "ом", "ем", "ам", "ям", "ах", "ях", "ами", "ями", "ов", "ев", "ий",
+         "ый", "ая", "ое", "ые", "ие", "ого", "его", "ому", "ему", "s", "es", "ed", "ing", "d"}
+
+
+def _pre(a, b):
+    """Одно слово — другое с окончанием («объём» ↔ «объёма», «tariff» ↔ «tariffs»), а не другое слово («Москва» ↔ «Москвич»)."""
+    if len(a) > len(b):
+        a, b = b, a
+    return len(a) >= 4 and b.startswith(a) and b[len(a):] in _ENDS
+
+
+def _near_key(k, have):
+    """Слово есть среди слов строки: та же основа или одно слово (основа) — начало другого (≥ 4 букв, разница ≤ 3:
+    «объём» ↔ «объёма», «tariff» ↔ «tariffs»). Числа — только точно."""
+    if k[1][0].isdigit():
+        return any(k[1] == h[1] for h in have)
+    return any(not h[1][0].isdigit() and (k[0] == h[0] or _pre(k[1], h[1]) or _pre(k[0], h[0])) for h in have)
+
+
+def has_text(want, txt):
+    """Критерий «в файле есть текст» по смыслу (№1394, 09.12: задача «Рынок ДВФО» — 24 КБ, 8 из 8, а «не выполнено»:
+    критерий «Конкуренты ДВФО», в файле — «## 1. Конкуренты в ДВФО»). Буквально — да; иначе все значимые слова (основы,
+    числа — точно) в одной строке или в двух соседних — да. Разметка, нумерация, предлоги, падежи и ё не важны.
+    -> (есть ли, ближайшая строка для подсказки или "")."""
+    w, t = _fold(want).strip(), _fold(txt)
+    if not w or w in t:
+        return bool(w), ""
+    if re.search(r"[<>/(){}=%\[\]_]|(?:^|\s)[-−–+]\d", w):
+        return False, ""          # ревью 1.1.59: «</html>», «def main(», «-5%», «100%» — разметка, код и знаки только буквально
+    need = _keys(want)
+    if not need:
+        return False, ""
+    lines = [x for x in (txt or "").splitlines() if x.strip()][:20000]
+    best, near = 0, ""
+    for i, ln in enumerate(lines):
+        have = _keys(ln + " " + (lines[i + 1] if i + 1 < len(lines) else ""))
+        if all(_near_key(k, have) for k in need):
+            return True, ""
+        one = _keys(ln)
+        hit = sum(1 for k in need if _near_key(k, one))
+        if hit > best:
+            best, near = hit, ln.strip()[:120]
+    return False, near
+
+
 def _dir_note(p, tg, want=None):
     """№1164: критерий по папке — не «текста нет», а «это папка, укажите файл» и какой файл подходит. Иначе модель
     правит верный файл по кругу, пока задачу не остановят за повтор."""
@@ -216,8 +277,9 @@ def check_criteria(crits, resolve, run_cmd=None, http_ok=None, browser=None, qui
                     r["ok"], r["detail"] = False, _dir_note(p, tg, v if ck == "contains" else None)
                 elif ck == "contains":
                     txt = file_text(p) if p.is_file() else ""
-                    r["ok"] = _fold(v) in _fold(txt)
-                    r["detail"] = "" if r["ok"] else f"такого текста в {tg} нет" + ("" if p.as_posix().endswith(tg.lstrip("./")) else f" (читала {p})")
+                    r["ok"], near = has_text(v, txt)
+                    r["detail"] = "" if r["ok"] else f"такого текста в {tg} нет" + (f" (ближе всего: «{near}»)" if near else "") + \
+                        ("" if p.as_posix().endswith(tg.lstrip("./")) else f" (читала {p})")
                 elif ck == "number":
                     want = _nums(str(v))[0]
                     have = _nums(file_text(p)) if p.is_file() else []

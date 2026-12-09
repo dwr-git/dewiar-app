@@ -3,7 +3,7 @@
 import logging
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from urllib.parse import urlparse
 
 import insight as I
@@ -354,6 +354,8 @@ class Radar:
         if not self.st.sources():
             return None
         b = self.st.load("brief", {})
+        if b.get("day") != datetime.now().strftime("%Y-%m-%d"):
+            b = {}                    # №1395: вчерашний бриф — не «бриф дня» (утро в 8:00 рассказывало вчерашнее как сегодняшнее)
         recent = sorted(self.analyzed(36), key=lambda x: -float(x["a"].get("signal") or 0))
         byid = {x["id"]: x for x in recent}
         pick = [byid[m["id"]] for m in (b.get("main") or []) if isinstance(m, dict) and m.get("id") in byid]
@@ -364,7 +366,7 @@ class Radar:
             if x not in pick and float(x["a"].get("signal") or 0) >= 6:
                 pick.append(x)
         pick = pick[:n]
-        fresh = b.get("day") in (datetime.now().strftime("%Y-%m-%d"), (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d"))
+        fresh = bool(b)
         if not pick and not fresh:
             return None
         return {"headline": (b.get("headline") or "") if fresh else "",

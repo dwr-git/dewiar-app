@@ -147,7 +147,7 @@ class ToolsMixin:
         _truncated ставит llm.py, когда ответ модели оборвался по лимиту длины и аргументы удалось спасти лишь частично."""
         trunc = isinstance(args, dict) and bool(args.pop("_truncated", False))
         try:
-            ca = self._coerce(t, name, args)
+            ca = self._coerce(t, name, self._unstub(t, args))
             r = self._tool_raw(t, name, ca)
             if name in RETRY_SAFE and isinstance(r, str) and r.startswith(("Ошибка", "Поиск не удался", "Страница не открылась")) \
                     and self._transient(r) and "Как исправить" not in r and not t.cancel.is_set():

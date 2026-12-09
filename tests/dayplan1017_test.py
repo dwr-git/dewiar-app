@@ -14,7 +14,7 @@ tmp = Path(tempfile.mkdtemp())
 os.environ["DEWIAR_STATE_DIR"] = str(tmp / "st"); os.environ["DEWIAR_CONFIG_DIR"] = str(tmp / "cfg")
 sys.path.insert(0, str(ROOT / "core"))
 fails = []
-NIGHT = __import__("datetime").datetime.now().hour < 5     # ночью «на завтра» — наступающий день (1.1.20), он же «сегодня»
+NIGHT = __import__("datetime").datetime.now().hour < 4     # ночью «на завтра» — наступающий день (1.1.20), он же «сегодня»
 
 
 def ok(c, m):

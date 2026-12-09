@@ -605,7 +605,11 @@ async function syncOne(c, opts) {
       const old = st.sid; st.sid = d.sid; save();
       if (old) { st.rev = 0; body.since = 0; save(); plog("info", "🔗 одна Лира с другими устройствами — забираю всё с начала"); continue; }
     }
+    let nIt = 0;
     for (let it of d.items || []) {
+      // большая пачка «Моих файлов» (№1394) — экран живой; уступаем только на кусках файлов: их здесь не правят (ревью 1.1.59 —
+      // правка заметки, пришедшей в той же пачке, не должна потеряться за отпечатком после цикла)
+      if (it.kind === "doc" && ++nIt % 150 === 0) await new Promise(r => setTimeout(r, 0));
       const k = it.kind + ":" + it.id, e = st.idx[k] || {};
       if (it.dev === st.device && e.u === it.updated) continue;     // наша же правка вернулась — уже применена
       if (k === "mind:e2e") {                                         // метка: шифрование включено на другом устройстве
@@ -669,6 +673,7 @@ async function syncOne(c, opts) {
   if (got) { const s2 = syncSnapFor(st); for (const k in st.idx) { const e = st.idx[k]; if (e.h === null && !e.del && !e.skip && k in s2) e.h = syncHash(s2[k]); } }
   if (st.ali) for (const r in st.ali) { const e = st.idx["note:" + r]; if (e && e.del) delete st.ali[r]; }
   if (ek) { delete st.resealAll; changes.forEach(x => { const e = st.idx[x.kind + ":" + x.id]; if (e) delete e.reseal; }); }
+  if (docTimer) docFlush();                          // оглавление «Моих файлов» — на диск раньше, чем «получено» (№1394)
   save();
   if (!c.home && st.e2eRemote && !syncKeyGet() && Date.now() - (window._keyAsk || 0) > 600000) { window._keyAsk = Date.now(); ownShare(["sync_key"]).catch(() => { }); }   // в облаке зашифрованное, а ключа нет — просим у своих (раз в 10 мин)
   if (!c.home && +d.box > (+clLoad().cursor || 0)) setTimeout(() => clPoll().catch(() => { }), 0);   // в ящике своих устройств новое — сразу

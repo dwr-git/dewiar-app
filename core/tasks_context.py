@@ -1,13 +1,17 @@
 """Фоновые задачи, часть «окно модели» (примесь TaskManager, core/tasks.py; чистое ядро 1.0.10 — docs/CORE_PLAN.md):
 сообщения человека, свёртка и сжатие истории, окно и запас, бюджет, обрезка вызовов, сбои и циклы."""
+import hashlib
 import json
 import re
+from pathlib import Path
 
 import quality as Q
 from llm import est_tokens
 from tasks_base import (
     ACCESS_RX, COMPACT_AT, CYCLES, keep_facts, log, NO_TRIM, NOTEBOOK_HEAD, _now, TRIM_AFTER, WIN_DEFAULT)
 import tasks_base as TB  # подменяемые в проверках имена — через основу
+
+STUB_KEY_RX = re.compile(r"\[убрано из памяти: \d+ знак\w* · #([0-9a-f]{8})[^\]]*\]")
 
 
 class ContextMixin:
@@ -258,7 +262,7 @@ class ContextMixin:
                         except ValueError:
                             a = None
                         if isinstance(a, dict):
-                            a2 = self._slim_args(f.get("name"), a)
+                            a2 = self._slim_args(t, f.get("name"), a)
                             if a2 is not a:
                                 f["arguments"] = json.dumps(a2, ensure_ascii=False)
                                 n += 1
@@ -268,7 +272,7 @@ class ContextMixin:
                     bl = []
                     for b in m["content"]:
                         if isinstance(b, dict) and b.get("type") == "tool_use":
-                            a2 = self._slim_args(b.get("name"), b.get("input") or {})
+                            a2 = self._slim_args(t, b.get("name"), b.get("input") or {})
                             if a2 is not (b.get("input") or {}):
                                 b = dict(b, input=a2)
                                 n += 1
@@ -312,17 +316,71 @@ class ContextMixin:
                     m["content"] = "".join(parts)
         return out, n
 
-    @staticmethod
-    def _slim_args(name, a):
-        """Аргументы старого вызова без больших текстов (тот же объект, если убирать нечего)."""
-        big = {k: v for k, v in a.items() if isinstance(v, str) and len(v) > 1500}
+    def _slim_args(self, t, name, a):
+        """Аргументы старого вызова без больших текстов (тот же объект, если убирать нечего).
+        №1394 (09.12; было №986): модель повторяла старый вызов с пометкой вместо кода — 20 шагов по кругу, две задачи
+        «застряли». Слой, а не уговоры: большой текст программа сама кладёт в _out/mem/<ключ>.txt, пометка несёт ключ
+        («· #ключ»), и повторный вызов с пометкой программа разворачивает обратно (_unstub) — модель не обязана помнить код."""
+        big = {k: v for k, v in a.items() if isinstance(v, str) and len(v) > 1500 and not v.lstrip().startswith("[убрано")}
         if not big:
             return a
         a2 = dict(a)
         for k, v in big.items():
             where = f" — в файле {a.get('path')}" if a.get("path") else ""
-            a2[k] = f"[убрано из памяти: {len(v)} знаков{where}]"
+            key = self._keep_big(t, v)
+            a2[k] = f"[убрано из памяти: {len(v)} знаков" + (f" · #{key}" if key else "") + f"{where}]"
         return a2
+
+    @staticmethod
+    def _keep_big(t, v):
+        """Большой текст старого вызова -> ключ в _out/mem/ (или "" — некуда положить)."""
+        d = getattr(t, "dir", None)
+        if d is None:
+            return ""
+        key = hashlib.sha1(v.encode("utf-8", "replace")).hexdigest()[:8]
+        f = Path(d) / "_out" / "mem" / f"{key}.txt"
+        try:
+            if not f.exists():
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(v, encoding="utf-8")
+            return key
+        except OSError:
+            return ""
+
+    def _unstub(self, t, args):
+        """Пометка памяти с ключом в аргументах -> исходный текст из _out/mem/ (журнал скажет). Без ключа или файла — как есть:
+        тогда честно ответит _work (пометка — не код)."""
+        if not isinstance(args, dict) or getattr(t, "dir", None) is None:
+            return args
+        out, back = args, 0
+        app = str(args.get("append")).strip().lower() in ("true", "1", "yes")
+        for k, v in args.items():
+            if not isinstance(v, str) or "[убрано из памяти" not in v:
+                continue
+            if app and k == "content":
+                continue          # ревью 1.1.59: дописать тот же кусок ещё раз — дубль в файле; пусть ответит _work (пометка — не текст)
+
+            def sub(m):
+                nonlocal back
+                f = Path(t.dir) / "_out" / "mem" / f"{m.group(1)}.txt"
+                try:
+                    txt = f.read_text(encoding="utf-8")
+                except OSError:
+                    return m.group(0)
+                back += len(txt)
+                return txt
+            v2 = v
+            for _ in range(3):                         # пометка внутри развёрнутого текста — тоже (не глубже трёх)
+                v3 = STUB_KEY_RX.sub(sub, v2)
+                if v3 == v2:
+                    break
+                v2 = v3
+            if v2 != v:
+                out = dict(out) if out is args else out
+                out[k] = v2
+        if back:
+            t.journal(f"🧷 Вернула из памяти прежний текст ({back} знаков) — модель сослалась на него пометкой.")
+        return out
 
     def _fail(self, t, e, bug=False):
         """Задача остановилась с ошибкой: статус, журнал, след для уроков, голос и уведомление, пульс и журнал сбоев."""

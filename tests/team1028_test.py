@@ -146,7 +146,7 @@ ok(at is not None and at.weekday() == 4 and (at.hour, at.minute) == (18, 0), f"�
 at, rest = T.due_parse("до четверга 15:00")
 ok(at is not None and at.weekday() == 3 and at.hour == 15, f"«до четверга 15:00»: {at}")
 at, rest = T.due_parse("завтра к 12")
-ok(at is not None and at.date() == (mon + timedelta(days=0 if datetime.now().hour < 5 else 1)).date() and at.hour == 12, f"«завтра к 12»: {at}")   # ночью «завтра» — наступающее утро
+ok(at is not None and at.date() == (mon + timedelta(days=0 if datetime.now().hour < 4 else 1)).date() and at.hour == 12, f"«завтра к 12»: {at}")   # ночью «завтра» — наступающее утро
 at, rest = T.due_parse("на понедельник, клиент заболел")
 ok(at is not None and at.weekday() == 0 and "клиент заболел" in rest.lower(), f"«на понедельник, клиент заболел» — срок и причина: {at} / {rest}")
 ok(T.due_parse("когда-нибудь потом")[0] is None, "непонятный срок — None")
