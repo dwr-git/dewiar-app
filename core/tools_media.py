@@ -249,7 +249,9 @@ def t_media(a, ctx):
     app = MUSIC_APPS.get(prefer, {}).get("name", "")
     players = _mpris_players(env, prefer) if shutil.which("gdbus") else []
     if len(players) > 1 and not prefer:                    # «пауза» — тому, кто играет; «играй» — тому, кто на паузе
-        want = {"pause": "Playing", "stop": "Playing", "play": "Paused"}.get(action)
+        # ⏭ ⏮ ⏯ — тому, кто играет (владелец 09.12: кнопки уходили первому плееру шины — другому, не тому, что звучит)
+        want = {"pause": "Playing", "stop": "Playing", "play": "Paused", "next": "Playing", "previous": "Playing",
+                "play_pause": "Playing"}.get(action)
         if want:
             def status(pl):
                 try:

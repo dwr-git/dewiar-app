@@ -481,6 +481,10 @@ class MyMusicMixin:
                 m = {"previous": "prev", "next": "next"}.get(act) or ("pause" if self.radio.station else "play")
                 self.mine_command("mm_ctl", {"act": m})
                 return self.mine_command("mm_np", {})
+            sm = self._sysmusic()
+            if sm.key(act):                              # тот плеер, что показан на сцене (Linux, MPRIS)
+                time.sleep(0.25)
+                return dict(sm.now(), own=False)
             from tools_media import t_media
             hook = getattr(getattr(self, "toolbox", None), "hooks", {}).get("music_pref")
             try:

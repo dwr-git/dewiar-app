@@ -212,10 +212,16 @@ class SysMusic:
             env = env or desktop_env()
             players = _mpris_players(env)
             best, bus = None, ""
+            # играющий — первым; никто не играет — тот, что уже показан (ревью 1.1.60: ⏯ поставил Яндекс на паузу, сцена
+            # перескакивала на первый плеер шины — браузер на паузе, и второе ⏯ включало видео, а не Яндекс); иначе — первый
+            def rank(pl, m):
+                return (m["status"] == "Playing", pl == self._bus)
             for pl in players:
                 meta = mpris_meta(env, pl)
-                if meta and (best is None or meta["status"] == "Playing" and best["status"] != "Playing"):
+                if meta and (best is None or rank(pl, meta) > rank(bus, best)):
                     best, bus = meta, pl
+            if not best:
+                self._bus, self._track = "", ""
             if best:
                 self._bus, self._track = bus, best.pop("track", "")
                 out.update(best)
@@ -241,6 +247,21 @@ class SysMusic:
                                capture_output=True, text=True, env=env or desktop_env(), timeout=3)
             return r.returncode == 0
         except (OSError, subprocess.SubprocessError, ValueError):
+            return False
+
+    def key(self, act, env=None):
+        """⏮ ⏯ ⏭ — тому плееру MPRIS, что показан на сцене (владелец 09.12: «перестали работать смена трека и пауза, громкость
+        работает» — на сцене «YandexMusic», а кнопка уходила первому плееру из списка шины, другому). -> True, если он принял."""
+        meth = {"previous": "Previous", "next": "Next", "play_pause": "PlayPause", "play": "Play", "pause": "Pause"}.get(act)
+        if not (meth and self._bus) or WIN or MAC or not shutil.which("gdbus"):
+            return False
+        from tools_media import desktop_env
+        try:
+            r = subprocess.run(["gdbus", "call", "--session", "--dest", self._bus, "--object-path", "/org/mpris/MediaPlayer2",
+                                "--method", f"org.mpris.MediaPlayer2.Player.{meth}"], capture_output=True, text=True,
+                               env=env or desktop_env(), timeout=4)
+            return r.returncode == 0
+        except (OSError, subprocess.SubprocessError):
             return False
 
     def volume(self, v=None):
