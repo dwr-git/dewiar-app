@@ -4,6 +4,7 @@
 import json
 import logging
 import os
+import threading
 import re
 import shlex
 import subprocess
@@ -23,6 +24,7 @@ if MAC:
 log = logging.getLogger("dewiar.tools")
 
 
+CALL = threading.local()                       # CALL.task — действие зовёт «Задача», а не разговор (money_add, 1.1.65)
 DRY = os.environ.get("DEWIAR_DRY_TOOLS")          # тесты: путь к файлу, куда пишутся команды вместо запуска программ
 
 

@@ -6,7 +6,7 @@
    Меняете разбор — меняйте в обоих местах и добавляйте фразу в набор.
    Без «взгляда назад» в выражениях (старый Safari в веб-версии): границы слов — явным символом перед словом.
    DewiarMoney.parse(text, cur) -> {op:"add", kind, amount, currency, category, note, date:"today"|"yesterday"} |
-   {op:"multi", items:[…]} | {op:"undo"} | {op:"query"} | null; parseMore(text, last, cur) — «и ещё 1250 на кафе». */
+   {op:"multi", items:[…]} | {op:"undo"} | {op:"query"} | {op:"ask"} (записать трату, суммы нет) | null; parseMore(text, last, cur) — «и ещё 1250 на кафе». */
 (function () {
   const L = "а-яёa-z0-9_";                                  // буквы слова (текст уже в нижнем регистре)
   const NW = "(?:^|[^" + L + "])";                          // начало слова: начало строки или не буква (символ поглощается)
@@ -64,7 +64,7 @@
   const KOP_RX = /(\d+)\s*(?:рубл[а-яё]*|руб[а-яё]*|р\.?)\s*(?:и\s+)?(\d{1,2})\s*коп[а-яё]*/g;
   const LOG_RX = new RegExp("^(?:(?:а|и|ну|так|слушай)\\s+)*(?:если\\s+(?:ещ[её]\\s+|еще\\s+)?не\\s+(?:добавил|записал)[аи]?\\s*,?\\s*(?:то\\s+)?)?"
     + "(?:запиши|занеси|внеси|добавь)\\s+(?:мне\\s+)?"
-    + "(?:(?:в|во)\\s+(?:мои\\s+|мой\\s+)?(?:расход[а-яё]*|трат[а-яё]*)|мои\\s+(?:расход[а-яё]*|трат[а-яё]*)|трату|расход[а-яё]*)\\s*[:,—-]?\\s*(?:и\\s+|что\\s+)?(.+)$");
+    + "(?:(?:в|во)\\s+(?:мои\\s+|мой\\s+)?(?:расход[а-яё]*|трат[а-яё]*)|мои\\s+(?:расход[а-яё]*|трат[а-яё]*)|трату|расход(?:ы|ов)?(?![а-яё]))\\s*[:,—-]?\\s*(?:и\\s+|что\\s+)?(.+)$");
   const FOR_RX = new RegExp("^(?:(?:а|и|ну|так|слушай)\\s+)*(?:запиши|занеси|внеси)\\s+(?:мне\\s+)?"
     + "(\\d[\\d\\s]*(?:[.,]\\d{1,2})?\\s*(?:рубл[а-яё]*|руб[а-яё]*|р\\.|byn|\\$|€|₽)?\\s+за\\s+"
     + "(?!(?:неделю|месяц|день|год|час|минут[а-яё]*|сутки|раз|это|то|что|сегодня|вчера)(?![а-яё]))[а-яa-z].*)$");
@@ -138,7 +138,9 @@
     t = t.replace(new RegExp("(\\d[\\d\\s]*(?:[.,]\\d{1,2})?)\\s*(?:к(?![а-яё])|k(?![a-z])|тыс[а-яё]*|тыщ[а-яё]*)?\\s*(?:" + RUB_WORD + "|копе[а-яё]*|"
       + Object.values(CURRENCIES).join("|") + ")?", "g"), " ");
     for (let i = 0; i < 2; i++) t = t.replace(STOP, (m) => m.replace(/[а-яё]+$/, " "));
-    for (let i = 0; i < 2; i++) t = t.replace(new RegExp(NW + "(?:рубл[а-яё]*|копе[а-яё]*|доллар[а-яё]*|евро|за|на|в|по|всего|около|примерно|сегодня|вчера|мне|я)" + NE, "g"), (m) => m.replace(/[а-яё]+$/, " "));
+    // 1.1.65 (№1401): «потратил на магазин» → «магазин»; «до магазина» — огрех распознавания «в»
+    for (let i = 0; i < 2; i++) t = t.replace(new RegExp(NW + "(?:рубл[а-яё]*|копе[а-яё]*|доллар[а-яё]*|евро|за|на|в|по|всего|около|примерно|сегодня|вчера|мне|я|до|из|у|это|не|нет|"
+      + "потратил[аи]?|купил[аи]?|заплатил[аи]?|оплатил[аи]?)" + NE, "g"), (m) => m.replace(/[а-яё]+$/, " "));
     t = t.replace(/[^\wа-яё\s-]/g, " ");
     return t.split(/\s+/).filter(Boolean).join(" ").replace(/^[\s-]+|[\s-]+$/g, "");
   }
@@ -152,9 +154,50 @@
     return { op: "add", kind, amount: Math.round(amount * 100) / 100, currency: currency(rest, def), category: cat, note: note.slice(0, 80),
       date: new RegExp(NW + "вчера" + NE).test(t) ? "yesterday" : "today" };
   }
+  /* 1.1.65 (№1401, №1402) — как core/money.py: «запиши в расходы» без суммы — op "ask"; поправка «не 37, а 27»; «13 71» —
+     рубли и копейки; сумма до глагола; несколько трат без «и» — по суммам с валютой */
+  const RS = "(?:расход(?:ы|ов|ах|е)?|трат(?:ы|у|ах)?)";
+  const ASK_RX = new RegExp("^(?:(?:а|и|ну|так|слушай|это|вот)\\s+)*(?:запиши|занеси|внеси|добавь)\\s+(?:мне\\s+|это\\s+|его\\s+|чек\\s+)?"
+    + "(?:(?:в|во)\\s+(?:мои\\s+|мой\\s+)?" + RS + "|мои\\s+" + RS + "|трату|расход(?:ы)?|чек(?:и)?)"
+    + "(?:\\s+(?:в|во)\\s+(?:мои\\s+)?" + RS + ")?(?:\\s+(?:с|по)\\s+(?:чек(?:у|ам)|фото|снимк[уа]))?(?:\\s+(?:пожалуйста|плиз))?$");
+  const FIX_RX = new RegExp("\\s*,?\\s*(?:^|[^а-яё])не\\s+(\\d+(?:[.,]\\d{1,2})?)\\s*(?:руб[а-яё]*|р(?![а-яё])\\.?)?\\s*,?\\s+а\\s+(\\d+(?:[.,]\\d{1,2})?)(?:\\s*(?:руб[а-яё]*|р(?![а-яё])\\.?))?");
+  const PAIR_RX = /(^|[^\d.,])(\d{1,4}) (\d{2})(?![\d.,])(?!\s*(?:руб[а-яё]*|р(?![а-яё])|коп[а-яё]*))/g;
+  const LEAD_AMT_RX = /^((?:(?:а|и|ну|так|слушай|запиши|я)\s+)*)(\d[\d ]*(?:[.,]\d{1,2})?(?:\s*(?:руб[а-яё]*|р(?![а-яё])\.?))?)\s+(потратил[аи]?|заплатил[аи]?|оплатил[аи]?|отдал[аи]?)\s+(.+)$/;
+  const AMT_TOK = "(^|[^\\d.,])(\\d+(?:[.,]\\d{1,2})?\\s*(?:" + CUR_ANY + "))";
+  function spoken(t) {
+    for (let i = 0; i < 3; i++) {
+      const m = FIX_RX.exec(t); if (!m) break;
+      const head = t.slice(0, m.index), bad = m[1], good = m[2];
+      const rx = new RegExp("(^|[^\\d.,])" + esc(bad) + "(?!\\d|[.,]\\d)", "g"); let h = null;
+      for (let x; (x = rx.exec(head));) h = x;
+      if (!h) break;
+      const at = h.index + h[1].length;
+      t = (head.slice(0, at) + good + head.slice(at + bad.length) + " " + t.slice(m.index + m[0].length)).trim();
+    }
+    t = t.replace(PAIR_RX, (m, p, a, b) => +a < 10000 ? `${p}${a},${b}` : m);
+    const m = LEAD_AMT_RX.exec(t);
+    if (m) t = `${m[1]}${m[3]} ${m[2]} ${m[4]}`;
+    return t.split(/\s+/).filter(Boolean).join(" ");
+  }
+  function splitAmounts(kind, verb, rest, t, def) {
+    const rx = new RegExp(AMT_TOK, "g"), starts = [];
+    for (let m; (m = rx.exec(rest));) starts.push(m.index + m[1].length);
+    if (starts.length < 2 || starts.length > 6) return null;
+    const cuts = [0].concat(starts.slice(1), [rest.length]);
+    const parts = []; for (let i = 0; i < cuts.length - 1; i++) parts.push(rest.slice(cuts[i], cuts[i + 1]).replace(/^[\s,;]+|[\s,;]+$/g, ""));
+    const items = [];
+    for (const x of parts) {
+      if ((x.match(new RegExp(AMT_TOK, "g")) || []).length !== 1) return null;
+      if (!/[а-яa-z]{2}/.test(cleanNote(x))) return null;
+      const it = addOf(kind, verb, x, t, def); if (!it) return null;
+      items.push(it);
+    }
+    return { op: "multi", items };
+  }
   function splitMany(kind, verb, rest, t, def) {
-    const parts = rest.split(/\s*(?:,|;|(?:^|\s)(?:и|а\s+также|плюс)(?=\s|$))\s*/).map(x => x.trim()).filter(Boolean);
-    if (parts.length < 2 || parts.length > 6) return null;
+    // запятая внутри суммы («2,70») — не разделитель
+    const parts = rest.replace(/(\d),(\d)/g, "$1\u0001$2").split(/\s*(?:,|;|(?:^|\s)(?:и|а\s+также|плюс)(?=\s|$))\s*/).map(x => x.replace(/\u0001/g, ",").trim()).filter(Boolean);
+    if (parts.length < 2 || parts.length > 6) return splitAmounts(kind, verb, rest, t, def);
     const curRx = new RegExp(CUR_ANY);
     const named = parts.slice().reverse().find(x => curRx.test(x));
     const cur = (named && currency(named, "")) || def;
@@ -179,8 +222,14 @@
     if (!t) return null;
     if (UNDO_RX.test(t)) return { op: "undo" };
     t = t.replace(KOP_RX, (m, r, k) => `${r},${String(+k).padStart(2, "0")} руб`);
+    t = spoken(t);
+    if (ASK_RX.test(t.replace(/,/g, " ").split(/\s+/).filter(Boolean).join(" "))) return { op: "ask" };
     let m = LOG_RX.exec(t) || FOR_RX.exec(t);
-    if (m) return addOf("expense", "", m[1], t, def);
+    if (m) {
+      // «запиши в расходы чек / покупки» — суммы нет: спросить; «запиши расходы на свадьбу: зал, кольца» — список, не трата
+      if (!amountOf(m[1])) return m[1].split(/\s+/).filter(Boolean).length <= 3 && !/:/.test(m[1]) ? { op: "ask" } : null;
+      return splitMany("expense", "", m[1], t, def) || addOf("expense", "", m[1], t, def);
+    }
     if (EAT_RX.test(t) && new RegExp("(?:^|[^а-яё])(?:на|за)\\s+" + NUM_START).test(t) && !QUERY_RX.test(t)) return addOf("expense", "", t, t, def, true);
     if (QUERY_RX.test(t)) {
       if (CONVO_RX.test(t)) return null;
@@ -210,7 +259,56 @@
     const cur = new RegExp(CUR_ANY).test(rest) ? currency(rest, last.currency || def) : (last.currency || def);
     return { op: "add", kind, amount: Math.round(amount * 100) / 100, currency: cur, category: cat, note: cleanNote(rest).slice(0, 80), date: "today" };
   }
-  const api = { parse, parseMore, amountOf, category, cleanNote };
+  /* 1.1.65 — как core/money.py: сумма только из слов человека или с чека (№1401: модель записала 13,71 из старого разговора) */
+  function amountsIn(text) {
+    let t = String(text || "").toLowerCase().replace(/ё/g, "е").replace(/[«»"“”!?]/g, " ").replace(/\s+/g, " ").trim();
+    t = thousands(t.replace(KOP_RX, (m, r, k) => `${r},${String(+k).padStart(2, "0")} руб`));
+    const out = new Set();
+    for (const src of [t, spoken(t)]) {
+      const rx = /(^|[^\d])(\d[\d ]*(?:[.,]\d{1,2})?)\s*(к(?![а-яё])|k(?![a-z])|тыс[а-яё]*|тыщ[а-яё]*|млн|миллион[а-яё]*)?/g;
+      for (let m; (m = rx.exec(src));) {
+        const mul = /^(?:млн|миллион)/.test(m[3] || "") ? 1e6 : m[3] ? 1000 : 1;
+        for (const raw of new Set([m[2].trim()].concat(m[2].split(" ").filter(Boolean)))) {
+          const n = parseFloat(raw.replace(/ /g, "").replace(",", ".")); if (!isNaN(n)) out.add(Math.round(n * mul * 100) / 100);
+        }
+      }
+    }
+    const wrx = new RegExp(NW + "(" + Object.keys(UNITS).concat(Object.keys(SCALES), ["полторы", "полтора"]).join("|") + ")" + NE, "g");
+    for (let m; (m = wrx.exec(t));) { const [n] = wordsToNumber(t.slice(m.index + m[0].length - m[1].length)); if (n) out.add(Math.round(n * 100) / 100); }
+    return out;
+  }
+  function derived(set) {                          // «3 кофе по 5» → 15, «890 и 1250» → 2140 — честно посчитанное из названного
+    const xs = [...set].sort((p, q) => p - q).slice(0, 12), out = new Set(xs), r2 = (x) => Math.round(x * 100) / 100;
+    for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) out.add(r2(xs[i] * xs[j]));
+    if (xs.length > 1) out.add(r2(xs.reduce((p, q) => p + q, 0)));
+    return out;
+  }
+  function grounded(amount, ...texts) {
+    const a = Math.round(+amount * 100) / 100; if (!isFinite(a)) return false;
+    return texts.some(t => t && [...derived(amountsIn(t))].some(x => Math.abs(a - x) < 0.006));
+  }
+  const RECEIPT_ASK = "На фото — кассовый чек? Ответь только JSON, без пояснений: {\"receipt\": true, \"total\": число — ИТОГО к оплате, "
+    + "\"currency\": \"BYN\", \"RUB\", \"USD\", \"EUR\" или \"\", \"shop\": название магазина или \"\", "
+    + "\"date\": \"ГГГГ-ММ-ДД\" или \"\", \"items\": [до 5 главных покупок словами]}. Если это не чек или итог не виден — "
+    + "{\"receipt\": false}.";
+  const SHOP_RX = /магазин|маркет|супер|гипер|универсам|евроопт|санта|гиппо|корона|пятёрочк|пятерочк|магнит|лента|ашан|дикси|перекр[её]ст/;
+  function receiptOf(text, def, today) {
+    const m = /\{[\s\S]*\}/.exec(String(text || "")); if (!m) return null;
+    let d; try { d = JSON.parse(m[0]); } catch (e) { return null; }
+    if (!d || typeof d !== "object" || d.receipt === false) return null;
+    const total = Math.round(parseFloat(String(d.total).replace(/ /g, "").replace(",", ".")) * 100) / 100;
+    if (!(total > 0 && total < 1e6)) return null;
+    const shop = String(d.shop || "").replace(/\s+/g, " ").trim().slice(0, 40);
+    const items = Array.isArray(d.items) ? d.items.map(String).filter(x => x.trim()).slice(0, 5) : [];
+    let cur = String(d.currency || "").toUpperCase(); if (!(cur in CURRENCIES)) cur = def || "BYN";
+    const td = today || new Date(), iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+    let day = iso(td); const ds = String(d.date || "").slice(0, 10);
+    if (/^\d{4}-\d\d-\d\d$/.test(ds) && ds <= iso(td) && ds >= iso(new Date(td.getTime() - 60 * 864e5))) day = ds;   // дата с чека — если правдоподобна
+    let cat = category(items.join(" ") + " " + shop, "expense");
+    if (cat === "Другое" && SHOP_RX.test(shop.toLowerCase())) cat = "Продукты";
+    return { op: "add", kind: "expense", amount: total, currency: cur, category: cat, note: (shop || items[0] || "чек").slice(0, 80), date: day, shop };
+  }
+  const api = { parse, parseMore, amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf };
   if (typeof window !== "undefined") window.DewiarMoney = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

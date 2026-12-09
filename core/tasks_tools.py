@@ -422,7 +422,12 @@ class ToolsMixin:
             if name == "web_search" and t.data.get("search_url"):     # свой поиск задачи (экзамен Б1: «интернет» из заготовки)
                 from tools import search_text, searx_results
                 return search_text(searx_results(t.data["search_url"], str(args.get("query") or "")))
-            out = self.host.toolbox.run(name, args)
+            import tools_base
+            tools_base.CALL.task = True                  # сумма траты в задаче — из её материалов, не из слов разговора
+            try:
+                out = self.host.toolbox.run(name, args)
+            finally:
+                tools_base.CALL.task = False
             if name == "delete_files":
                 out = self._check_deleted(t, args, out)
             return out

@@ -127,6 +127,22 @@ def _items(text):
     return [p.strip(" .-—") for p in parts if p.strip(" .-—")]
 
 
+# 1.1.65 (№1401: «Запиши в расходы» стало заметкой «В расходы»): трата — дело слоя «Деньги» (money.parse: запись или «какая
+# сумма?»), не заметка. То же в noteparse.js; класс фраз — data/notes_phrases.json (want null)
+MONEY_ASK = re.compile(r"(?<![а-яё])(?:запиши|занеси|внеси|добавь)\s+(?:мне\s+|это\s+|его\s+)?(?:(?:в|во)\s+(?:мои\s+|мой\s+)?"
+                       r"(?:расход|трат)[а-яё]*|мои\s+(?:расход|трат)[а-яё]*|трату|расход(?:ы|ов)?|чек(?:и)?)(?![а-яё-])")
+
+
+def _money_ask(t):
+    """Денежная просьба без длинного текста после неё («запиши в расходы», «… чек», «… покупки в магазине»); «запиши расходы
+    на свадьбу: зал, кольца» и «запиши чек-лист: …» — заметки (ревью 1.1.65)."""
+    m = MONEY_ASK.search(t.lower().replace("ё", "е"))
+    if not m:
+        return False
+    rest = t[m.end():]
+    return len(rest.split()) <= 3 and ":" not in rest
+
+
 def parse(text):
     t = re.sub(r"\s+", " ", (text or "").strip())
     if not t:
@@ -134,6 +150,8 @@ def parse(text):
     r = _parse(t)
     if r is None and NAME_LEAD.match(t):
         r = _parse(NAME_LEAD.sub("", t, count=1))
+    if r and r.get("op") in ("note", "fact") and _money_ask(t):
+        return None
     return r
 
 

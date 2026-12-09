@@ -102,11 +102,19 @@
     rest = cap(rest);
     return { op: "note", title: title(rest), text: rest };
   }
+  const MONEY_ASK = /(?:^|[^а-яё])(?:запиши|занеси|внеси|добавь)\s+(?:мне\s+|это\s+|его\s+)?(?:(?:в|во)\s+(?:мои\s+|мой\s+)?(?:расход|трат)[а-яё]*|мои\s+(?:расход|трат)[а-яё]*|трату|расход(?:ы|ов)?|чек(?:и)?)(?![а-яё-])/;
+  function moneyAsk(t) {                                // как capture._money_ask: «запиши расходы на свадьбу: …» — заметка
+    const m = MONEY_ASK.exec(t.toLowerCase().replace(/ё/g, "е")); if (!m) return false;
+    const rest = t.slice(m.index + m[0].length);
+    return rest.split(/\s+/).filter(Boolean).length <= 3 && !/:/.test(rest);
+  }
   function parse(text) {
     const t = String(text || "").trim().replace(/\s+/g, " ");
     if (!t) return null;
     let r = parse1(t);
     if (!r && NAME_LEAD.test(t)) r = parse1(t.replace(NAME_LEAD, ""));
+    // 1.1.65 (№1401): «запиши в расходы» — слой «Деньги», не заметка (как capture.MONEY_ASK)
+    if (r && (r.op === "note" || r.op === "fact") && moneyAsk(t)) return null;
     return r;
   }
   const api = { parse, title, listName, items };

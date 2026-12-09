@@ -243,6 +243,10 @@ class FilesCommands:
         """Модель со зрением распознаёт текст на картинке (JPEG base64) -> ответ модели. LLMError — модели нет или она
         не видит картинок (тогда запоминаем: _blind, как в разговоре)."""
         import ocr
+        return self.vision_ask(b64, ocr.VISION_PROMPT, "Ты точно переписываешь текст с картинок.")
+
+    def vision_ask(self, b64, prompt, system):
+        """Один вопрос модели со зрением о картинке (распознать текст, прочитать чек — 1.1.65) -> ответ модели."""
         from llm import LLMError, stream_events, user_message
         prof = self.persona_llm()
         if not prof:
@@ -258,7 +262,7 @@ class FilesCommands:
                     max_tokens=max(8192 if prof.get("cloud") else 2048, int(prof.get("max_tokens") or 0)))
         out = ""
         try:
-            for kind, val in stream_events(prof, "Ты точно переписываешь текст с картинок.", [user_message(prof, ocr.VISION_PROMPT, [b64])], tools=None):
+            for kind, val in stream_events(prof, system, [user_message(prof, prompt, [b64])], tools=None):
                 if kind == "text":
                     out += val
         except LLMError as e:

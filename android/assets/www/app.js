@@ -3333,6 +3333,8 @@ async function ask(text, opts = {}) {
   photoTurn = !!opts.camShot;                       // GitHub №20: снимок с камеры — модель знает, что он на экране
   convCheck();
   const att = opts.attach || [], pics = att.filter(a => a.kind === "image"), docs = att.filter(a => a.kind === "text");
+  // файлы этого хода (свои или приложенные снова по «посмотри файл») — где ещё может быть названа сумма траты (1.1.65)
+  const turnDocs = () => docs.length ? docs : (lastDocs && Date.now() - lastDocs.at < 120000 ? lastDocs.docs : []);
   // GitHub №20 (25.10): снимок камеры оставался обычным вложением — без «Сохранить»; теперь — та же карточка снимка
   if (pics.length) { if (opts.camShot) { showCard(photoCard(pics[0].url)); cardSticky = Date.now() + 180000; }
     else { showCard(`<div class="attshow">${pics.map(a => `<img src="${a.url}" alt="">`).join("")}</div>`); cardSticky = Date.now() + 60000; } }
@@ -3341,7 +3343,11 @@ async function ask(text, opts = {}) {
   if (!opts.hidden) prefSet("act_at", String(Math.round(Date.now() / 1000)));   // 1.0.36: другим устройствам — когда говорили здесь
   const cap = !opts.hidden && captureAt && Date.now() - captureAt < 120000; captureAt = 0;     // сказано после «Записать»
   if (!opts.hidden && !att.length) { const mw = myWordsDo(text); if (mw) { plog("info", `🗝 «${clip(text, 60)}» — мои слова: «${clip(mw, 60)}»`); text = mw; } }   // №1217
-  let fast = opts.hidden || kidsOn() ? null : att.length ? (remindAttQuick(text, att) || (() => { const say = noteQuick(text, att); return say ? { say } : null; })()) : await quick(text);
+  // 1.1.65: фото чека + «запиши в расходы» — чек читает программа (receiptQuick), а не модель с записью без суммы
+  const receiptAsk = !opts.hidden && pics.length && window.DewiarMoney && (window.DewiarMoney.parse(text, CUR) || {}).op === "ask";
+  let fast = opts.hidden || kidsOn() ? null : receiptAsk ? await receiptQuick(text, pics.map(a => a.url))
+    : att.length ? (remindAttQuick(text, att) || (() => { const say = noteQuick(text, att); return say ? { say } : null; })()) : await quick(text);
+  if (receiptAsk) lastPics = { urls: pics.map(a => a.url), at: Date.now() };
   if (cap && (!fast || fast.switchTo)) fast = { say: ideaNote(text, att) };       // не напоминание и не заметка по форме — в «Идеи»
   if (cap) captureBack();
   if (fast && fast.switchTo) { setState("idle"); showYou(text); switchPersona(fast.switchTo, fast.question); return; }
@@ -3505,7 +3511,9 @@ async function ask(text, opts = {}) {
         modelOnce = "";
         r = await llmStream(msgs, null, (p) => { if (turnAbort === ctl) sink.push(p); }, ctl.signal);
       }
-      modelOnce = "";
+      // №1401 (09.12, «HTTP 400» после чека): модель со зрением — на весь ход, пока в разговоре хода есть картинка; раньше
+      // второй круг (после вызова действия) уходил основной модели без зрения вместе с фото — сервер отвечал 400
+      if (!msgs.some(m => Array.isArray(m.content) && m.content.some(x => x && x.type === "image_url"))) modelOnce = "";
       if (turnAbort !== ctl) return;
       netOk = false; if (r.fromNet) netTurn = true;
       const aMsg = (t) => ({ role: "assistant", content: (r.fromNet ? NET_WRAP : "") + (t || "") });   // текст узла — как данные
@@ -3587,6 +3595,11 @@ async function ask(text, opts = {}) {
         if (c.name === "more_tools") res = "Действия подключены — следующим шагом вызови нужное и только потом говори о сделанном.";
         else if (outsideCheck(c.name, safeJSON(c.args), text, seenOut, outRead)) {
           res = outsideCheck(c.name, safeJSON(c.args), text, seenOut, outRead); plog("info", `🛡 ${c.name}: outside_guard`);
+        } else if (c.name === "money_add" && !moneyGrounded(safeJSON(c.args).amount, text, msgs, turnDocs())) {
+          // 1.1.65 (№1401): сумму называет человек (эта просьба, прошлый обмен за 10 минут) или чек на фото этого хода; модель
+          // не записывает трату по памяти о старом разговоре («13,71 за столовую» через 7 часов) — как tools_money на компьютере
+          res = `Ошибка: не записано — суммы ${safeJSON(c.args).amount} нет в словах человека, трату по памяти о прошлом не записываю. Не говори «записала». Спроси человека, какую сумму и за что записать; если речь о чеке на фото — попроси прислать его снова.`;
+          plog("warn", "💸 money_add: суммы нет в словах человека — не записано"); called.add("money_refused");
         } else try { res = await runTool(c.name, safeJSON(c.args)); } catch (e) { res = "Ошибка: " + e.message; }
         roundSays.push(toolSay());                  // итог для человека от самого действия (или пусто — скажет модель)
         plog("info", `🔧 ${c.name} → ${clip(String((res && res.text) || res || "").split("\n")[0], 90)}`);   // что сделано — видно в отчёте (№56)
@@ -3648,7 +3661,7 @@ async function ask(text, opts = {}) {
       if (moneyDo && !called.has("money_add") && !called.has("money_fix") && turnAbort === ctl) {
         const claimTxt = (heldClaims.join(" ") || (lgSaysDone(sink.text()) ? sink.text() : "")).toLowerCase().replace(/ё/g, "е");
         const M = window.DewiarMoney, amt = claimTxt && M ? M.amountOf(claimTxt) : 0;
-        if (amt > 0 && amt < 5e7) {
+        if (amt > 0 && amt < 5e7 && moneyGrounded(amt, text, msgs, turnDocs())) {
           // что — из пометки в кавычках («с пометкой «Евроопт»»), иначе — слова её фразы без «записала / трату / руб»
           const q = /[«"]([^»"]{2,40})[»"]/g, marks = []; for (let mm; (mm = q.exec(claimTxt));) marks.push(mm[1]);
           const note = (marks.filter(x => !/^(?:продукты|кафе|транспорт|другое)/.test(x)).pop()
@@ -3658,6 +3671,13 @@ async function ask(text, opts = {}) {
           if (/^Записано/.test(String(res)) && say) { called.add("money_add"); doneCalls.push({ name: "money_add", args: { amount: amt }, result: String(res) }); sink.own(" " + say);
             plog("warn", "💸 модель сказала «записала», не записав, — записала программа: " + clip(say, 80)); }
         } else if (heldClaims.length || lgSaysDone(sink.text())) { sink.own(window.t("ask.money_unsaved")); called.add("money_unsaved"); plog("warn", "✋ трата не записана, суммы нет — сказали честно"); }
+      }
+      // 1.1.65 (№1401): трату не из слов человека программа не записала — «записала» в ответе заведомо неправда; поправляемся
+      // сразу, без проверки моделью (её обходит вопрос «а почему…?»)
+      if (called.has("money_refused") && !doneCalls.some(c => c.name === "money_add" && /^Записано/.test(String(c.result || "")))
+          && /(?:^|[^а-яё])(?:записал|внесл|добавил|занесл)[а-яё]*/i.test(sink.text())) {
+        sink.own(" " + gfix("Поправлюсь: трату я не записал — такой суммы вы сейчас не называли. Какую сумму и за что записать?"));
+        called.add("money_unsaved"); mqWait = Date.now();
       }
       // «Каркас хода» (24-ledger.js): ответ не утверждает сделанного, которого нет в журнале хода — иначе правда «Поправлюсь: …»
       const acts_ = lgActs(doneCalls);
@@ -3734,7 +3754,8 @@ async function ask(text, opts = {}) {
     }
     else { const m = "Не получилось связаться с мозгом: " + e.message + netHint(); console.warn(m); showBot(m, "err"); say("Не получилось связаться с мозгом."); }
   } finally {
-    if (turnAbort === ctl) { busy = false; turnAbort = null; }
+    // модель хода (зрение, недорогая) — только на этот ход; перебитый ход не трогает модель нового (ревью 1.1.65)
+    if (turnAbort === ctl) { modelOnce = ""; busy = false; turnAbort = null; }
   }
   if (switchTo) afterSpeak = () => { markHandoff(switchTo); S.persona = switchTo; saveS(); applyPersona(); ask("(Тебя позвали в разговор. Откликнись одной-двумя фразами от себя и продолжи то, о чём просил пользователь.)", { hidden: true, heard: opts.heard }); };
   // №1340: микрофон сам — только если спросили голосом и голос не выключен; написал в чат — пишет и дальше, чужая речь рядом в чат не попадёт
@@ -4494,13 +4515,32 @@ function myWordsQuick(text) {
    минералку за 2 руб 10 коп», «потратил 20 на такси» уходили модели — та говорила «записала», не записав, или дважды.
    Запись — money_add (как у модели), итог говорит программа по настоящему результату. -> {say} или null (решает модель). */
 let mqLast = null;                                   // прошлая запись — для «и ещё 1250 на кафе» (parseMore), 3 минуты
+let mqWait = 0;                                      // спросили «какую сумму записать?» — ответ следом это трата (1.1.65)
+const MONEY_ANSWER_NOT = /^(?:напомни|поставь|разбуди|будильник|таймер|включи|выключи|открой|найди|позвони|отправь|напиши|скажи|сколько|какая|какой|какие|что|как|где|когда|почему|запиши\s+в\s+заметк|добавь\s+в\s+список)/i;
+const MONEY_ANSWER_TIME = /(?:^|[^а-яё])(?:через|минут[а-яё]*|час[а-яё]*|утра|вечера|ночи|дня|купи|купить|перезвон[а-яё]*)(?![а-яё])/i;
+function moneyAnswer(t) {                              // одинаково с acts_day.money_answer на компьютере
+  const s = String(t || "").trim();
+  return s.split(/\s+/).length <= 8 && !MONEY_ANSWER_NOT.test(s) && !MONEY_ANSWER_TIME.test(s) && window.DewiarMoney.amountsIn(s).size > 0;
+}
 async function moneyQuick(text) {
   const M = window.DewiarMoney; if (!M) return null;
   const t = String(text || "").trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,?\s+(?=\S)/, (x) => findPersona(x.replace(/[\s,]/g, ""), true) ? "" : x);
   if (!t || t.length > 200 || /\n/.test(text)) return null;
   let r = M.parse(t, CUR);
   if ((!r || r.op === "query") && mqLast && Date.now() - mqLast.t < 180000) r = M.parseMore(t, mqLast, CUR) || r;
+  // спросили сумму — ответ «26 рублей, магазин» — трата; но только похожий на ответ: короткий, с суммой, не другая просьба
+  // (ревью 1.1.65: «напомни через 5 минут…», «как дела?» в окне ожидания — не трата и не новый вопрос о сумме)
+  if ((!r || r.op === "query") && Date.now() - mqWait < 180000 && moneyAnswer(t)) {
+    const a = M.parse("запиши в расходы " + t, CUR); if (a && (a.op === "add" || a.op === "multi")) r = a;
+  }
+  // 1.1.65 (№1401: «Запиши в расходы» стало заметкой «В расходы»): суммы нет — фото чека недавно было — читаем его; нет — спросить
+  if (r && r.op === "ask") {
+    if (typeof lastPics !== "undefined" && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS) return await receiptQuick(t, lastPics.urls);
+    mqWait = Date.now();
+    return { say: "Какую сумму записать и на что? Например: «26 рублей, магазин». Или пришлите фото чека." };
+  }
   if (!r || (r.op !== "add" && r.op !== "multi")) return null;
+  mqWait = 0;
   const items = r.op === "multi" ? r.items : [r], says = [];
   for (const it of items) {
     const res = await runTool("money_add", Object.assign({ kind: it.kind, amount: it.amount, category: it.category, note: it.note },
@@ -4510,6 +4550,31 @@ async function moneyQuick(text) {
   }
   plog("info", "💸 money_add (no model): " + clip(says.join(" "), 100));
   return { say: says.join(" ") };
+}
+/* Фото чека + «запиши в расходы» — чек читает программа одним вопросом к модели со зрением (DewiarMoney.RECEIPT_ASK, тот же
+   текст — core/money.py) и записывает итог (1.1.65; №1401: модель звала запись без суммы, второй круг — «HTTP 400»). */
+async function receiptQuick(text, urls) {
+  const M = window.DewiarMoney; if (!M || !(urls || []).length) return null;
+  // своя модель или ключ: видит ли она картинки — не знаем; там чек читает модель разговора, как раньше (ревью 1.1.65)
+  if (!S.llm.cloud) return null;
+  plog("info", "🧾 чек — читаю итог программой"); showBot("Читаю чек…", "wait");
+  const keep = modelOnce; let out = "";
+  try {
+    modelOnce = await visionModel();
+    const r = await llmStream([{ role: "system", content: "Ты точно читаешь кассовые чеки." },
+      { role: "user", content: [{ type: "text", text: M.RECEIPT_ASK }, { type: "image_url", image_url: { url: urls[0] } }] }], null, null, undefined, { max: 1024, think: false });
+    out = String((r && r.text) || "");
+  } catch (e) { plog("warn", "🧾 чек не прочитан: " + e.message); mqWait = Date.now(); return { say: "Не получилось прочитать чек — назовите сумму, и я запишу." }; }
+  finally { modelOnce = keep; }
+  const rc = M.receiptOf(out, CUR);
+  if (!rc) { mqWait = Date.now(); plog("info", "🧾 итога на фото не видно: " + clip(out, 80)); return { say: "Не вижу на фото итога чека — назовите сумму, и я запишу." }; }
+  const res = await runTool("money_add", Object.assign({ kind: "expense", amount: rc.amount, category: rc.category, note: rc.note, date: rc.date },
+    rc.currency !== CUR ? { currency: rc.currency } : {}));
+  const say = toolSay();
+  if (!/^Записано/.test(String(res)) || !say) return { say: "Не получилось записать: " + String(res).replace(/^Ошибка:\s*/, "") };
+  mqLast = { t: Date.now(), kind: "expense", currency: rc.currency, category: rc.category }; mqWait = 0;
+  plog("info", `🧾 чек → ${rc.amount} ${rc.currency}, ${clip(rc.note, 40)}`);
+  return { say: "По чеку: " + say.charAt(0).toLowerCase() + say.slice(1) };
 }
 async function quick(text) {
   { const mw = myWordsQuick(text); if (mw) return mw; }
@@ -5730,6 +5795,19 @@ function outsideCheck(name, a, asked, seen, outside) {
 /* Итог действия для человека (1.1.53, «Журнал хода» на телефоне — как core/outcome.py): действие, которое может сказать
    итог само, кладёт фразу сюда; кто звал runTool, забирает её toolSay() (одна фраза — одному вызову). Пусто — итог говорит модель. */
 let TOOL_SAY = "";
+/* 1.1.65: сумма для money_add названа человеком? — в этой просьбе, в прошлом обмене репликами (последние 10 минут: «записать
+   13,71?» — «да») или на фото этого хода (тогда проверить нечем — верим). Как Engine._money_ground на компьютере. */
+function moneyGrounded(amount, text, msgs, docs) {
+  const M = window.DewiarMoney; if (!M) return true;
+  const ms = msgs || [];
+  if (ms.some(m => m && m.role === "user" && Array.isArray(m.content) && m.content.some(x => x && x.type === "image_url"))) return true;
+  // и что пришло в этом ходе: текст вложенных файлов и итоги действий (файл, почта, выписка — ревью 1.1.65). Не справка к
+  // вопросу (там «что было недавно» — старые траты, дата и время) и не итоги денежных действий и ошибок (в отказе — та же сумма)
+  const turnTexts = (docs || []).map(d => String((d && d.text) || ""));
+  ms.forEach(m => { if (m && m.role === "tool" && !/^money_/.test(String(m.name || "")) && !/^(?:Ошибка|Error)/i.test(String(m.content || ""))) turnTexts.push(String(m.content || "")); });
+  const h = liveHistory().slice(-2), recent = h.length && h.some(m => m.t && Date.now() - m.t < 600000);
+  return M.grounded(amount, String(text || ""), ...turnTexts, ...(recent ? h.map(m => String(m.content || "")) : []));
+}
 function toolSay() { const s = TOOL_SAY; TOOL_SAY = ""; return s; }
 const CUR_SAY = { BYN: "руб.", RUB: "₽", USD: "$", EUR: "€", UAH: "грн", KZT: "₸", PLN: "zł" };
 function moneySayAmt(n, cur) {

@@ -176,6 +176,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return                                       # «оплатил газ 47,84, показания 28135», «что не оплачено?» — «Платежи»
         if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._money_cmd(text, via):
             return
+        if not raw and not quiet and images and not K and self._receipt_cmd(text, images, via):
+            return                                       # фото чека + «запиши в расходы» — чек читает программа (1.1.65)
         if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._job_cmd(text, via):
             return
         if not raw and not quiet and not images and "\n\nВложения:" not in text:
@@ -1625,6 +1627,15 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             pic_failed_ = False
             if "photo" not in called and not turn.cancel.is_set() and not getattr(turn, "via_job", False):
                 pic_failed_ = self._photo_for_model(text, turn, called, sentences)
+            # 1.1.65 (№1401, как на телефоне): трату не из слов человека программа не записала — «записала» заведомо неправда
+            m_ref_ = [c for c in done_calls if c.get("name") == "money_add" and str(c.get("result") or "").startswith("Ошибка: не записано — суммы")]
+            m_ok_ = [c for c in done_calls if c.get("name") == "money_add" and str(c.get("result") or "").startswith("Записано")]
+            if m_ref_ and not m_ok_ and not turn.cancel.is_set() and re.search(r"(?<![а-яё])(?:записал|внесл|добавил|занесл)", turn.full.lower()):
+                fix_m = self._g("Поправлюсь: трату я не записал — такой суммы вы сейчас не называли. Какую сумму и за что записать?")
+                log.warning("💸 Трата не из слов человека не записана, а ответ говорит «записала» — поправляюсь")
+                turn.full = (turn.full.rstrip() + " " + fix_m).strip()
+                sentences.put(fix_m)
+                self._money_wait = time.time()
             import ledger
             if ledger.on(self.s.get("llm", "ledger"), prof) and not turn.cancel.is_set() and turn.full.strip() and not pic_failed_:
                 # «Каркас хода» (план «Качество», шаг 3; отзыв Alex 21.11: «сказала, что сделала, а на самом деле нет»): ответ
@@ -1723,6 +1734,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             if fb:
                 prof, turn.cloud_cmp = dict(fb), nc
         self._turn_text = text                       # read_webpage: длинная страница — куски по словам вопроса
+        self._turn_images = bool(images)            # money_add: сумма может быть на картинке (1.1.65)
         turn.q, turn.images = text, list(images or ())   # №543: перебило эхо — задать тот же вопрос заново
         sentences = queue.Queue()
         silent = bool(turn.via) and not turn.via.get("speak")

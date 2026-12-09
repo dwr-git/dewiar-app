@@ -4,6 +4,21 @@ from engine_base import *  # noqa: F401,F403 — общие импорты и п
 from acts_base import ROUTINE_HEAD
 
 
+
+MONEY_ANSWER_NOT = re.compile(r"^(?:напомни|поставь|разбуди|будильник|таймер|включи|выключи|открой|найди|позвони|отправь|напиши|"
+                              r"скажи|сколько|какая|какой|какие|что|как|где|когда|почему|запиши\s+в\s+заметк|добавь\s+в\s+список)", re.I)
+
+
+MONEY_ANSWER_TIME = re.compile(r"(?<![а-яё])(?:через|минут[а-яё]*|час[а-яё]*|утра|вечера|ночи|дня|купи|купить|перезвон[а-яё]*)(?![а-яё])", re.I)
+
+
+def money_answer(text):
+    """Ответ на «какую сумму записать?» (1.1.65): короткий, с суммой и не другая просьба («напомни через 5 минут…» — нет).
+    Одинаково с 11-commands.js moneyAnswer на телефоне."""
+    from money import amounts_in
+    s = " ".join(str(text or "").split())
+    return len(s.split()) <= 8 and not MONEY_ANSWER_NOT.match(s) and not MONEY_ANSWER_TIME.search(s) and bool(amounts_in(s))
+
 class DayMixin:
     # ---------- деньги: «купил … за …», «получил зарплату …», «сколько я потратил …» ----------
 
@@ -28,8 +43,18 @@ class DayMixin:
         last = getattr(self, "_money_last", None)
         if not c and last and time.time() - last["ts"] < 15 * 60:
             c = parse_more(text, last, self._default_currency())      # «И ещё 1250 на кафе» — следом за записью
+        # 1.1.65: спросили «какую сумму записать?» — ответ («26 рублей, магазин») — это трата
+        if (not c or c["op"] == "query") and time.time() - getattr(self, "_money_wait", 0) < 180 and money_answer(text):
+            a_ = parse("запиши в расходы " + text, self._default_currency())   # только запись — не «как дела?» и не новый вопрос
+            if a_ and a_["op"] in ("add", "multi"):
+                c = a_
         if not c:
             return False
+        if c["op"] == "ask":                            # «запиши в расходы» без суммы (№1401: стало заметкой «В расходы»)
+            self._money_wait = time.time()
+            self._say_quick("Какую сумму записать и на что? Например: «26 рублей, магазин». Или пришлите фото чека.", text, via)
+            return True
+        self._money_wait = 0
         if c["op"] == "add":
             it = self.money.add(c["kind"], c["amount"], c["currency"], c["category"], c["note"], c["date"], said=text)
             self._money_last = {"ts": time.time(), "kind": it["kind"], "currency": it["currency"], "category": it["category"]}
@@ -71,6 +96,34 @@ class DayMixin:
             self._say_quick(self.money.answer(c), text, via)
             return True
         return False
+
+    def _receipt_cmd(self, text, images, via=None):
+        """Фото чека + «запиши в расходы» — чек читает программа одним вопросом к модели со зрением (money.RECEIPT_ASK) и
+        записывает итог (1.1.65; №1401: модель вызывала запись без суммы, второй круг падал — «HTTP 400»). Не про трату,
+        нет модели со зрением или чек не прочитан — False (ответит модель, как раньше)."""
+        from money import RECEIPT_ASK, fmt, parse, receipt_of
+        c = parse(text, self._default_currency()) if str(text or "").strip() else None
+        if not c or c["op"] != "ask" or not images:
+            return False
+        try:
+            out = self.vision_ask(images[0], RECEIPT_ASK, "Ты точно читаешь кассовые чеки.")
+        except Exception as e:  # noqa: BLE001
+            log.info("🧾 чек не прочитан: %s", e)
+            return False
+        r = receipt_of(out, self._default_currency())
+        if not r:
+            self._money_wait = time.time()
+            self._say_quick("Не вижу на фото итога чека — назовите сумму, и я запишу.", text, via)
+            return True
+        it = self.money.add("expense", r["amount"], r["currency"], r["category"], r["note"], r["date"], said=text)
+        self.emit("money_saved", **it)
+        self._money_last = {"ts": time.time(), "kind": it["kind"], "currency": it["currency"], "category": it["category"]}
+        d = datetime.fromisoformat(it["date"]).date()
+        day = "" if d == datetime.now().date() else f" ({d:%d.%m})"
+        log.info("🧾 чек → %s %s, %s", it["amount"], it["currency"], it["note"])
+        self._say_quick(f"Записал расход по чеку{day}: {fmt(it['amount'], it['currency'])} — {it['category'].lower()}"
+                        + (f", {it['note']}" if it["note"] and it["note"].lower() not in it["category"].lower() else "") + ".", text, via)
+        return True
 
     def care_on(self):
         """«Заботливая память» (care.py) включена? (настройка care.on, по умолчанию — да; в детском режиме — нет)"""

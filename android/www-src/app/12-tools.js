@@ -411,6 +411,19 @@ function outsideCheck(name, a, asked, seen, outside) {
 /* Итог действия для человека (1.1.53, «Журнал хода» на телефоне — как core/outcome.py): действие, которое может сказать
    итог само, кладёт фразу сюда; кто звал runTool, забирает её toolSay() (одна фраза — одному вызову). Пусто — итог говорит модель. */
 let TOOL_SAY = "";
+/* 1.1.65: сумма для money_add названа человеком? — в этой просьбе, в прошлом обмене репликами (последние 10 минут: «записать
+   13,71?» — «да») или на фото этого хода (тогда проверить нечем — верим). Как Engine._money_ground на компьютере. */
+function moneyGrounded(amount, text, msgs, docs) {
+  const M = window.DewiarMoney; if (!M) return true;
+  const ms = msgs || [];
+  if (ms.some(m => m && m.role === "user" && Array.isArray(m.content) && m.content.some(x => x && x.type === "image_url"))) return true;
+  // и что пришло в этом ходе: текст вложенных файлов и итоги действий (файл, почта, выписка — ревью 1.1.65). Не справка к
+  // вопросу (там «что было недавно» — старые траты, дата и время) и не итоги денежных действий и ошибок (в отказе — та же сумма)
+  const turnTexts = (docs || []).map(d => String((d && d.text) || ""));
+  ms.forEach(m => { if (m && m.role === "tool" && !/^money_/.test(String(m.name || "")) && !/^(?:Ошибка|Error)/i.test(String(m.content || ""))) turnTexts.push(String(m.content || "")); });
+  const h = liveHistory().slice(-2), recent = h.length && h.some(m => m.t && Date.now() - m.t < 600000);
+  return M.grounded(amount, String(text || ""), ...turnTexts, ...(recent ? h.map(m => String(m.content || "")) : []));
+}
 function toolSay() { const s = TOOL_SAY; TOOL_SAY = ""; return s; }
 const CUR_SAY = { BYN: "руб.", RUB: "₽", USD: "$", EUR: "€", UAH: "грн", KZT: "₸", PLN: "zł" };
 function moneySayAmt(n, cur) {

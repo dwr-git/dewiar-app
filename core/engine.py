@@ -216,6 +216,7 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         self.tasks = TaskManager(self)
         self.toolbox.hooks["tasks"] = self.tasks
         self.toolbox.hooks["turn_text"] = lambda: getattr(self, "_turn_text", "")   # mark_done: вопрос — не отметка (экзамен 1.0.5)
+        self.toolbox.hooks["money_ground"] = self._money_ground                 # money_add: сумма — из слов человека (1.1.65)
         self.toolbox.hooks["talers_for_tokens"] = self._talers_for_tokens   # HARNESS 7: цена задачи до старта
         self.toolbox.hooks["eyes"] = self.eyes_page                         # сайт, рисунок — посмотреть глазами (12.11)
         self.toolbox.hooks["remote_task"] = lambda on, title, goal, if_off="": self.remote_task(on, title, goal, if_off)   # «на рабочем компьютере…»
@@ -1026,6 +1027,24 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
             return i18n.resolve(self.s.get("ui", "lang"))
         except Exception:  # noqa: BLE001
             return "ru"
+
+    def _money_ground(self):
+        """Где может быть названа сумма для money_add (1.1.65, №1401): эта просьба и прошлый обмен репликами, если он был
+        в последние 10 минут («записать 13,71?» — «да»). None — проверять нечем: в просьбе картинка (сумма на чеке) или
+        вопрос не от человека (задача, расписание)."""
+        import tools_base
+        if getattr(self, "_turn_images", False) or getattr(tools_base.CALL, "task", False):
+            return None                                # картинка в ходе или действие задачи — проверять не по чему
+        out = [str(getattr(self, "_turn_text", "") or "")]
+        if not out[0].strip():
+            return None
+        turn = getattr(self, "turn", None)              # и что пришло в этом ходе: итоги действий (файл, почта, выписка)
+        # не итоги денежных действий и ошибок: в отказе — та же сумма, в отчёте — старые траты (ревью 1.1.65)
+        out += [str(c.get("result") or "") for c in (getattr(turn, "done_calls", None) or [])
+                if not str(c.get("name") or "").startswith("money") and not str(c.get("result") or "").startswith(("Ошибка", "Error"))]
+        if time.monotonic() - float(getattr(self, "last_turn_time", 0) or 0) < 600:
+            out += [str(m.get("content") or "") for m in (self.history or [])[-2:] if isinstance(m.get("content"), str)]
+        return out
 
     def _fast_confirm(self, ask, calls, results, said=""):
         """Итог простого действия без второго круга модели (core/fast_confirm.py) — по-русски и в роде персонажа; программа

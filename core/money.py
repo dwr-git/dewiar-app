@@ -339,7 +339,9 @@ def _clean_note(rest):
     t = re.sub(r"(\d[\d\s]*(?:[.,]\d{1,2})?)\s*(?:к(?![а-яё])|k(?![a-z])|тыс\w*|тыщ\w*)?\s*(?:" + RUB_WORD + r"|копе\w*|"
                + "|".join(rx for _, rx in CURRENCIES.values()) + r")?", " ", t)
     t = re.sub(r"\b(?:" + "|".join(list(UNITS) + list(SCALES) + ["полторы", "полтора"]) + r")\b", " ", t)
-    t = re.sub(r"\b(?:рубл\w*|копе\w*|доллар\w*|евро|за|на|в|по|всего|около|примерно|сегодня|вчера|мне|я)\b", " ", t)
+    # 1.1.65 (№1401): «потратил на магазин» → «магазин», а не «потратил магазин»; «до магазина» (огрех распознавания «в»)
+    t = re.sub(r"\b(?:рубл\w*|копе\w*|доллар\w*|евро|за|на|в|по|всего|около|примерно|сегодня|вчера|мне|я|до|из|у|это|не|нет|"
+               r"потратил[аи]?|купил[аи]?|заплатил[аи]?|оплатил[аи]?)\b", " ", t)
     t = re.sub(r"[^\w\s-]", " ", t)
     return " ".join(t.split()).strip(" -")
 
@@ -357,12 +359,19 @@ def parse(text, default_currency="BYN"):
     if UNDO_RX.match(t):
         return {"op": "undo"}
     t = KOP_RX.sub(lambda m: f"{m.group(1)},{int(m.group(2)):02d} руб", t)      # «8 руб 19 коп» → «8,19 руб»
+    t = _spoken(t)
+    if ASK_RX.match(" ".join(t.replace(",", " ").split())):                          # «запиши в расходы» без суммы — спросить сумму или прочитать чек (1.1.65)
+        return {"op": "ask"}
     # №1294/№1297 (03.12, владелец): «Запиши в мои расходы постригся в парикмахерской за 24 руб» считалось вопросом «сколько
     # потратил», «запиши 8,19 за столовую сегодня» уходило в заметки, «столовой покушал на 8 руб 19 коп» — модели, а та
     # сказала «Записала» без записи. Эти фразы — трата: записываем сразу, без модели
     m = LOG_RX.match(t) or FOR_RX.match(t)
     if m:
-        return _add_of("expense", "", m.group("rest"), t, default_currency)
+        rest = m.group("rest")
+        if not amount_of(rest):                  # «запиши в расходы чек / покупки» — суммы нет: спросить, а не молчать
+            # но «запиши расходы на свадьбу: зал, кольца, платье» — список, а не трата (ревью 1.1.65): решает заметка/модель
+            return {"op": "ask"} if len(rest.split()) <= 3 and ":" not in rest else None
+        return _split_many("expense", "", rest, t, default_currency) or _add_of("expense", "", rest, t, default_currency)
     if EAT_RX.search(t) and re.search(r"(?<![а-яё])(?:на|за)\s+" + NUM_START, t) and not QUERY_RX.search(t):
         return _add_of("expense", "", t, t, default_currency, food=True)
     if QUERY_RX.search(t):
@@ -398,7 +407,7 @@ KOP_RX = re.compile(r"(\d+)\s*(?:рубл\w*|руб\w*|р\.?)\s*(?:и\s+)?(\d{1,
 # и «мои расходы» без «в», и «расходы», и вступление «если ещё не добавила(,) то» — то же в android/assets/www/moneyparse.js
 LOG_RX = re.compile(r"^(?:(?:а|и|ну|так|слушай)\s+)*(?:если\s+(?:ещ[её]\s+|еще\s+)?не\s+(?:добавил|записал)[аи]?\s*,?\s*(?:то\s+)?)?"
                     r"(?:запиши|занеси|внеси|добавь)\s+(?:мне\s+)?"
-                    r"(?:(?:в|во)\s+(?:мои\s+|мой\s+)?(?:расход\w*|трат\w*)|мои\s+(?:расход\w*|трат\w*)|трату|расход\w*)\s*[:,—-]?\s*(?:и\s+|что\s+)?(?P<rest>.+)$")
+                    r"(?:(?:в|во)\s+(?:мои\s+|мой\s+)?(?:расход\w*|трат\w*)|мои\s+(?:расход\w*|трат\w*)|трату|расход(?:ы|ов)?(?![а-яё]))\s*[:,—-]?\s*(?:и\s+|что\s+)?(?P<rest>.+)$")
 # «запиши 8,19 за столовую сегодня» — сумма, потом «за что»
 FOR_RX = re.compile(r"^(?:(?:а|и|ну|так|слушай)\s+)*(?:запиши|занеси|внеси)\s+(?:мне\s+)?"
                     r"(?P<rest>\d[\d\s]*(?:[.,]\d{1,2})?\s*(?:рубл\w*|руб\w*|р\.|byn|\$|€|₽)?\s+за\s+"
@@ -422,13 +431,70 @@ def _add_of(kind, verb, rest, t, default_currency, food=False):
             "category": cat, "note": note[:80], "date": day.isoformat()}
 
 
+# 1.1.65 (№1401, №1402: «запиши в расходы» без суммы ушло в заметку «В расходы»): просьба записать трату без суммы — op "ask"
+_RS = r"(?:расход(?:ы|ов|ах|е)?|трат(?:ы|у|ах)?)"
+ASK_RX = re.compile(r"^(?:(?:а|и|ну|так|слушай|это|вот)\s+)*(?:запиши|занеси|внеси|добавь)\s+(?:мне\s+|это\s+|его\s+|чек\s+)?"
+                    r"(?:(?:в|во)\s+(?:мои\s+|мой\s+)?" + _RS + r"|мои\s+" + _RS + r"|трату|расход(?:ы)?|чек(?:и)?)"
+                    r"(?:\s+(?:в|во)\s+(?:мои\s+)?" + _RS + r")?(?:\s+(?:с|по)\s+(?:чек(?:у|ам)|фото|снимк[уа]))?"
+                    r"(?:\s+(?:пожалуйста|плиз))?$")
+# «не 37, а 27» — поправка суммы на ходу (№1402); «13 71 потратил» — сумма до глагола и копейки без «руб/коп» (№1401)
+FIX_RX = re.compile(r"\s*,?\s*(?<![а-яё])не\s+(\d+(?:[.,]\d{1,2})?)\s*(?:руб\w*|р(?![а-яё])\.?)?\s*,?\s+а\s+(\d+(?:[.,]\d{1,2})?)"
+                    r"(?:\s*(?:руб\w*|р(?![а-яё])\.?))?")
+PAIR_RX = re.compile(r"(?<![\d.,])(\d{1,4}) (\d{2})(?![\d.,])(?!\s*(?:руб\w*|р(?![а-яё])|коп\w*))")
+LEAD_AMT_RX = re.compile(r"^(?P<lead>(?:(?:а|и|ну|так|слушай|запиши|я)\s+)*)(?P<amt>\d[\d ]*(?:[.,]\d{1,2})?(?:\s*(?:руб\w*|р(?![а-яё])\.?))?)"
+                         r"\s+(?P<verb>потратил[аи]?|заплатил[аи]?|оплатил[аи]?|отдал[аи]?)\s+(?P<rest>.+)$")
+AMT_TOK_RX = re.compile(r"(?<![\d.,])\d+(?:[.,]\d{1,2})?\s*(?:" + CUR_ANY + ")")
+
+
+def _spoken(t):
+    """Огрехи живой речи до разбора: поправка «не 37, а 27» (37 в начале фразы становится 27), «13 71» — рубли и копейки,
+    сумма до глагола («13,71 потратил на столовую» → «потратил 13,71 на столовую»)."""
+    for _ in range(3):
+        m = FIX_RX.search(t)
+        if not m:
+            break
+        head, bad, good = t[:m.start()], m.group(1), m.group(2)
+        hits = list(re.finditer(r"(?<![\d.,])" + re.escape(bad) + r"(?!\d|[.,]\d)", head))
+        if not hits:
+            break
+        h = hits[-1]
+        t = (head[:h.start()] + good + head[h.end():] + " " + t[m.end():]).strip()
+    t = PAIR_RX.sub(lambda m: f"{m.group(1)},{m.group(2)}" if int(m.group(1)) < 10000 else m.group(0), t)
+    m = LEAD_AMT_RX.match(t)
+    if m:
+        t = f"{m.group('lead')}{m.group('verb')} {m.group('amt')} {m.group('rest')}"
+    return " ".join(t.split())
+
+
+def _split_amounts(kind, verb, rest, t, default_currency):
+    """«2,70 руб на минералку 27 руб до магазина» — две траты без «и» и запятой: делим перед каждой суммой с валютой, только
+    если у каждой части своё «что» (повтор суммы без слов — не новая трата)."""
+    toks = list(AMT_TOK_RX.finditer(rest))
+    if len(toks) < 2 or len(toks) > 6:
+        return None
+    cuts = [0] + [m.start() for m in toks[1:]] + [len(rest)]
+    parts = [rest[cuts[i]:cuts[i + 1]].strip(" ,;") for i in range(len(cuts) - 1)]
+    if any(len(AMT_TOK_RX.findall(x)) != 1 for x in parts):
+        return None
+    items = []
+    for x in parts:
+        if not re.search(r"[а-яa-z]{2}", _clean_note(x)):
+            return None
+        it = _add_of(kind, verb, x, t, default_currency)
+        if not it:
+            return None
+        items.append(it)
+    return {"op": "multi", "items": items}
+
+
 def _split_many(kind, verb, rest, t, default_currency):
     """«Купил хлеб за 3 и молоко за 4 рубля» — две траты, а не одна на 4 (стенд 07.12, money_two: 0 из 5 и «до», и «после»).
     Делим по «и» и запятой, только если у КАЖДОЙ части своя сумма и своё «что»; валюта, названная в конце, — на все.
     -> {"op": "multi", "items": [...]} | None."""
-    parts = [x.strip() for x in re.split(r"\s*(?:,|;|(?<![а-яё])(?:и|а\s+также|плюс)(?![а-яё]))\s*", rest) if x.strip()]
+    # запятая внутри суммы («2,70») — не разделитель
+    parts = [x.strip() for x in re.split(r"\s*(?:(?<!\d),|,(?!\d)|;|(?<![а-яё])(?:и|а\s+также|плюс)(?![а-яё]))\s*", rest) if x.strip()]
     if len(parts) < 2 or len(parts) > 6:
-        return None
+        return _split_amounts(kind, verb, rest, t, default_currency)
     cur = next((_currency(x, "") for x in reversed(parts) if re.search(CUR_ANY, x)), "") or default_currency
     items = []
     for x in parts:
@@ -825,3 +891,89 @@ def _period_words(s, e):
     if s == d.replace(month=1, day=1):
         return "в этом году"
     return f"с {s:%d.%m} по {e:%d.%m}"
+
+
+# ---------- 1.1.65: сумма — только из слов человека или с чека (№1401: модель записала 13,71 из старого разговора) ----------
+
+def amounts_in(text):
+    """Все суммы, названные в тексте (цифрами и словами, «8 руб 19 коп», «13 71», «2.000», «3к»), -> set(float)."""
+    t = " ".join(re.sub(r"[«»\"“”!?]", " ", (text or "").lower().replace("ё", "е")).split())
+    t = _thousands(KOP_RX.sub(lambda m: f"{m.group(1)},{int(m.group(2)):02d} руб", t))
+    out = set()
+    for src in (t, _spoken(t)):
+        for m in re.finditer(r"(?<![\d])(\d[\d ]*(?:[.,]\d{1,2})?)\s*(к(?![а-яё])|k(?![a-z])|тыс\w*|тыщ\w*|млн|миллион\w*)?", src):
+            mul = 1_000_000 if (m.group(2) or "").startswith(("млн", "миллион")) else 1000 if m.group(2) else 1
+            for raw in {m.group(1).strip(), *m.group(1).split()}:
+                try:
+                    out.add(round(float(raw.replace(" ", "").replace(",", ".")) * mul, 2))
+                except ValueError:
+                    pass
+    for m in re.finditer(r"(?<![а-яё])(?:" + "|".join(list(UNITS) + list(SCALES) + ["полторы", "полтора"]) + r")(?![а-яё])", t):
+        n, _ = words_to_number(t[m.start():])
+        if n:
+            out.add(round(n, 2))
+    return out
+
+
+def _derived(xs):
+    """Суммы, которые модель честно посчитала из названных: «3 кофе по 5» → 15, «890 и 1250» → 2140."""
+    xs = sorted(xs)[:12]
+    out = set(xs)
+    out.update(round(a * b, 2) for i, a in enumerate(xs) for b in xs[i + 1:])
+    if len(xs) > 1:
+        out.add(round(sum(xs), 2))
+    return out
+
+
+def grounded(amount, *texts):
+    """Сумма названа человеком (в одном из текстов)? Модель не придумывает трату за человека."""
+    try:
+        a = round(float(amount), 2)
+    except (TypeError, ValueError):
+        return False
+    return any(abs(a - x) < 0.006 for t in texts if t for x in _derived(amounts_in(t)))
+
+
+# Чек на фото читает программа одним вопросом к модели со зрением (тот же текст — moneyparse.js RECEIPT_ASK)
+RECEIPT_ASK = ("На фото — кассовый чек? Ответь только JSON, без пояснений: {\"receipt\": true, \"total\": число — ИТОГО к оплате, "
+               "\"currency\": \"BYN\", \"RUB\", \"USD\", \"EUR\" или \"\", \"shop\": название магазина или \"\", "
+               "\"date\": \"ГГГГ-ММ-ДД\" или \"\", \"items\": [до 5 главных покупок словами]}. Если это не чек или итог не виден — "
+               "{\"receipt\": false}.")
+
+
+def receipt_of(text, default_currency="BYN", today=None):
+    """Ответ модели на RECEIPT_ASK -> {"op": "add", …, "shop"} или None (не чек, итога нет, ответ не JSON)."""
+    import json as _json
+    m = re.search(r"\{.*\}", text or "", re.S)
+    if not m:
+        return None
+    try:
+        d = _json.loads(m.group(0))
+    except ValueError:
+        return None
+    if not isinstance(d, dict) or d.get("receipt") is False:
+        return None
+    try:
+        total = round(float(str(d.get("total")).replace(" ", "").replace(",", ".")), 2)
+    except (TypeError, ValueError):
+        return None
+    if not 0 < total < 1_000_000:
+        return None
+    shop = " ".join(str(d.get("shop") or "").split())[:40]
+    items = [str(x) for x in (d.get("items") or []) if str(x).strip()][:5] if isinstance(d.get("items"), list) else []
+    cur = str(d.get("currency") or "").upper()
+    if cur not in CURRENCIES:
+        cur = default_currency
+    td = today or dt.date.today()
+    day = td
+    try:
+        d_ = dt.date.fromisoformat(str(d.get("date") or "")[:10])
+        if td - dt.timedelta(days=60) <= d_ <= td:          # дата с чека — если правдоподобна (не будущее, не старше 2 месяцев)
+            day = d_
+    except ValueError:
+        pass
+    cat = _category(" ".join(items) + " " + shop, "expense")
+    if cat == "Другое" and re.search(r"магазин|маркет|супер|гипер|универсам|евроопт|санта|гиппо|корона|пятёрочк|пятерочк|магнит|лента|ашан|дикси|перекр[её]ст", shop.lower()):
+        cat = "Продукты"
+    return {"op": "add", "kind": "expense", "amount": total, "currency": cur, "category": cat,
+            "note": (shop or (items[0] if items else "чек"))[:80], "date": day.isoformat(), "shop": shop}
