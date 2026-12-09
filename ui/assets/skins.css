@@ -73,6 +73,10 @@
   --ink: #1d2230; --muted: rgba(29,34,48,.72);
 }
 /* неоморфизм: фон и блоки — один материал, форма — от двух теней (светлой сверху-слева и тёмной снизу-справа) */
+.skin-neunavy {                                  /* №1399: вернули (09.12) */
+  --skin-bg: #1e2638; --glass: #1e2638; --neu-dark: #141a27; --neu-light: #2a344b;
+  --glass-shadow: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
+}
 .skin-neusky {
   --skin-bg: #dbe5f1; --glass: #dbe5f1; --neu-dark: #b8c5d6; --neu-light: #f7fbff;
   --glass-shadow: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);

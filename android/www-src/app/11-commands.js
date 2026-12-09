@@ -148,6 +148,10 @@ async function moneyQuick(text) {
   // 1.1.65 (№1401: «Запиши в расходы» стало заметкой «В расходы»): суммы нет — фото чека недавно было — читаем его; нет — спросить
   if (r && r.op === "ask") {
     if (typeof lastPics !== "undefined" && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS) return await receiptQuick(t, lastPics.urls);
+    // №1374: «отлично, добавь в мои расходы» сразу после «чек из Евроопта, итого 21 руб.» — сумма уже прозвучала: решает
+    // модель (её запись пройдёт проверку суммы по прошлому обмену), а не вопрос «какую сумму?» (ревью 1.1.66)
+    const h = liveHistory().slice(-2);
+    if (h.some(m => m.t && Date.now() - m.t < 600000) && h.some(m => !/^Какую сумму записать/.test(String(m.content || "")) && M.amountsIn(String(m.content || "")).size)) return null;
     mqWait = Date.now();
     return { say: "Какую сумму записать и на что? Например: «26 рублей, магазин». Или пришлите фото чека." };
   }

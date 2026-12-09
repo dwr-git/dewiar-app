@@ -173,6 +173,11 @@ for q in ("как дела?", "напомни через 5 минут позво
     got = e._money_cmd(q)
     ok(len(mo.rows) == n2 and not (got and said[-1].startswith("Какую сумму")), f"компьютер: ждём сумму, а сказали «{q}» — не трата и не вопрос о сумме")
 e._money_wait = 0
+# №1374 (ревью 1.1.66): «отлично, добавь в мои расходы» сразу после «чек из Евроопта, итого 21 руб.» — решает модель
+e.history = [{"role": "user", "content": "что на чеке?"}, {"role": "assistant", "content": "Чек из Евроопта, итого 21 руб."}]
+e.last_turn_time = time.monotonic()
+ok(e._money_cmd("отлично, добавь в мои расходы") is False, "компьютер: сумма только что прозвучала — «добавь в расходы» решает модель, без вопроса о сумме")
+e.history, e.last_turn_time = [], 0
 e.vision_ask = lambda b64, prompt, system: '{"receipt": true, "total": 27.10, "currency": "BYN", "shop": "Евроопт", "date": "", "items": ["молоко"]}'
 ok(e._receipt_cmd("Запиши в расходы", ["AAAA"]) and abs(mo.rows[-1]["amount"] - 27.1) < 0.001 and "по чеку" in said[-1],
    f"компьютер: фото чека + «Запиши в расходы» — итог чека записан программой: {said[-1:]}")
@@ -212,6 +217,9 @@ with sync_playwright() as p:
         ok(len(r["m"]) == 1 and not ((r["r"] or {}).get("say") or "").startswith("Какую сумму"),
            f"телефон: ждём сумму, а сказали «{q}» — не трата и не вопрос о сумме: {r['r']}")
     pg.evaluate("() => { mqWait = 0; }")
+    r = pg.evaluate("""async () => { history.push({ role: "user", content: "что на чеке?" }, { role: "assistant", content: "Чек из Евроопта, итого 21 руб.", t: Date.now() });
+      const x = await quick("отлично, добавь в мои расходы"); history.splice(0); return x; }""")
+    ok(r is None, f"телефон: сумма только что прозвучала — «добавь в расходы» решает модель (№1374): {r}")
     r = pg.evaluate(run, "Запиши в расход 2 руб 70 коп на минералку 37 руб до магазина не 37 а 27")
     ok(len(r["m"]) == 3 and abs(r["m"][1]["amount"] - 2.7) < 0.001 and r["m"][2]["amount"] == 27 and "не а" not in (r["r"] or {}).get("say", ""),
        f"телефон: две траты с поправкой — 2,70 и 27: {(r['r'] or {}).get('say')}")

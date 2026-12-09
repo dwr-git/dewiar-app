@@ -48,7 +48,9 @@ TOMORROW = "сегодня" if datetime.now().hour < 4 else "завтра"
 tom7 = (now + timedelta(days=1)).replace(hour=7, minute=0)
 iso = lambda d: d.strftime("%Y-%m-%dT%H:%M")   # noqa: E731
 items = [{"id": "a1", "kind": "alarm", "at": iso(tom7), "text": "Будильник"},
-         {"id": "r1", "kind": "reminder", "at": iso(now + timedelta(hours=1)), "text": "позвонить маме"},
+         # сегодняшнее: через час — но не за полночь (прогон в 23:56 давал «завтра в 0:56», 09.12)
+         {"id": "r1", "kind": "reminder", "at": iso(min(now + timedelta(hours=1), now.replace(hour=23, minute=59))
+                                                   if now.hour >= 4 else now + timedelta(hours=1)), "text": "позвонить маме"},
          {"id": "r2", "kind": "reminder", "at": iso(now + timedelta(days=3)), "text": "оплатить свет"},
          {"id": "t1", "kind": "timer", "at": iso(now + timedelta(minutes=5)), "text": "Таймер"},
          {"id": "j1", "kind": "job", "at": iso(now + timedelta(hours=2)), "text": "обход почты"},

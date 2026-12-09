@@ -4536,6 +4536,10 @@ async function moneyQuick(text) {
   // 1.1.65 (№1401: «Запиши в расходы» стало заметкой «В расходы»): суммы нет — фото чека недавно было — читаем его; нет — спросить
   if (r && r.op === "ask") {
     if (typeof lastPics !== "undefined" && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS) return await receiptQuick(t, lastPics.urls);
+    // №1374: «отлично, добавь в мои расходы» сразу после «чек из Евроопта, итого 21 руб.» — сумма уже прозвучала: решает
+    // модель (её запись пройдёт проверку суммы по прошлому обмену), а не вопрос «какую сумму?» (ревью 1.1.66)
+    const h = liveHistory().slice(-2);
+    if (h.some(m => m.t && Date.now() - m.t < 600000) && h.some(m => !/^Какую сумму записать/.test(String(m.content || "")) && M.amountsIn(String(m.content || "")).size)) return null;
     mqWait = Date.now();
     return { say: "Какую сумму записать и на что? Например: «26 рублей, магазин». Или пришлите фото чека." };
   }
@@ -11937,6 +11941,8 @@ async function checkUpdate(manual) {
     if (newer) {
       const url = UPD_URL.replace(/latest\.json$/, hands && a.hands_apk ? a.hands_apk : a.apk);
       updInfo = { version: a.version, url, sha: hands && a.hands_apk ? a.hands_sha256 : a.sha256 };
+      // №1404 («версия с руками при обновлении скачивает обычную»): какую сборку берём и почему — видно в отчёте
+      plog("info", `⬆ обновление ${a.version}: ${hands && a.hands_apk ? "с «руками»" : "обычная"} (руки: ${D.handsState ? D.handsState() || "выкл." : "—"}) → ${url.split("/").pop()}`);
       if (r) {
         if (D.updateGet) updRender(`Есть Dewiar ${esc(a.version)}.<button class="btn w p" id="upd-go" style="margin-top:8px">Обновить</button>`);
         else { r.className = "res ok"; r.innerHTML = `Есть Dewiar ${esc(a.version)}. <a href="${esc(url)}">Скачать</a> — откройте файл и нажмите «Обновить».`; }

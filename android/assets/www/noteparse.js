@@ -102,11 +102,12 @@
     rest = cap(rest);
     return { op: "note", title: title(rest), text: rest };
   }
-  const MONEY_ASK = /(?:^|[^а-яё])(?:запиши|занеси|внеси|добавь)\s+(?:мне\s+|это\s+|его\s+)?(?:(?:в|во)\s+(?:мои\s+|мой\s+)?(?:расход|трат)[а-яё]*|мои\s+(?:расход|трат)[а-яё]*|трату|расход(?:ы|ов)?|чек(?:и)?)(?![а-яё-])/;
+  const MONEY_ASK = /(?:^|[^а-яё])(?:запиши|занеси|внеси|добавь)\s+(?:(?:мне|это|его|пожалуйста)\s+)*(?:(?:в|во)\s+(?:мои\s+|мой\s+)?(?:расход|трат|доход)[а-яё]*|мои\s+(?:расход|трат|доход)[а-яё]*|трату|расход(?:ы|ов)?|доход(?:ы)?|чек(?:и)?)(?![а-яё-])/;
   function moneyAsk(t) {                                // как capture._money_ask: «запиши расходы на свадьбу: …» — заметка
     const m = MONEY_ASK.exec(t.toLowerCase().replace(/ё/g, "е")); if (!m) return false;
     const rest = t.slice(m.index + m[0].length);
-    return rest.split(/\s+/).filter(Boolean).length <= 3 && !/:/.test(rest);
+    // и сумма после — трата (заметкой не становится), как capture._money_ask
+    return (rest.split(/\s+/).filter(Boolean).length <= 3 && !/:/.test(rest)) || /\d/.test(rest);
   }
   function parse(text) {
     const t = String(text || "").trim().replace(/\s+/g, " ");

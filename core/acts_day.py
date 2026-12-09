@@ -51,6 +51,13 @@ class DayMixin:
         if not c:
             return False
         if c["op"] == "ask":                            # «запиши в расходы» без суммы (№1401: стало заметкой «В расходы»)
+            # №1374: «отлично, добавь в мои расходы» сразу после «чек из Евроопта, итого 21 руб.» — сумма уже прозвучала:
+            # решает модель (запись пройдёт проверку суммы по прошлому обмену), а не вопрос «какую сумму?» (ревью 1.1.66)
+            from money import amounts_in
+            if time.monotonic() - float(getattr(self, "last_turn_time", 0) or 0) < 600 and any(
+                    amounts_in(str(m.get("content") or "")) for m in (getattr(self, "history", None) or [])[-2:]
+                    if isinstance(m.get("content"), str) and not str(m.get("content")).startswith("Какую сумму записать")):
+                return False
             self._money_wait = time.time()
             self._say_quick("Какую сумму записать и на что? Например: «26 рублей, магазин». Или пришлите фото чека.", text, via)
             return True
