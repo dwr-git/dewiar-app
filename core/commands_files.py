@@ -250,7 +250,12 @@ class FilesCommands:
         key = f"{prof.get('base_url')}|{prof.get('model')}"
         if key in self._blind:
             raise LLMError("модель не видит картинок")
-        prof = dict(prof, temperature=0, think="off", max_tokens=max(2048, int(prof.get("max_tokens") or 0)))
+        # №1396 (09.12): облако Dewiar размышляет и при think="off" — 2048 токенов уходили на размышления, ответ обрывался на 20–70
+        # знаках, и каждую страницу спрашивали второй раз («✂ Лимит длины… спрашиваю целиком»): картинка — дважды, время и
+        # списание — вдвое. Платят за сказанное, а не за предел — предел сразу с запасом
+        # (ревью 1.1.61: у своего ключа бывают модели с пределом 4096 — там 400; запас — облаку Dewiar, остальным — как было)
+        prof = dict(prof, temperature=0, think="off",
+                    max_tokens=max(8192 if prof.get("cloud") else 2048, int(prof.get("max_tokens") or 0)))
         out = ""
         try:
             for kind, val in stream_events(prof, "Ты точно переписываешь текст с картинок.", [user_message(prof, ocr.VISION_PROMPT, [b64])], tools=None):

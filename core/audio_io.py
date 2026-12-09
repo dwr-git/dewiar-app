@@ -654,13 +654,18 @@ class Capture:
             self.proc.kill()
             self.proc.wait()
             self.proc = None
-        if self.stream:
+        with _SD_LOCK:                                   # ревью 1.1.61: обмен — под замком (закрывают двое — не дважды)
             s, self.stream = self.stream, None
-            try:
-                s.stop()
-                s.close()
-            finally:
-                _sd_open(-1)
+        if s:
+            # №1397 (09.12, тот же компьютер, что №1311: 0xC0000374 после «удержания» — закрыли микрофон, и через секунду
+            # заговорил ответ): PortAudio не терпит открытия одного потока, пока другой закрывается в другом потоке.
+            # Открытия уже шли под _SD_LOCK, закрытия — нет; теперь и они
+            with _SD_LOCK:
+                try:
+                    getattr(s, "abort", s.stop)()    # не stop: хвост микрофона не нужен, а stop на выдернутом устройстве висит
+                    s.close()
+                finally:
+                    _sd_open(-1)
 
 
 class LoopbackCapture:
@@ -899,12 +904,13 @@ class Player:
                 p.kill()
                 p.wait(timeout=2)
             else:
-                try:
-                    p.abort()
-                    p.close()
-                finally:
-                    _sd_open(-1)
-                    _mark_out(-1)
+                with _SD_LOCK:                         # №1397: закрытие вывода — под тем же замком, что открытия
+                    try:
+                        p.abort()
+                        p.close()
+                    finally:
+                        _sd_open(-1)
+                        _mark_out(-1)
         except Exception:  # noqa: BLE001
             pass
 
