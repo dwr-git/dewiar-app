@@ -4411,7 +4411,8 @@ function stopPhrase(t) {
 
 /* «запиши на послезавтра в 12 к Юле на массаж» — дело со временем в «Делах», а не событие календаря и не заметка (экзамен
    25.10: модель спрашивала «записать в календарь?»). Как APPT_RX в core/engine_answer.py. t — уже в нижнем регистре. */
-const APPT_RX = /^(?:запиши|запишите|записать|занеси|внеси|поставь|добавь)\s+(?:мне\s+|меня\s+)?(?:в\s+(?:дела|планы|список\s+дел)\s+)?((?:на\s+)?(?:сегодня|завтра|послезавтра|понедельник|вторник|сред[уа]|четверг|пятниц[уа]|суббот[уа]|воскресенье|\d{1,2}(?:\s+[а-я]+|\.\d{1,2}))(?![а-я]).*)$/;
+// «запиши в среду в 9 …» — как на компьютере (answer_rules.APPT_RX принимает «в»; ревью 1.1.62); «запиши задачу / в задачи …» — ниже, taskAsRemind
+const APPT_RX = /^(?:запиши|запишите|записать|занеси|внеси|поставь|добавь)\s+(?:мне\s+|меня\s+)?(?:в\s+(?:дела|планы|список\s+дел)\s+)?((?:на\s+|во?\s+(?=[а-я]))?(?:сегодня|завтра|послезавтра|понедельник|вторник|сред[уа]|четверг|пятниц[уа]|суббот[уа]|воскресенье|\d{1,2}(?:\s+[а-я]+|\.\d{1,2}))(?![а-я]).*)$/;
 const APPT_TIME_RX = /(?:^|\s)в\s+\d{1,2}(?:[:.]\d\d)?(?!\d)|\d{1,2}:\d\d|утр|вечер|дн[её]м|в\s+обед/;
 function apptQuick(t) {
   const m = APPT_RX.exec(t); if (!m || !APPT_TIME_RX.test(m[1])) return null;
@@ -4535,9 +4536,11 @@ async function quick(text) {
   { const dq = doneQuick(text); if (dq) return dq; }
   { const dr = draftQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (dr) return { say: dr }; }
   { const ap = apptQuick(t); if (ap) return ap; }
-  { const l = listQuick(text); if (l) return l; }             // «добавь в список покупок хлеб», «что в списке покупок» (03.12)
-  { const n = noteQuick(text); if (n) return { say: n }; }
-  { const f = factQuick(text); if (f) return { say: f }; }
+  if (!taskAsRemind(t)) {     // «запиши на 12:00 спустить яблоки» — дело (№1369, ниже), а не заметка; разбор — общий (noteparse.js)
+    { const l = listQuick(text); if (l) return l; }           // «добавь в список покупок хлеб», «что в списке покупок» (03.12)
+    { const n = noteQuick(text); if (n) return { say: n }; }  // «запиши …», «запиши в заметки …», «… в папку …» — как на компьютере
+    { const f = factQuick(text); if (f) return { say: f }; }
+  }
   { const wq = await weatherQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (wq) return wq; }   // погода — сразу числами (0.63)
   { const dt = dayTasksQuick(t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m)); if (dt) return dt; }
   { const pw = pcWatchQuick(t); if (pw) return pw; }          // №468: «как там дозор?» — по снимку с компьютера, а не выдумка
@@ -4780,13 +4783,6 @@ async function quick(text) {
   }
   if ((S.home.token || haOn()) && !D.web) { const r = await homeQuick(t); if (r) return r; }
   { const mq = await moneyQuick(text); if (mq) return mq; }
-  // 1.1.29: «запиши купить молоко» — заметка, как на компьютере (core/capture.py); не дело со временем (выше), не трата,
-  // не «запиши меня к врачу», не «запиши это» и не «запиши про …» — там нужна модель
-  { const bm = text.trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (x) => findPersona(x.replace(/[\s,]/g, ""), true) ? "" : x)
-      .match(/^(?:(?:а|и|ну|пожалуйста|слушай)\s+)*запиши(?:те)?(?:\s*,?\s*(?:себе|мне|пожалуйста)(?![а-яё]))*\s*[:,.—–-]?\s*(\S[\s\S]{2,})$/i);
-    if (bm && !/^(?:меня\s+(?:к|на|в)(?![а-яё])|это(?![а-яё])|вот\s+это(?![а-яё])|то\s+что(?![а-яё])|(?:про|о|об|обо)\s|(?:список|план|конспект|итог|резюме|протокол)(?:\s+\S+){0,2}\s*$)/i.test(bm[1])
-      && !/(?:потрач|трат[аыуе]|расход|доход|заплатил|оплатил|купил)[а-яё]*[^.!?]{0,40}\d/i.test(bm[1])) {
-      const n = noteQuick("запиши в заметки: " + bm[1]); if (n) return { say: n }; } }
   return null;
 }
 
@@ -6742,14 +6738,11 @@ const notes = () => { try { return JSON.parse(fileGet("notes.json") || "[]"); } 
 const alarmsNow = () => (typeof EXAM !== "undefined" && EXAM ? EXAM.alarms.slice() : JSON.parse(D.alarms() || "[]"));
 const NOTE_GENERIC = /^(?:заметк\w*|все|всё|мои|мой|моих|последн\w*|покажи|прочитай|список|какие|есть|что|там|записи|запис\w*|сохран\w*)$/;
 const NOTES_SHOW_RX = /^(?:(?:покажи|открой|прочитай|выведи|какие|что)\s+)?(?:(?:у\s+меня\s+)?(?:есть\s+)?(?:в\s+)?)?(?:мои\s+|все\s+)?(?:заметк(?:и|ах))(?:\s+(?:у\s+меня|есть))?$/;
-const NOTE_RX = /^(?:(?:запиши|запишите|сохрани|добавь|занеси|сделай|создай|оставь)(?:\s+(?:мне|себе|пожалуйста))*\s+)?(?:в\s+)?(?:заметк(?:а|у|и|ах)|новую\s+заметку)(?:\s+(?:что|о том,?\s+что))?\s*[:,—–-]?\s+(\S[\s\S]{2,})$/i;
+// «запиши в заметки …», «запиши …», папки и списки — общий разбор DewiarNotes (noteparse.js = core/capture.py, 1.1.62)
 /* -> текст ответа, если фраза — явная просьба записать заметку (и заметка записана), иначе "" */
 /* «Запомни: в среду в 15:00 у меня встреча с подрядчиком» — сразу в память, без модели (как capture.py на компьютере).
    Экзамены 0.6.40: модель то вызывала remember без факта, то вместо памяти спрашивала про календарь — и через новый
    разговор на «что у меня в среду?» отвечала «пусто». День плана — точной датой: через неделю «в среду» уже другая. */
-const FACT_RX = /^(?:(?:а|и|ну|пожалуйста|слушай)\s+)*запомни(?:те)?(?:\s*,?\s*(?:себе|мне|пожалуйста)(?![а-яё]))*\s*[:,.\-—]?\s*([\s\S]+)$/i;
-const FACT_ME = LBRX("(?<![а-яё])(?:я|у меня|у нас|мне|нам|мы|мой|моя|моё|мое|мои|моего|моей|моим|мою|наш[а-яё]*)(?![а-яё])", "i");
-const FACT_SKIP = /^(?:(?:для|на время|в рамках|пока идет|до конца)\s+(?:этого\s+|нашего\s+)?(?:разговор|беседы|чата|диалог)|это(?![а-яё])|вот это(?![а-яё])|то,? что(?![а-яё])|(?:про|о|об|обо)\s+)/i;
 const DAY_WORD = LBRX("(?<![а-яё])(?:сегодня|завтра|послезавтра|(?:в|во|на)\\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|\\d{1,2}\\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)|\\d{1,2}\\.\\d{1,2})(?![а-яё])", "i");
 const FACT_LEAD = "Со слов пользователя: ";
 /* Владелец 05.12 (поездка на корпоратив): «посмотри мой автобус… Запомни: я живу на …, а еду на …» — «запомни» посреди
@@ -6768,10 +6761,9 @@ function rememberAsked(text, called) {
   return body.length < 8 ? "" : FACT_LEAD + body.slice(0, 600) + ".";
 }
 function factQuick(text) {
-  const t = String(text || "").trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m);
-  const m = FACT_RX.exec(t); if (!m) return "";
-  const body = m[1].trim().replace(/^(?:о\s+том\s*,?\s*)?что\s+/i, "").replace(/[.!…\s]+$/, "");
-  if (body.length < 3 || body.length > 200 || FACT_SKIP.test(body) || !FACT_ME.test(body) || /\?$/.test(body)) return "";
+  const p = DewiarNotes.parse(String(text || "").trim()); if (!p || p.op !== "fact") return "";
+  const body = p.fact.slice(FACT_LEAD.length).replace(/[.!…\s]+$/, "");
+  if (body.length < 3 || body.length > 200 || /\?$/.test(body)) return "";
   let day = null;
   if (DAY_WORD.test(body)) { const w = parseWhen(body); if (w && w.at && !w.rel) { day = new Date(w.at); day.setHours(0, 0, 0, 0); } }
   const fact = `${FACT_LEAD}${body}` + (day ? ` (на ${pad(day.getDate())}.${pad(day.getMonth() + 1)}.${day.getFullYear()}, ${WD[day.getDay()]})` : "") + ".";
@@ -6817,10 +6809,10 @@ function noteFolders() {
 function folderName(raw) {
   let f = String(raw || "").replace(/[\\/:*?"<>|«»]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
   if (!f) return "";
-  const same = noteFolders().find(x => x.toLowerCase() === f.toLowerCase() || (f.length >= 5 && x.toLowerCase().slice(0, 5) === f.toLowerCase().slice(0, 5)));
+  const fs = noteFolders(), lo = f.toLowerCase();
+  const same = fs.find(x => x.toLowerCase() === lo) || fs.find(x => f.length >= 5 && x.toLowerCase().slice(0, 5) === lo.slice(0, 5));   // точное — главнее
   return same || f.charAt(0).toUpperCase() + f.slice(1);     // «в папку работу» → уже есть «Работа»
 }
-const NOTE_FOLDER_RX = /^(?:запиши|запишите|сохрани|добавь|занеси|положи)(?:\s+(?:мне|себе|пожалуйста))*\s+(?:в\s+)?(?:заметк[уи]\s+)?(?:в\s+)?папк[уеи]\s+«?([^:«»"\n]{1,40}?)»?\s*[:,—–-]\s*(\S[\s\S]{2,})$/i;
 /* «Лира, запиши в книгу: герой проснулся рано утром…» (идеи пользователей 24.10: «отдельная папка для голосовых —
    пишу книгу, статью, стихи»): дословно, без модели, в конец заметки «Книга» в папке «Черновики» — со временем записи.
    Компьютер делает то же (core/engine_tools.py _draft_cmd), заметки синхронизируются. */
@@ -6846,51 +6838,42 @@ function draftQuick(text) {
    (с компьютера она приходит синхронизацией). 03.12: на телефоне «добавь в список покупок хлеб», «что в списке покупок»,
    «вычеркни молоко из списка покупок» уходили модели. -> { say } или null. */
 function listQuick(text) {
-  const raw = String(text || "").trim().replace(/[?!.]+$/, "").replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m);
-  const t = raw.toLowerCase().replace(/ё/g, "е");
-  const nameOf = (w) => !w || /^покуп(?:ки|ок)$/.test(w) ? "Список покупок" : "Список " + w;
-  const split = (s) => s.split(/\s*[,;]\s*|\s+и\s+/).map(x => x.trim().replace(/^[-–—.]+|[-–—.]+$/g, "")).filter(Boolean);
-  const find = (name) => notes().find(n => String(n.title || "").toLowerCase().replace(/ё/g, "е") === name.toLowerCase());
+  const p = DewiarNotes.parse(String(text || "").trim());
+  if (!p || !/^list/.test(p.op)) return null;
+  const find = (name) => notes().find(n => String(n.title || "").toLowerCase().replace(/ё/g, "е") === name.toLowerCase().replace(/ё/g, "е"));
   const lines = (n) => String((n && n.text) || "").split("\n");
   const item = (l) => { const m = /^\s*[-*•]\s+(?:\[([ xX])\]\s+)?(.+)$/.exec(l); return m && !(m[1] || " ").trim() ? m[2].trim() : null; };
-  let m = t.match(/^(?:добавь|допиши|внеси|запиши)\s+(.+?)\s+(?:в|во)\s+(?:список\s+([а-я]+)|(покупки))$/)
-    || (() => { const x = t.match(/^(?:добавь|допиши|внеси|запиши)\s+(?:в|во)\s+список\s+([а-я]+)\s*[:,—-]?\s+([^:]{2,})$/); return x ? [x[0], x[2], x[1]] : null; })();
-  if (m) {
-    const name = nameOf(m[2] || m[3]), off = t.indexOf(m[1]), its = split(raw.slice(off, off + m[1].length));
-    if (!its.length) return null;
+  const name = p.name;
+  if (p.op === "list") {
     const all = notes(); let n = find(name);
+    if (n && noteLocked(n.text)) return { say: `Заметка «${n.title}» заперта — сначала откройте замок.` };
     if (!n) { n = { id: uid("n"), title: name, text: "", time: Date.now() }; all.push(n); } else n = all.find(x => x.id === n.id);
-    const have = new Set(lines(n).map(item).filter(Boolean).map(x => x.toLowerCase())), add = its.filter(x => !have.has(x.toLowerCase()));
+    const have = new Set(lines(n).map(item).filter(Boolean).map(x => x.toLowerCase())), add = p.items.filter(x => !have.has(x.toLowerCase()));
     if (add.length) { n.text = (String(n.text || "").replace(/\s+$/, "") + "\n" + add.map(x => "- " + x).join("\n")).replace(/^\n/, ""); n.time = Date.now(); saveNotes(all); }
     plog("info", `📋 список «${name}» без модели: +${add.length}`);
     return { say: add.length ? `${persona().gender === "female" ? "Добавила" : "Добавил"} в «${name}»: ${add.join(", ")}.` : `Это уже есть в «${name}».` };
   }
-  m = t.match(/^(?:(?:что|чего)\s+(?:у\s+меня\s+|есть\s+)?(?:в|во)\s+|прочитай\s+|прочти\s+|покажи\s+|открой\s+|зачитай\s+|назови\s+)?(?:мой\s+)?(?:список|списк[еаиу])\s+([а-я]+)$|^что\s+(?:мне\s+)?(?:нужно\s+|надо\s+)?(купить)$/);
-  if (m) {
-    const n = find(nameOf(m[2] ? "" : m[1])); if (!n) return null;
+  if (p.op === "list_read") {
+    const n = find(name); if (!n) return null;
     const its = lines(n).map(item).filter(Boolean);
     return { say: its.length ? `${n.title} — ${its.length}: ${its.slice(0, 12).join(", ")}${its.length > 12 ? " и другие" : ""}.` : `«${n.title}» пуст.` };
   }
-  m = t.match(/^(?:вычеркни|удали|убери|сотри)(?:те)?\s+(.+?)\s+из\s+(?:(покупок)|списк[аеу]\s+([а-я]+))$/);
-  if (m) {
-    const all = notes(), f = find(nameOf(m[2] ? "" : m[3])); if (!f) return null;
-    const n = all.find(x => x.id === f.id), want = split(m[1]).map(x => x.toLowerCase()), gone = [];
-    const keep = lines(n).filter(l => { const it = item(l), lo = (it || "").toLowerCase(); const hit = it && want.find(w => lo === w || lo.startsWith(w + " ")); if (hit) gone.push(it); return !hit; });
-    if (!gone.length) return null;
-    n.text = keep.join("\n").replace(/\s+$/, ""); n.time = Date.now(); saveNotes(all);
-    return { say: `${persona().gender === "female" ? "Вычеркнула" : "Вычеркнул"} из «${n.title}»: ${gone.join(", ")}.` };
-  }
-  return null;
+  const all = notes(), f = find(name); if (!f) return null;
+  if (noteLocked(f.text)) return { say: `Заметка «${f.title}» заперта — сначала откройте замок.` };
+  const n = all.find(x => x.id === f.id), want = p.items.map(x => x.toLowerCase()), gone = [];
+  const keep = lines(n).filter(l => { const it = item(l), lo = (it || "").toLowerCase(); const hit = it && want.find(w => lo === w || lo.startsWith(w + " ")); if (hit) gone.push(it); return !hit; });
+  if (!gone.length) return null;
+  n.text = keep.join("\n").replace(/\s+$/, ""); n.time = Date.now(); saveNotes(all);
+  return { say: `${persona().gender === "female" ? "Вычеркнула" : "Вычеркнул"} из «${n.title}»: ${gone.join(", ")}.` };
 }
 function noteQuick(text, att) {
-  const t = String(text || "").trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m);
-  const mf = NOTE_FOLDER_RX.exec(t);
-  const m = mf ? [mf[0], mf[2]] : NOTE_RX.exec(t); if (!m) return "";
-  const folder = mf ? folderName(mf[1]) : "";
-  let body = m[1].trim().replace(/^[«"]|[»"]$/g, "");
-  if (!/[а-яёa-z0-9]/i.test(body) || /^(?:что|как|где|сколько|покажи|прочитай)(?:\s|$)/i.test(body)) return "";   // «в заметках что?» — не запись
+  const p = DewiarNotes.parse(String(text || "").trim()); if (!p || p.op !== "note") return "";
+  // с вложением — только явно в заметки или папку (ревью 1.1.62: «запиши расход по чеку» + фото — это трата, «запиши текст с фото» — распознать)
+  if ((att || []).length && !/заметк|папк/i.test(String(text || ""))) return "";
+  const folder = p.folder ? folderName(p.folder) : "";
+  let body = p.text;                                        // внешние кавычки снял разбор — только парой (ревью 1.1.62)
   body = body.charAt(0).toUpperCase() + body.slice(1);
-  const words = body.replace(/[.!?…].*$/s, "").split(/\s+/), title = words.slice(0, 6).join(" ").replace(/[,:;—–-]+$/, "") + (words.length > 6 ? "…" : "");
+  const title = p.title;                                    // заголовок — тем же правилом, что на компьютере (capture._title)
   const files = noteAttSave(att || []); turnAtt = [];
   const n = notes(); n.push(Object.assign({ id: uid("n"), title, text: body, time: Date.now() }, files.length ? { att: files } : {}, folder ? { folder } : {})); saveNotes(n);
   plog("info", "📝 заметка без модели: " + clip(title, 60) + (folder ? ` → папка «${folder}»` : "") + (files.length ? ` + вложений ${files.length}` : ""));

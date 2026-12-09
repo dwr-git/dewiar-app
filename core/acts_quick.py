@@ -604,20 +604,15 @@ class QuickMixin:
         self._say_quick(f"Напоминание «{name}»{at} удалено.", text, via, acts=["cancel_reminder"])
         return True
 
-    LIST_READ_RX = re.compile(r"(?:(?:что|чего)\s+(?:у\s+меня\s+|есть\s+)?(?:в|во)\s+|прочитай\s+|прочти\s+|покажи\s+|открой\s+|зачитай\s+|"
-                              r"назови\s+|какой\s+у\s+меня\s+)?(?:мой\s+|мои\s+)?(?:список|списк[еаиу])\s+(?P<name>[а-я]+)(?:\s+(?:у\s+меня|есть))?"
-                              r"|что\s+(?:мне\s+)?(?:нужно\s+|надо\s+)?(?P<buy>купить)(?:\s+(?:в\s+магазине|сегодня))?")
-
-    def _list_read_cmd(self, text, via=None):
+    def _list_read_cmd(self, text, via=None, c=None):
         """«Что в списке покупок?», «прочитай список дел», «что купить?» — пункты списка сразу, без модели (03.12: у
-        компьютера не было чтения списка — модель искала по заметкам). Списка-файла нет — решает модель (поищет)."""
-        from capture import _list_name
-        t = re.sub(r"[?!.]+$", "", re.sub(r"\s+", " ", (text or "").strip().lower().replace("ё", "е")))
-        t = re.sub(r"^(?:[а-я]+,|(?:лира|лера|эва|патрик))\s+", "", t)       # «Лира, …» — но не «составь список…»
-        m = self.LIST_READ_RX.fullmatch(t)
-        if not m:
+        компьютера не было чтения списка — модель искала по заметкам). Списка-файла нет — решает модель (поищет).
+        Узнаёт общий разбор «Заметок» (capture.parse, тот же на телефоне — 1.1.62)."""
+        from capture import parse
+        c = c or parse(text)
+        if not c or c.get("op") != "list_read":
             return False
-        title = _list_name("покупки" if m.group("buy") else "список " + m.group("name"))
+        title = c["name"]
         try:
             p = self.workspace.safe("Заметки") / f"{title}.md"
             body = p.read_text(encoding="utf-8") if p.is_file() else None
@@ -764,19 +759,15 @@ class QuickMixin:
         self._say_quick(msg, text, via)
         return True
 
-    LIST_DEL_RX = re.compile(r"(?:вычеркни|удали|убери|сотри)(?:те)?\s+(?P<items>.+?)\s+из\s+(?:(?P<buy>покупок)|списк[аеу]\s+(?P<name>[а-я]+))")
-
-    def _list_del_cmd(self, text, via=None):
+    def _list_del_cmd(self, text, via=None, c=None):
         """«Вычеркни молоко из списка покупок», «удали хлеб и сыр из покупок» — пункты из списка сразу, без модели (03.12:
-        уходило модели, а та правила файл как придётся). Списка или пункта нет — решает модель."""
-        from capture import _items, _list_name
-        t = re.sub(r"[?!.]+$", "", re.sub(r"\s+", " ", (text or "").strip()))
-        t = re.sub(r"^(?:[А-ЯЁа-яё]+,|(?:[Лл]ира|[Лл]ера|[Ээ]ва|[Пп]атрик))\s+", "", t)
-        m = self.LIST_DEL_RX.fullmatch(t.lower().replace("ё", "е"))
-        if not m:
+        уходило модели, а та правила файл как придётся). Списка или пункта нет — решает модель. Узнаёт общий разбор
+        «Заметок» (capture.parse)."""
+        from capture import parse
+        c = c or parse(text)
+        if not c or c.get("op") != "list_del":
             return False
-        title = _list_name("покупки" if m.group("buy") else "список " + m.group("name"))
-        items = _items(t[m.start("items"):m.end("items")])
+        title, items = c["name"], c["items"]
         try:
             r = self.workspace.list_remove(title, items)
         except WorkspaceError as e:
@@ -789,12 +780,31 @@ class QuickMixin:
         self._say_quick(f"Вычеркнула из «{title}»: {', '.join(r[1])}.", text, via)
         return True
 
+    def _note_folder(self, name):
+        """«в папку работу» — уже есть «Работа»: та же, что на телефоне (13-notes.js folderName) — без учёта регистра или
+        по первым пяти буквам; иначе — как сказано."""
+        f = re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|«»]+', " ", str(name or ""))).strip()[:40]
+        if not f:
+            return ""
+        try:
+            have = [p.name for p in self.workspace.safe("Заметки").iterdir() if p.is_dir()]
+        except (OSError, WorkspaceError):
+            have = []
+        lo = f.lower()
+        return next((x for x in have if x.lower() == lo), None) or next((x for x in have if len(f) >= 5 and x.lower()[:5] == lo[:5]),
+                                                                    f[:1].upper() + f[1:])     # точное совпадение — главнее
+
     def _capture(self, c, said, via=None):
         """Заметка, пункт списка или факт о пользователе — сразу в папку ассистента, без модели."""
+        if c["op"] == "list_del":
+            return self._list_del_cmd(said, via, c)
+        if c["op"] == "list_read":
+            return self._list_read_cmd(said, via, c)
         try:
             if c["op"] == "note":
-                rel = self.workspace.save_note(c["title"], c["text"])
-                msg = f"Записал: «{c['title']}»."
+                rel = self.workspace.save_note(c["title"], c["text"], self._note_folder(c.get("folder") or ""))
+                got = "/".join(Path(rel).parts[1:-1])          # куда легла на самом деле («Задачи», «Финансы» — в корень «Заметок»)
+                msg = f"Записал в папку «{got}»: «{c['title']}»." if got else f"Записал: «{c['title']}»."
                 card = {"kind": "note", "title": c["title"], "path": rel, "text": c["text"]}
             elif c["op"] == "list":
                 rel, new = self.workspace.list_add(c["name"], c["items"])

@@ -44,7 +44,8 @@ function stopPhrase(t) {
 
 /* «запиши на послезавтра в 12 к Юле на массаж» — дело со временем в «Делах», а не событие календаря и не заметка (экзамен
    25.10: модель спрашивала «записать в календарь?»). Как APPT_RX в core/engine_answer.py. t — уже в нижнем регистре. */
-const APPT_RX = /^(?:запиши|запишите|записать|занеси|внеси|поставь|добавь)\s+(?:мне\s+|меня\s+)?(?:в\s+(?:дела|планы|список\s+дел)\s+)?((?:на\s+)?(?:сегодня|завтра|послезавтра|понедельник|вторник|сред[уа]|четверг|пятниц[уа]|суббот[уа]|воскресенье|\d{1,2}(?:\s+[а-я]+|\.\d{1,2}))(?![а-я]).*)$/;
+// «запиши в среду в 9 …» — как на компьютере (answer_rules.APPT_RX принимает «в»; ревью 1.1.62); «запиши задачу / в задачи …» — ниже, taskAsRemind
+const APPT_RX = /^(?:запиши|запишите|записать|занеси|внеси|поставь|добавь)\s+(?:мне\s+|меня\s+)?(?:в\s+(?:дела|планы|список\s+дел)\s+)?((?:на\s+|во?\s+(?=[а-я]))?(?:сегодня|завтра|послезавтра|понедельник|вторник|сред[уа]|четверг|пятниц[уа]|суббот[уа]|воскресенье|\d{1,2}(?:\s+[а-я]+|\.\d{1,2}))(?![а-я]).*)$/;
 const APPT_TIME_RX = /(?:^|\s)в\s+\d{1,2}(?:[:.]\d\d)?(?!\d)|\d{1,2}:\d\d|утр|вечер|дн[её]м|в\s+обед/;
 function apptQuick(t) {
   const m = APPT_RX.exec(t); if (!m || !APPT_TIME_RX.test(m[1])) return null;
@@ -168,9 +169,11 @@ async function quick(text) {
   { const dq = doneQuick(text); if (dq) return dq; }
   { const dr = draftQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (dr) return { say: dr }; }
   { const ap = apptQuick(t); if (ap) return ap; }
-  { const l = listQuick(text); if (l) return l; }             // «добавь в список покупок хлеб», «что в списке покупок» (03.12)
-  { const n = noteQuick(text); if (n) return { say: n }; }
-  { const f = factQuick(text); if (f) return { say: f }; }
+  if (!taskAsRemind(t)) {     // «запиши на 12:00 спустить яблоки» — дело (№1369, ниже), а не заметка; разбор — общий (noteparse.js)
+    { const l = listQuick(text); if (l) return l; }           // «добавь в список покупок хлеб», «что в списке покупок» (03.12)
+    { const n = noteQuick(text); if (n) return { say: n }; }  // «запиши …», «запиши в заметки …», «… в папку …» — как на компьютере
+    { const f = factQuick(text); if (f) return { say: f }; }
+  }
   { const wq = await weatherQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (wq) return wq; }   // погода — сразу числами (0.63)
   { const dt = dayTasksQuick(t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m)); if (dt) return dt; }
   { const pw = pcWatchQuick(t); if (pw) return pw; }          // №468: «как там дозор?» — по снимку с компьютера, а не выдумка
@@ -413,13 +416,6 @@ async function quick(text) {
   }
   if ((S.home.token || haOn()) && !D.web) { const r = await homeQuick(t); if (r) return r; }
   { const mq = await moneyQuick(text); if (mq) return mq; }
-  // 1.1.29: «запиши купить молоко» — заметка, как на компьютере (core/capture.py); не дело со временем (выше), не трата,
-  // не «запиши меня к врачу», не «запиши это» и не «запиши про …» — там нужна модель
-  { const bm = text.trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (x) => findPersona(x.replace(/[\s,]/g, ""), true) ? "" : x)
-      .match(/^(?:(?:а|и|ну|пожалуйста|слушай)\s+)*запиши(?:те)?(?:\s*,?\s*(?:себе|мне|пожалуйста)(?![а-яё]))*\s*[:,.—–-]?\s*(\S[\s\S]{2,})$/i);
-    if (bm && !/^(?:меня\s+(?:к|на|в)(?![а-яё])|это(?![а-яё])|вот\s+это(?![а-яё])|то\s+что(?![а-яё])|(?:про|о|об|обо)\s|(?:список|план|конспект|итог|резюме|протокол)(?:\s+\S+){0,2}\s*$)/i.test(bm[1])
-      && !/(?:потрач|трат[аыуе]|расход|доход|заплатил|оплатил|купил)[а-яё]*[^.!?]{0,40}\d/i.test(bm[1])) {
-      const n = noteQuick("запиши в заметки: " + bm[1]); if (n) return { say: n }; } }
   return null;
 }
 
