@@ -41,6 +41,13 @@ def say_of(r):
     return str(o.get("say") or "") if o else ""
 
 
+def count(n, one, few, many):
+    """3 → «3 пункта», 11 → «11 пунктов» — число с формой слова."""
+    n = int(n)
+    w = one if n % 10 == 1 and n % 100 != 11 else few if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else many
+    return f"{n} {w}"
+
+
 def low(s):
     """Первая буква — строчная (кроме аббревиатур): «Полить цветы» → «полить цветы» в середине фразы."""
     s = str(s or "").strip()

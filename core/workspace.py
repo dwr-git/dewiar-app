@@ -898,6 +898,23 @@ class Workspace:
                 f.write(old.rstrip("\n") + "\n" + "".join(f"- {i}\n" for i in new))
         return p.relative_to(self.root).as_posix(), new
 
+    def list_items(self, name):
+        """Открытые пункты списка («- молоко», «- [ ] хлеб»; отмеченные «[x]» — нет) или None — списка нет (1.1.64: итог
+        «добавил» говорит, сколько теперь в списке, — по файлу, а не по памяти модели)."""
+        p = self.safe("Заметки") / f"{_clean_name(name, 'Список')}.md"
+        try:
+            body = p.read_text(encoding="utf-8") if p.is_file() else None
+        except (OSError, UnicodeDecodeError):
+            body = None
+        if body is None:
+            return None
+        out = []
+        for ln in body.splitlines():
+            m = re.match(r"\s*[-*•]\s+(?:\[( |x|X)\]\s+)?(.+)", ln)
+            if m and not (m.group(1) or " ").strip() and m.group(2).strip():
+                out.append(m.group(2).strip())
+        return out
+
     def list_remove(self, name, items):
         """«Вычеркни молоко из списка покупок» — убрать пункты «- молоко» (и «- [ ] молоко») из заметки-списка. Совпадение —
         без учёта регистра, по началу слова («молоко» снимает «молоко 2 л»). -> (путь, вычеркнутые) или None — списка нет."""

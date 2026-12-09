@@ -7,6 +7,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 from tools_base import ToolError
+from outcome import Done
 import tools_base as base          # DRY, EXAM_LAUNCH, launch — через основу: проверки подменяют их там
 
 
@@ -341,7 +342,20 @@ def t_save_note(a, ctx):
         # нашлась — дописываем; не вышло (например, заметка не в UTF-8) — честная ошибка, а не тихая новая заметка
         return t_update_note({"note": a.get("title", ""), "text": a.get("text", "")}, ctx)
     rel = _ws_call(lambda: ws.save_note(a.get("title", ""), a.get("text", ""), a.get("folder", ""), False))
-    return f"Записал в папку Dewiar: {rel}"
+    return Done(f"Записал в папку Dewiar: {rel}", **_note_out("new", rel))
+
+
+def _note_out(op, rel, size=None, top=False):
+    """1.1.64 «Действия возвращают состояние»: итог заметки данными — куда легла на самом деле (папка, название) и фраза
+    человеку тем же словом, что у быстрой заметки без модели (acts_quick._capture)."""
+    parts = Path(rel).parts
+    title, got = Path(rel).stem, "/".join(parts[1:-1])
+    if op == "new":
+        say = f"Записал в папку «{got}»: «{title}»." if got else f"Записал: «{title}»."
+    else:
+        say = f"Записал в начало заметки «{title}»." if top else f"Дописал в заметку «{title}»."
+    return {"cap": "notes", "op": op, "say": say,
+            "state": {"path": rel, "title": title, "folder": got, **({"size": size} if size is not None else {})}}
 
 
 def t_update_note(a, ctx):
@@ -350,9 +364,9 @@ def t_update_note(a, ctx):
     mode = "top" if str(a.get("where") or "").lower() in ("top", "начало", "вверх", "сверху") else "append"
     rel, n, size = _ws_call(lambda: _ws(ctx).update_note(a.get("note") or a.get("title") or a.get("path") or "", a.get("text", ""), mode))
     title = Path(rel).stem
-    return (f"Готово, сохранено: {'в начало заметки' if mode == 'top' else 'в конец заметки'} «{title}» ({rel}) дописано {n} "
-            f"знаков, прежний текст на месте; теперь в заметке {size} знаков. Повторно не вызывай — скажи пользователю, что "
-            f"заметка «{title}» обновлена.")
+    return Done(f"Готово, сохранено: {'в начало заметки' if mode == 'top' else 'в конец заметки'} «{title}» ({rel}) дописано {n} "
+                f"знаков, прежний текст на месте; теперь в заметке {size} знаков. Повторно не вызывай — скажи пользователю, что "
+                f"заметка «{title}» обновлена.", **_note_out("add", rel, size, mode == "top"))
 
 
 def t_app_help(a, ctx):
@@ -478,13 +492,17 @@ def t_remember(a, ctx):
     if r == "Это я уже знаю.":                 # экзамен 13.10: на вопрос «сколько раз я менял бюджет?» — «Запомнила» вместо ответа
         return ("Это уже есть в памяти — ничего нового. Если пользователь задал вопрос, ответь на него по памяти (с прежними "
                 "значениями, если они там есть); не говори «запомнила» и «записала».")
-    return r
+    # 1.1.64: итог данными — что записано в память
+    # фразу не говорим вовсе (ревью 1.1.64): «запомни» модель зовёт и попутно — «у меня заболела собака Бобик, что делать?»
+    # не должно кончаться «Запомнил.» без ответа; итог скажет модель словами, данные — в журнал хода
+    return Done(r, cap="memory", op="fix" if rep else "fact", state={"fact": str(a.get("fact") or "").strip()})
 
 
 def t_write_diary(a, ctx):
     who = ctx["persona_name"]() if ctx.get("persona_name") else ""
     rel = _ws_call(lambda: _ws(ctx).diary(a.get("entry", ""), who))
-    return f"Записал в дневник ({rel})."
+    # дневник модель ведёт сама, после тёплого разговора — без фразы программы (на «спасибо» — не «Записал в дневник.»)
+    return Done(f"Записал в дневник ({rel}).", cap="notes", op="diary", state={"path": rel})
 
 
 # ---------- «Заметки» одним действием (CORE2, шаг 5, за llm.notes1): новая, дописать, найти ----------

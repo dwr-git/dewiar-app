@@ -285,7 +285,29 @@ def human_error(e):
 
 
 def t_volume(a, ctx):
-    """Громкость: percent (0–150, выше 100 — усиление PulseAudio), change (±), mute."""
+    """Громкость: percent (0–150, выше 100 — усиление PulseAudio), change (±), mute. 1.1.64 «Действия возвращают состояние»:
+    итог — настоящая громкость после изменения (была «Громкость +10%» — сколько прибавили, а не сколько стало) данными (Done)."""
+    from outcome import Done
+    out = _volume(a, ctx)
+    m = re.match(r"^Громкость (\d{1,3})%$", out)
+    if m:
+        return Done(out, cap="sound", op="volume", say=f"Громкость {m.group(1)} %.", state={"volume": int(m.group(1))})
+    if out in ("Звук выключен", "Звук включён"):
+        return Done(out, cap="sound", op="mute", say=out + ".", state={"mute": out == "Звук выключен"})
+    return out
+
+
+def _pactl_level():
+    """Громкость выхода по умолчанию после изменения, % (pactl get-sink-volume) или None."""
+    try:
+        r = subprocess.run(["pactl", "get-sink-volume", "@DEFAULT_SINK@"], capture_output=True, text=True, timeout=4)
+        m = re.search(r"(\d{1,3})%", r.stdout or "")
+        return int(m.group(1)) if m else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _volume(a, ctx):
     if base.DRY:
         base.launch(["volume", a])
         return "Готово"
@@ -306,16 +328,14 @@ def t_volume(a, ctx):
     if not shutil.which("pactl"):                          # нет pactl — через libpulse напрямую (pulse.py)
         import pulse
         try:
-            pulse.volume(percent=None if a.get("percent") is None else int(a["percent"]),
-                         change=None if a.get("change") is None else int(a["change"]), mute=a.get("mute"))
+            got = pulse.volume(percent=None if a.get("percent") is None else int(a["percent"]),
+                               change=None if a.get("change") is None else int(a["change"]), mute=a.get("mute"))
         except Exception as e:  # noqa: BLE001
             raise ToolError(human_error(e)) from e
         if a.get("mute") is not None:
             return "Звук выключен" if a["mute"] else "Звук включён"
-        if a.get("percent") is not None:
-            return f"Громкость {max(0, min(150, int(a['percent'])))}%"
-        if a.get("change") is not None:
-            return f"Громкость {'+' if int(a['change']) >= 0 else ''}{int(a['change'])}%"
+        if a.get("percent") is not None or a.get("change") is not None:
+            return f"Громкость {got}%" if isinstance(got, int) else "Готово"
         raise ToolError("укажите percent, change или mute")
     if a.get("mute") is not None:
         subprocess.run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "1" if a["mute"] else "0"], timeout=4)
@@ -323,11 +343,13 @@ def t_volume(a, ctx):
     if a.get("percent") is not None:
         v = max(0, min(150, int(a["percent"])))
         subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{v}%"], timeout=4)
-        return f"Громкость {v}%"
+        got = _pactl_level()
+        return f"Громкость {v if got is None else got}%"
     if a.get("change") is not None:
         d = int(a["change"])
         subprocess.run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{'+' if d >= 0 else '-'}{abs(d)}%"], timeout=4)
-        return f"Громкость {'+' if d >= 0 else ''}{d}%"
+        got = _pactl_level()                               # сколько стало, а не сколько прибавили
+        return f"Громкость {got}%" if got is not None else f"Громкость {'прибавлена' if d >= 0 else 'убавлена'} на {abs(d)}%"
     raise ToolError("укажите percent, change или mute")
 
 

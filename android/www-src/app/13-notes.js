@@ -106,6 +106,12 @@ function draftQuick(text) {
 /* Списки — как на компьютере (capture.LIST*, acts_quick._list_read/_list_del): заметка «Список покупок» с пунктами «- …»
    (с компьютера она приходит синхронизацией). 03.12: на телефоне «добавь в список покупок хлеб», «что в списке покупок»,
    «вычеркни молоко из списка покупок» уходили модели. -> { say } или null. */
+/* 1.1.64 «Действия возвращают состояние»: после «добавь» — сколько теперь в списке (как acts_quick._list_now на компьютере) */
+function listNow(n) {
+  if (n < 2) return "";
+  const w = n % 10 === 1 && n % 100 !== 11 ? "пункт" : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? "пункта" : "пунктов";
+  return ` Теперь там ${n} ${w}.`;
+}
 function listQuick(text) {
   const p = DewiarNotes.parse(String(text || "").trim());
   if (!p || !/^list/.test(p.op)) return null;
@@ -120,7 +126,7 @@ function listQuick(text) {
     const have = new Set(lines(n).map(item).filter(Boolean).map(x => x.toLowerCase())), add = p.items.filter(x => !have.has(x.toLowerCase()));
     if (add.length) { n.text = (String(n.text || "").replace(/\s+$/, "") + "\n" + add.map(x => "- " + x).join("\n")).replace(/^\n/, ""); n.time = Date.now(); saveNotes(all); }
     plog("info", `📋 список «${name}» без модели: +${add.length}`);
-    return { say: add.length ? `${persona().gender === "female" ? "Добавила" : "Добавил"} в «${name}»: ${add.join(", ")}.` : `Это уже есть в «${name}».` };
+    return { say: add.length ? `${persona().gender === "female" ? "Добавила" : "Добавил"} в «${name}»: ${add.join(", ")}.` + listNow(lines(n).map(item).filter(Boolean).length) : `Это уже есть в «${name}».` };
   }
   if (p.op === "list_read") {
     const n = find(name); if (!n) return null;

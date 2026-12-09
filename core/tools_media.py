@@ -142,8 +142,11 @@ def t_play_radio(a, ctx):
                                 "Перескажи это пользователю простыми словами и не пробуй другие станции.")
             raise ToolError(f"станция «{st['name']}» не играет ({why}) — можно попробовать другую")
     others = ", ".join(x["name"] for x in found if x is not st)[:200]
-    return (f"Играет радио «{st['name']}». Остановить — «стоп» или «пауза», продолжить — «продолжи»."
-            + (f" Другие станции по запросу: {others}." if others else "") + " Скажи коротко, что включил, одной фразой.")
+    from outcome import Done                                # 1.1.64: что играет — данными (станция звучит: wait_sound)
+    return Done(f"Играет радио «{st['name']}». Остановить — «стоп» или «пауза», продолжить — «продолжи»."
+                + (f" Другие станции по запросу: {others}." if others else "") + " Скажи коротко, что включил, одной фразой.",
+                cap="music", op="radio", say=f"Включил радио «{st['name']}».",
+                state={"station": st["name"], "status": "Playing", "own": bool(st.get("own"))})
 
 
 def t_play_youtube(a, ctx):
@@ -208,6 +211,44 @@ def media_playing():
 
 
 def t_media(a, ctx):
+    """Кнопки плеера. 1.1.64 «Действия возвращают состояние»: итог — данными (Done): что нажато, что теперь играет (трек после
+    ⏭/⏮ — по плееру, станция радио) и фраза человеку; итог с оговоркой («нажал, но плеер так и не заиграл») — без фразы:
+    скажет модель."""
+    from outcome import Done
+    action = a.get("action", "play_pause")
+    out = _media(a, ctx)
+    if isinstance(out, Done) or out == "Готово":
+        return out
+    r = ctx.get("radio")
+    state = {}
+    if r is not None and out.startswith(("На паузе", "Следующая станция", "Снова играет")):
+        st = getattr(r, "station", None) or {}
+        state = {"station": st.get("name") or "", "status": "Paused" if out.startswith("На паузе") else "Playing"}
+    ok = ", но " not in out
+    return Done(out, cap="music", op=action, say=(out.replace("На паузе: «»", "На паузе") + ".") if ok else None, state=state or None)
+
+
+def _after_track(env, player, before, wait=1.6):
+    """⏭/⏮ нажаты — что играет теперь (по плееру, а не по догадке): {title, artist} или {} — трек не сменился за wait
+    секунд (плеер не послушался или не отдаёт название). before — (название, mpris:trackid) до нажатия: сменился любой —
+    трек другой (тот же трек повтором — другой trackid)."""
+    from sysmusic import mpris_meta
+    end = time.monotonic() + wait
+    while True:
+        time.sleep(0.4)
+        try:
+            m = mpris_meta(env, player) or {}
+        except Exception:  # noqa: BLE001
+            m = {}
+        t = (m.get("title") or "").strip()
+        tid = m.get("track") or ""
+        if t and (t != before[0] or (tid and before[1] and tid != before[1])):
+            return {"title": t, "artist": (m.get("artist") or "").strip(), "status": m.get("status") or ""}
+        if time.monotonic() >= end:
+            return {}
+
+
+def _media(a, ctx):
     action = a.get("action", "play_pause")
     r = ctx.get("radio")
     prefer = (ctx.get("music_pref") or (lambda: ""))()          # недавно открыта Яндекс Музыка — управляем ею
@@ -262,11 +303,27 @@ def t_media(a, ctx):
                     return ""
             players.sort(key=lambda pl: 0 if want in status(pl) else 1)
     if players:
+        before = ("", "")
+        if action in ("next", "previous"):                 # что играло до ⏭ — чтобы узнать, сменился ли трек
+            try:
+                from sysmusic import mpris_meta
+                m0 = mpris_meta(env, players[0]) or {}
+                before = ((m0.get("title") or "").strip(), m0.get("track") or "")
+            except Exception:  # noqa: BLE001
+                before = ("", "")
         r = subprocess.run(["gdbus", "call", "--session", "--dest", players[0], "--object-path", "/org/mpris/MediaPlayer2",
                             "--method", f"org.mpris.MediaPlayer2.Player.{methods[action]}"], capture_output=True, env=env,
                            timeout=5)
         if r.returncode == 0:
             hit = app and any(w in players[0].lower() for w in MUSIC_APPS[prefer]["words"])
+            if action in ("next", "previous"):
+                from outcome import Done
+                now = _after_track(env, players[0], before)
+                if now:
+                    tr = f"«{now['title']}»" + (f" — {now['artist']}" if now["artist"] else "")
+                    return Done(f"{done}: {tr}", cap="music", op=action, say=f"{done}: {tr}.", state=now)
+                # название не сменилось (или плеер его не отдаёт) — говорим только то, что нажали
+                return Done(done + (f" — {app}" if hit else ""), cap="music", op=action, say=done + ".", state={"title": before[0]} if before[0] else None)
             want = {"play": "Playing", "pause": "Paused", "stop": "Stopped"}.get(action)
             if want:                                       # проверим, что плеер правда послушался, а не просто принял команду
                 time.sleep(1.2)

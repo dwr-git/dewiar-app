@@ -5,6 +5,14 @@ from engine_base import *  # noqa: F401,F403 — общие импорты и п
 from acts_base import DRAFT_KINDS, DRAFT_RX
 
 
+
+def _list_now(items, new):
+    """1.1.64 «Действия возвращают состояние»: после «добавь» — сколько теперь в списке, по файлу (одна строка, как на
+    телефоне: 13-notes.js listNow). Пункт в списке один — и так понятно."""
+    from outcome import count
+    n = len(items or [])
+    return f" Теперь там {count(n, 'пункт', 'пункта', 'пунктов')}." if n >= 2 and new else ""
+
 class QuickMixin:
     def _reminder_time_guard(self, asked, args):
         """«Через 20 минут / через полчаса / через 2 часа» — время считаем сами от часов компьютера, а не берём у модели:
@@ -614,17 +622,11 @@ class QuickMixin:
             return False
         title = c["name"]
         try:
-            p = self.workspace.safe("Заметки") / f"{title}.md"
-            body = p.read_text(encoding="utf-8") if p.is_file() else None
-        except (OSError, WorkspaceError, UnicodeDecodeError):
-            body = None
-        if body is None:
+            items = self.workspace.list_items(title)
+        except WorkspaceError:
+            items = None
+        if items is None:
             return False
-        items = []
-        for ln in body.splitlines():
-            mm = re.match(r"\s*[-*•]\s+(?:\[( |x|X)\]\s+)?(.+)", ln)
-            if mm and not (mm.group(1) or " ").strip() and mm.group(2).strip():
-                items.append(mm.group(2).strip())
         if not items:
             msg = f"«{title}» пуст."
         else:
@@ -809,6 +811,7 @@ class QuickMixin:
             elif c["op"] == "list":
                 rel, new = self.workspace.list_add(c["name"], c["items"])
                 msg = (f"Добавил в «{c['name']}»: {', '.join(new)}." if new else f"Это уже есть в «{c['name']}».")
+                msg += _list_now(self.workspace.list_items(c["name"]), new)
                 card = {"kind": "list", "title": c["name"], "path": rel, "text": ", ".join(c["items"])}
             else:
                 msg = self.workspace.remember(c["fact"])
