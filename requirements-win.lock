@@ -39,6 +39,7 @@ pycaw==20260927
 pychromecast==14.0.10
 pycparser==3.0
 pypdf==6.19.0
+pypdfium2==4.30.0
 python-docx==1.2.0
 python-pptx==1.0.2
 pythonnet==3.2.0
@@ -55,8 +56,8 @@ truststore==0.10.5
 typing-extensions==4.16.0
 tzdata==2026.4
 urllib3==2.8.0
-vosk==0.3.45
 vosk-tts==0.3.61
+vosk==0.3.45
 websockets==17.1
 xlsxwriter==3.3.4
 yt-dlp==2026.8.19

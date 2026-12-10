@@ -23,6 +23,7 @@ tokenizers>=0.19
 catt>=0.12
 imageio-ffmpeg>=0.5
 pypdf>=4.0
+pypdfium2>=4.30
 tzdata>=2024.1
 socksio>=1.0
 truststore>=0.10        # сертификаты из Связки ключей (антивирусы и прокси с проверкой HTTPS)

@@ -36,6 +36,7 @@ pyobjc-framework-security==13.0
 pyobjc-framework-uniformtypeidentifiers==13.0
 pyobjc-framework-webkit==13.0
 pypdf==6.21.4
+pypdfium2==4.30.0
 pywebview==6.2.1
 pyyaml==6.0.3
 requests==2.34.2
@@ -48,8 +49,8 @@ truststore==0.10.5
 typing-extensions==4.16.0
 tzdata==2026.6
 urllib3==2.8.0
-vosk==0.3.44
 vosk-tts==0.3.61
+vosk==0.3.44
 websockets==17.4
 yt-dlp==2026.10.26
 zeroconf==0.153.0

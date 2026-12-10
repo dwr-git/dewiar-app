@@ -450,7 +450,20 @@ def page_image(path, i, dpi=PDF_DPI):
                 continue
             if im is not None and (best is None or im.width * im.height > best.width * best.height):
                 best = im
-        return load(best) if best is not None else None
+        if best is None:
+            return None
+        # №1405: у PDF, нарисованного не сканом (текст кривыми), самая большая картинка — герб или печать, а не страница:
+        # модель видела её и придумывала документ. Страница — только картинка во весь лист (пропорции листа или повёрнутого листа, ≥ 500 px)
+        try:
+            pw, ph = _page_size(path, i)
+            ar, pr = best.width / best.height, pw / ph if ph else 1
+            fits = min(abs(ar - pr) / pr, abs(ar - 1 / pr) * pr) <= 0.25        # и лист, повёрнутый на 90° (/Rotate)
+            if pw and ph and (pw, ph) != (14400.0, 14400.0) and (min(best.width, best.height) < 500 or not fits):
+                log.info("pypdf: картинка на стр. %d — не лист (%dx%d), страницу не рисую", i + 1, best.width, best.height)
+                return None
+        except Exception:  # noqa: BLE001
+            pass
+        return load(best)
     except Exception as e:  # noqa: BLE001
         log.info("pypdf (картинки страницы): %s", e)
         return None

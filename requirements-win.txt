@@ -19,6 +19,7 @@ tokenizers>=0.19
 catt>=0.12
 imageio-ffmpeg>=0.5
 pypdf>=4.0
+pypdfium2>=4.30       # №1405: сканы и PDF «кривыми» — рисовать страницы для распознавания (без него — только картинки, вложенные в PDF)
 tzdata>=2024.1
 soundcard>=0.4.3      # звук компьютера для суфлёра (WASAPI loopback)
 truststore>=0.10        # сертификаты из хранилища Windows (Касперский с проверкой HTTPS — net.trust_system)

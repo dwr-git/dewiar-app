@@ -11,6 +11,7 @@ Pillow>=9.0
 pulsectl>=23.5
 imageio-ffmpeg>=0.5
 pypdf>=4.0
+pypdfium2>=4.30
 socksio>=1.0
 truststore>=0.10        # сертификаты из хранилища системы (антивирусы с проверкой HTTPS)
 # Word, Excel, PowerPoint по просьбе (№1103, 26.11) — навыки docx/xlsx/pptx на них рассчитаны

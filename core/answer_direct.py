@@ -71,6 +71,7 @@ class DirectMixin:
         inbox.mkdir(exist_ok=True)
         parts, budget = [], 24000
         saved = []                                         # для «Чата» студии: что приложено (имя, путь, миниатюра картинки)
+        blind, seen = [], 0                                # №1405: что прочитать не удалось / сколько прочитано
         for f in files[:10]:
             name = Path(str(f.get("name") or "файл")).name or "файл"
             raw = f.get("b64", "")
@@ -85,11 +86,13 @@ class DirectMixin:
                     images.append(prepare(data)[0])
                     parts.append(f"[Картинка «{name}» — приложена ниже, сохранена: {rel}]")
                     saved.append({"kind": "image", "name": dst.name, "path": rel, "thumb": _thumb(data)})
+                    seen += 1
                     continue
                 except Exception:  # noqa: BLE001
                     pass
             saved.append({"kind": "file", "name": dst.name, "path": rel, "size": len(data)})
             info = {}
+            from knowledge import EXTS as KX
             try:
                 # скан PDF (идея №68) — страницы без текста распознаёт локальный движок, если он есть (ocr.py)
                 from knowledge import EXTS as KX                  # №892: и Excel, LibreOffice, PowerPoint — текстом
@@ -110,18 +113,32 @@ class DirectMixin:
                     parts.append(f"[Скан «{name}» без текстового слоя, сохранён: {rel} — первые {len(pics)} стр. приложены "
                                  "картинками ниже: прочитай текст с них]")
                     log.info("📎 %s → %s (скан, %d стр. картинками)", name, rel, len(pics))
+                    seen += 1
                     continue
+                import ocr as _ocr
+                info.setdefault("why", "это скан без текста, а распознать страницы на этом компьютере нечем" if not _ocr.pdf_renderer()
+                                else "это скан без текста, и его страницы не получилось нарисовать для распознавания")
             if body and info.get("ocr_pages"):
                 body = f"(скан: текст распознан, возможны опечатки)\n{body}"
             if body:
+                seen += 1
                 cut = body[:max(2000, budget)]
                 budget -= len(cut)
                 parts.append(f"[Файл «{name}», сохранён в папке ассистента: {rel}]\n{cut}" +
                              ("\n…(дальше файл обрезан — целиком его можно прочитать инструментом read_file)" if len(cut) < len(body) else ""))
-            else:
-                parts.append(f"[Файл «{name}» ({len(data) // 1024} КБ) сохранён в папке ассистента: {rel}; " +
-                             (f"прочитать не удалось: {info['why']}]" if info.get("why") else "текста в нём нет]"))
+            elif dst.suffix.lower() in KX | {".xls"} or info.get("scan") or info.get("why"):
+                # №1405 (10.12: скан заявления — модель пересказала выдуманное содержание по названию файла и старым записям):
+                # документ не прочитан — так и пишем модели; все приложенные — нечитаемые документы — отвечает программа
+                blind.append((name, info.get("why") or "текста в нём нет"))
+                parts.append(f"[Файл «{name}» ({len(data) // 1024} КБ) сохранён в папке ассистента: {rel}; прочитать не удалось: "
+                             f"{info.get('why') or 'текста в нём нет'}. Содержание документа тебе НЕ известно: не пересказывай его и "
+                             "не угадывай по названию или по старым записям]")
+            else:                                          # архив, звук, программа — не документ: файл лежит, с ним можно работать
+                seen += 1
+                parts.append(f"[Файл «{name}» ({len(data) // 1024} КБ) сохранён в папке ассистента: {rel}; это не текст — "
+                             "с ним можно работать действиями (распаковать, расшифровать, отправить, напечатать)]")
             log.info("📎 %s → %s", name, rel)
+        self._att_blind = blind if blind and not seen else []
         self._chat_att = (time.monotonic(), saved)
         q = text.strip() or ATT_DEFAULT_Q
         return q + "\n\nВложения:\n" + "\n\n".join(parts)
