@@ -709,7 +709,32 @@ def appt_ask(ask):
     return bool(APPT_TIME.search(a) and APPT_WHAT.search(a)) and not re.search(r"заметк|конспект|список|в\s+файл", a, re.I)
 
 
-REMIND_TOOLS = {"set_reminder", "plan_day"}         # поставлено; отменить старое (cancel) — ещё не значит поставить новое
+REMIND_TOOLS = {"set_reminder", "plan_day", "change_reminder"}   # поставлено или перенесено; отменить старое — ещё не поставить новое
+
+
+def remind_placed(called=(), done=()):
+    """Напоминание после хода стоит: set_reminder / plan_day / change_reminder или «Дела» (dela) add / move — без ошибки.
+    Стенд 10.12 (rem_move1205): «перенеси выход на автобус» — модель перенесла через dela (move), а в конце ответа
+    программа дописала «Напоминание при этом не поставлено…»: перенос не считался."""
+    called = set(called or ())
+    if called & {"set_reminder", "plan_day"}:
+        return True
+    done = list(done or ())
+    if "change_reminder" in called and not any(c.get("name") == "change_reminder" for c in done):
+        return True                                       # итогов не передали — как раньше, по имени
+    for c in done:
+        r = str(c.get("result") or "").lstrip()
+        if r.startswith(_REMIND_FAIL):                    # «Не нашёл такого…», «Подходит несколько…» — ничего не перенесено
+            continue
+        if c.get("name") == "change_reminder":
+            return True
+        if c.get("name") == "dela" and str((c.get("args") or {}).get("op") or "add").strip().lower() in ("add", "move"):
+            return True
+    return False
+
+
+_REMIND_FAIL = ("Ошибка", "Инструмент", "Не нашёл", "Не нашла", "Не нашлось", "Подходит несколько", "Подходят", "Что изменить",
+                "Не понял", "Не поняла", "Уточни", "Какое", "Нет такого", "Нет напоминан")
 
 
 _REMIND_DID = re.compile(r"напомн(?:ю|им)|разбужу|поставил|установил|завел|завёл|создал|добавил", re.I)
@@ -718,12 +743,12 @@ _REMIND_DID = re.compile(r"напомн(?:ю|им)|разбужу|постави
 REMIND_NOT_SET = "Напоминание при этом не поставлено — скажите ещё раз: «напомни …», и я поставлю."
 
 
-def remind_claim(answer, called=(), known=()):
+def remind_claim(answer, called=(), known=(), done=()):
     """Ответ обещает напомнить («напомню тебе в понедельник в 9», «поставила будильник»), а напоминаний за ход не трогали ->
     подсказка модели или "". known — времена «ЧЧ:ММ» уже стоящих напоминаний и дел на ближайшие сутки: 16.11 (владелец,
     «С возвращением»): «скоро в 21:00 напомню про итог дня» — это дело по расписанию, оно стоит; проверка просила поставить,
     и в ответе выходило «Хорошо, напомню… Напоминание при этом не поставлено». Все времена ответа уже стоят — правда."""
-    if set(called or ()) & REMIND_TOOLS or not REMIND_CLAIM.search(answer or ""):
+    if remind_placed(called, done) or not REMIND_CLAIM.search(answer or ""):
         return ""
     times = {f"{int(h):02d}:{m}" for h, m in re.findall(r"(?<!\d)([01]?\d|2[0-3])[:.]([0-5]\d)(?!\d)", answer or "")}
     if times and known and times <= {str(k) for k in known}:

@@ -319,7 +319,38 @@
     if (cat === "Другое" && SHOP_RX.test(shop.toLowerCase())) cat = "Продукты";
     return { op: "add", kind: "expense", amount: total, currency: cur, category: cat, note: (shop || items[0] || "чек").slice(0, 80), date: day, shop };
   }
-  const api = { parse, parseMore, amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf };
+  // Стенд 10.12 (money_no_dup1401, как core/money.py): та же трата только что записана — второй раз не пишем. Предметные
+  // слова (основа — 4 буквы) отличают «хлеб 1,90» от «молоко 1,90»; «ещё одна / снова / второй» — человек сам говорит, что новая
+  const NOT_ITEM = ["запи", "расх", "трат", "рубл", "руб", "копе", "коп", "поку", "купи", "купл", "потр", "запл", "опла", "долл", "евро",
+    "сего", "вчер", "завт", "пожа", "тоже", "надо", "нужн", "сдел", "внес", "внёс", "доба", "прос", "сказ", "гово", "поче",
+    "разв", "сейч", "тепе", "толь", "было", "были", "была", "уже", "твой", "твоя", "меня", "мене", "тебе", "тебя", "забы",
+    "почт", "прав", "точн", "ладн", "хоро", "долж", "этот", "этой", "того", "весь", "свою", "свой", "поже", "мой", "моих",
+    "дохо", "дене", "день", "деньг", "сумм", "итог", "сколь", "надо", "ведь", "тоже", "проч", "други", "лира", "лера", "патр", "dewi"];   // и обращение к персонажу
+  function contentStems(text) {
+    const t = String(text || "").toLowerCase().replace(/ё/g, "е"), out = new Set();
+    for (const w of t.match(/[а-яa-z]{4,}/g) || []) { const s = w.slice(0, 4); if (!NOT_ITEM.some(p => s.startsWith(p))) out.add(s); }
+    return out;
+  }
+  function again(said) {                             // как money.again: «ещё одна / второй» — да; «снова / опять» — без упрёка
+    const t = String(said || "").toLowerCase().replace(/ё/g, "е");
+    if (/(?:^|[^а-яё])(?:еще\s+(?:одн|один|\d)|повторно|дважды|втор(?:ой|ую|ая|ое)(?![а-яё]))|два\s+раза/.test(t)) return true;
+    const reproach = /(?:^|[^а-яё])(?:не|ничего|забыл[а-яё]*|так\s+и)(?![а-яё])|(?:запиш|внес|добав)[а-яё]*\s+(?:снова|опять)/.test(t);
+    return !reproach && /(?:^|[^а-яё])(?:снова|опять)(?![а-яё])/.test(t);
+  }
+  function itemStems(y) {                            // предмет записи: заметка и сказанное, категория — только без них
+    const w = contentStems(`${y.note || ""} ${y.said || ""}`);
+    return w.size ? w : contentStems(y.category || "");
+  }
+  // items — записи {kind, amount, currency, date, created (сек), note, said, category}; x — новая; words — что сказано сейчас
+  function twin(items, x, words, nowSec, within, since) {   // since (сек) — начало хода: записанное в этом же ходе — другая трата
+    const now = nowSec || Date.now() / 1000, w = contentStems(words), lim = within || 900;
+    const hits = (items || []).filter(y => y && y.kind === x.kind && Math.abs(+y.amount - +x.amount) < 0.011
+      && String(y.currency || "").toUpperCase() === String(x.currency || "").toUpperCase() && y.date === x.date && now - (+y.created || 0) <= lim
+      && !(since && (+y.created || 0) >= Math.floor(since))
+      && (!w.size || [...itemStems(y)].some(s => w.has(s))));
+    return hits.length ? hits.reduce((a, b) => ((+b.created || 0) > (+a.created || 0) ? b : a)) : null;
+  }
+  const api = { parse, parseMore, amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
   if (typeof window !== "undefined") window.DewiarMoney = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

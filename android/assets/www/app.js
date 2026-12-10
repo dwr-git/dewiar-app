@@ -3339,7 +3339,7 @@ async function ask(text, opts = {}) {
   if (pics.length) { if (opts.camShot) { showCard(photoCard(pics[0].url)); cardSticky = Date.now() + 180000; }
     else { showCard(`<div class="attshow">${pics.map(a => `<img src="${a.url}" alt="">`).join("")}</div>`); cardSticky = Date.now() + 60000; } }
   if (att.some(a => a && a.file)) lastFiles = { at: Date.now(), list: att.filter(a => a && a.file) };   // «распечатай» следующей фразой
-  turnAtt = att; turnAsk = opts.hidden ? "" : text;    // hidden — просьба приложения (сканер, сводка): без проверки
+  turnAtt = att; turnAsk = opts.hidden ? "" : text; turnT0 = Date.now();   // turnT0 — записанное в этом ходе трата не повтор (1.1.68)    // hidden — просьба приложения (сканер, сводка): без проверки
   if (!opts.hidden) prefSet("act_at", String(Math.round(Date.now() / 1000)));   // 1.0.36: другим устройствам — когда говорили здесь
   const cap = !opts.hidden && captureAt && Date.now() - captureAt < 120000; captureAt = 0;     // сказано после «Записать»
   if (!opts.hidden && !att.length) { const mw = myWordsDo(text); if (mw) { plog("info", `🗝 «${clip(text, 60)}» — мои слова: «${clip(mw, 60)}»`); text = mw; } }   // №1217
@@ -3679,6 +3679,14 @@ async function ask(text, opts = {}) {
         sink.own(" " + gfix("Поправлюсь: трату я не записал — такой суммы вы сейчас не называли. Какую сумму и за что записать?"));
         called.add("money_unsaved"); mqWait = Date.now();
       }
+      // стенд 10.12 (money_no_dup1401): та же трата уже записана — программа второй раз не писала, а ответ «Сейчас записала» — неправда
+      { const tw_ = doneCalls.find(c => c.name === "money_add" && /^Не записано повторно/.test(String(c.result || "")));
+        if (tw_ && !doneCalls.some(c => c.name === "money_add" && /^Записано/.test(String(c.result || "")))
+            && /(?:^|[^а-яё])(?:записал|внесл|добавил|занесл)[а-яё]*/i.test(sink.text()) && !/уже\s+(?:был[аи]?\s+)?(?:записан|внесен|внесён|есть)/i.test(sink.text())) {
+          const hm_ = /в (\d{1,2}:\d{2})/.exec(String(tw_.result || ""));
+          sink.own(" " + gfix("Поправлюсь: второй раз я её не записал — эта трата уже записана" + (hm_ ? " в " + hm_[1] : "") + "."));
+          called.add("money_unsaved");
+        } }
       // «Каркас хода» (24-ledger.js): ответ не утверждает сделанного, которого нет в журнале хода — иначе правда «Поправлюсь: …»
       const acts_ = lgActs(doneCalls);
       if (lgOn() && turnAbort === ctl) {
@@ -6065,7 +6073,19 @@ async function runTool(name, a) {
       const m = money(); const x = { id: uid("m"), date: day || isoLocal(new Date()).slice(0, 10), kind: a.kind === "income" ? "income" : "expense", amount: +a.amount || 0,
         currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "",
         created: Math.floor(Date.now() / 1000) };                 // когда записали — время в списке (1.1.54, как created на компьютере)
-      if (!x.amount) return "Ошибка: нет суммы."; m.push(x); saveMoney(m);
+      if (!x.amount) return "Ошибка: нет суммы.";
+      { // стенд 10.12 (money_no_dup1401, как tools_money на компьютере): на упрёк «ты же не записала!» — та же трата только что
+        // записана: второй раз не пишем, а говорим, что уже есть (идемпотентность). «Ещё одна / снова» — новая, пишем
+        const M_ = window.DewiarMoney, said_ = String(turnAsk || "").split(/\n\nВложения:/)[0];
+        const tw = M_ && M_.twin && !M_.again(said_) ? M_.twin(m, x, String(a.note || "").trim() || said_, 0, 0, turnT0 / 1000) : null;
+        if (tw) {
+          const t_ = new Date((+tw.created || 0) * 1000), hm = `${t_.getHours()}:${String(t_.getMinutes()).padStart(2, "0")}`;
+          const kw = tw.kind === "income" ? "доход" : "расход", cat_ = window.DewiarSpend ? window.DewiarSpend.show(tw.category, tw.note) : tw.category;
+          TOOL_SAY = `Эта трата уже записана в ${hm}: ${kw} ${moneySayAmt(tw.amount, tw.currency)} — ${String(cat_).toLowerCase()}. Второй раз не записываю; если это ещё одна такая же — скажите «ещё одна».`;
+          return `Не записано повторно: эта трата уже записана в ${hm} — ${kw} ${tw.amount} ${tw.currency}, ${tw.category}. Скажи человеку, что она уже записана (не «записала сейчас»); если это правда ещё одна такая же — пусть скажет «ещё одна».`;
+        }
+      }
+      m.push(x); saveMoney(m);
       try { famShareSpend(x); } catch (e) { plog("warn", "семья: " + e.message); }   // общий бюджет: расход — семье
       { const S_ = window.DewiarSpend, cat = S_ ? S_.show(x.category, x.note) : x.category, d = day && day !== isoLocal(new Date()).slice(0, 10)
           ? ` за ${+day.slice(8, 10)} ${["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"][+day.slice(5, 7) - 1]}` : "";
@@ -7001,7 +7021,7 @@ function remindAttQuick(text, att) {
 /* ---------- заметка целиком: открыть, поправить, фото и файлы (лист #sh-note) ----------
    Вложения — файлы natt-<id> во внутренней памяти (data: URL; фото сжаты shrinkImage), в заметке — только их список att.
    Синхронизация уносит на компьютер текст заметки; вложения — зашифрованным каналом своих устройств (noteAttShare). */
-let turnAtt = [], turnAsk = "", noteCur = "", notePend = [], lastFiles = { at: 0, list: [] };
+let turnAtt = [], turnAsk = "", turnT0 = 0, noteCur = "", notePend = [], lastFiles = { at: 0, list: [] };
 // шапка заметки «---» (Obsidian, перенос из Google Keep; core/workspace.py note_front) — не показываем, при правке сохраняем
 const NOTE_FRONT = /^\ufeff?(-{2,3})[ \t]*\n((?:[ \t]*(?:[\w\-а-яёА-ЯЁ]+[ \t]*:.*|-[ \t].*|)\n)*?)\1[ \t]*(?:\n|$)/;
 const noteFront = (t) => { const m = NOTE_FRONT.exec(String(t || "")); return m && m[2].trim() ? m[0].replace(/\n?$/, "\n") : ""; };
@@ -14769,10 +14789,19 @@ function lgSentences(text) {
 const LG_KEEP_MS = 15 * 60000;                       // «Раньше в разговоре» — сделанное за последние 15 минут (как xray.earlier)
 let lgTurns = [];
 
-function lgOn() { return S.ledger !== false && S.llm.ledger !== false && !!S.llm.cloud; }   // llm.ledger=false — и со стенда (exam.js берёт только llm.…)
+// llm.ledger=false — и со стенда (exam.js берёт только llm.…). С 1.1.68 (стенд 10.12 ×5, как core/ledger.on) — и у модели по
+// ключу; своя модель в своей сети — пока нет (ещё один запрос к медленной модели, на стенде не мерили)
+const LG_LOCAL = /^(?:localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|\[?::1)|\.local$|\.lan$/;
+function lgOn() {
+  if (S.ledger === false || S.llm.ledger === false) return false;
+  if (S.llm.cloud) return true;
+  const host = (/^\w+:\/\/\[?([^/:?#\]]+)/.exec(String(S.llm.base_url || "")) || [])[1] || "";
+  return !!host && !LG_LOCAL.test(host);
+}
 function lgActs(doneCalls) {                         // вызовы хода -> журнал: имя, получилось ли, чем кончилось
   return (doneCalls || []).filter(c => c.name !== "more_tools")
-    .map(c => ({ name: c.name, ok: !/^(?:Ошибка|Error)/i.test(String(c.result || "")), result: String(c.result || "") }));
+    .map(c => { const r = String(c.result || ""), noop = /^Не записано повторно/.test(r);   // «уже записана» — сейчас ничего не сделано (как op exists на компьютере)
+      return { name: c.name, ok: !noop && !/^(?:Ошибка|Error)/i.test(r), noop, result: r }; });
 }
 function lgInfoAsk(ask) {                            // вопрос о сведениях или «покажи / найди» без просьбы сделать
   const a = String(ask || "").trim();
@@ -14798,7 +14827,7 @@ function lgBacked(answer, acts) {                    // каждое «сдел�
 }
 function lgJournal(acts) {
   if (!acts.length) return "- " + window.t("ledger.j.none");
-  return acts.slice(0, 12).map(x => `- ${x.name}: ${window.t(x.ok ? "ledger.j.ok" : "ledger.j.fail")}` + (x.result ? ` (${x.result.replace(LG_HINT, "").trim().slice(0, 400)})` : "")).join("\n");
+  return acts.slice(0, 12).map(x => `- ${x.name}: ${window.t(x.ok ? "ledger.j.ok" : x.noop ? "ledger.j.noop" : "ledger.j.fail")}` + (x.result ? ` (${x.result.replace(LG_HINT, "").trim().slice(0, 400)})` : "")).join("\n");
 }
 function lgEarlier() {
   const now = Date.now(); lgTurns = lgTurns.filter(e => now - e.ts < LG_KEEP_MS);

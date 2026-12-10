@@ -190,7 +190,7 @@ function remindAttQuick(text, att) {
 /* ---------- заметка целиком: открыть, поправить, фото и файлы (лист #sh-note) ----------
    Вложения — файлы natt-<id> во внутренней памяти (data: URL; фото сжаты shrinkImage), в заметке — только их список att.
    Синхронизация уносит на компьютер текст заметки; вложения — зашифрованным каналом своих устройств (noteAttShare). */
-let turnAtt = [], turnAsk = "", noteCur = "", notePend = [], lastFiles = { at: 0, list: [] };
+let turnAtt = [], turnAsk = "", turnT0 = 0, noteCur = "", notePend = [], lastFiles = { at: 0, list: [] };
 // шапка заметки «---» (Obsidian, перенос из Google Keep; core/workspace.py note_front) — не показываем, при правке сохраняем
 const NOTE_FRONT = /^\ufeff?(-{2,3})[ \t]*\n((?:[ \t]*(?:[\w\-а-яёА-ЯЁ]+[ \t]*:.*|-[ \t].*|)\n)*?)\1[ \t]*(?:\n|$)/;
 const noteFront = (t) => { const m = NOTE_FRONT.exec(String(t || "")); return m && m[2].trim() ? m[0].replace(/\n?$/, "\n") : ""; };

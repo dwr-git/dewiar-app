@@ -823,6 +823,7 @@
  "ledger.j.none": "the program did nothing in this turn",
  "ledger.j.ok": "done",
  "ledger.j.fail": "FAILED",
+ "ledger.j.noop": "already done earlier — nothing done now",
  "ledger.j.earlier": "Earlier in the conversation",
  "ledger.user": "The person's request: {ask}\n\nThe assistant's answer: {answer}\n\nTurn log:\n{log}",
  "ledger.fix": "Let me correct myself: this wasn't actually done — {what}.{fail} Tell me if I should try again.",

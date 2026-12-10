@@ -64,7 +64,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={"width": 393, "height": 820}); pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.route("https://**", lambda r: r.abort())
     pg.goto((www / "index.html").as_uri()); pg.wait_for_timeout(900)
-    r = pg.evaluate("""async () => { await runTool('money_add', { kind: 'expense', amount: 8, category: 'Кафе', note: 'кофе' });
+    r = pg.evaluate("""async () => { turnT0 = Date.now() - 1000; await runTool('money_add', { kind: 'expense', amount: 8, category: 'Кафе', note: 'кофе' });
         await runTool('money_add', { kind: 'expense', amount: 8, category: 'Кафе', note: 'кофе' });
         const f = await runTool('money_find', { text: 'кофе' }); const ids = [...f.matchAll(/^(m[0-9a-z]+):/gm)].map(x => x[1]);
         const ask = await runTool('money_fix', { ids: [ids[0]], action: 'delete' }); const n1 = money().length;

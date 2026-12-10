@@ -141,8 +141,9 @@ DEFAULTS = {
                                     # (tool_choice required; vLLM 0.8.3+, OpenAI, Claude). Проба — включаем по стенду
         "rules_with_tools": "auto",  # Опыт 2 (аудит Fable 25.11): правила действий в подсказке — только к действиям этого хода
                                     # (answer_prompt.TOOL_RULES); выключено — все правила, как раньше. Проба — включаем по стенду
-        "gate_only": False,         # Опыт 4 (аудит Fable 25.11): при «Каркасе хода» — только его ворота, без каскада *_claim
-                                    # (money/saved/note/call/action/task_claim, failed_claim) и их честных замен. Проба — по стенду
+        "gate_only": "auto",        # Опыт 4 (аудит Fable 25.11): при «Каркасе хода» — только его ворота, без каскада *_claim
+                                    # (money/saved/note/call/action/task_claim, failed_claim) и их честных замен. "auto" (1.1.68,
+                                    # стенд 10.12 ×5, облако и ключ) — везде, где включён «Каркас хода»; False — каскад, как раньше
         "grounded": False,          # 1.1.58 (стенд 08.12): ответ после поиска — числа и имена только из найденного (unfound_facts);
                                     # один повтор хода с просьбой ответить по найденному. Проба — включаем по стенду ×5 (фраза
                                     # с числом звучит голосом до проверки: hold_sentence её пока не придерживает)
@@ -407,6 +408,9 @@ class Settings:
                 if (raw.get("llm") or {}).get("ledger") is False and not (raw.get("llm") or {}).get("ledger_v2"):
                     self.data["llm"]["ledger"] = "auto"                  # False — прежнее значение по умолчанию (проба), не выбор
                 self.data["llm"]["ledger_v2"] = True                      # перевод один раз: выключенный потом не трогаем
+                if (raw.get("llm") or {}).get("gate_only") is False and not (raw.get("llm") or {}).get("gate_v2"):
+                    self.data["llm"]["gate_only"] = "auto"               # 1.1.68: False — прежнее значение по умолчанию (проба), не выбор
+                self.data["llm"]["gate_v2"] = True
                 if str((raw.get("morning") or {}).get("city") or "").startswith("Петербург, Вирджиния"):
                     self.data["morning"]["city"] = "Санкт-Петербург"    # №1344: геокодер выбрал тёзку в США вместо Санкт-Петербурга
                 if (raw.get("llm") or {}).get("history_reset_seconds") in (300, 1200):

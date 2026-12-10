@@ -36,7 +36,7 @@ got = AP.PromptMixin._reminder_times(me)
 ok(got == {at.strftime("%H:%M")}, f"времена стоящих дел на сутки: {got}")
 ok(AP.PromptMixin._reminder_times(SimpleNamespace()) == set(), "без «Дел» — пусто, без падения")
 src = srctext.text(ROOT, "core/engine_answer.py")
-ok('not getattr(turn, "greet", False)' in src and "remind_claim(step_text, called, self._reminder_times())" in src,
+ok('not getattr(turn, "greet", False)' in src and "remind_claim(step_text, called, self._reminder_times(), done_calls)" in src,
    "приветствие «С возвращением» — без проверки «пообещала напомнить»")
 
 import llm  # noqa: E402

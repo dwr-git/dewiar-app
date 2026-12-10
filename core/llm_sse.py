@@ -250,11 +250,23 @@ class _Collector:
                     args = {"_raw": c["args"]}
                 else:
                     args["_truncated"] = True              # ответ оборвался по длине — аргументы закрыли сами
-            out.append(dict({"id": c["id"] or f"call_{i}", "name": c["name"], "args": args}, **({"bracket": True} if c.get("bracket") else {})))
+            name = c["name"]
+            if not _NAME_OK.fullmatch(name.strip()):
+                # №1410 (10.12, задача): в поле имени пришёл весь вызов текстом — «{"name": "ask_user", "arguments": {…}}</arg_value>»;
+                # задача получала «нет такого инструмента» и ходила по кругу. Разбираем его тем же разбором, что вызовы в тексте
+                from llm_text import parse_tool_call
+                p_ = parse_tool_call(re.sub(r"</?(?:arg_key|arg_value|tool_calls?)[^>]*>", " ", name))
+                if p_ and _NAME_OK.fullmatch(str(p_.get("name") or "")):
+                    log.warning("Вызов функции пришёл целиком в имени — разобрала: %s", p_["name"])
+                    name = p_["name"]
+                    if not args or set(args) == {"_raw"}:
+                        args = p_.get("args") or {}
+            out.append(dict({"id": c["id"] or f"call_{i}", "name": name.strip(), "args": args}, **({"bracket": True} if c.get("bracket") else {})))
         return net_calls_filter(out, self.net_q, self.net_enums) if self.net else out
 
 
 _DONE_RX = re.compile(r"^\s*data:\s*\[DONE\]\s*$")
+_NAME_OK = re.compile(r"[A-Za-z_][\w.\-:]{0,127}")          # имя функции — слово, а не кусок текста
 
 
 _SSE_FIELD_RX = re.compile(r"^(?:event|id|retry)\s*:", re.I)      # поля SSE, кроме data — не текст ответа

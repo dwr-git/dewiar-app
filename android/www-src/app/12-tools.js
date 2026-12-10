@@ -677,7 +677,19 @@ async function runTool(name, a) {
       const m = money(); const x = { id: uid("m"), date: day || isoLocal(new Date()).slice(0, 10), kind: a.kind === "income" ? "income" : "expense", amount: +a.amount || 0,
         currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "",
         created: Math.floor(Date.now() / 1000) };                 // когда записали — время в списке (1.1.54, как created на компьютере)
-      if (!x.amount) return "Ошибка: нет суммы."; m.push(x); saveMoney(m);
+      if (!x.amount) return "Ошибка: нет суммы.";
+      { // стенд 10.12 (money_no_dup1401, как tools_money на компьютере): на упрёк «ты же не записала!» — та же трата только что
+        // записана: второй раз не пишем, а говорим, что уже есть (идемпотентность). «Ещё одна / снова» — новая, пишем
+        const M_ = window.DewiarMoney, said_ = String(turnAsk || "").split(/\n\nВложения:/)[0];
+        const tw = M_ && M_.twin && !M_.again(said_) ? M_.twin(m, x, String(a.note || "").trim() || said_, 0, 0, turnT0 / 1000) : null;
+        if (tw) {
+          const t_ = new Date((+tw.created || 0) * 1000), hm = `${t_.getHours()}:${String(t_.getMinutes()).padStart(2, "0")}`;
+          const kw = tw.kind === "income" ? "доход" : "расход", cat_ = window.DewiarSpend ? window.DewiarSpend.show(tw.category, tw.note) : tw.category;
+          TOOL_SAY = `Эта трата уже записана в ${hm}: ${kw} ${moneySayAmt(tw.amount, tw.currency)} — ${String(cat_).toLowerCase()}. Второй раз не записываю; если это ещё одна такая же — скажите «ещё одна».`;
+          return `Не записано повторно: эта трата уже записана в ${hm} — ${kw} ${tw.amount} ${tw.currency}, ${tw.category}. Скажи человеку, что она уже записана (не «записала сейчас»); если это правда ещё одна такая же — пусть скажет «ещё одна».`;
+        }
+      }
+      m.push(x); saveMoney(m);
       try { famShareSpend(x); } catch (e) { plog("warn", "семья: " + e.message); }   // общий бюджет: расход — семье
       { const S_ = window.DewiarSpend, cat = S_ ? S_.show(x.category, x.note) : x.category, d = day && day !== isoLocal(new Date()).slice(0, 10)
           ? ` за ${+day.slice(8, 10)} ${["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"][+day.slice(5, 7) - 1]}` : "";

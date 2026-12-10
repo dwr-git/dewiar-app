@@ -13,6 +13,15 @@ def _list_now(items, new):
     n = len(items or [])
     return f" Теперь там {count(n, 'пункт', 'пункта', 'пунктов')}." if n >= 2 and new else ""
 
+def _day_of_ask(t, now):
+    """День в просьбе («завтра», «в пятницу», «12 декабря») -> (дата, (начало, конец)) или None — тем же разбором, что «напомни …»."""
+    from when import _day
+    try:
+        return _day(t, now)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 class QuickMixin:
     def _reminder_time_guard(self, asked, args):
         """«Через 20 минут / через полчаса / через 2 часа» — время считаем сами от часов компьютера, а не берём у модели:
@@ -655,6 +664,42 @@ class QuickMixin:
         self._say_quick(msg, text, via)
         return True
 
+    # №1410 (10.12): задача работала, человек написал «завершим» — ушло «просто разговором» (без действий), задача продолжила
+    # и «постоянно обращалась к серверу». «Заверши / закончим / останови задачу / хватит работать» при одной идущей задаче —
+    # программа останавливает её сама. Голое «стоп / хватит / останови» — не сюда (это музыка и речь)
+    TASK_STOP_RX = re.compile(
+        r"(?:(?:давай(?:те)?|ну|так|все|ладно|хорошо|ок|окей)[,\s]+)*"
+        r"(?:(?:заверш(?:им|ай(?:те)?|и(?:те)?|аем|ить)|закончи(?:м|те)?|заканчива(?:й|йте|ем))"
+        r"(?:\s+(?:эт[уо]|е[её]|задачу|работу|выполнение|вс[её]|на\s+этом|пока|с\s+этим|с\s+задачей))*"
+        r"|(?:останови(?:те)?|прекрати(?:те)?|прекраща(?:й|йте|ем)|отмени(?:те)?)\s+(?:эту\s+|фоновую\s+|текущую\s+)?(?:задачу|работу|выполнение)"
+        r"|хватит\s+работать|стоп\s+задач[аи])(?:[,\s]+(?:пожалуйста|спасибо))*")
+
+    def _task_stop_cmd(self, text, via=None):
+        """«Завершим», «останови задачу» — одна задача в работе (идёт, ждёт ответа или спит до времени): остановить без
+        модели. Задач нет или их несколько — False (решает модель: какую)."""
+        tm = getattr(self, "tasks", None)
+        t = re.sub(r"[?!.…]+$", "", re.sub(r"\s+", " ", (text or "").strip())).lower().replace("ё", "е")
+        if tm is None or not (self.TASK_STOP_RX.fullmatch(t) or self.TASK_STOP_RX.fullmatch(re.sub(r"^[а-я]+,\s*", "", t))):
+            return False                                   # «Лира, заверши задачу» — обращение не мешает
+        from tasks_base import ALIVE
+        live = [x for x in list(getattr(tm, "tasks", {}).values()) if getattr(x, "status", "") in ALIVE and not x.data.get("parent")]
+        if len(live) != 1:
+            return False
+        # ревью 1.1.68: «давай закончим, спасибо» — и прощание. Голый глагол — про задачу, только если она сейчас на виду:
+        # спросила и ждёт ответа или работает и недавно (10 мин) рассказала о ходе; спящую (по расписанию) — только «останови задачу»
+        named = re.search(r"задач|работ|выполнени", t)
+        x0 = live[0]
+        recent = time.time() - float(x0.data.get("progress_told_at") or 0) < 600 or time.monotonic() < getattr(self, "task_answer_until", 0.0)
+        if not named and not (x0.status == "waiting" or (x0.status == "running" and recent)):
+            return False
+        x = tm.stop(x0.id)
+        self.emit("tool", name="stop_task", title="Задачи: стоп", status="done", args={"name": x.title}, detail=x.title,
+                  result=f"Задача «{x.title}» остановлена.")
+        log.info("⏹ Задача остановлена по просьбе (без модели): %s", x.title)
+        self._say_quick(f"Остановила задачу «{x.title}». Что успела — в «Задачах», там же её можно продолжить.", text, via,
+                        acts=["stop_task"])
+        return True
+
     REM_MOVE_RX = re.compile(r"(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?\s+(?:мо[её]\s+)?(?:напоминание\s+)?(?:(?:про|о|об)\s+)?"
                              r"(?P<what>.+?)\s+(?P<when>(?:на|в|во|к)\s+.*\d.*)")
 
@@ -665,9 +710,14 @@ class QuickMixin:
         import done as D
         from when import human, parse
         t = re.sub(r"[?!.]+$", "", re.sub(r"\s+", " ", (text or "").strip()))
-        t = re.sub(r"^(?:[А-ЯЁа-яё]+,|(?:[Лл]ира|[Лл]ера|[Ээ]ва|[Пп]атрик))\s+", "", t)
+        addr = r"^(?:(?!(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?,)[А-ЯЁа-яё]+,|(?:[Лл]ира|[Лл]ера|[Ээ]ва|[Пп]атрик))\s+"
+        t = re.sub(addr, "", t)                         # «Слушай, …», «Лира, …» — обращение (глагол с запятой — не обращение)
+        t = re.sub(r"\s*,?\s*\b(?:пожалуйста|плиз)\b\s*,?", " ", t, flags=re.I).strip()   # вежливость — не часть «что»
+        t = re.sub(addr, "", t)
         if self._rem_from_to(t, text, via):
             return True
+        if self.REM_FROM_TO_RX.fullmatch(t.lower().replace("ё", "е")):
+            return False                     # «с 14:55 на 14:45», а какое — не ясно: решает модель, а не общее «на …» ниже
         m = self.REM_MOVE_RX.fullmatch(t.lower().replace("ё", "е"))
         if not m:
             return False
@@ -706,6 +756,13 @@ class QuickMixin:
         if not (a[0] < 24 and a[1] < 60 and b[0] < 24 and b[1] < 60):
             return False
         now = datetime.now()
+        # стенд 10.12 (Qwen, rem_move1205 2/5): «перенеси выход на автобус ЗАВТРА с 14:55 на 14:45» в 13:55 — до напоминания
+        # 25 часов, окно «сутки вперёд» его не видело, и переносила модель (или говорила «перенесла», не перенеся). День в
+        # просьбе (сегодня / завтра / в пятницу / 12 декабря) — тот самый день; без дня — ближайшее за неделю
+        what = m.group("what")
+        dd = _day_of_ask(what, now)
+        if dd:
+            what = (what[:dd[1][0]] + " " + what[dd[1][1]:]).strip()
         near = []
         for x in self.reminders.items:
             if x.get("kind") in ("alarm", "timer", "job", "brief") or x.get("paused"):
@@ -714,9 +771,10 @@ class QuickMixin:
                 at = datetime.fromisoformat(str(x.get("at")))
             except (TypeError, ValueError):
                 continue
-            if (at.hour, at.minute) == a and now - timedelta(minutes=1) <= at <= now + timedelta(days=1):
+            if (at.hour, at.minute) == a and at >= now - timedelta(minutes=1) and \
+                    (at.date() == dd[0] if dd else at <= now + timedelta(days=7)):
                 near.append((x, at))
-        w = D.stems(m.group("what"))
+        w = D.stems(what)
         if len(near) > 1 and w:
             near = [p for p in near if D._hit_ok(p[0].get("text"), w) >= 0.5] or near
         if len(near) != 1:

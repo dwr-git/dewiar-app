@@ -87,6 +87,8 @@ class ConfirmMixin:
             return False
         if find_name(text, self.aliases, strict=True)[0]:
             return False                                   # «Патрик, …» — это разговор с персонажем
+        if self._task_stop_cmd(text, how):
+            return True                                    # №1410: «завершим» — не ответ задаче, а «останови её»
         fresh = time.monotonic() < getattr(self, "task_answer_until", 0.0)
         if not (fresh or confirm_word(text) is not None or self.TASK_REPLY_RX.search(text)):
             return False

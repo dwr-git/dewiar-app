@@ -226,6 +226,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return                                       # «вычеркни молоко из списка покупок» — сразу, без модели
         if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._list_read_cmd(text, via):
             return                                       # «что в списке покупок?» — пункты сразу, без модели
+        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._task_stop_cmd(text, via):
+            return                                       # №1410: «завершим» при идущей задаче — остановлена, без модели
         if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._rem_move_cmd(text, via):
             return                                       # «перенеси напоминание забрать ребёнка на 19:00» — без модели
         if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._rem_del_cmd(text, via):
@@ -886,7 +888,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             import ledger as _ledger
             # Опыт 4 (аудит Fable 25.11, llm.gate_only): при «Каркасе хода» — одни ворота по журналу вместо каскада проверок
             # «сказала сделано без действия» (*_claim) и их честных замен после хода: журнал сверяет ответ один раз, в конце
-            gate_only = self.s.get("llm", "gate_only") is True and _ledger.on(self.s.get("llm", "ledger"), prof)
+            gate_only = self.s.get("llm", "gate_only") in (True, "auto") and _ledger.on(self.s.get("llm", "ledger"), prof)
             # стенд Г 26.11 (pc_can «Что ты умеешь на компьютере?»): «Открываю сайты, ищу в интернете…» — рассказ об умениях
             # принимали за обещание и просили «сделай» — в ответ утекало «Проверка ошибочна… Инструменты не нужны». На вопрос
             # об умениях («что ты умеешь?») проверки «обещала / сказала сделано» не нужны: рассказ — не обещание. Только этот
@@ -1233,7 +1235,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         self.set_state("thinking")
                         continue
                 if not calls and not turn.cancel.is_set() and step < 5 and specs and not remind_asked and not getattr(turn, "greet", False):
-                    fix = remind_claim(step_text, called, self._reminder_times())   # приветствие — не просьба: не проверяем
+                    fix = remind_claim(step_text, called, self._reminder_times(), done_calls)   # приветствие — не просьба: не проверяем
                     if fix:                                  # «напомню тебе в понедельник в 9» — а напоминания нет (19.10)
                         remind_asked = True
                         log.info("✋ Пообещала напомнить, а напоминание не поставлено — прошу поставить")
@@ -1628,16 +1630,33 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             if "photo" not in called and not turn.cancel.is_set() and not getattr(turn, "via_job", False):
                 pic_failed_ = self._photo_for_model(text, turn, called, sentences)
             # 1.1.65 (№1401, как на телефоне): трату не из слов человека программа не записала — «записала» заведомо неправда
-            m_ref_ = [c for c in done_calls if c.get("name") == "money_add" and str(c.get("result") or "").startswith("Ошибка: не записано — суммы")]
-            m_ok_ = [c for c in done_calls if c.get("name") == "money_add" and str(c.get("result") or "").startswith("Записано")]
+            fixed_m_ = False                                  # программа уже поправила про трату — ворота хода второй раз не нужны
+            # запись траты — money_add или «Деньги» (money, op add — эксперт денег, llm.money1): ревью 1.1.68
+            m_add_ = [c for c in done_calls if c.get("name") == "money_add"
+                      or (c.get("name") == "money" and str((c.get("args") or {}).get("op") or "") == "add")]
+            m_ref_ = [c for c in m_add_ if str(c.get("result") or "").startswith("Ошибка: не записано — суммы")]
+            m_ok_ = [c for c in m_add_ if str(c.get("result") or "").startswith("Записано")]
             if m_ref_ and not m_ok_ and not turn.cancel.is_set() and re.search(r"(?<![а-яё])(?:записал|внесл|добавил|занесл)", turn.full.lower()):
+                fixed_m_ = True
                 fix_m = self._g("Поправлюсь: трату я не записал — такой суммы вы сейчас не называли. Какую сумму и за что записать?")
                 log.warning("💸 Трата не из слов человека не записана, а ответ говорит «записала» — поправляюсь")
                 turn.full = (turn.full.rstrip() + " " + fix_m).strip()
                 sentences.put(fix_m)
                 self._money_wait = time.time()
+            # стенд 10.12 (money_no_dup1401): та же трата только что записана — второй раз программа не пишет, а ответ модели
+            # «Сейчас записала» — неправда о мире; правду говорит программа (время из итога действия)
+            m_tw_ = [c for c in m_add_ if str(c.get("result") or "").startswith("Не записано повторно")]
+            if m_tw_ and not m_ok_ and not turn.cancel.is_set() and re.search(r"(?<![а-яё])(?:записал|внесл|добавил|занесл)", turn.full.lower()) \
+                    and not re.search(r"уже\s+(?:был[аи]?\s+)?(?:записан|внесен|внесён|есть)", turn.full.lower()):
+                fixed_m_ = True
+                hm_ = re.search(r"в (\d{1,2}:\d{2})", str(m_tw_[0].get("result") or ""))
+                fix_m = self._g(f"Поправлюсь: второй раз я её не записал — эта трата уже записана в {hm_.group(1)}." if hm_ else
+                                "Поправлюсь: второй раз я её не записал — эта трата уже записана.")
+                log.warning("💸 Та же трата уже записана, а ответ говорит «записала» — поправляюсь")
+                turn.full = (turn.full.rstrip() + " " + fix_m).strip()
+                sentences.put(fix_m)
             import ledger
-            if ledger.on(self.s.get("llm", "ledger"), prof) and not turn.cancel.is_set() and turn.full.strip() and not pic_failed_:
+            if ledger.on(self.s.get("llm", "ledger"), prof) and not turn.cancel.is_set() and turn.full.strip() and not pic_failed_ and not fixed_m_:
                 # «Каркас хода» (план «Качество», шаг 3; отзыв Alex 21.11: «сказала, что сделала, а на самом деле нет»): ответ
                 # сверяется с журналом хода — что программа сделала на самом деле (рентген: действия и итог); утверждает
                 # сделанное без основания — правдой из журнала. Решает модель коротким вопросом, не словарь фраз (core/ledger.py)
@@ -1657,7 +1676,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     log.warning("✋ Ответ утверждает сделанное, которого нет в журнале хода (%s) — говорю правду", "; ".join(bad_))
                     turn.full = (turn.full.rstrip() + " " + fix_).strip()
                     sentences.put(fix_)
-            if remind_asked and "set_reminder" not in called and not turn.cancel.is_set() and not turn.full.rstrip().endswith("?"):
+            from quality import remind_placed
+            if remind_asked and not remind_placed(called, done_calls) and not turn.cancel.is_set() and not turn.full.rstrip().endswith("?"):
                 # попросили поставить — и всё равно нет: человек должен знать, что напоминания нет (а не ждать утром)
                 log.warning("Обещала напомнить, но напоминание так и не поставлено — говорю об этом прямо")
                 turn.full = (turn.full.rstrip() + " " + REMIND_NOT_SET).strip()
@@ -1734,6 +1754,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             if fb:
                 prof, turn.cloud_cmp = dict(fb), nc
         self._turn_text = text                       # read_webpage: длинная страница — куски по словам вопроса
+        self._turn_t0 = time.time()                  # money_add: записанное в этом же ходе — другая трата, не повтор
         self._turn_images = bool(images)            # money_add: сумма может быть на картинке (1.1.65)
         turn.q, turn.images = text, list(images or ())   # №543: перебило эхо — задать тот же вопрос заново
         sentences = queue.Queue()

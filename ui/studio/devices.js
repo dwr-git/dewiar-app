@@ -71,6 +71,7 @@ function dvRender() {
     : !st.on ? "Синхронизация выключена." : st.ok === false ? dvSyncHuman(st.error) : t ? `Синхронизировано в ${t}` : "Первая синхронизация — в течение минуты.";
   $("#dv-now").disabled = false; $("#dv-now").classList.toggle("ghost", !st.available || !st.on);   // не серая кнопка без объяснения: нажали — скажем, что сделать
   $("#dv-sync-on").checked = !!st.on; $("#dv-sync-on").disabled = !st.available;
+  DV_LOGIN = d.mode === "account" ? String(d.login || "") : "";      // и под облаком на схеме — чей это аккаунт (отзыв 10.12)
   $("#dv-via").textContent = st.available ? (d.mode === "account" ? `по аккаунту${d.login ? " " + d.login : ""} на dewiar.pro` : "по ключу Dewiar") : "нужен вход в Dewiar";
   $("#dv-e2e").checked = !!(st.e2e || {}).on; $("#dv-e2e").disabled = !st.available || !st.on;
   // подключить ещё: есть вход — код; нет — подсказка
@@ -142,6 +143,7 @@ function dvNear(st) {
    на связи — точка-огонёк и плавная линия к Лире, по которой бегут искры; давно не было — бледная плитка и пунктир.
    Под плиткой — имя и состояние. Лира — светящийся шар с мягкими кругами вокруг. */
 const DV_TONE = { pc: ["#9a8cff", "#6a55e6"], phone: ["#5fdcb6", "#1fa585"], web: ["#7fc8ff", "#4a86ee"], cloud: ["#a8c0ff", "#7b8ff5"] };
+let DV_LOGIN = "";
 function dvMap(devs) {
   const W = 560, H = 390, cx = W / 2, cy = H / 2 + 2, n = Math.max(devs.length, 1), RX = 210, RY = 128, T = 50;
   const all = typeof personas !== "undefined" && Array.isArray(personas) ? personas : [];
@@ -158,7 +160,9 @@ function dvMap(devs) {
       + `<linearGradient id="dvt${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${tone[0]}"/><stop offset="1" stop-color="${tone[1]}"/></linearGradient>`;
     const path = `M${sx.toFixed(1)} ${sy.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
     lines += `<path d="${path}" class="dv-ln${on ? " on" : ""}" ${on ? `style="stroke:url(#dvg${i})"` : ""}/>` + (on ? `<path d="${path}" class="dv-spark" style="animation-delay:${(-i * 0.7).toFixed(1)}s"/>` : "");
-    const label = (d.name || DV_APP[app]).slice(0, 18), sub = d.me ? "это устройство" : on ? (d.via ? `через «${d.via}»`.slice(0, 24) : "на связи") : dvAgo(d.seen);
+    // облако — не устройство, «был 9 ноября» про него сбивает (отзыв 10.12: «к какой учётке подключено?»): под ним — аккаунт
+    const label = (d.name || DV_APP[app]).slice(0, 18), sub = app === "cloud" ? (DV_LOGIN ? `аккаунт ${DV_LOGIN}`.slice(0, 26) : "ваш аккаунт")
+      : d.me ? "это устройство" : on ? (d.via ? `через «${d.via}»`.slice(0, 24) : "на связи") : dvAgo(d.seen);
     const below = y >= cy - 4, ly = below ? y + T / 2 + 18 : y - T / 2 - 22;
     nodes += `<g class="dv-node${on ? " on" : ""}${d.me ? " me" : ""}" transform="translate(${(x - T / 2).toFixed(1)} ${(y - T / 2).toFixed(1)})">`
       + (d.me ? `<circle cx="${T / 2}" cy="${T / 2 + 4}" r="${T * 0.62}" class="dv-halo" fill="${tone[0]}" filter="url(#dvblur)"/>` : "")

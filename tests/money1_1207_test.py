@@ -38,9 +38,9 @@ r = TM.t_money({"op": "find", "amount": 10}, ctx)
 ok("money_fix" in r and "10" in r, "find — как прежде, дальше money_fix")
 r = TM.t_money({"op": "report"}, ctx)
 ok("записей: 3" in r, "report — итоги")
-s = F.confirm("запиши 25 рублей продукты", [{"name": "money", "args": {"op": "add"}}],
-              [TM.t_money({"op": "add", "kind": "expense", "amount": 25, "category": "Продукты"}, ctx)])
-ok(s.startswith("Записал расход 25") and "месяц" not in s, f"быстрое подтверждение — без итога месяца: «{s}»")
+s = F.confirm("запиши 26 рублей продукты", [{"name": "money", "args": {"op": "add"}}],
+              [TM.t_money({"op": "add", "kind": "expense", "amount": 26, "category": "Продукты"}, ctx)])
+ok(s.startswith("Записал расход 26") and "месяц" not in s, f"быстрое подтверждение — без итога месяца: «{s}»")
 ok(F.confirm("отчёт за месяц", [{"name": "money", "args": {"op": "report"}}], ["…"]) == "", "отчёт — говорит модель")
 
 import tools as T  # noqa: E402

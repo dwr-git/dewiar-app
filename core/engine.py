@@ -217,6 +217,7 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         self.toolbox.hooks["tasks"] = self.tasks
         self.toolbox.hooks["turn_text"] = lambda: getattr(self, "_turn_text", "")   # mark_done: вопрос — не отметка (экзамен 1.0.5)
         self.toolbox.hooks["money_ground"] = self._money_ground                 # money_add: сумма — из слов человека (1.1.65)
+        self.toolbox.hooks["turn_t0"] = lambda: getattr(self, "_turn_t0", 0)    # money_add: записанное в этом ходе — не повтор (1.1.68)
         self.toolbox.hooks["talers_for_tokens"] = self._talers_for_tokens   # HARNESS 7: цена задачи до старта
         self.toolbox.hooks["eyes"] = self.eyes_page                         # сайт, рисунок — посмотреть глазами (12.11)
         self.toolbox.hooks["remote_task"] = lambda on, title, goal, if_off="": self.remote_task(on, title, goal, if_off)   # «на рабочем компьютере…»

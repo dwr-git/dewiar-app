@@ -606,6 +606,8 @@ class ListenMixin:
         wt = self.tasks.waiting()
         if wt and time.monotonic() < self.task_answer_until:
             self.task_answer_until = 0.0
+            if self._task_stop_cmd(text, "voice"):
+                return                                     # №1410: «завершим» — остановить задачу, а не ответ ей
             self.tasks.answer(wt.id, text)
             self.emit("heard", text=text)
             self.announce("Передал в задачу.")

@@ -123,6 +123,8 @@ class PromptMixin:
                 prof = self.persona_llm()
             except Exception:  # noqa: BLE001 — нет мозга (проверки, первый запуск) — выключено
                 prof = None
+        if value == "auto":                            # ревью 1.1.68: эти четыре мерили только у облака — у ключа пока нет
+            return bool(isinstance(prof, dict) and prof.get("cloud"))
         return ledger.on(value, prof)
 
     def _messages(self, text, images=(), prof=None):

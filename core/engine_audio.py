@@ -140,6 +140,8 @@ class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
         wt = self.tasks.waiting() if text else None        # задача задала вопрос — фраза без имени идёт ей в ответ
         if wt and time.monotonic() < self.task_answer_until and not find_name(text, self.aliases)[0]:
             self.task_answer_until = 0.0
+            if self._task_stop_cmd(text, "voice"):
+                return                                     # №1410: «завершим» — остановить задачу, а не ответ ей
             self.tasks.answer(wt.id, text)
             log.info("Ответ в задачу «%s»: %s", wt.title, text)
             self.emit("heard", text=text)

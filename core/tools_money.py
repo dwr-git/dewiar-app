@@ -54,6 +54,29 @@ def t_money_add(a, ctx):
             cat = sure
     except Exception:  # noqa: BLE001
         pass
+    # стенд 10.12 (money_no_dup1401): упрёк «ты же не записала!» — модель записывала ту же трату второй раз. Та же сумма, вид,
+    # валюта и день записаны только что (15 минут) — это она: второй раз не пишем, а говорим, что уже есть (идемпотентность,
+    # план «Качество», шаг 3). Человек сам сказал «ещё одна / снова / второй» — новая трата, пишем
+    from money import again
+    said_ = str((ctx.get("turn_text") or (lambda: ""))() or "")
+    # что сказано: заметка модели о ЭТОЙ трате, а не вся фраза («кофе 5 и булку 5» — в фразе оба предмета); заметки нет — фраза.
+    # Записанное в этом же ходе — не повтор («такси туда 12 и обратно 12» — две траты), ревью 1.1.68
+    t0_ = (ctx.get("turn_t0") or (lambda: 0))() or 0
+    tw = m.twin(a.get("kind") or "expense", a.get("amount") or 0, cur, a.get("date") or None, str(a.get("note") or "").strip() or said_,
+                since=t0_) if hasattr(m, "twin") and not again(said_) else None
+    if tw:
+        import time as _time
+        from outcome import Done, low
+        from money import show_category
+        hm = _time.strftime("%H:%M", _time.localtime(float(tw.get("created") or 0)))
+        kw = "доход" if tw["kind"] == "income" else "расход"
+        c_ = low(show_category(tw["category"], tw["kind"], tw.get("note") or ""))
+        return Done(f"Не записано повторно: эта трата уже записана в {hm} — {kw} {fmt(tw['amount'], tw['currency'])}, {tw['category']}. "
+                    "Скажи человеку, что она уже записана (не «записала сейчас»); если это правда ещё одна такая же — пусть скажет "
+                    "«ещё одна».", cap="money", op="exists",
+                    say=f"Эта трата уже записана в {hm}: {kw} {fmt(tw['amount'], tw['currency'])} — {c_}. Второй раз не записываю; "
+                        "если это ещё одна такая же — скажите «ещё одна».",
+                    state={"id": tw.get("id"), "amount": tw["amount"], "currency": tw["currency"], "category": c_, "date": tw["date"]})
     try:
         it = m.add(a.get("kind") or "expense", a.get("amount") or 0, cur, cat,
                    a.get("note") or "", a.get("date") or None)

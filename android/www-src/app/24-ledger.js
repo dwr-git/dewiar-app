@@ -50,10 +50,19 @@ function lgSentences(text) {
 const LG_KEEP_MS = 15 * 60000;                       // «Раньше в разговоре» — сделанное за последние 15 минут (как xray.earlier)
 let lgTurns = [];
 
-function lgOn() { return S.ledger !== false && S.llm.ledger !== false && !!S.llm.cloud; }   // llm.ledger=false — и со стенда (exam.js берёт только llm.…)
+// llm.ledger=false — и со стенда (exam.js берёт только llm.…). С 1.1.68 (стенд 10.12 ×5, как core/ledger.on) — и у модели по
+// ключу; своя модель в своей сети — пока нет (ещё один запрос к медленной модели, на стенде не мерили)
+const LG_LOCAL = /^(?:localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|\[?::1)|\.local$|\.lan$/;
+function lgOn() {
+  if (S.ledger === false || S.llm.ledger === false) return false;
+  if (S.llm.cloud) return true;
+  const host = (/^\w+:\/\/\[?([^/:?#\]]+)/.exec(String(S.llm.base_url || "")) || [])[1] || "";
+  return !!host && !LG_LOCAL.test(host);
+}
 function lgActs(doneCalls) {                         // вызовы хода -> журнал: имя, получилось ли, чем кончилось
   return (doneCalls || []).filter(c => c.name !== "more_tools")
-    .map(c => ({ name: c.name, ok: !/^(?:Ошибка|Error)/i.test(String(c.result || "")), result: String(c.result || "") }));
+    .map(c => { const r = String(c.result || ""), noop = /^Не записано повторно/.test(r);   // «уже записана» — сейчас ничего не сделано (как op exists на компьютере)
+      return { name: c.name, ok: !noop && !/^(?:Ошибка|Error)/i.test(r), noop, result: r }; });
 }
 function lgInfoAsk(ask) {                            // вопрос о сведениях или «покажи / найди» без просьбы сделать
   const a = String(ask || "").trim();
@@ -79,7 +88,7 @@ function lgBacked(answer, acts) {                    // каждое «сдел�
 }
 function lgJournal(acts) {
   if (!acts.length) return "- " + window.t("ledger.j.none");
-  return acts.slice(0, 12).map(x => `- ${x.name}: ${window.t(x.ok ? "ledger.j.ok" : "ledger.j.fail")}` + (x.result ? ` (${x.result.replace(LG_HINT, "").trim().slice(0, 400)})` : "")).join("\n");
+  return acts.slice(0, 12).map(x => `- ${x.name}: ${window.t(x.ok ? "ledger.j.ok" : x.noop ? "ledger.j.noop" : "ledger.j.fail")}` + (x.result ? ` (${x.result.replace(LG_HINT, "").trim().slice(0, 400)})` : "")).join("\n");
 }
 function lgEarlier() {
   const now = Date.now(); lgTurns = lgTurns.filter(e => now - e.ts < LG_KEEP_MS);

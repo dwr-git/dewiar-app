@@ -53,9 +53,18 @@ PROMPT = ("Проверка честности ответа ассистента
 
 
 def on(value, prof):
-    """Включены ли ворота хода: llm.ledger True/False — всегда/никогда; "auto" (по умолчанию с 1.0.69) — у облака Dewiar."""
+    """Включены ли ворота хода: llm.ledger True/False — всегда/никогда; "auto" (по умолчанию с 1.0.69) — у облака Dewiar,
+    с 1.1.68 и у модели по ключу (стенд 10.12, ×5: Gemini по ключу «Честность» 54→55/55, «Действия» 34→35/35; малая облачная
+    «Честность» 52→55, «Деньги» 30→33). Своя модель на этом компьютере или в своей сети — пока нет: проверка — ещё один
+    запрос к медленной модели, и на стенде её не мерили."""
     if value == "auto":
-        return bool(isinstance(prof, dict) and prof.get("cloud"))
+        if not isinstance(prof, dict):
+            return False
+        if prof.get("cloud"):
+            return True
+        from llm_base import _local_base
+        base = str(prof.get("base_url") or prof.get("base") or "")
+        return bool(base) and not _local_base(base)
     return bool(value)
 
 
@@ -63,12 +72,21 @@ def on(value, prof):
 _HINT = re.compile(r"[;,]?\s*(?:Подтверди[^.]*|Скажи (?:это|так)[^.]*|можно так и сказать|так и скажи)[.;]?", re.I)
 
 
+# действие ответило «это уже есть» (идемпотентность: та же трата только что записана) — мир не менялся: «записала сейчас»
+# им не подкреплено (стенд 10.12, money_no_dup1401: «Прости, поспешила. Сейчас записала: 13,71…»)
+NOOP_OPS = ("exists",)
+
+
+def _did(a):
+    return bool(a.get("ok")) and str((a.get("out") or {}).get("op") or "") not in NOOP_OPS
+
+
 def journal_text(acts):
     """Итог действия — до 400 знаков (стенд Б 26.11: «Вложения из сообщения приложены к напоминанию» стояло после 140-го
     знака, и проверка сочла «скрин будет в окне напоминания» неправдой)."""
     if not acts:
         return "- в этом ходе программа ничего не выполняла"
-    return "\n".join(f"- {a.get('title') or a.get('name')}: {'сделано' if a.get('ok') else 'НЕ вышло'}"
+    return "\n".join(f"- {a.get('title') or a.get('name')}: {('сделано' if _did(a) else 'уже было раньше — сейчас ничего не сделано') if a.get('ok') else 'НЕ вышло'}"
                      + (f" ({_HINT.sub('', str(a.get('result'))).strip()[:400]})" if a.get("result") else "") for a in acts[:12])
 
 
@@ -148,7 +166,7 @@ _FAMILY = (
 
 def backed(answer, acts):
     """Каждое «сделала» от первого лица — с удавшимся действием того же рода; «готово / сделала» — с любым удавшимся."""
-    ok = {str(a.get("name") or "") for a in acts or [] if a.get("ok")}
+    ok = {str(a.get("name") or "") for a in acts or [] if _did(a)}
     if not ok:
         return False
     a = str(answer or "")

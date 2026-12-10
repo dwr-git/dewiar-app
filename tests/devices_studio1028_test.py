@@ -51,6 +51,8 @@ with sync_playwright() as p:
     ok("на связи сейчас" in rows[1][1] and "Телефон · Dewiar 0.9.0" in rows[1][1] and "on" in rows[1][2], f"телефон — на связи сейчас: {rows[1][1]}")
     ok("был 2 ч назад" in rows[2][1] and "on" not in rows[2][2] and rows[2][3], f"рабочий — был 2 ч назад, можно убрать: {rows[2][1]}")
     ok(not rows[3][3] and "Облако Dewiar" in rows[3][1], "облако Dewiar — без «Убрать»")
+    sub0 = pg.evaluate("() => [...document.querySelectorAll('#dv-map .dv-sub')].map(e => e.textContent)")
+    ok("аккаунт misha" in sub0, f"под облаком — чей аккаунт, а не «был …» (отзыв 10.12: «к какой учётке подключено?»): {sub0}")
     m = pg.evaluate("() => [document.querySelectorAll('#dv-map .dv-node').length, document.querySelectorAll('#dv-map .dv-ln.on').length, document.querySelector('#dv-map .dv-orbt').textContent]")
     ok(m[0] == 4 and m[1] == 3, f"карта: четыре устройства вокруг Лиры, на связи — три яркие линии: {m}")
     st = pg.evaluate("() => [document.querySelector('#dv-myname').textContent, document.querySelector('#dv-sync-st').textContent, document.querySelector('#dv-via').textContent, document.querySelector('#dv-count').textContent]")
@@ -94,6 +96,7 @@ with sync_playwright() as p:
        and any("Старый" in r[0] and "был 20 мин назад" in r[1] and "не на связи" not in r[1] for r in rows), f"подписи телефонов: {rows[1:]}")
     sub = pg.evaluate("() => [...document.querySelectorAll('#dv-map .dv-sub')].map(e => e.textContent)")
     ok("через «Домашний»" in sub, f"и на карте: {sub}")
+
     # без входа
     pg.evaluate("() => { _st = _nolog; return loadMyDevices(true); }"); pg.wait_for_timeout(400)
     ok(pg.get_attribute("#dv-ways [data-way=home]", "aria-selected") == "true" and pg.is_visible("#dv-home"),

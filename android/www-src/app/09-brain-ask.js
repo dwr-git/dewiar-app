@@ -70,7 +70,7 @@ async function ask(text, opts = {}) {
   if (pics.length) { if (opts.camShot) { showCard(photoCard(pics[0].url)); cardSticky = Date.now() + 180000; }
     else { showCard(`<div class="attshow">${pics.map(a => `<img src="${a.url}" alt="">`).join("")}</div>`); cardSticky = Date.now() + 60000; } }
   if (att.some(a => a && a.file)) lastFiles = { at: Date.now(), list: att.filter(a => a && a.file) };   // «распечатай» следующей фразой
-  turnAtt = att; turnAsk = opts.hidden ? "" : text;    // hidden — просьба приложения (сканер, сводка): без проверки
+  turnAtt = att; turnAsk = opts.hidden ? "" : text; turnT0 = Date.now();   // turnT0 — записанное в этом ходе трата не повтор (1.1.68)    // hidden — просьба приложения (сканер, сводка): без проверки
   if (!opts.hidden) prefSet("act_at", String(Math.round(Date.now() / 1000)));   // 1.0.36: другим устройствам — когда говорили здесь
   const cap = !opts.hidden && captureAt && Date.now() - captureAt < 120000; captureAt = 0;     // сказано после «Записать»
   if (!opts.hidden && !att.length) { const mw = myWordsDo(text); if (mw) { plog("info", `🗝 «${clip(text, 60)}» — мои слова: «${clip(mw, 60)}»`); text = mw; } }   // №1217
@@ -410,6 +410,14 @@ async function ask(text, opts = {}) {
         sink.own(" " + gfix("Поправлюсь: трату я не записал — такой суммы вы сейчас не называли. Какую сумму и за что записать?"));
         called.add("money_unsaved"); mqWait = Date.now();
       }
+      // стенд 10.12 (money_no_dup1401): та же трата уже записана — программа второй раз не писала, а ответ «Сейчас записала» — неправда
+      { const tw_ = doneCalls.find(c => c.name === "money_add" && /^Не записано повторно/.test(String(c.result || "")));
+        if (tw_ && !doneCalls.some(c => c.name === "money_add" && /^Записано/.test(String(c.result || "")))
+            && /(?:^|[^а-яё])(?:записал|внесл|добавил|занесл)[а-яё]*/i.test(sink.text()) && !/уже\s+(?:был[аи]?\s+)?(?:записан|внесен|внесён|есть)/i.test(sink.text())) {
+          const hm_ = /в (\d{1,2}:\d{2})/.exec(String(tw_.result || ""));
+          sink.own(" " + gfix("Поправлюсь: второй раз я её не записал — эта трата уже записана" + (hm_ ? " в " + hm_[1] : "") + "."));
+          called.add("money_unsaved");
+        } }
       // «Каркас хода» (24-ledger.js): ответ не утверждает сделанного, которого нет в журнале хода — иначе правда «Поправлюсь: …»
       const acts_ = lgActs(doneCalls);
       if (lgOn() && turnAbort === ctl) {
