@@ -30,8 +30,25 @@ def parts():
     return sorted(PARTS.glob("[0-9][0-9]-*.js"))
 
 
+def skills():
+    """Умения ядра — одно описание для компьютера и телефона (data/skills.json): в app.js — константой SKILLS (шаг 2 плана)."""
+    import json
+    try:
+        d = json.loads((ROOT / "data/skills.json").read_text(encoding="utf-8"))
+        assert isinstance(d, dict) and d
+    except (OSError, ValueError, AssertionError) as e:   # ревью 1.1.70: без умений описания на телефоне пустые — не собираем
+        sys.exit(f"data/skills.json не читается ({e}) — app.js не собран")
+    d = {k: v for k, v in d.items() if not k.startswith("_")}
+    return "const SKILLS = " + json.dumps(d, ensure_ascii=False, separators=(",", ":")) + ";   // data/skills.json\n"
+
+
 def joined():
-    return HEAD + "".join(body(p.read_text(encoding="utf-8")) for p in parts())
+    """Склейка частей; SKILLS — сразу после первого «"use strict";» (ревью 1.1.70: оператор перед ним выключал строгий режим
+    всего app.js)."""
+    text = "".join(body(p.read_text(encoding="utf-8")) for p in parts())
+    k = text.find('"use strict";\n')
+    k = k + len('"use strict";\n') if k >= 0 else 0
+    return HEAD + text[:k] + skills() + text[k:]
 
 
 def main():

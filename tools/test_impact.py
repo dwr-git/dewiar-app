@@ -451,6 +451,30 @@ def i18n_additive(f, base):
     return old.returncode == 0 and sub_ok(a, b)
 
 
+def app_only_skills(base):
+    """app.js отличается от base только строкой «const SKILLS = …» (собрана из data/skills.json)? (ревью 1.1.70)"""
+    drop = lambda t: re.sub(r"(?m)^const SKILLS = .*\n", "", t or "")  # noqa: E731
+    old = subprocess.run(["git", "show", f"{base}:android/assets/www/app.js"], cwd=ROOT, capture_output=True, text=True).stdout
+    try:
+        new = (ROOT / "android/assets/www/app.js").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return bool(old) and drop(old) == drop(new)
+
+
+def skills_changed(base):
+    """data/skills.json: какие умения изменились (добавлены, убраны, правлены) -> set или None (не разобрать — как раньше)."""
+    try:
+        old = json.loads(subprocess.run(["git", "show", f"{base}:data/skills.json"], cwd=ROOT, capture_output=True,
+                                        text=True).stdout or "{}")
+        new = json.loads((ROOT / "data/skills.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(old, dict) or not isinstance(new, dict):
+        return None
+    return {k for k in set(old) | set(new) if not k.startswith("_") and old.get(k) != new.get(k)}
+
+
 def whatsnew_prepended(base):
     """«Что нового» — сверху новые записи, прежние не тронуты (так меняется в каждом выпуске) -> True."""
     f = "data/whatsnew.json"
@@ -791,6 +815,21 @@ def pick(base=None, verbose=True):
             chosen.update(it)
             why.append(f"{f}: переводы только пополнились — проверки переводов ({len(it)})")
             continue
+        if f == "android/assets/www/app.js" and "data/skills.json" in ch and app_only_skills(base or last_tag()):
+            why.append(f"{f}: изменилась только строка SKILLS (из data/skills.json) — её проверки ниже")
+            continue
+        if f == "data/skills.json":
+            # шаг 2 плана (владелец 13.11: «правка одного умения задевает его проверки, а не всё»): какие умения поменялись —
+            # проверки, где это умение названо, плюс проверка общего файла и сборки телефона. Файл умений правят только
+            # описания для модели — код не меняется
+            ks = skills_changed(base or last_tag())
+            if ks is not None:
+                st = {t for t in have if any(re.search(r"(?<![\w])" + re.escape(k) + r"(?![\w])",
+                                                       (ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace")) for k in ks)}
+                st |= {t for t in ("skills_one1210_test.py", "app_parts_test.py", "core_snap_test.py") if t in have}
+                chosen.update(st)
+                why.append(f"{f}: умения {', '.join(sorted(ks)) or '—'} — их проверки ({len(st)})")
+                continue
         if f == "data/whatsnew.json" and whatsnew_prepended(base or last_tag()):
             wt = {t for t in have if re.search(r"whatsnew|Что нового", (ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace"))}
             chosen.update(wt)

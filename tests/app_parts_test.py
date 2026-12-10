@@ -35,5 +35,8 @@ w = Path(tempfile.mkdtemp())
 subprocess.run(["bash", str(ROOT / "android/tools/www_assemble.sh"), str(w)], check=True, capture_output=True)
 ok((w / "app.js").read_text(encoding="utf-8") == app and not any(w.rglob("[0-9][0-9]-*.js")),
    "в приложение и веб-версию — собранный app.js, частей там нет")
+# ревью 1.1.70: SKILLS вставлялся перед «"use strict";» — и весь app.js молча переставал быть строгим
+code = re.sub(r"/\*.*?\*/", "", app, count=0, flags=re.S).lstrip()
+ok(code.startswith('"use strict";'), "app.js — строгий режим: первый оператор «\"use strict\";»")
 print("ИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

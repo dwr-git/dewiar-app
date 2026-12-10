@@ -228,6 +228,7 @@ class _Html(HTMLParser):
 
 # данные для разбора речи, а не интерфейс (1.0.50): «минуты:1 одной:1 двух:2…», «первого второго третьего…» — строчные
 # слова без знаков, пять и больше (или пары «слово:число»); их не переводят, и в словарь им незачем
+SKILLS_RX = re.compile(r"^const SKILLS = .*;   // data/skills\.json$", re.M)
 DATA_RX = re.compile(r"^(?:[а-яё_]+:\d+\s*){3,}$|^(?:[а-яё]+\s+){4,}[а-яё]+$")
 
 
@@ -241,6 +242,7 @@ def count(path):
         p = _Html()
         p.feed(src)
         return p.count + sum(1 for s in js_strings("\n".join(p.script)) if ui_text(s) and not covered(s))
+    src = SKILLS_RX.sub("", src)      # const SKILLS — описания умений для модели (data/skills.json, 1.1.70), не интерфейс
     return sum(1 for s in js_strings(src) if ui_text(s) and not covered(s))
 
 

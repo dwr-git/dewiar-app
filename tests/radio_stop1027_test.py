@@ -21,7 +21,8 @@ for t in ("выключить радио", "выключи пожалуйста 
     ok(music.parse(t, active=True) == {"op": "stop"}, f"«{t}» — стоп без модели")
 ok(music.parse("включи радио", active=True) != {"op": "stop"}, "«включи радио» — не стоп")
 ok(music.parse("выключи свет", active=True) is None, "«выключи свет» — не про радио")
-tools_src = srctext.text(ROOT, "core/tools.py")
-ok("media_control с action stop, а не play_radio" in tools_src, "модели сказано: выключать — media_control, а не play_radio")
+import tools   # описание умения — data/skills.json (1.1.70): проверяем то, что модель увидит, а не исходник
+_pr = tools.TOOLS["play_radio"][0]
+ok("media_control с action stop" in _pr and "не этот инструмент" in _pr, "модели сказано: выключать — media_control, а не play_radio")
 print("ИТОГ:", "OK" if not fails else f"{len(fails)} ошибок")
 sys.exit(1 if fails else 0)

@@ -165,9 +165,7 @@ TOOLS = {
                    "description": "сколько копий, по умолчанию 1"}}), "safe", t_print_file, "Печать на принтере"),
     "open_path": ("Открыть файл или папку (можно «загрузки», «документы», «рабочий стол» или путь).", S({"path": {"type": "string"}}, ["path"]), "safe", t_open_path, "Открытие файлов и папок"),
     "play_music": ("Включить музыку: открывает поиск в YouTube Music.", S({"query": {"type": "string", "description": "исполнитель, песня или настроение"}}), "safe", t_play_music, "Музыка в YouTube Music"),
-    "play_radio": ("Включить радио онлайн внутри ассистента: по названию станции («Европа Плюс», «Радио Маяк»), жанру "
-                   "(«джаз», «рок», «классика», «релакс») или пусто — популярное русское. Только чтобы ВКЛЮЧИТЬ: «выключи радио», «хватит» — "
-                   "это media_control с action stop, а не play_radio. Не говори «выключила», не вызвав media_control.",
+    "play_radio": ("см. data/skills.json",
                    S({"query": {"type": "string"}, "url": {"type": "string", "description": "прямая ссылка на поток, если человек её дал (http…)"}}),
                    "safe", t_play_radio, "Радио"),
     "play_youtube": ("Найти и показать ролик на YouTube (откроется в браузере и сразу заиграет): клип, видео, лекция, "
@@ -177,17 +175,12 @@ TOOLS = {
                      "установлено, иначе на сайте. Когда просят музыку в Яндекс Музыке или пользователь только что открыл её. "
                      "Запустить/остановить воспроизведение потом — media_control.",
                      S({"query": {"type": "string"}}), "safe", t_yandex_music, "Яндекс Музыка"),
-    "media_control": ("Нажать кнопку плеера, который уже открыт (Яндекс Музыка, браузер, Spotify…): play — играть, pause — "
-                      "пауза, next/previous — трек вперёд/назад. Всегда этим, а не кликами по экрану и не командами терминала.", S({"action": {"type": "string", "enum": ["play", "pause", "play_pause", "next", "previous", "stop"]}}, ["action"]), "safe", t_media, "Управление плеером"),
-    "set_volume": ("Громкость системы: percent (0–150), или change (+/-), или mute (true/false).", S({"percent": {"type": "integer"}, "change": {"type": "integer"}, "mute": {"type": "boolean"}}), "safe", t_volume, "Громкость"),
+    "media_control": ("см. data/skills.json", S({"action": {"type": "string", "enum": ["play", "pause", "play_pause", "next", "previous", "stop"]}}, ["action"]), "safe", t_media, "Управление плеером"),
+    "set_volume": ("см. data/skills.json", S({"percent": {"type": "integer"}, "change": {"type": "integer"}, "mute": {"type": "boolean"}}), "safe", t_volume, "Громкость"),
     "system_status": ("Состояние компьютера: батарея, память, диск, нагрузка и какие программы занимают больше всего памяти. "
                       "Компьютер тормозит или программа зависла — посмотри здесь, назови виновника и предложи закрыть его "
                       "(run_command, pkill по имени программы — только после согласия человека).", S({}), "safe", t_system, "Состояние компьютера"),
-    "set_reminder": ("Поставить напоминание, будильник или таймер, в том числе повторяющееся. when — когда, обычными "
-                     "словами по-русски: «через 10 минут», «завтра в 9», «в пятницу в 18:30», «каждый день в 8», «по "
-                     "будням в 9:15», «по будням, кроме пятницы, в 17:50», «каждые 2 часа». Будни, выходные, дни недели — только в when, не в text. text — о чём напомнить, коротко. "
-                     "Напоминание — ЧЕЛОВЕКУ: в срок он сам что-то сделает. Если делать должен ТЫ («проверяй почту», «присылай "
-                     "курс», «сообщай о важном», «следи за…») — это schedule_job, а не напоминание.",
+    "set_reminder": ("см. data/skills.json",
                      S({"text": {"type": "string"}, "when": {"type": "string"}, "in_minutes": {"type": "number"},
                         "at": {"type": "string"}, "repeat": {"type": "string", "enum": list(REPEAT_WORDS)}}, ["text"]),
                      "safe", t_reminder, "Напоминания и таймеры"),
@@ -207,7 +200,7 @@ TOOLS = {
     "world_time": ("Который час сейчас в другом городе или стране (по часовому поясу). Время в других городах не считай в уме "
                    "и калькулятором — только этим. city — город.", S({"city": {"type": "string"}}, ["city"]), "safe", t_world_time,
                    "Время в городе"),
-    "list_reminders": ("Список активных напоминаний.", S({}), "safe", t_list_reminders, "Напоминания: список"),
+    "list_reminders": ("см. data/skills.json", S({}), "safe", t_list_reminders, "Напоминания: список"),
     # «Дела» одним действием (CORE2, шаг 3) — видит только эксперт дел при llm.dela (engine_answer); в общий список не идёт
     "dela": ("Дела: напоминания, будильники, таймеры и отметки «сделано» — одним действием. op: add — поставить (text — о чём, "
              "when — когда обычными словами: «через 10 минут», «завтра в 9», «по будням в 8:30»), move — перенести или изменить "
@@ -251,10 +244,8 @@ TOOLS = {
              "days_until(\"2027-01-01\") — сколько дней осталось до даты, days_between(\"2026-10-01\", \"2026-12-31\"), "
              "weekday(\"2026-10-14\") — день недели, date_add(\"2026-10-10\", 30) — дата через 30 дней.",
              S({"expression": {"type": "string", "description": "выражение"}}, ["expression"]), "safe", t_calc, "Калькулятор"),
-    "cancel_reminder": ("Отменить напоминание по id или тексту.", S({"id": {"type": "string"}}, ["id"]), "safe", t_cancel_reminder, "Напоминания: отмена"),
-    "mark_done": ("Только когда человек сам сказал, что сделал (на «что по плану?», «что сегодня?» — НЕ вызывать). Отметить дела сделанными: пользователь говорит, что сделал («я позвонил Игорю и сделал тренировку», «отметь как "
-                  "исполненное», «готово, купил хлеб»). items — каждое дело отдельно и коротко, как оно называется («Позвонить Игорю», "
-                  "«Тренировка»); подходящее напоминание на сегодня закроется само. undo: true — снять отметку, если отметили по ошибке.",
+    "cancel_reminder": ("см. data/skills.json", S({"id": {"type": "string"}}, ["id"]), "safe", t_cancel_reminder, "Напоминания: отмена"),
+    "mark_done": ("см. data/skills.json",
                   S({"items": {"type": "array", "items": {"type": "string"}}, "undo": {"type": "boolean"}}, ["items"]), "safe", t_mark_done, "Дела: сделано"),
     "done_report": ("Что пользователь сделал и его достижения: days — за сколько дней (1 — сегодня, 7 — неделя). Для «что я сегодня "
                     "сделал», «сколько дел за неделю», «какие у меня достижения».", S({"days": {"type": "number"}}), "safe", t_done_report, "Дела: итог"),
@@ -398,9 +389,7 @@ TOOLS = {
                   "read_webpage); tags — свои метки (необязательно); title — если пользователь назвал сам.",
                   S({"url": {"type": "string"}, "summary": {"type": "string"}, "title": {"type": "string"},
                      "tags": {"type": "array", "items": {"type": "string"}}}, ["url"]), "safe", t_save_link, "Заметки"),
-    "save_note": ("Сохранить заметку в папку ассистента (Markdown): когда просят записать, запомнить текст, составить "
-                  "список, план, конспект. title — короткое название; text — содержимое в Markdown; folder — подпапка "
-                  "(необязательно); append=true — дописать в существующую заметку.",
+    "save_note": ("см. data/skills.json",
                   S({"title": {"type": "string"}, "text": {"type": "string"}, "folder": {"type": "string"},
                      "append": {"type": "boolean"}}, ["title", "text"]), "safe", t_save_note, "Заметки"),
     "notes": ("Заметки — одним действием. op: new — новая заметка в папке ассистента (title — короткое название, text — Markdown: "
@@ -423,11 +412,7 @@ TOOLS = {
                       "завтра?», «какие встречи на неделе?», «что я сделал за неделю». from/to — ГГГГ-ММ-ДД "
                       "(пусто — последние 7 дней; про будущее — укажи даты вперёд).", S({"from": {"type": "string"}, "to": {"type": "string"}}), "safe",
                       t_calendar_list, "Календарь"),
-    "money_add": ("Записать уже сделанный расход или полученный доход: «купил продукты на 40», «получил зарплату». "
-                  "Бюджет, лимит, план («бюджет на мебель — 50 тысяч», «заложим 70») — НЕ расход и не доход: это remember. "
-                  "kind — expense|income; amount — число; currency — код (BYN, RUB, USD, EUR), пусто — основная; "
-                  "category — категория по-русски («Продукты», «Транспорт», «Зарплата»…); note — что именно; "
-                  "date — ГГГГ-ММ-ДД, пусто — сегодня. Несколько покупок — несколько вызовов.",
+    "money_add": ("см. data/skills.json",
                   S({"kind": {"type": "string", "enum": ["expense", "income"]}, "amount": {"type": "number"},
                      "currency": {"type": "string"}, "category": {"type": "string"}, "note": {"type": "string"},
                      "date": {"type": "string"}}, ["kind", "amount"]), "safe", t_money_add, "Деньги: записать"),
@@ -441,15 +426,11 @@ TOOLS = {
                  "amount": {"type": "number"}, "currency": {"type": "string"}, "category": {"type": "string"}, "note": {"type": "string"},
                  "date": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}, "text": {"type": "string"}}, ["op"]),
               "safe", t_money, "Деньги"),
-    "money_find": ("Найти записи о деньгах, чтобы удалить или исправить («удали вчерашний кофе», «трата на такси записалась "
-                   "дважды», «это было в гривнах, а не в рублях»). from/to или date — ГГГГ-ММ-ДД (пусто — последний месяц); "
-                   "amount — сумма; text — слова из заметки или категории; currency — код; kind — expense|income. "
-                   "Потом — money_fix с id найденного.",
+    "money_find": ("см. data/skills.json",
                    S({"from": {"type": "string"}, "to": {"type": "string"}, "date": {"type": "string"}, "amount": {"type": "number"},
                       "text": {"type": "string"}, "currency": {"type": "string"}, "kind": {"type": "string", "enum": ["expense", "income"]}}),
                    "safe", t_money_find, "Деньги: найти запись"),
-    "money_fix": ("Удалить или исправить найденные записи о деньгах (id — из money_find). action — delete|update; для update — "
-                  "что поменять: amount, currency (код: UAH, RUB, BYN…), category, note, date, kind. Человек подтверждает сам.",
+    "money_fix": ("см. data/skills.json",
                   S({"ids": {"type": "array", "items": {"type": "string"}}, "action": {"type": "string", "enum": ["delete", "update"]},
                      "amount": {"type": "number"}, "currency": {"type": "string"}, "category": {"type": "string"}, "note": {"type": "string"},
                      "date": {"type": "string"}, "kind": {"type": "string", "enum": ["expense", "income"]}}, ["ids", "action"]),
@@ -600,8 +581,7 @@ TOOLS = {
     "money_report": ("Итоги личного бюджета за период: доходы, расходы по категориям, остаток, последние операции. "
                      "from/to — ГГГГ-ММ-ДД (пусто — текущий месяц).",
                      S({"from": {"type": "string"}, "to": {"type": "string"}}), "safe", t_money_report, "Деньги: отчёт"),
-    "find_notes": ("Найти в папке ассистента заметки, дневник, память по словам (что записывали раньше); если подключён "
-                   "Obsidian — и в заметках пользователя там (пути «obsidian:…»).",
+    "find_notes": ("см. data/skills.json",
                    S({"query": {"type": "string"}}, ["query"]), "safe", t_find_notes, "Поиск по заметкам"),
     "insight_ask": ("«Радар» — что происходит в нише человека по его источникам (сайты, каналы, ленты): бриф дня, тренды "
                     "(что растёт), разобранные материалы с сигналом важности и тезисы. Зови на «что нового в моей теме», «что "
@@ -644,11 +624,7 @@ TOOLS = {
             "(«1-3»). install: true — поставить распознавание текста, когда пользователь просит «поставь распознавание».",
             S({"path": {"type": "string"}, "pages": {"type": "string"}, "install": {"type": "boolean"}}),
             "safe", t_ocr, "Распознать текст"),
-    "remember": ("Запомнить надолго факт о пользователе: имя, близкие, работа, предпочтения, привычки, важные даты. "
-                 "Одна короткая фраза в третьем лице («Любит крепкий чай», «Дочь зовут Аня»); предпочтение — вместе с тем, "
-                 "о чём шла речь («В сериалах любит детективы», а не «Любит детективы»). Исправляешь неверную запись "
-                 "(«не Харламент, а Харламенко», «уже не работает там») — fact: верный факт целиком, replace: слово или "
-                 "часть старой записи; старая заменится, а не останется рядом.",
+    "remember": ("см. data/skills.json",
                  S({"fact": {"type": "string"}, "replace": {"type": "string"}}, ["fact"]), "safe", t_remember, "Память о вас"),
     "write_diary": ("Записать в свой дневник короткое наблюдение после содержательного разговора: что обсуждали, что "
                     "пользователю важно, что в следующий раз сделать лучше. Не чаще раза за разговор.",
@@ -738,6 +714,29 @@ TOOLS = {
                    "confirm", t_server_run, "Команды на сервере"),
     "run_command": (("Выполнить команду в PowerShell (Windows)" if WIN else "Выполнить команду в терминале Mac (bash, команды macOS)" if MAC else "Выполнить команду в терминале Linux (bash)") + " и вернуть вывод. Только если пользователь явно просит. Большая работа (разобрать папки и диски, навести порядок, проанализировать много файлов и предложить структуру) — не командой, а start_task: у задачи план, ход и результат видны в «Задачах».", S({"command": {"type": "string"}}, ["command"]), "confirm", t_run_command, "Команды терминала"),
 }
+
+
+def skill_text(name, platform="pc", cur="основная валюта"):
+    """Умение ядра — одно описание для компьютера и телефона (data/skills.json, план «Стабильно», шаг 2): общее + только то,
+    чем платформы правда различаются. Нет в файле — None (описание остаётся в TOOLS, как было)."""
+    s = SKILLS.get(name)
+    if not isinstance(s, dict) or not s.get("text"):
+        return None
+    return (str(s["text"]) + (" " + str(s[platform]) if s.get(platform) else "")).replace("{CUR}", cur)
+
+
+try:
+    SKILLS = json.loads((Path(__file__).resolve().parent.parent / "data" / "skills.json").read_text(encoding="utf-8"))
+    if not isinstance(SKILLS, dict):
+        raise ValueError("не словарь")
+except (OSError, ValueError) as _e:  # noqa: BLE001 — файла нет (урезанная сборка) — прежние описания, но громко
+    import logging as _lg
+    _lg.getLogger("dewiar.tools").warning("data/skills.json не читается (%s) — описания умений ядра прежние", _e)
+    SKILLS = {}
+for _n in list(SKILLS):
+    _t = skill_text(_n)
+    if _t and _n in TOOLS:
+        TOOLS[_n] = (_t,) + tuple(TOOLS[_n][1:])
 # Этим умениям нужен интернет из самого Dewiar — при стоп-кране (студия → «Безопасность») модель о них не узнаёт.
 # Открыть сайт, музыку или карту в браузере человека — можно: это его браузер и его просьба.
 NET_TOOLS = {"web_search", "weather", "read_webpage", "send_email", "mailing", "client_crm", "channel_post", "read_emails", "read_email", "manage_email", "send_telegram", "close_send",
