@@ -96,6 +96,30 @@ def t_start_task(a, ctx):
             raise ToolError(str(e)) from e
         if r is not None:
             return r
+    # шаг 3 плана: та же задача уже идёт (повтор просьбы, «ты же не запустила!», модель вызвала дважды) — вторую такую же не
+    # запускаем: две одинаковые задачи жгут лимит и пишут друг другу в одни файлы
+    # ревью 1.1.69: «запусти заново / ещё раз» — человек сам хочет новую; дело по расписанию — не проверяем (вчерашняя,
+    # ждущая ответа, не должна молча съедать сегодняшний запуск)
+    said_ = str((ctx.get("turn_text") or (lambda: ""))() or "")
+    try:
+        from tasks_base import ALIVE, STATUS_RU
+        import idem
+        g_ = idem._norm(goal)
+        fresh_ = a.get("_unattended") or idem.again(said_) or re.search(r"(?i)заново|перезапус|ещ[её]\s+одн", said_)
+        twin = None if fresh_ else next((t for t in list(getattr(_tm(ctx), "tasks", {}).values())
+                                         if t.status in ALIVE and idem._norm(t.data.get("goal") or "") == g_), None)
+    except Exception:  # noqa: BLE001 — нет менеджера задач (проверки) — как раньше
+        twin = None
+    if twin is not None:
+        from outcome import Done
+        if twin.status == "waiting":
+            q_ = str(twin.data.get("question") or "").strip()
+            return Done(f"Такая задача уже есть: «{twin.title}» — она ждёт ответа человека" + (f": «{q_[:300]}»" if q_ else "") +
+                        ". Вторую не запускаю — передай человеку её вопрос; ответ — answer_task.", cap="task", op="exists",
+                        say=f"Эта задача уже есть — «{twin.title}» — и ждёт вашего ответа" + (f": {q_[:200]}" if q_ else "."))
+        return Done(f"Такая задача уже есть: «{twin.title}» ({STATUS_RU.get(twin.status, twin.status)}). Вторую такую же не "
+                    "запускаю — скажи человеку, что она уже в работе и сообщишь, когда будет готово. Дополнить её — tell_task.",
+                    cap="task", op="exists", say=f"Эта задача уже в работе — «{twin.title}». Сообщу, когда будет готово.")
     ask = _start_ask(a, ctx, goal)                     # HARNESS 7: большую задачу — сначала «план, срок, цена — начинаю?»
     if ask:
         return ask

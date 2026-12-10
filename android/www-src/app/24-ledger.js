@@ -61,7 +61,7 @@ function lgOn() {
 }
 function lgActs(doneCalls) {                         // вызовы хода -> журнал: имя, получилось ли, чем кончилось
   return (doneCalls || []).filter(c => c.name !== "more_tools")
-    .map(c => { const r = String(c.result || ""), noop = /^Не записано повторно/.test(r);   // «уже записана» — сейчас ничего не сделано (как op exists на компьютере)
+    .map(c => { const r = String(c.result || ""), noop = /^(?:Не (?:записано|отправлено) повторно|Такое напоминание уже стоит|Такая заметка уже есть)/.test(r);   // «уже записана» — сейчас ничего не сделано (как op exists на компьютере)
       return { name: c.name, ok: !noop && !/^(?:Ошибка|Error)/i.test(r), noop, result: r }; });
 }
 function lgInfoAsk(ask) {                            // вопрос о сведениях или «покажи / найди» без просьбы сделать

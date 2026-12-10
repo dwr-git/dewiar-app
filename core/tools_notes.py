@@ -342,6 +342,11 @@ def t_save_note(a, ctx):
         # нашлась — дописываем; не вышло (например, заметка не в UTF-8) — честная ошибка, а не тихая новая заметка
         return t_update_note({"note": a.get("title", ""), "text": a.get("text", "")}, ctx)
     rel = _ws_call(lambda: ws.save_note(a.get("title", ""), a.get("text", ""), a.get("folder", ""), False))
+    if getattr(ws, "note_same", False) is True:
+        # шаг 3 плана: та же заметка уже была — не «записал сейчас» (ревью 1.1.69)
+        from outcome import Done as _D
+        return _D(f"Такая заметка уже есть: {rel} — вторую не завожу. Скажи коротко, что она уже записана.", cap="notes", op="exists",
+                  say=f"Такая заметка уже есть: «{Path(rel).stem}».")
     return Done(f"Записал в папку Dewiar: {rel}", **_note_out("new", rel))
 
 

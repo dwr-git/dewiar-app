@@ -49,5 +49,9 @@ ok("NO_MONEY_TEXT[:40] in text" in mus, "дела по расписанию: п�
 # пакет 29.11: «Дело по расписанию: сервер отклонил ключ доступа» — 115 раз у 5 устройств: и ключ отклонён — без повторов
 ok("BAD_KEY_TEXT[:30] in text" in mus and llm.BAD_KEY_TEXT == "сервер отклонил ключ доступа (проверьте API-ключ)",
    "дела по расписанию: ключ отклонён — без повторов через 5 и 15 минут")
+# пакет 10.12: облачная модель через свою Ollama — «Add usage credits or subscribe and save… ollama.com/plans» по-английски на экране
+t = llm._humanize(resp(402, {"error": {"message": "Add usage credits or subscribe and save up to 66%: https://ollama.com/plans (ref: x)"}},
+                       "http://127.0.0.1:11434/v1"), "http://127.0.0.1:11434/v1")
+ok("закончились деньги" in t and "Ollama" in t and "https://ollama.com/plans" in t and "Dewiar Облако" in t, f"Ollama без кредитов — по-русски и куда идти: {t}")
 print("ALL OK" if not fails else f"FAILED: {len(fails)}")
 sys.exit(1 if fails else 0)

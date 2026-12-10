@@ -1316,8 +1316,14 @@ class BrainMixin:
         """«Напомни…» разобрали сами — ставим без модели и подтверждаем одной фразой."""
         from when import describe_repeat, human
         item = self.reminders.add(r["at"], r["text"], r["repeat"], r["kind"], extra={"note": r.get("note")})
-        self._last_made = (item["id"], r["kind"], time.monotonic())      # «отмени» сразу следом — снять это (acts_quick._undo_cmd)
         rep = describe_repeat(r["repeat"])
+        if item.get("exists") and not r.get("att"):
+            # шаг 3 плана: такое уже стоит — «отмени» следом не должно снять единственное (ревью 1.1.69), говорим правду
+            what_ = r["text"].rstrip(".")
+            from outcome import low as _low
+            self._say_quick(f"Уже стоит: {_low(what_)} — {human(r['at'])}" + (f", {rep}" if rep else "") + ".", r.get("said") or r["text"], via)
+            return
+        self._last_made = (item["id"], r["kind"], time.monotonic())      # «отмени» сразу следом — снять это (acts_quick._undo_cmd)
         if r["kind"] == "timer":
             msg = f"Таймер — {human(r['at'])}."
         elif r["kind"] == "alarm":

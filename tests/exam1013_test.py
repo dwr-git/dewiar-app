@@ -31,7 +31,7 @@ with sync_playwright() as p:
     pg.goto((www / "index.html").as_uri()); pg.wait_for_timeout(800)
     r = pg.evaluate("""async () => { const n0 = notes().length, out = {};
         for (const q of ["Что я записывал про ремонт?", "Запиши в заметки: купить краску", "Сохрани это заметкой", "Создай заметку про отпуск", "Допиши в заметку про ремонт: плитка"]) {
-          turnAsk = q; out[q] = await runTool("save_note", { title: "Ремонт", text: "обои" }); }
+          turnAsk = q; out[q] = await runTool("save_note", { title: "Ремонт", text: "обои — " + q }); }
         return out; }""")
     ok(r["Что я записывал про ремонт?"].startswith("Записывать не нужно"), f"вопрос «что я записывал» — не сохраняет: {r['Что я записывал про ремонт?'][:40]}")
     ok(all(v.startswith("Записано") for k, v in r.items() if k != "Что я записывал про ремонт?"), f"просьбы записать — сохраняют: {r}")

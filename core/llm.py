@@ -168,7 +168,7 @@ def _base(p):
 # бессмысленно: пакет 22.10 — по 3 повтора с ожиданием до минуты на каждый вопрос, человек минутами ждал тишину.
 NO_MONEY_RX = re.compile(r"insufficient (balance|quota|funds)|no resource package|exceeded your current quota|"
                          r"credit balance is too low|payment required|недостаточно средств|"
-                         r"no credits remaining|insufficient credits|can only afford|add (more )?credits|out of credits|"
+                         r"no credits remaining|insufficient credits|can only afford|add (more |usage )?credits|out of credits|"
                          # OpenRouter без денег: «Prompt tokens limit exceeded: 17987 > 17725 … upgrade to a paid account» —
                          # это не окно модели, а предел бесплатного ключа (сбои 18.11: тот же компьютер, тот же час)
                          r"prompt tokens limit exceeded", re.I)   # №324, OpenRouter
@@ -301,6 +301,9 @@ def _humanize(e, base_url, model=""):
         if NO_MONEY_RX.search(body + " " + msg) and "Dewiar" not in msg:
             zai = "z.ai" in str(base_url or "")
             name, page = topup_page(base_url)
+            if "ollama.com" in (body + " " + msg):
+                # пакет 10.12: облачная модель через свою Ollama (127.0.0.1) — «Add usage credits… ollama.com/plans» по-английски
+                name, page = "Ollama (облачные модели)", "https://ollama.com/plans"
             return (NO_MONEY_TEXT + (f" {name}" if name else "") + (f": {page}" if page else "")
                     + (". Подписка GLM Coding Plan работает по своему адресу (…/api/coding/paas/v4), и по правилам Z.ai — "
                        "только в программах для кода" if zai else "") + ". " + NO_MONEY_DEWIAR)

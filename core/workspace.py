@@ -150,6 +150,17 @@ def default_dir():
     return DEFAULT_DIR                                  # ничего не вышло — как раньше (ошибка покажется там, где пишут)
 
 
+def _note_body(p):
+    """Текст заметки без заголовка «# …» и строки с датой — как его записал save_note (для «уже есть»)."""
+    try:
+        t = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    t = re.sub(r"^#[^\n]*\n+", "", t.lstrip(), count=1)
+    t = re.sub(r"^\*[^*\n]{3,40}\*\n+", "", t, count=1)
+    return t.strip()
+
+
 class WorkspaceError(Exception):
     pass
 
@@ -670,7 +681,7 @@ class Workspace:
         """Заметка с вложениями одним вызовом (напоминание с картинками: «напомни завтра в 10» + два снимка) —
         «Заметки/<folder>/<title>.md», файлы рядом (note_attach), строки-ссылки в конце текста.
         files — [(имя, байты)]. -> {path, att: [{kind, name, path}]}."""
-        rel = self.save_note(title, text, folder)
+        rel = self.save_note(title, text, folder, same_ok=False)   # с файлами — своя заметка (ревью 1.1.69)
         lines, att = [], []
         for name, data in list(files)[:12]:
             try:
@@ -762,7 +773,7 @@ class Workspace:
 
     # ---------- для ассистента ----------
 
-    def save_note(self, title, text, folder="", append=False):
+    def save_note(self, title, text, folder="", append=False, same_ok=True):
         """Заметка от ассистента — всегда в «Заметках» (подпапка — по последней части folder). Существующую
         не затирает: append дописывает, иначе создаётся «… (2)». -> путь от корня."""
         base = self.safe("Заметки")
@@ -784,6 +795,11 @@ class Workspace:
             with open(p, "a", encoding="utf-8") as f:
                 f.write(f"\n\n*{_human_date()}*\n\n{text}\n")
         else:
+            self.note_same = False
+            if same_ok and p.exists() and text and _note_body(p) == text:
+                # шаг 3 плана: та же заметка второй раз (повтор просьбы, модель вызвала дважды) — уже есть, не «… (2)»
+                self.note_same = True                    # для итога действия: «такая уже есть», а не «записал» (ревью 1.1.69)
+                return p.relative_to(self.root).as_posix()
             if p.exists():                                   # не затираем: новая заметка с номером
                 n = 2
                 while (base / f"{title} ({n}).md").exists():

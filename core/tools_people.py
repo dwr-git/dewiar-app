@@ -23,7 +23,13 @@ def t_close_send(a, ctx):
             it = c.gsend(g["gid"], a.get("text") or "", files, remind_at=w["at"])
             return (f"Отправлено {it['to']}: у каждого участника (и у тебя) встанет напоминание на {w['at'].strftime('%d.%m %H:%M')}."
                     " Скажи коротко, что напомнишь всем.")
+        import idem                                  # шаг 3 плана: то же сообщение тому же — уже ушло, второй раз не шлём
+        hm = idem.seen("close", a.get("to") or "", a.get("text") or "", str((ctx.get("turn_text") or (lambda: ""))() or "")) if not files else ""
+        if hm:
+            return idem.already(a.get("to") or "", hm)
         it = c.send(a.get("to") or "", a.get("text") or "", files)
+        if not files:                                # с файлами — другое сообщение (ревью 1.1.69): не помним
+            idem.mark("close", a.get("to") or "", a.get("text") or "")
     except CloseError as e:
         msg = str(e)
         if msg.startswith("Не нашла"):
@@ -88,7 +94,12 @@ def t_team_message(a, ctx):
     from team import TeamError
     try:
         T = _team(ctx)
+        import idem
+        hm = idem.seen("team", a.get("who") or "", a.get("text") or "", str((ctx.get("turn_text") or (lambda: ""))() or ""))
+        if hm:
+            return idem.already(a.get("who") or "", hm)
         T.message(a.get("who") or "", a.get("text") or "")
+        idem.mark("team", a.get("who") or "", a.get("text") or "")
     except TeamError as e:
         raise ToolError(str(e)) from e
     return "Отправила сотруднику. Скажи коротко."

@@ -382,6 +382,7 @@ async function quick(text) {
       }
       if (w.kind === "alarm") {
         const x = addAlarm("Будильник", w.at, "alarm", rep);
+        if (x.exists) return { say: `Будильник уже стоит: ${whenText(new Date(x.at))}.`, card: alarmCard(x) };
         return { say: `Будильник ${repRu(rep) ? repRu(rep) + ", " : ""}${whenText(x.at ? new Date(x.at) : w.at)}.`, card: alarmCard(x) };
       }
       let what = w.text;
@@ -399,6 +400,7 @@ async function quick(text) {
       // час без «утра/вечера» сочли дневным (как на компьютере, №350) — сказать, как поправить
       const half = w.guessed ? ` Если нужно в ${w.guessed[0].replace(/^0/, "").replace(/:00$/, "")} утра — поправьте время в карточке.` : "";
       const x = addAlarm(what, w.at, "reminder", rep);
+      if (x.exists) return { say: `Уже стоит: ${what[0].toLowerCase() + what.slice(1)} — ${whenText(new Date(x.at))}.`, card: alarmCard(x) };   // шаг 3 плана
       const shown = what.length > 1 && what[1] === what[1].toLowerCase() ? what[0].toLowerCase() + what.slice(1) : what;
       return { say: `Напомню ${repRu(rep) ? repRu(rep) + ", " : ""}${whenText(x.at ? new Date(x.at) : w.at)}: ${shown}.${half}`, card: alarmCard(x) };
     }

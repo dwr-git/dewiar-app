@@ -26,7 +26,14 @@ def t_send_email(a, ctx):
             return f"Ответ на письмо «{r['replied']}» отправлен: {', '.join(r['to'])}" + (f"; вложения: {', '.join(r['attachments'])}" if r["attachments"] else "") + _refused(r)
         if not str(a.get("subject") or "").strip():
             raise ToolError("нужна тема письма (subject) — или reply_to, если это ответ на письмо")
+        import idem                                       # шаг 3 плана: то же письмо тому же — уже ушло
+        body_ = f"{a.get('subject', '')}\n{a.get('body', '')}"
+        hm = idem.seen("mail", a.get("to", ""), body_, str((ctx.get("turn_text") or (lambda: ""))() or "")) if not files else ""
+        if hm:
+            return idem.already(a.get("to", ""), hm, "письмо")
         r = _mail(ctx).send(a.get("to", ""), a.get("subject", ""), a.get("body", ""), files, box=a.get("from") or None)
+        if not files:
+            idem.mark("mail", a.get("to", ""), body_)
     except MailError as e:
         raise ToolError(str(e)) from e
     return f"Письмо «{r['subject']}» отправлено: {', '.join(r['to'])}" + (f"; вложения: {', '.join(r['attachments'])}" if r["attachments"] else "") + _refused(r)
@@ -56,8 +63,15 @@ def t_send_telegram(a, ctx):
     ws = ctx.get("workspace")
     sent = []
     text = (a.get("text") or "").strip()
+    import idem                                          # шаг 3 плана: то же сообщение туда же — уже ушло
+    where_ = getattr(tg, "title", None) or getattr(tg, "TITLE", "Telegram")
+    hm = idem.seen("msgr", where_, text, str((ctx.get("turn_text") or (lambda: ""))() or "")) if not files else ""
+    if hm:
+        return idem.already(f"в {where_}", hm)
     if text and not tg.send(text):
         raise ToolError(tg.problem or "сообщение не отправилось")
+    if text and not files:
+        idem.mark("msgr", where_, text)
     for f in files[:10]:
         try:                                             # безопасность: отправлять можно только файлы папки ассистента
             p = ws.safe(f) if ws else Path(f)

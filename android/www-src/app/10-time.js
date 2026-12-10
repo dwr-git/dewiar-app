@@ -224,6 +224,17 @@ function remindWhat(rest) {
 const LEFT_DAY = /(^|[^а-я])(?:понедельник|вторник|сред[уаы]?(?![а-я])|четверг|пятниц|суббот|воскресень|следующ[а-я]*\s+(?:недел|месяц|год)|на\s+(?:этой|той|следующей)\s+неделе|через\s+(?:неделю|месяц|год)(?![а-я])|(?:после)?завтра(?![а-я])|сегодня(?![а-я])|\d{1,2}\s*(?:январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр))/;
 function addAlarm(title, at, kind, repeat, note) {
   if (repeat) at = rollRepeat(at, repeat);              // «будильник по будням в 7», сказанное в 7:20, — с завтрашнего, не сразу
+  // шаг 3 плана (как Reminders.add на компьютере): то же напоминание или будильник — та же минута, текст и повтор — уже стоит,
+  // второго такого же не заводим. Таймеры — нет («ещё один таймер на 5 минут» бывает нарочно)
+  if ((kind || "reminder") !== "timer") {
+    const norm = s => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim(), min = Math.floor(at.getTime() / 60000);
+    const tw = alarmsNow().find(x => (x.kind || "reminder") === (kind || "reminder") && !x.paused && Math.floor(+x.at / 60000) === min
+      && String(x.repeat || "") === String(repeat || "") && norm(x.title) === norm(title));
+    if (tw) {                                         // ревью 1.1.69: «отмени» следом не снимает единственное; заметку с фото — дописать
+      if (note && !tw.note) { if (typeof EXAM !== "undefined" && EXAM) tw.note = note; else D.alarmSet(JSON.stringify(Object.assign({}, tw, { note }))); }
+      return Object.assign({}, tw, note && !tw.note ? { note } : {}, { exists: true });
+    }
+  }
   // who — кто ставил: его лицо и имя будут в уведомлении (Faces.java); note — заметка с фото и файлами напоминания
   // id свой и неповторимый: план дня ставит три дела за одну миллисекунду, а «a» + время у телефона совпадало — дела затирали друг друга
   const x = JSON.parse(D.alarmSet(JSON.stringify(Object.assign({ id: "a" + Date.now() + Math.random().toString(36).slice(2, 6), title, at: at.getTime(), kind: kind || "reminder", repeat: repeat || "", who: S.persona || "", from: Date.now() },

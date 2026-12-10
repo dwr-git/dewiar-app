@@ -69,6 +69,24 @@ class Reminders:
         и вложения: note — путь заметки с картинками и файлами в папке ассистента, note_id — её id синхронизации
         (заметка пришла с телефона), см. Engine._reminder_note."""
         with self._lock:
+            # план «Качество», шаг 3 — повтор действия не удваивает мир (как трата, 1.1.68): то же напоминание или будильник —
+            # то же время до минуты, тот же текст и повтор — уже стоит; возвращаем его, а не второе такое же (повтор просьбы,
+            # «ты же не поставила!», модель вызвала дважды). Таймеры — нет: «ещё один таймер на 5 минут» бывает нарочно
+            if kind in ("reminder", "alarm"):
+                key = when.replace(second=0, microsecond=0).isoformat(timespec="minutes")
+                norm = re.sub(r"[^\w]+", " ", (text or "Напоминание").lower().replace("ё", "е")).strip()
+                for x in self.items:
+                    if x.get("kind", "reminder") == kind and not x.get("paused") and str(x.get("at") or "")[:16] == key \
+                            and (x.get("repeat") or None) == (repeat or None) \
+                            and re.sub(r"[^\w]+", " ", str(x.get("text") or "").lower().replace("ё", "е")).strip() == norm:
+                        # ревью 1.1.69: новое несёт то, чего у прежнего нет (картинки — note, лекарство — care…) — дописываем
+                        # в прежнее, а не теряем: «картинка будет в напоминании» и «выпили?» остаются правдой
+                        add_ = {k: v for k, v in (extra or {}).items() if k in ("note", "note_id", "care", "care_n", "care_of",
+                                "care_root", "care_at", "deliver", "preset") and v not in (None, "") and not x.get(k)}
+                        if add_:
+                            x.update(add_)
+                            self._save()
+                        return dict(x, exists=True)
             item = {"id": uuid.uuid4().hex[:6], "at": when.replace(microsecond=0).isoformat(timespec="seconds"),
                     "text": (text or "Напоминание").strip(), "repeat": repeat or None, "kind": kind,
                     "created": datetime.now().isoformat(timespec="seconds")}
@@ -535,6 +553,10 @@ def t_reminder(a, ctx):
     say = (f"{what_} — {w_}{rp_}." if what_.lower() in ("будильник", "напоминание", "таймер") else f"Напомню {w_}{rp_}: {low(what_)}.")
     if moved:
         say = "Сегодня это время уже прошло — " + (f"первый раз {w_}{rp_}: {low(what_)}." if rep else low(say))
+    if item.get("exists"):                               # шаг 3 плана: такое уже стоит — так и говорим (журнал: не «поставила сейчас»)
+        return Done(f"Такое напоминание уже стоит: «{item['text']}» — {human(when)} (id {item['id']}). Второе не ставлю — скажи "
+                    "коротко, что оно уже стоит.", cap="dela", op="exists", say=f"Уже стоит: {low(what_)} — {w_}{rp_}.",
+                    state={"id": item["id"], "at": item.get("at"), "text": item["text"], "repeat": bool(rep), "kind": kind or "reminder"})
     return Done(f"Напоминание «{item['text']}» поставлено: {human(when)}" + (f", {describe_repeat(rep)}" if rep else "") +
                 f" (id {item['id']}).{moved}" + (_rings_too(ctx) if kind in (None, "", "reminder") else "") + " Подтверди коротко одной фразой."
                 + guess_note({"guessed": guessed}),

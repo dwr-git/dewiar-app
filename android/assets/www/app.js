@@ -4031,6 +4031,17 @@ function remindWhat(rest) {
 const LEFT_DAY = /(^|[^а-я])(?:понедельник|вторник|сред[уаы]?(?![а-я])|четверг|пятниц|суббот|воскресень|следующ[а-я]*\s+(?:недел|месяц|год)|на\s+(?:этой|той|следующей)\s+неделе|через\s+(?:неделю|месяц|год)(?![а-я])|(?:после)?завтра(?![а-я])|сегодня(?![а-я])|\d{1,2}\s*(?:январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр))/;
 function addAlarm(title, at, kind, repeat, note) {
   if (repeat) at = rollRepeat(at, repeat);              // «будильник по будням в 7», сказанное в 7:20, — с завтрашнего, не сразу
+  // шаг 3 плана (как Reminders.add на компьютере): то же напоминание или будильник — та же минута, текст и повтор — уже стоит,
+  // второго такого же не заводим. Таймеры — нет («ещё один таймер на 5 минут» бывает нарочно)
+  if ((kind || "reminder") !== "timer") {
+    const norm = s => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim(), min = Math.floor(at.getTime() / 60000);
+    const tw = alarmsNow().find(x => (x.kind || "reminder") === (kind || "reminder") && !x.paused && Math.floor(+x.at / 60000) === min
+      && String(x.repeat || "") === String(repeat || "") && norm(x.title) === norm(title));
+    if (tw) {                                         // ревью 1.1.69: «отмени» следом не снимает единственное; заметку с фото — дописать
+      if (note && !tw.note) { if (typeof EXAM !== "undefined" && EXAM) tw.note = note; else D.alarmSet(JSON.stringify(Object.assign({}, tw, { note }))); }
+      return Object.assign({}, tw, note && !tw.note ? { note } : {}, { exists: true });
+    }
+  }
   // who — кто ставил: его лицо и имя будут в уведомлении (Faces.java); note — заметка с фото и файлами напоминания
   // id свой и неповторимый: план дня ставит три дела за одну миллисекунду, а «a» + время у телефона совпадало — дела затирали друг друга
   const x = JSON.parse(D.alarmSet(JSON.stringify(Object.assign({ id: "a" + Date.now() + Math.random().toString(36).slice(2, 6), title, at: at.getTime(), kind: kind || "reminder", repeat: repeat || "", who: S.persona || "", from: Date.now() },
@@ -4778,6 +4789,7 @@ async function quick(text) {
       }
       if (w.kind === "alarm") {
         const x = addAlarm("Будильник", w.at, "alarm", rep);
+        if (x.exists) return { say: `Будильник уже стоит: ${whenText(new Date(x.at))}.`, card: alarmCard(x) };
         return { say: `Будильник ${repRu(rep) ? repRu(rep) + ", " : ""}${whenText(x.at ? new Date(x.at) : w.at)}.`, card: alarmCard(x) };
       }
       let what = w.text;
@@ -4795,6 +4807,7 @@ async function quick(text) {
       // час без «утра/вечера» сочли дневным (как на компьютере, №350) — сказать, как поправить
       const half = w.guessed ? ` Если нужно в ${w.guessed[0].replace(/^0/, "").replace(/:00$/, "")} утра — поправьте время в карточке.` : "";
       const x = addAlarm(what, w.at, "reminder", rep);
+      if (x.exists) return { say: `Уже стоит: ${what[0].toLowerCase() + what.slice(1)} — ${whenText(new Date(x.at))}.`, card: alarmCard(x) };   // шаг 3 плана
       const shown = what.length > 1 && what[1] === what[1].toLowerCase() ? what[0].toLowerCase() + what.slice(1) : what;
       return { say: `Напомню ${repRu(rep) ? repRu(rep) + ", " : ""}${whenText(x.at ? new Date(x.at) : w.at)}: ${shown}.${half}`, card: alarmCard(x) };
     }
@@ -5820,6 +5833,8 @@ function moneyGrounded(amount, text, msgs, docs) {
   const h = liveHistory().slice(-2), recent = h.length && h.some(m => m.t && Date.now() - m.t < 600000);
   return M.grounded(amount, String(text || ""), ...turnTexts, ...(recent ? h.map(m => String(m.content || "")) : []));
 }
+const SENT_RECENT = {};                               // шаг 3 плана: что ушло за последние минуты (кому + текст)
+function sentKey(to, text) { const n = s => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim(); return n(to) + "\u0000" + n(text); }
 function toolSay() { const s = TOOL_SAY; TOOL_SAY = ""; return s; }
 const CUR_SAY = { BYN: "руб.", RUB: "₽", USD: "$", EUR: "€", UAH: "грн", KZT: "₸", PLN: "zł" };
 function moneySayAmt(n, cur) {
@@ -5891,6 +5906,7 @@ async function runTool(name, a) {
       const n = turnAtt.length ? remindNote(a.text || "", at, turnAsk, turnAtt) : null; if (n) turnAtt = [];
       const x = addAlarm(n ? n.title : a.text || "Напоминание", at, a.kind || "reminder", a.repeat || "", n ? n.id : "");
       showCard(alarmCard(x));
+      if (x.exists && !n) return `Такое напоминание уже стоит: ${whenText(at)} — ${x.title} (id ${x.id}). Второе не ставлю — скажи коротко, что оно уже стоит.`;
       return `Поставлено: ${whenText(at)}${a.repeat ? ", " + repRu(a.repeat) : ""} — ${x.title} (id ${x.id}).${moved}` +
         (n ? ` Вложения из сообщения (${n.att.length}) приложены к напоминанию — в срок они откроются прямо из него; можно так и сказать.` : "");
     }
@@ -6036,7 +6052,11 @@ async function runTool(name, a) {
         return "Записывать не нужно: пользователь не просил сохранять. Это не ошибка — ничего о записи и сбоях не говори, просто ответь на вопрос прямо в чате (список — пунктами в самом ответе).";
       const att = noteAttSave(turnAtt); turnAtt = [];             // фото и файлы этого хода — в заметку
       const fold = folderName(a.folder);
-      const n = notes(); n.push(Object.assign({ id: uid("n"), title: a.title, text: a.text, time: Date.now() }, att.length ? { att } : {}, fold ? { folder: fold } : {})); saveNotes(n);
+      const n = notes();
+      // шаг 3 плана (как workspace.save_note): та же заметка второй раз — уже есть, вторую такую же не заводим
+      const twin = !att.length && n.find(x => x && x.title === a.title && String(x.text || "").trim() === String(a.text || "").trim() && (x.folder || "") === (fold || ""));
+      if (twin) return `Такая заметка уже есть: «${a.title}»` + (fold ? ` в папке «${fold}»` : "") + " — вторую не заводила. Скажи коротко, что она уже записана.";
+      n.push(Object.assign({ id: uid("n"), title: a.title, text: a.text, time: Date.now() }, att.length ? { att } : {}, fold ? { folder: fold } : {})); saveNotes(n);
       return `Записано: «${a.title}»` + (fold ? ` в папку «${fold}»` : "") + (att.length ? ` (вложений: ${att.length})` : "") + "."; }
     case "recall": return recall(a.days, a.query);
     case "open_made": {
@@ -6129,7 +6149,16 @@ async function runTool(name, a) {
         await grSend(g.gid, a.text || "", [], { rem: { at: w.at.getTime(), t: String(a.text || "").slice(0, 300) } });
         return `Отправлено в группу «${g.name}»: у каждого участника (и у тебя) встанет напоминание ${whenText(w.at)}. Скажи коротко, что напомнишь всем.`;
       }
-      const it = await clSend(a.to || "", a.text || ""); return `Отправлено ${it.to}. Скажи коротко, что отправила.`; }
+      // шаг 3 плана (как core/idem.py): то же сообщение тому же за 3 минуты — уже ушло, второй раз не шлём; «отправь ещё раз» — шлём
+      { const k = sentKey(a.to, a.text), t0 = SENT_RECENT[k], said = String(turnAsk || "").toLowerCase().replace(/ё/g, "е");
+        const again = /(?:^|[^а-яё])(?:еще\s+раз|снова|повтори|повторно|продублируй|дублир|еще\s+одно|второе|опять\s+отправ)/.test(said)
+          && !/(?:^|[^а-яё])(?:не\s+отправ|ничего\s+не|так\s+и\s+не)/.test(said);
+        if (t0 && Date.now() - t0 < 180000 && !again) {
+          const d = new Date(t0), hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+          TOOL_SAY = `Это сообщение ${a.to || ""} уже ушло в ${hm} — второй раз не отправляю. Нужно ещё раз — скажите «отправь ещё раз».`.replace(/\s+/g, " ");
+          return `Не отправлено повторно: это же сообщение ${a.to || ""} уже ушло в ${hm}. Скажи человеку, что оно уже отправлено (не «отправила сейчас»).`;
+        } }
+      const it = await clSend(a.to || "", a.text || ""); SENT_RECENT[sentKey(a.to, a.text)] = Date.now(); return `Отправлено ${it.to}. Скажи коротко, что отправила.`; }
     case "close_read": return clRecent(a.who || "");
     case "work_tasks": case "work_act": return await wkTool(name, a || {});
     case "client_note": case "client_info": case "client_next": case "client_list": case "deal_add": case "deal_stage": case "deals_list": return await cliTool(name, a || {});
@@ -14800,7 +14829,7 @@ function lgOn() {
 }
 function lgActs(doneCalls) {                         // вызовы хода -> журнал: имя, получилось ли, чем кончилось
   return (doneCalls || []).filter(c => c.name !== "more_tools")
-    .map(c => { const r = String(c.result || ""), noop = /^Не записано повторно/.test(r);   // «уже записана» — сейчас ничего не сделано (как op exists на компьютере)
+    .map(c => { const r = String(c.result || ""), noop = /^(?:Не (?:записано|отправлено) повторно|Такое напоминание уже стоит|Такая заметка уже есть)/.test(r);   // «уже записана» — сейчас ничего не сделано (как op exists на компьютере)
       return { name: c.name, ok: !noop && !/^(?:Ошибка|Error)/i.test(r), noop, result: r }; });
 }
 function lgInfoAsk(ask) {                            // вопрос о сведениях или «покажи / найди» без просьбы сделать
