@@ -261,6 +261,6 @@ app = (ROOT / "android/assets/www/app.js").read_text(encoding="utf-8")
 ok('c.name === "money_add" && !moneyGrounded(' in app, "телефон: money_add модели проверяется по словам человека")
 ok("if (!msgs.some(m => Array.isArray(m.content) && m.content.some(x => x && x.type === \"image_url\"))) modelOnce = \"\";" in app,
    "телефон: модель со зрением — весь ход, пока в нём фото (было: 400 на втором круге)")
-ok("receiptAsk ? await receiptQuick(" in app, "телефон: фото + «запиши в расходы» — к чтению чека программой")
+ok("receiptAsk ? ((await receiptQuick(" in app, "телефон: фото + «запиши в расходы» — к чтению чека программой")
 print("ИТОГ: " + ("всё прошло" if not fails else f"провалов {len(fails)}"))
 sys.exit(1 if fails else 0)

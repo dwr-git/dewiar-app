@@ -183,6 +183,9 @@ async function receiptQuick(text, urls) {
   } catch (e) { plog("warn", "🧾 чек не прочитан: " + e.message); mqWait = Date.now(); return { say: "Не получилось прочитать чек — назовите сумму, и я запишу." }; }
   finally { modelOnce = keep; }
   const rc = M.receiptOf(out, CUR);
+  const said = M.parse(text, CUR) || {};
+  // на фото не чек или итог не тот, что назван («потратил 12, остальное не моё») — по словам человека (ревью 1.1.71)
+  if (said.op === "add" && (!rc || !M.receiptAgrees(rc.amount, said.amount))) return null;
   if (!rc) { mqWait = Date.now(); plog("info", "🧾 итога на фото не видно: " + clip(out, 80)); return { say: "Не вижу на фото итога чека — назовите сумму, и я запишу." }; }
   const res = await runTool("money_add", Object.assign({ kind: "expense", amount: rc.amount, category: rc.category, note: rc.note, date: rc.date },
     rc.currency !== CUR ? { currency: rc.currency } : {}));

@@ -31,10 +31,11 @@ def fresh():
     return r, bus, base
 
 
-ASK = "Перенеси время выхода на автобус сегодня с {a} на {b}"
+# день — тот, на который стоит напоминание (оно через 3 часа: после 21:00 это уже завтра — проверка падала вечером)
+ASK = "Перенеси время выхода на автобус {d} с {a} на {b}"
 r, bus, base = fresh()
 b2 = base - timedelta(minutes=10)
-ask = ASK.format(a=base.strftime("%H:%M"), b=b2.strftime("%H:%M"))
+ask = ASK.format(d="сегодня" if base.date() == datetime.now().date() else "завтра", a=base.strftime("%H:%M"), b=b2.strftime("%H:%M"))
 ch = ET.move_instead(r, ask, {"text": "Выйти на автобус", "at": b2.strftime("%H:%M"), "cancel_id": bus["id"]})
 ok(ch and ch["id"] == bus["id"] and ch["when"].endswith("в " + b2.strftime("%H:%M")), f"модель назвала заменяемое (cancel_id) — переносим его: {ch}")
 ch = ET.move_instead(r, "сдвинь выход на автобус на 10 минут раньше", {"text": "выйти на автобус!", "when": "в " + b2.strftime("%H:%M")})

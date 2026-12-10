@@ -360,6 +360,7 @@ class RemoteMixin:
             time.sleep(0.4)
             self._speak_worker(turn, q)
             self.follow_up_until = time.monotonic() + float(self.s.get("audio", "follow_up_seconds") or 0)
+            self._follow_win = (time.monotonic(), self.follow_up_until)   # №1421: позднее продолжение — строже
             with self._turn_lock:
                 if self.turn is turn:
                     self.turn = None

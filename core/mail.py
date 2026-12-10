@@ -158,6 +158,16 @@ def _parse_heads(d):
     return out
 
 
+def app_password(p):
+    """Пароль, вставленный из буфера, — как его ждёт почта. Пароль приложения Google показывает «abcd efgh ijkl mnop», а
+    копируется с обычными, неразрывными или «тонкими» пробелами и невидимыми знаками (№1415, 10.12: «вставил 16-значный
+    пароль от Google — почта не подключается»; 30.10 — с обычными пробелами). Невидимые знаки и края — убираем всегда;
+    16 латинских букв с пробелами любого вида внутри — без пробелов."""
+    p = re.sub(r"[\u200b-\u200f\u2060\ufeff\u00ad]", "", str(p or "")).strip()
+    bare = re.sub(r"[\s\u00a0\u2007\u2009\u202f]+", "", p)
+    return bare if re.fullmatch(r"[A-Za-z]{16}", bare) else p
+
+
 class Box:
     """Один ящик. Соединение открывается на каждую операцию и сразу закрывается — держать его незачем.
     data — его настройки; store() — записать все ящики (Mail._store)."""
@@ -197,12 +207,10 @@ class Box:
         """Сохранить настройки из студии -> public(). Берутся только известные поля; файл пишется атомарно, права 0600."""
         with self._lock:
             patch = dict(patch or {})
+            if patch.get("password"):
+                patch["password"] = app_password(patch["password"])
             if not patch.get("password"):
                 patch.pop("password", None)                     # пустое поле — пароль не меняем
-            elif (guess(patch.get("address") or self.data.get("address") or "").get("provider")
-                  and re.fullmatch(r"[A-Za-z]{4}( [A-Za-z]{4}){3}", patch["password"].strip())):
-                # пароль приложения Google показывает «abcd efgh ijkl mnop» — копируют с пробелами (30.10, владелец)
-                patch["password"] = patch["password"].replace(" ", "")
             addr = (patch.get("address") or self.data.get("address") or "").strip()
             if addr and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", addr):
                 raise MailError("это не похоже на адрес почты")
@@ -332,7 +340,8 @@ class Box:
         ok = out["smtp"] == "ok" and out["imap"] in ("ok", "")
         # итог проверки помнится: студия не пишет «Подключена», если вход не прошёл (30.10, владелец — было зелёным при двух ошибках)
         import time
-        self.data["check"] = {"ok": ok, "at": int(time.time()), "auth": not ok and any("не приняла логин" in v for v in out.values())}
+        self.data["check"] = {"ok": ok, "smtp": out["smtp"] == "ok", "imap": out["imap"] in ("ok", ""), "at": int(time.time()),
+                              "auth": not ok and any("не приняла логин" in v for v in out.values())}
         self._store()
         out["check"] = self.data["check"]
         return out
@@ -390,6 +399,14 @@ class Box:
                 s.quit()
             except Exception:  # noqa: BLE001
                 pass
+        chk = self.data.get("check")
+        if isinstance(chk, dict) and chk.get("smtp") is not True:
+            # письмо ушло — отправка работает: «Письмо себе» снимает «вход не прошёл» у рассылки (ревью 1.1.71, №1416)
+            import time
+            chk.update(smtp=True, auth=False, at=int(time.time()))
+            if "imap" in chk:                            # старая проверка без «imap» — общий итог не угадываем (ревью 1.1.71)
+                chk["ok"] = chk["imap"] is not False
+            self._store()
         bad = [a for a in to if a.lower() in {str(k).lower() for k in refused}]
         ok_to = [a for a in to if a not in bad]
         log.info("✉️  Письмо «%s» → %s%s%s", msg["Subject"], ", ".join(ok_to), f" (вложения: {', '.join(names)})" if names else "",

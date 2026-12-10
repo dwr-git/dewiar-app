@@ -272,6 +272,15 @@ class Mailing:
                 raise MailingError("эта рассылка уже ушла — для новой сделайте черновик")
             if not (getattr(self.host, "mail", None) and self.host.mail.configured()):
                 raise MailingError("почта не подключена — студия → «Подключение» → «Почта»")
+            # №1416–1417 (10.12): ящик сохранён, но вход не прошёл («Почта: сохранена, но вход не прошёл») — рассылка шла и
+            # рвалась на каждом письме, а в списке стояло «ушла». Последняя проверка ящика не прошла — не начинаем
+            chk = [b.data.get("check") for b in (getattr(self.host.mail, "boxes", None) or []) if b.configured()]
+            # не прошла именно отправка (SMTP): закрытое чтение (IMAP) рассылке не мешает (ревью 1.1.71); старые проверки без
+            # «smtp» — по общему итогу
+            if chk and all(isinstance(x, dict) and (x.get("smtp") if "smtp" in x else x.get("ok")) is False for x in chk):
+                raise MailingError("почта сохранена, но вход не прошёл — письма не уйдут. Студия → «Подключение» → «Почта»: "
+                                   "проверьте пароль приложения и нажмите «Письмо себе»; если пишет «порт закрыт» — антивирус или "
+                                   "сеть не пускают к почтовому серверу")
             c["status"], c["started"] = "sending", c.get("started") or time.time()
             self._save()
         ev = threading.Event()

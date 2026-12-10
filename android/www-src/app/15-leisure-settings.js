@@ -317,7 +317,9 @@ function appOpen(k) {
 /* «Поделиться»: облако подключено — ссылка с вашим кодом приглашения (refShare: другу подарок, вам — талеры); нет — просто
    ссылка на страницу загрузки */
 async function appShare() {
-  if (S.llm.cloud && S.llm.api_key) return refShare();
+  if (S.llm.cloud && S.llm.api_key) {
+    try { return await refShare(); } catch (e) { plog("info", "«Поделиться»: кода приглашения нет — " + e.message); }   // ревью 1.1.71: тогда — просто ссылка
+  }
   D.share(window.t("apps.share_text", { link: CLOUD_URL.split("?")[0].replace(/[^/]*$/, "download.php") }));
 }
 function openApps() {

@@ -75,9 +75,15 @@ async function ask(text, opts = {}) {
   const cap = !opts.hidden && captureAt && Date.now() - captureAt < 120000; captureAt = 0;     // сказано после «Записать»
   if (!opts.hidden && !att.length) { const mw = myWordsDo(text); if (mw) { plog("info", `🗝 «${clip(text, 60)}» — мои слова: «${clip(mw, 60)}»`); text = mw; } }   // №1217
   // 1.1.65: фото чека + «запиши в расходы» — чек читает программа (receiptQuick), а не модель с записью без суммы
-  const receiptAsk = !opts.hidden && pics.length && window.DewiarMoney && (window.DewiarMoney.parse(text, CUR) || {}).op === "ask";
-  let fast = opts.hidden || kidsOn() ? null : receiptAsk ? await receiptQuick(text, pics.map(a => a.url))
-    : att.length ? (remindAttQuick(text, att) || (() => { const say = noteQuick(text, att); return say ? { say } : null; })()) : await quick(text);
+  // №1420 (10.12, второй раз): не только «запиши в расходы» — любые слова о трате при фото (сумма, «чек», «магазин»):
+  // «мне 80 коп … магазин 30 руб» уходило модели, та звала запись без суммы, и трата так и не записывалась
+  const receiptAsk = !opts.hidden && pics.length && window.DewiarMoney && window.DewiarMoney.receiptIntent && window.DewiarMoney.receiptIntent(text, CUR);
+  const attQuick = () => remindAttQuick(text, att) || (() => { const say = noteQuick(text, att); return say ? { say } : null; })();
+  // чек не прочитан программой (нет облака, названная сумма не совпала): слова о сумме — по словам; иначе — как вложение
+  // (ревью 1.1.71: quick(text) без вложения терял фото у заметки и напоминания)
+  const moneySaid = () => { const c = window.DewiarMoney.parse(text, CUR) || {}; return c.op === "add" || c.op === "ask"; };
+  let fast = opts.hidden || kidsOn() ? null : receiptAsk ? ((await receiptQuick(text, pics.map(a => a.url))) || (moneySaid() ? await quick(text) : attQuick()))
+    : att.length ? attQuick() : await quick(text);
   if (receiptAsk) lastPics = { urls: pics.map(a => a.url), at: Date.now() };
   if (cap && (!fast || fast.switchTo)) fast = { say: ideaNote(text, att) };       // не напоминание и не заметка по форме — в «Идеи»
   if (cap) captureBack();
@@ -225,6 +231,7 @@ async function ask(text, opts = {}) {
       const specs = () => round < maxRounds - 1 ? (lean ? talkLeanSpecs() : toolSpecs()) : null;
       if (round) sink.round();                       // №435: следующий круг не повторяет уже сказанное
       if (moneyDo) sink.holdAll(true);
+      const saidBefore = sink.text().trim().length;   // ревью 1.1.71: сказанное в прошлых кругах не мешает повтору без фото
       try {
         try { r = await round1(specs()); }
         catch (e0) {                                  // недорогая модель не ответила — тот же вопрос основной
@@ -236,11 +243,21 @@ async function ask(text, opts = {}) {
         if (lm && Array.isArray(lm.content) && !String(r.text || "").trim() && !r.calls.length) throw new Error("пустой ответ на снимок");
       } catch (e) {
         const last = msgs[msgs.length - 1];
+        const imgs = msgs.some(m => Array.isArray(m.content) && m.content.some(x => x && x.type === "image_url"));
+        if (round && imgs && turnAbort === ctl && !ctl.signal.aborted && sink.text().trim().length <= saidBefore && /\b400\b|upstream|отклон|reject/i.test(String((e && e.message) || e))) {
+          // №1420 (10.12, второй раз): фото чека, модель вызвала действие, второй круг — «upstream returned HTTP 400». Фото уже
+          // рассмотрено в первом круге: дальше разговор без него (текстом, что оно было), а не ошибка на экране
+          plog("warn", "📷 второй круг с фото отклонён (" + clip(String(e.message || e), 60) + ") — фото уже рассмотрено, повторяю без него");
+          msgs.forEach((m, i) => { if (Array.isArray(m.content)) msgs[i] = { role: m.role, content: m.content.filter(x => x && x.type === "text").map(x => x.text).join("\n") + "\n[Фото было в этом сообщении — его уже рассмотрели выше.]" }; });
+          modelOnce = "";
+          r = await round1(specs());
+        } else {
         if (!(last && Array.isArray(last.content)) || turnAbort !== ctl) throw e;
         // модель не принимает картинки — снимок убираем и честно говорим, что нужна модель со зрением
         msgs[msgs.length - 1] = { role: "user", content: "(Снимок сделан, но эта модель не умеет смотреть на картинки. Скажи это пользователю одной фразой и предложи выбрать в «Мозге» модель со зрением.)" };
         modelOnce = "";
         r = await llmStream(msgs, null, (p) => { if (turnAbort === ctl) sink.push(p); }, ctl.signal);
+        }
       }
       // №1401 (09.12, «HTTP 400» после чека): модель со зрением — на весь ход, пока в разговоре хода есть картинка; раньше
       // второй круг (после вызова действия) уходил основной модели без зрения вместе с фото — сервер отвечал 400

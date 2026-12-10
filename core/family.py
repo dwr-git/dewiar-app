@@ -191,6 +191,30 @@ class Family:
             threading.Thread(target=self._send, args=(self.joined(), {"op": "del", "id": iid}), name="family-send", daemon=True).start()
         self._changed()
 
+    def update_spend(self, it):
+        """Запись в «Деньгах» поправили (money.Money.on_update): у близких — «удалить», потом та же трата заново (старые
+        версии принимают только так; новые и одно «spend» примут заменой). Делиться выключено или стала доходом — только
+        убрать прежнюю."""
+        with self._lock:
+            had = any(x["id"] == it["id"] and not x.get("who") for x in self.st["ledger"])
+            self.st["ledger"] = [x for x in self.st["ledger"] if not (x["id"] == it["id"] and not x.get("who"))]
+        share = it.get("kind") == "expense" and self.st.get("share", True)
+        e = {"id": it["id"], "name": self._me(), "amount": it["amount"], "cur": it.get("currency", ""),
+             "cat": it.get("category", ""), "note": it.get("note", ""), "said": (it.get("said") or "")[:120],
+             "date": it.get("date"), "ts": int(time.time() * 1000)}
+        if share:
+            with self._lock:
+                self.st["ledger"].append(dict(e, who=""))
+        pids = self.joined()
+        if pids and (had or share):
+            def send():                                  # по порядку: «удалить» дошло — тогда новая
+                if had:
+                    self._send(pids, {"op": "del", "id": it["id"]})
+                if share:
+                    self._send(pids, {"op": "spend", "e": e})
+            threading.Thread(target=send, name="family-send", daemon=True).start()
+        self._changed()
+
     # ---------- общие платежи ----------
 
     def bill_save(self, b):
@@ -301,8 +325,10 @@ class Family:
                 return                                   # не из семьи — не принимаем
             elif kind == "spend":
                 e = op.get("e") or {}
-                if e.get("id") and not any(x["id"] == e["id"] and x.get("who") == (peer if not out else "") for x in self.st["ledger"]):
-                    self.st["ledger"].append(dict(e, who="" if out else peer, name=e.get("name") or name))
+                if e.get("id"):                          # та же трата снова — правка: заменить (ревью 1.1.71, как телефон)
+                    who = peer if not out else ""
+                    self.st["ledger"] = [x for x in self.st["ledger"] if not (x["id"] == e["id"] and x.get("who") == who)]
+                    self.st["ledger"].append(dict(e, who=who, name=e.get("name") or name))
             elif kind == "del":
                 self.st["ledger"] = [x for x in self.st["ledger"] if not (x["id"] == op.get("id") and x.get("who") == (peer if not out else ""))]
             elif kind == "bill":

@@ -510,8 +510,15 @@ async function famLeave(pid) {
 function famShareSpend(x) {                                // новая трата на телефоне (money_add) — семье
   if (x.kind !== "expense" || famLoad().share === false) return;
   const e = { id: x.id, who: "", name: famMe(), amount: +x.amount, cur: x.currency || "", cat: x.category || "", note: x.note || "", said: String(x.said || "").slice(0, 120), date: x.date, ts: Date.now() };
-  FAM.ledger.push(e); famSave();
+  FAM.ledger = FAM.ledger.filter(y => !(y.id === e.id && !y.who)).concat([e]); famSave();   // правка — та же запись (ревью 1.1.71)
   const pids = famJoined(); if (pids.length) { const s = Object.assign({}, e); delete s.who; famSend(pids, { op: "spend", e: s }); }
+}
+// правка траты (money_fix): у близких — «удалить», дождаться, потом та же трата заново (старые версии принимают только так;
+// новые и одно «spend» примут заменой). Делиться выключено или стала доходом — только убрать прежнюю (ревью 1.1.71)
+async function famUpdSpend(x) {
+  const had = famLoad().ledger.some(y => y.id === x.id && !y.who);
+  if (had) { FAM.ledger = FAM.ledger.filter(y => !(y.id === x.id && !y.who)); famSave(); if (famJoined().length) await famSend(famJoined(), { op: "del", id: x.id }); }
+  famShareSpend(x);
 }
 function famDelSpend(id) {
   const n = famLoad().ledger.length;
@@ -571,7 +578,9 @@ function famIn(peer, name, body, out) {                    // входящее �
   } else if (!(m && m.st === "joined") && !out) return;         // не из семьи — не принимаем
   else if (k === "spend") {
     const e = op.e || {}, who = out ? "" : peer;
-    if (e.id && !F.ledger.some(x => x.id === e.id && (x.who || "") === who)) F.ledger.push(Object.assign({}, e, { who, name: e.name || name }));
+    // та же трата пришла снова — это правка: заменить, а не отбросить (ревью 1.1.71: правка шла «удалить + новая» двумя
+    // сообщениями, и при обратном порядке трата пропадала у близких)
+    if (e.id) F.ledger = F.ledger.filter(x => !(x.id === e.id && (x.who || "") === who)).concat([Object.assign({}, e, { who, name: e.name || name })]);
   } else if (k === "del") F.ledger = F.ledger.filter(x => !(x.id === op.id && (x.who || "") === (out ? "" : peer)));
   else if (k === "bill") famMergeBill(op.b);
   else if (k === "limit") famMergeLimit(op.l);
@@ -579,7 +588,12 @@ function famIn(peer, name, body, out) {                    // входящее �
 }
 function famPublic() {
   const F = famLoad(), month = famToday().slice(0, 7), today = famToday(), me = famMe();
-  const led = F.ledger.filter(x => String(x.date || "").slice(0, 7) === month), by = {};
+  // №1419 (10.12): «Общий бюджет» (свои — по копиям в ленте семьи) и «Мой день» → «Деньги» показывали за декабрь разные
+  // суммы (663,90 и 824,25): траты до семьи, правки и удаления, записи с компьютера в ленту не попадали. Свои — как на
+  // компьютере (family.entries): прямо из «Денег», в основной валюте; близких — присланные
+  const mine = money().filter(x => x && x.kind === "expense" && String(x.date || "").slice(0, 7) === month && String(x.currency || CUR).toUpperCase() === String(CUR).toUpperCase())
+    .map(x => ({ id: x.id, who: "", name: me, amount: +x.amount || 0, cur: x.currency || CUR, cat: x.category || "", note: x.note || "", said: String(x.said || "").slice(0, 120), date: x.date, ts: (+x.created || 0) * 1000 || Date.parse(x.date) || 0 }));
+  const led = mine.concat(F.ledger.filter(x => x.who && String(x.date || "").slice(0, 7) === month)), by = {};
   const nameOf = (pid) => !pid ? "Я" : (F.members[pid] || {}).name || "";
   led.forEach(x => { const k = x.who || ""; (by[k] = by[k] || { pid: k, name: nameOf(k) || x.name, sum: 0 }).sum = Math.round((by[k].sum + (+x.amount || 0)) * 100) / 100; });
   ["", ...famJoined()].forEach(pid => by[pid] = by[pid] || { pid, name: nameOf(pid), sum: 0 });

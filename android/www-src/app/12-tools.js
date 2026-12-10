@@ -731,6 +731,9 @@ async function runTool(name, a) {
       const risky = del || patch.amount != null || patch.currency != null || patch.date != null;
       if (!a.confirmed && risky) return `Спроси пользователя: «${del ? "Удалить" : "Исправить (" + Object.entries(patch).map(([k, v]) => ({ amount: "сумма", currency: "валюта", category: "категория", note: "что", date: "день" })[k] + " → " + v).join(", ") + ")"} ${what}?» Только после «да» вызови money_fix снова с теми же данными и confirmed: true.`;
       if (del) saveMoney(m.filter(x => !ids.includes(String(x.id)))); else { rows.forEach(x => Object.assign(x, patch)); saveMoney(m); }
+      // №1419: удалили или поправили — и у близких в общем бюджете (было: там оставалась прежняя трата)
+      // правка — одно сообщение «spend» (у близких заменяет ту же запись), удаление — «del»: порядок двух сообщений не важен
+      try { rows.forEach(x => { if (del) famDelSpend(String(x.id)); else famUpdSpend(x).catch(e => plog("warn", "семья: " + e.message)); }); } catch (e) { plog("warn", "семья: " + e.message); }
       if (!del) TOOL_SAY = gfix("Исправил: " + rows.map(x => `${moneySayAmt(x.amount, x.currency)} — ${x.note || String(x.category || "").toLowerCase()}`).join("; ") + ".");
       return del ? `Удалено записей: ${rows.length}.` : "Исправлено: " + rows.map(moneyLine).join("; ") + ".";
     }

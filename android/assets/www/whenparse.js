@@ -30,6 +30,9 @@
   const MORNING = new RegExp(B + "(?:утр[" + L + "]*|по\\s+утрам" + E + "|рано" + E + "|спозаранку" + E + "|проснусь" + E + "|встаю" + E + ")");
   const TRIGGER = new RegExp("^(?:(?:а|и|ну|пожалуйста|слушай|так|отлично|хорошо|ладно|окей|ок|э+(?:-э+)*|эм+)\\s+)*(напомни(?:те)?|напоминай(?:те)?|(?:поставь|сделай|создай|заведи|установи|запусти|включи)(?:те)?\\s+(?:мне\\s+)?"
     + "(?:напоминание|будильник|таймер)|разбуди(?:те)?|будильник|таймер|засеки(?:те)?|не\\s+дай\\s+(?:мне\\s+)?забыть)" + E + "(.*)$");
+  const LEAD = new RegExp(B + "за\\s+(?:(\\d{1,2})\\s+)?(дн(?:я|ей)|день|недел(?:ю|и|ь))(\\s+до)?" + E);   // №1422: «за 2 дня»; не «дневник», «недельный»
+  const DAYS_ENUM = /(?:^|\s)(?:и|или|а|либо|потом|затем|также)(?:\s+(?:в|во|на))?\s*$/;   // союз прямо перед вторым днём — перечисление
+  const WD_DOM = /((?:понедельник|вторник|сред[уа]|четверг|пятниц[уа]|суббот[уа]|воскресень[ея])\s*,?\s*)(\d{1,2})-?(?:го|е)(?![а-яё\d])/g;   // «в пятницу 18-го»
   const LEFT_DAY = new RegExp(B + "(?:понедельник|вторник|сред[уаы]?" + E + "|четверг|пятниц|суббот|воскресень|следующ[" + L + "]*\\s+(?:недел|месяц|год)|"
     + "на\\s+(?:этой|той|следующей)\\s+неделе|через\\s+(?:неделю|месяц|год)" + E + "|(?:после)?завтра" + E + "|сегодня" + E + "|"
     + "\\d{1,2}\\s*(?:январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр))");
@@ -278,7 +281,8 @@
     return addDays(after, 1);
   }
   function cut(t, spans) {
-    for (const [a, b] of spans.slice().sort((x, y) => y[0] - x[0])) t = t.slice(0, a) + " " + t.slice(b);
+    // как в when.py: с конца, при равном начале — длинный первым; пустой срез («за 2 дня» — день [0,0]) не трогает текст
+    for (const [a, b] of spans.filter(s => s[1] > s[0]).sort((x, y) => y[0] - x[0] || y[1] - x[1])) t = t.slice(0, a) + " " + t.slice(b);
     return t.replace(/\s+/g, " ").trim();
   }
   function cleanText(t) {
@@ -332,6 +336,31 @@
     let win = rest.match(re(B + "с\\s+(\\d{1,2})(?::(\\d{2}))?\\s+(?:до|по)\\s+(\\d{1,2})(?::(\\d{2}))?(?:\\s+час[" + L + "]*)?(?=\\s|$)"));
     if (win && +win[1] < +win[3] && +win[3] <= 24) { const s = span(win); rest = rest.slice(0, s[0]) + " " + rest.slice(s[1]); }
     else win = null;
+    // №1422 (как core/when.py): дня два — день напоминания первый, второй (день дела) — в текст; «за 2 дня / за день / за
+    // неделю (до) … 28 декабря» — день дела минус срок
+    let leadDays = 0, evDay = null;
+    rest = rest.replace(WD_DOM, (m, a, n) => a + n + " числа");
+    { let ld = rest.match(LEAD); const d1 = day(rest, now);
+      if (ld && rest.slice(0, span(ld)[0]).trim() && !/\s+до$/.test(ld[0])) ld = null;   // «заплатить за 2 дня проката» — не «заранее»
+      if (d1) {
+        const d2 = day(rest.slice(0, d1[1][0]) + " ".repeat(d1[1][1] - d1[1][0]) + rest.slice(d1[1][1]), now);
+        let ev = null;
+        if (d2) {
+          ev = d1[1][0] < d2[1][0] ? d2 : d1; const first = ev === d1 ? d2 : d1;
+          const gap = rest.slice(first[1][1], ev[1][0]).replace(/[\s,.\-—–]/g, "");
+          const dig = [first, ev].map(d => /\d/.test(rest.slice(d[1][0], d[1][1])));
+          if (!gap && (dig[0] !== dig[1] || +first[0] === +ev[0])) {   // «в пятницу, 18 декабря», «завтра, в пятницу» — один день
+            const [a_, b_] = (dig[1] && !dig[0] ? first : ev)[1]; rest = rest.slice(0, a_) + " ".repeat(b_ - a_) + rest.slice(b_); ev = null;
+          } else if (!gap || DAYS_ENUM.test(rest.slice(first[1][1], ev[1][0]))) return null;   // перечисление дней — решает модель
+        }
+        else if (ld) { ev = d1; leadDays = (+(ld[1] || 1)) * (/^недел/.test(ld[2]) ? 7 : 1); const s_ = span(ld); spans.push([s_[0], ld[3] ? s_[1] - ld[3].length : s_[1]]); }
+        if (ev) {
+          const [a_, b_] = ev[1]; quoted.push(rest.slice(a_, b_).trim()); const ph = " zq" + (quoted.length - 1) + "z ";
+          rest = rest.slice(0, a_) + ph + rest.slice(b_); const sh = ph.length - (b_ - a_);
+          for (let i = 0; i < spans.length; i++) if (spans[i][0] >= b_) spans[i] = [spans[i][0] + sh, spans[i][1] + sh];
+          evDay = ev[0];
+        }
+      } }
     let rep = repeat(rest);
     if (rep) {
       const sp = rep[1]; rep = rep[0]; spans.push(sp);
@@ -345,7 +374,10 @@
       }
     }
     const rel = !rep || rep.kind !== "interval" ? relative(rest) : null;
-    const clk = clock(rest), dy = day(rest, now);
+    const clk = clock(rest); let dy = day(rest, now);
+    if (leadDays && evDay && !dy) {                  // «за 2 дня … 28 декабря» — 26 декабря; уже поздно — решает модель
+      const d0 = addDays(evDay, -leadDays); if (d0 < dateOnly(now)) return null; dy = [d0, [0, 0]];
+    }
     let part = null;
     if (!clk) {
       const pm = rest.match(re(B + "(с\\s+утра|утром|днем|вечером|ночью)" + E));

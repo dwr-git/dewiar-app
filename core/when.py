@@ -500,6 +500,15 @@ LEFT_DAY_RX = re.compile(r"\b(?:понедельник|вторник|сред[�
                          r"\d{1,2}\s*(?:январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр))")
 
 
+# «за 2 дня», «за день», «за неделю (до)» — заранее; день напоминания = день дела минус срок (№1422)
+LEAD_RX = re.compile(r"\bза\s+(?:(\d{1,2})\s+)?(дн(?:я|ей)|день|недел(?:ю|и|ь))(\s+до)?\b")   # не «дневник», «недельный»
+# между двумя днями — перечисление («в понедельник и в среду», «завтра, а в субботу…»): напоминаний несколько — решает модель
+# союз — прямо перед вторым днём (ревью 1.1.71: «про отчёт и презентацию во вторник» — не перечисление)
+DAYS_ENUM_RX = re.compile(r"(?:^|\s)(?:и|или|а|либо|потом|затем|также)(?:\s+(?:в|во|на))?\s*$")
+# «в пятницу 18-го позвонить» — «18-го» рядом с днём недели — число месяца, даже без времени после него
+WD_DOM_RX = re.compile(r"((?:понедельник|вторник|сред[уа]|четверг|пятниц[уа]|суббот[уа]|воскресень[ея])\s*,?\s*)(\d{1,2})-?(?:го|е)(?![а-яё\d])")
+
+
 QUOTED_RX = re.compile(r"«([^»]+)»|\"([^\"]+)\"|„([^“]+)“|“([^”]+)”")
 
 
@@ -557,6 +566,43 @@ def parse(text, now=None):
         rest = rest[:win.start()] + " " + rest[win.end():]
     else:
         win = None
+    # №1422 (10.12): «напомни 26 числа об утреннике ребёнка 28 декабря в 10 утра» — встало на 28-е: в просьбе два дня, и
+    # брался тот, что с месяцем. Класс: дня два — день напоминания тот, что ближе к «напомни» (первый), второй — день самого
+    # дела, он остаётся в тексте; «за 2 дня / за день / за неделю (до) … 28 декабря» — день напоминания = день дела минус срок
+    lead_days, ev_day = 0, None
+    rest = WD_DOM_RX.sub(lambda m: f"{m.group(1)}{m.group(2)} числа", rest)
+    ld = LEAD_RX.search(rest)
+    if ld and rest[:ld.start()].strip() and not re.search(r"\s+до$", ld.group(0)):
+        ld = None                                  # «заплатить за 2 дня проката» — не «заранее»: только сразу после «напомни» или «за … до»
+    d1 = _day(rest, now)
+    if d1:
+        d2 = _day(rest[:d1[1][0]] + " " * (d1[1][1] - d1[1][0]) + rest[d1[1][1]:], now)
+        ev = None
+        if d2:
+            first, ev = sorted([d1, d2], key=lambda d: d[1][0])
+            gap = rest[first[1][1]:ev[1][0]]
+            dig = [bool(re.search(r"\d", rest[d[1][0]:d[1][1]])) for d in (first, ev)]
+            if not gap.strip(" ,.-—–") and (dig[0] != dig[1] or first[0] == ev[0]):
+                # «в пятницу, 18 декабря», «завтра, в пятницу» — один день двумя словами (ревью 1.1.71): берём дату с
+                # числом, второе слово стираем
+                a_, b_ = (first if dig[1] and not dig[0] else ev)[1]
+                rest = rest[:a_] + " " * (b_ - a_) + rest[b_:]
+                ev = None
+            elif not gap.strip(" ,.-—–") or DAYS_ENUM_RX.search(gap):
+                return None                        # «в понедельник и в среду», «20 и 27 декабря» — не одно напоминание
+        elif ld:
+            ev = d1
+            n_ = int(ld.group(1) or 1)
+            lead_days = n_ * (7 if ld.group(2).startswith("недел") else 1)
+            spans.append((ld.start(), ld.start(3) if ld.group(3) else ld.end()))   # «до встречи» — в тексте
+        if ev:                                     # день дела — в текст (как сказанное в кавычках), разбору — не время
+            a_, b_ = ev[1]
+            quoted.append(rest[a_:b_].strip())
+            ph = f" zq{len(quoted) - 1}z "
+            rest = rest[:a_] + ph + rest[b_:]
+            shift = len(ph) - (b_ - a_)
+            spans = [(s0 + shift if s0 >= b_ else s0, s1 + shift if s0 >= b_ else s1) for s0, s1 in spans]
+            ev_day = ev[0]
     rep = _repeat(rest)
     if rep:
         rep, sp = rep
@@ -572,6 +618,10 @@ def parse(text, now=None):
     rel = _relative(rest) if not rep or rep["kind"] != "interval" else None
     clock = _clock(rest)
     day = _day(rest, now)
+    if lead_days and ev_day and not day:          # «за 2 дня … 28 декабря» — 26 декабря
+        if ev_day - timedelta(days=lead_days) < now.date():
+            return None                                # уже поздно напоминать заранее — пусть скажет модель
+        day = (ev_day - timedelta(days=lead_days), (0, 0))
     part = None
     if not clock:
         pm = re.search(r"\b(с\s+утра|утром|днем|вечером|ночью)\b", rest)

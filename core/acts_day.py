@@ -108,16 +108,21 @@ class DayMixin:
         """Фото чека + «запиши в расходы» — чек читает программа одним вопросом к модели со зрением (money.RECEIPT_ASK) и
         записывает итог (1.1.65; №1401: модель вызывала запись без суммы, второй круг падал — «HTTP 400»). Не про трату,
         нет модели со зрением или чек не прочитан — False (ответит модель, как раньше)."""
-        from money import RECEIPT_ASK, fmt, parse, receipt_of
-        c = parse(text, self._default_currency()) if str(text or "").strip() else None
-        if not c or c["op"] != "ask" or not images:
+        from money import RECEIPT_ASK, fmt, parse, receipt_agrees, receipt_intent, receipt_of
+        # №1420: не только «запиши в расходы» — любые слова о трате при фото (сумма, «чек», «магазин»; распознавание путает)
+        if not images or not receipt_intent((text or "").split("\n\nВложения:")[0]):
             return False
+        c = parse(text, self._default_currency()) or {}
         try:
             out = self.vision_ask(images[0], RECEIPT_ASK, "Ты точно читаешь кассовые чеки.")
         except Exception as e:  # noqa: BLE001
             log.info("🧾 чек не прочитан: %s", e)
             return False
         r = receipt_of(out, self._default_currency())
+        if c.get("op") == "add" and (not r or not receipt_agrees(r["amount"], c.get("amount"))):
+            # на фото не чек или сумма чека не та, что названа («потратил 12, остальное не моё») — слова человека главнее
+            # итога: записываем по словам, как телефон (ревью 1.1.71; округление «на 30» при 29,87 — это тот же чек)
+            return self._money_cmd((text or "").split("\n\nВложения:")[0], via)
         if not r:
             self._money_wait = time.time()
             self._say_quick("Не вижу на фото итога чека — назовите сумму, и я запишу.", text, via)

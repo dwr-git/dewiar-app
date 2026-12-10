@@ -108,8 +108,11 @@ function mgHist(ls) {
     if (c.status === "stopped" || c.status === "paused" || c.status === "draft") acts.push(`<button class="btn small" data-go="${escH(c.id)}">${c.status === "draft" ? "Отправить" : "Продолжить"}</button>`);
     if (c.status !== "sending" && c.status !== "waiting") acts.push(`<button class="btn small" data-del="${escH(c.id)}" aria-label="Убрать из списка «${escH(c.subject)}»">Убрать</button>`);
     const errs = (c.errors || []).length ? `<details class="mg-err"><summary>Не дошло: ${c.failed}</summary><ul>${c.errors.map(e => `<li><b>${escH(e.email)}</b> — ${escH(e.err)}</li>`).join("")}</ul></details>` : "";
-    return `<li class="mg-c st-${escH(c.status)}"><div class="mg-cmain"><b>${escH(c.subject)}</b>`
-      + `<small>${escH(when)} · ${c.kind === "ads" ? "новости и реклама" : "деловое"} · <span class="mg-st">${escH(MG_ST[c.status] || c.status)}</span>${c.waiting ? " — " + escH(c.waiting) : ""}</small>`
+    // №1416: «ушла» с зелёной полосой, когда не ушло ни одного письма, — неправда; так и пишем
+    const st = c.status === "done" && c.failed && !c.sent ? "failed" : c.status === "done" && c.failed ? "partial" : c.status;
+    const stName = st === "failed" ? "не ушла" : st === "partial" ? "ушла не всем" : (MG_ST[c.status] || c.status);
+    return `<li class="mg-c st-${escH(st)}"><div class="mg-cmain"><b>${escH(c.subject)}</b>`
+      + `<small>${escH(when)} · ${c.kind === "ads" ? "новости и реклама" : "деловое"} · <span class="mg-st">${escH(stName)}</span>${c.waiting ? " — " + escH(c.waiting) : ""}</small>`
       + `<div class="mg-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${c.total}" aria-valuenow="${done}" aria-label="Отправлено ${c.sent} из ${c.total}"><i style="width:${pct}%"></i></div>`
       + `<small>ушло ${c.sent} из ${c.total}${c.failed ? `, не дошло ${c.failed}` : ""}</small>${errs}</div>`
       + `<div class="mg-cacts">${acts.join("")}</div></li>`;

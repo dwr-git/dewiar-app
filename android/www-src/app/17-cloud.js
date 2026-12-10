@@ -573,7 +573,11 @@ const refEmpty = (d) => d.opened > 0 ? `Ссылку открыли ${refPeople(
   : "Нажмите «Пригласить» — ссылка с вашим кодом уйдёт в любой мессенджер. Друг, который поставит Dewiar по ней, появится здесь сам; каждый засчитанный — новая звезда.";
 const refShareText = (d) => `Попробуй Dewiar — помощницу Лиру для телефона и компьютера: слышит по имени, отвечает голосом, помнит и напоминает. ${d.link}\nКод приглашения: ${d.code}`;
 async function refShare() {
-  const d = refInfo || await cloudGet(cloudBase(), S.llm.api_key, "/ref"); refInfo = d;
+  let d = refInfo && refInfo.link && refInfo.code ? refInfo : await cloudGet(cloudBase(), S.llm.api_key, "/ref");
+  // №1418 (10.12): сайт ответил без ссылки и кода (вход не прошёл, связь) — в мессенджер уходило «undefined Код приглашения:
+  // undefined». Нет кода — не делимся, а говорим, что сделать
+  if (!d || !d.link || !d.code) { refInfo = null; throw new Error("Не получилось получить ваш код приглашения — проверьте вход в аккаунт Dewiar и связь, потом нажмите ещё раз."); }
+  refInfo = d;
   D.share(refShareText(d));
 }
 async function refUse(code) {

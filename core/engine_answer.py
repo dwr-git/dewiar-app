@@ -1876,6 +1876,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             # возвращала виджет на экран (20.10, 22:41: «4 раза просил спрятаться — исчезала и появлялась»)
             follow = 0.0
         self.follow_up_until = time.monotonic() + follow
+        self._follow_win = (time.monotonic(), self.follow_up_until) if follow > 0 else None   # №1421: позднее продолжение — строже
         if asked_back and follow > 0:
             self._invited_until = self.follow_up_until + 30     # ответ на её вопрос — мне, даже длинный (как после имени)
         opened = False

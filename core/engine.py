@@ -336,6 +336,7 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         self.money.on_change = self.sync.soon.set
         self.money.on_add = self.family.share_spend    # расход — в общий семейный бюджет (если семья есть и делимся)
         self.money.on_delete = self.family.delete_spend
+        self.money.on_update = self.family.update_spend   # правка — и у близких (ревью 1.1.71)
         from payments import Payments
         self.payments = Payments(_CFG / "payments.json", self.workspace)   # «Платежи»: счета, оплаты, сроки (payments.py)
         self.payments.on_change = self.sync.soon.set     # и между компьютерами (виды bill, pay, payfile в sync.py; 27.10)

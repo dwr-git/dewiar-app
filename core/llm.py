@@ -1247,7 +1247,11 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
                     return
                 if "image" in err and any(isinstance(m.get("content"), list) for m in messages):
                     raise LLMError("эта модель не принимает изображения — выберите в «Мозге» модель со зрением")
-                if r.status_code in (400, 422) and p.get("_force_call") and "tool_choice" in err and base not in _no_force:
+                # пакет 10.12 (журнал шлюза): «Grammar error: properties must be an object» — обязательное действие собирает
+                # грамматику по описаниям действий, а промежуточный шлюз превратил пустое "properties": {} в []; без
+                # обязательного действия тот же запрос проходит
+                if r.status_code in (400, 422) and p.get("_force_call") and ("tool_choice" in err or "grammar" in err.lower()) \
+                        and base not in _no_force:
                     log.info("Сервер %s не принял обязательное действие (tool_choice) — повторяю без него", base)
                     _no_force.add(base)
                     yield from stream_events(dict(p, _force_call=False), system, messages, cancel, tools, _retry)

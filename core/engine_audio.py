@@ -23,8 +23,14 @@ from ears_echo import EchoMixin
 
 
 # «не тебе», «это не тебе», «я не с тобой», «не к тебе», «я не тебя звал» — коротко, целиком (не «расскажи, почему не тебе…»)
-NOT_ME_RX = re.compile(r"^(?:(?:да|нет|ой|это|я|ну)\s+){0,2}не\s+(?:тебе|к\s+тебе|с\s+тобой|тебя\s+звал[аи]?|тебя)"
-                       r"(?:\s+(?:говорю|говорил[аи]?|сказал[аи]?|звал[аи]?|обращаюсь|обращался|обращалась))?[\s.!,]*$")
+# №1421: «А я тебя не вызывала», «тебя никто не звал», «я не с тобой разговариваю» — тот же класс, что «не тебе»
+_NOT_ME_VERB = r"(?:говорю|разговариваю|разговаривал[аи]?|говорил[аи]?|сказал[аи]?|звал[аи]?|вызывал[аи]?|обращаюсь|обращал(?:ся|ась|ись)|спрашивал[аи]?|просил[аи]?)"
+NOT_ME_RX = re.compile(r"^(?:(?:да|нет|ой|это|я|ну|а|так|эй|вообще)[\s,]+){0,3}(?:"
+                       r"не\s+(?:тебе|к\s+тебе|с\s+тобой|тебя\s+звал[аи]?|тебя)(?:\s+" + _NOT_ME_VERB + r")?"
+                       # «я тебя не просил(а)», «тебя не спрашивали» — жалоба МНЕ на лишнее, а не «звали не меня» (ревью 1.1.71)
+                       r"|(?:я\s+)?тебя\s+(?:никто\s+|вообще\s+|сейчас\s+)?не\s+(?:звал|вызывал|звали|вызывали)\w*"
+                       r"|(?:я\s+)?(?:с\s+тобой|к\s+тебе)\s+не\s+(?:говорю|разговариваю|обращаюсь|обращался|обращалась)"
+                       r")(?:\s+(?:сейчас|вообще|же))?[\s.!,]*$")
 
 class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
     # ---------- перезапуск и фоновые циклы ----------
@@ -221,6 +227,19 @@ class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
                 self.set_state("idle")
                 self.play_tone("sleep")
                 return
+            late = self._follow_late(dur)
+            if late and not named and not invited and not late_follow_ok(text):
+                # №1421: через FOLLOW_FREE_S после ответа фраза без имени и без обращения ко мне — разговор рядом или шум
+                log.info("Продолжение разговора: %.0f с после ответа, без имени и не похоже на обращение — не отвечаю", late)
+                if getattr(self, "lat", None) is not None:
+                    self.lat.drop()
+                self.follow_up_until = 0.0
+                self.set_state("idle")
+                if not getattr(self, "_late_hint", False):
+                    self._late_hint = True
+                    self.note("Фразу без имени, сказанную не сразу после моего ответа, я приняла за разговор рядом. Если это "
+                              "было мне — начните с имени.", ttl=45)
+                return
             if long_:
                 log.info("Продолжение разговора: длинная фраза — %s", "имя внутри фразы" if named else
                          "вопрос после имени" if invited else "просьба ко мне")
@@ -235,6 +254,16 @@ class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
             self.set_state(back)
             if back == "idle" and time.monotonic() - getattr(self, "_wake_tone_at", 0.0) < 15:
                 self.play_tone("sleep")                    # звучало «слушаю», а вопроса не было — так же ясно «не слушаю»
+
+    def _follow_late(self, dur):
+        """Сколько секунд прошло от моего ответа до начала фразы, если это то же окно «говорить без имени», что открылось
+        после ответа (engine_answer: _follow_win) и прошло больше FOLLOW_FREE_S; иначе 0 — окна подтверждения, будильника,
+        после имени — без этой строгости."""
+        win = getattr(self, "_follow_win", None)
+        if not win or abs(win[1] - self.follow_up_until) > 0.01:
+            return 0.0
+        d = time.monotonic() - float(dur or 0.0) - win[0] - STT_SLACK_S   # распознавание идёт ещё 1–3 с (ревью 1.1.71)
+        return d if d > FOLLOW_FREE_S else 0.0
 
     def play_tone(self, kind):
         """Короткий сигнал состояния. Вывод для сигналов держится открытым (ToneOut): открывать звук каждый раз —

@@ -33,7 +33,7 @@
     ["Одежда", "одежд|обув|куртк|джинс|кроссовк|футболк|плать|рубашк"],
     ["Развлечения", "кино|концерт|театр|подписк|игр[ауы]|netflix|spotify|музе|боулинг|отдых|отпуск|путешеств|отел"],
     ["Подарки", "подар|цвет[ыо]|букет"],
-    ["Техника", "телефон новый|ноутбук|компьютер|наушник|техник|гаджет|видеокарт|монитор|телевизор|холодильник|пылесос|стиральн|микроволнов"],
+    ["Техника", "телефон новый|смартфон|ноутбук|компьютер|наушник|техник|гаджет|(?:^|[^а-яё])устройств(?:о|а|ом)(?![а-яё])|xiaomi|сяоми|самсунг|samsung|видеокарт|монитор|телевизор|холодильник|пылесос|стиральн|микроволнов"],
     ["Учёба", "курс[ыа]?" + NE + "|книг|учеб|обучен|репетитор|школ"],
     ["Красота и спорт", "спортзал|фитнес|абонемент|парикмахер|стрижк|салон|маникюр|бассейн"],
     ["Дети", "детск|ребенк|ребёнк|садик|игрушк|памперс"],
@@ -134,6 +134,8 @@
   }
   const STOP = new RegExp(NW + "(?:" + Object.keys(UNITS).concat(Object.keys(SCALES), ["полторы", "полтора"]).join("|") + ")" + NE, "g");
   function cleanNote(rest) {
+    // №1419: просьба записать в середине фразы и повтор — не описание (как money._clean_note)
+    rest = String(rest || "").replace(new RegExp(NW + "(?:запиш|занес|внес|внёс|добав|отмет)[а-яё]*\\s+(?:мне\\s+)?(?:в\\s+|на\\s+)?(?:мои\\s+|мой\\s+)?(?:расход|трат|доход|деньг)[а-яё]*", "gi"), (m) => m.match(/^[^а-яё]*/i)[0] + " ");
     let t = String(rest || "").trim().replace(new RegExp(NW + "(?:за|на|в|по|всего|около|примерно|целых|аж)" + NE + "\\s*$"), "");
     t = t.replace(new RegExp("(\\d[\\d\\s]*(?:[.,]\\d{1,2})?)\\s*(?:к(?![а-яё])|k(?![a-z])|тыс[а-яё]*|тыщ[а-яё]*)?\\s*(?:" + RUB_WORD + "|копе[а-яё]*|"
       + Object.values(CURRENCIES).join("|") + ")?", "g"), " ");
@@ -142,7 +144,8 @@
     for (let i = 0; i < 2; i++) t = t.replace(new RegExp(NW + "(?:рубл[а-яё]*|копе[а-яё]*|доллар[а-яё]*|евро|за|на|в|по|всего|около|примерно|сегодня|вчера|мне|я|до|из|у|это|не|нет|"
       + "потратил[аи]?|купил[аи]?|заплатил[аи]?|оплатил[аи]?)" + NE, "g"), (m) => m.replace(/[а-яё]+$/, " "));
     t = t.replace(/[^\wа-яё\s-]/g, " ");
-    return t.split(/\s+/).filter(Boolean).join(" ").replace(/^[\s-]+|[\s-]+$/g, "");
+    t = t.split(/\s+/).filter(Boolean).join(" ").replace(/^[\s-]+|[\s-]+$/g, "");
+    return t.replace(/(^|\s)([\wа-яё][\wа-яё ]{2,}?) \2(?=\s|$)/gi, "$1$2");   // «устройство xiaomi устройство xiaomi» — один раз
   }
   function addOf(kind, verb, rest, t, def, food) {
     const amount = amountOf(rest);
@@ -350,7 +353,21 @@
       && (!w.size || [...itemStems(y)].some(s => w.has(s))));
     return hits.length ? hits.reduce((a, b) => ((+b.created || 0) > (+a.created || 0) ? b : a)) : null;
   }
-  const api = { parse, parseMore, amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
+  // №1420 (как money.receipt_intent): фото + слова о трате — чек читает программа; вопрос о чеке без «запиши» — модели
+  const RECEIPT_WORDS = /(?:^|[^а-яё])(?:чек(?:и|а|ов|ом|у|ам)?|расход[а-яё]*|трат(?:а|ы|у|ой|ил[а-яё]*)|потратил[а-яё]*|заплатил[а-яё]*|оплатил[а-яё]*|покупк(?:а|у|ой|и)|магазин[а-яё]*|кассов[а-яё]*|руб(?:ль|ля|лей)?|коп(?:еек|ейк[аи])?|byn)(?![а-яё])|₽/i;
+  const NOT_RECEIPT = /(?:^|[^а-яё])(?:напомн|напомина|заметк|папк|календар|списо?к|контакт|копи[юяи](?![а-яё])|чеклист|расписани|получил|зарплат|доход|перевод|смотри(?![а-яё])|зацени|думаешь|нравит|подойд|ид[её]т(?![а-яё]))/i;   // «смотри, что я купила» — вещь, не чек
+  const RECORD_WORDS = /(?:^|[^а-яё])(?:запиш|внес|внёс|занес|добав|учти|сохран)/i;
+  const QUESTION_RX = /\?\s*$|^\s*(?:а\s+)?(?:что|сколько|какой|какая|какие|где|почему|как)(?![а-яё])/i;
+  // как money.receipt_agrees: названная сумма и итог чека — одно (округление до 3 % или до 1)
+  function receiptAgrees(total, said) { total = +total; said = +said; if (!isFinite(total) || !isFinite(said)) return false; return Math.abs(total - said) <= Math.max(1, 0.03 * Math.max(total, said)); }
+  function receiptIntent(text, def) {
+    const t = String(text || "").trim(); if (!t) return false;
+    const c = parse(t, def) || {}; if (NOT_RECEIPT.test(t) || c.kind === "income") return false;   // ревью 1.1.71
+    if (c.op === "ask" || c.op === "add") return true;
+    if (QUESTION_RX.test(t) && !RECORD_WORDS.test(t)) return false;
+    return RECEIPT_WORDS.test(t);
+  }
+  const api = { receiptIntent, receiptAgrees, parse, parseMore, amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
   if (typeof window !== "undefined") window.DewiarMoney = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

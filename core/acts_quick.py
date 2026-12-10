@@ -942,6 +942,7 @@ class QuickMixin:
                     self.turn = None
                     if wait:
                         self.follow_up_until = time.monotonic() + secs
+                        self._follow_win = (time.monotonic(), self.follow_up_until)   # №1421: и после быстрого ответа
                         if ask_back:
                             self._invited_until = self.follow_up_until + 30
                     self.set_state("listening" if wait else "idle")

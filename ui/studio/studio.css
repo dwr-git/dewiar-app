@@ -4219,6 +4219,9 @@ html.st-light .chr-size button:hover, html.st-light .chr-x:hover { background: r
 .mg-bar { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; max-width: 420px; }
 .mg-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #46d39a, #2fb383); transition: width .4s ease; }
 .mg-c.st-stopped .mg-bar i, .mg-c.st-paused .mg-bar i { background: color-mix(in srgb, var(--ink) 35%, transparent); }
+.mg-c.st-failed .mg-bar i { background: var(--bad, #FF6B8A); }
+.mg-c.st-failed .mg-st { color: var(--bad, #FF6B8A); font-weight: 700; }
+.mg-c.st-partial .mg-bar i { background: linear-gradient(90deg, #46d39a, #f2b84b); }
 .mg-cacts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .mg-err summary { cursor: pointer; font-size: 12.5px; color: var(--bad, #FF6B8A); }
 .mg-err ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); }

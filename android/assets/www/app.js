@@ -3345,9 +3345,15 @@ async function ask(text, opts = {}) {
   const cap = !opts.hidden && captureAt && Date.now() - captureAt < 120000; captureAt = 0;     // сказано после «Записать»
   if (!opts.hidden && !att.length) { const mw = myWordsDo(text); if (mw) { plog("info", `🗝 «${clip(text, 60)}» — мои слова: «${clip(mw, 60)}»`); text = mw; } }   // №1217
   // 1.1.65: фото чека + «запиши в расходы» — чек читает программа (receiptQuick), а не модель с записью без суммы
-  const receiptAsk = !opts.hidden && pics.length && window.DewiarMoney && (window.DewiarMoney.parse(text, CUR) || {}).op === "ask";
-  let fast = opts.hidden || kidsOn() ? null : receiptAsk ? await receiptQuick(text, pics.map(a => a.url))
-    : att.length ? (remindAttQuick(text, att) || (() => { const say = noteQuick(text, att); return say ? { say } : null; })()) : await quick(text);
+  // №1420 (10.12, второй раз): не только «запиши в расходы» — любые слова о трате при фото (сумма, «чек», «магазин»):
+  // «мне 80 коп … магазин 30 руб» уходило модели, та звала запись без суммы, и трата так и не записывалась
+  const receiptAsk = !opts.hidden && pics.length && window.DewiarMoney && window.DewiarMoney.receiptIntent && window.DewiarMoney.receiptIntent(text, CUR);
+  const attQuick = () => remindAttQuick(text, att) || (() => { const say = noteQuick(text, att); return say ? { say } : null; })();
+  // чек не прочитан программой (нет облака, названная сумма не совпала): слова о сумме — по словам; иначе — как вложение
+  // (ревью 1.1.71: quick(text) без вложения терял фото у заметки и напоминания)
+  const moneySaid = () => { const c = window.DewiarMoney.parse(text, CUR) || {}; return c.op === "add" || c.op === "ask"; };
+  let fast = opts.hidden || kidsOn() ? null : receiptAsk ? ((await receiptQuick(text, pics.map(a => a.url))) || (moneySaid() ? await quick(text) : attQuick()))
+    : att.length ? attQuick() : await quick(text);
   if (receiptAsk) lastPics = { urls: pics.map(a => a.url), at: Date.now() };
   if (cap && (!fast || fast.switchTo)) fast = { say: ideaNote(text, att) };       // не напоминание и не заметка по форме — в «Идеи»
   if (cap) captureBack();
@@ -3495,6 +3501,7 @@ async function ask(text, opts = {}) {
       const specs = () => round < maxRounds - 1 ? (lean ? talkLeanSpecs() : toolSpecs()) : null;
       if (round) sink.round();                       // №435: следующий круг не повторяет уже сказанное
       if (moneyDo) sink.holdAll(true);
+      const saidBefore = sink.text().trim().length;   // ревью 1.1.71: сказанное в прошлых кругах не мешает повтору без фото
       try {
         try { r = await round1(specs()); }
         catch (e0) {                                  // недорогая модель не ответила — тот же вопрос основной
@@ -3506,11 +3513,21 @@ async function ask(text, opts = {}) {
         if (lm && Array.isArray(lm.content) && !String(r.text || "").trim() && !r.calls.length) throw new Error("пустой ответ на снимок");
       } catch (e) {
         const last = msgs[msgs.length - 1];
+        const imgs = msgs.some(m => Array.isArray(m.content) && m.content.some(x => x && x.type === "image_url"));
+        if (round && imgs && turnAbort === ctl && !ctl.signal.aborted && sink.text().trim().length <= saidBefore && /\b400\b|upstream|отклон|reject/i.test(String((e && e.message) || e))) {
+          // №1420 (10.12, второй раз): фото чека, модель вызвала действие, второй круг — «upstream returned HTTP 400». Фото уже
+          // рассмотрено в первом круге: дальше разговор без него (текстом, что оно было), а не ошибка на экране
+          plog("warn", "📷 второй круг с фото отклонён (" + clip(String(e.message || e), 60) + ") — фото уже рассмотрено, повторяю без него");
+          msgs.forEach((m, i) => { if (Array.isArray(m.content)) msgs[i] = { role: m.role, content: m.content.filter(x => x && x.type === "text").map(x => x.text).join("\n") + "\n[Фото было в этом сообщении — его уже рассмотрели выше.]" }; });
+          modelOnce = "";
+          r = await round1(specs());
+        } else {
         if (!(last && Array.isArray(last.content)) || turnAbort !== ctl) throw e;
         // модель не принимает картинки — снимок убираем и честно говорим, что нужна модель со зрением
         msgs[msgs.length - 1] = { role: "user", content: "(Снимок сделан, но эта модель не умеет смотреть на картинки. Скажи это пользователю одной фразой и предложи выбрать в «Мозге» модель со зрением.)" };
         modelOnce = "";
         r = await llmStream(msgs, null, (p) => { if (turnAbort === ctl) sink.push(p); }, ctl.signal);
+        }
       }
       // №1401 (09.12, «HTTP 400» после чека): модель со зрением — на весь ход, пока в разговоре хода есть картинка; раньше
       // второй круг (после вызова действия) уходил основной модели без зрения вместе с фото — сервер отвечал 400
@@ -4591,6 +4608,9 @@ async function receiptQuick(text, urls) {
   } catch (e) { plog("warn", "🧾 чек не прочитан: " + e.message); mqWait = Date.now(); return { say: "Не получилось прочитать чек — назовите сумму, и я запишу." }; }
   finally { modelOnce = keep; }
   const rc = M.receiptOf(out, CUR);
+  const said = M.parse(text, CUR) || {};
+  // на фото не чек или итог не тот, что назван («потратил 12, остальное не моё») — по словам человека (ревью 1.1.71)
+  if (said.op === "add" && (!rc || !M.receiptAgrees(rc.amount, said.amount))) return null;
   if (!rc) { mqWait = Date.now(); plog("info", "🧾 итога на фото не видно: " + clip(out, 80)); return { say: "Не вижу на фото итога чека — назовите сумму, и я запишу." }; }
   const res = await runTool("money_add", Object.assign({ kind: "expense", amount: rc.amount, category: rc.category, note: rc.note, date: rc.date },
     rc.currency !== CUR ? { currency: rc.currency } : {}));
@@ -6141,6 +6161,9 @@ async function runTool(name, a) {
       const risky = del || patch.amount != null || patch.currency != null || patch.date != null;
       if (!a.confirmed && risky) return `Спроси пользователя: «${del ? "Удалить" : "Исправить (" + Object.entries(patch).map(([k, v]) => ({ amount: "сумма", currency: "валюта", category: "категория", note: "что", date: "день" })[k] + " → " + v).join(", ") + ")"} ${what}?» Только после «да» вызови money_fix снова с теми же данными и confirmed: true.`;
       if (del) saveMoney(m.filter(x => !ids.includes(String(x.id)))); else { rows.forEach(x => Object.assign(x, patch)); saveMoney(m); }
+      // №1419: удалили или поправили — и у близких в общем бюджете (было: там оставалась прежняя трата)
+      // правка — одно сообщение «spend» (у близких заменяет ту же запись), удаление — «del»: порядок двух сообщений не важен
+      try { rows.forEach(x => { if (del) famDelSpend(String(x.id)); else famUpdSpend(x).catch(e => plog("warn", "семья: " + e.message)); }); } catch (e) { plog("warn", "семья: " + e.message); }
       if (!del) TOOL_SAY = gfix("Исправил: " + rows.map(x => `${moneySayAmt(x.amount, x.currency)} — ${x.note || String(x.category || "").toLowerCase()}`).join("; ") + ".");
       return del ? `Удалено записей: ${rows.length}.` : "Исправлено: " + rows.map(moneyLine).join("; ") + ".";
     }
@@ -9289,7 +9312,9 @@ function appOpen(k) {
 /* «Поделиться»: облако подключено — ссылка с вашим кодом приглашения (refShare: другу подарок, вам — талеры); нет — просто
    ссылка на страницу загрузки */
 async function appShare() {
-  if (S.llm.cloud && S.llm.api_key) return refShare();
+  if (S.llm.cloud && S.llm.api_key) {
+    try { return await refShare(); } catch (e) { plog("info", "«Поделиться»: кода приглашения нет — " + e.message); }   // ревью 1.1.71: тогда — просто ссылка
+  }
   D.share(window.t("apps.share_text", { link: CLOUD_URL.split("?")[0].replace(/[^/]*$/, "download.php") }));
 }
 function openApps() {
@@ -11264,7 +11289,11 @@ const refEmpty = (d) => d.opened > 0 ? `Ссылку открыли ${refPeople(
   : "Нажмите «Пригласить» — ссылка с вашим кодом уйдёт в любой мессенджер. Друг, который поставит Dewiar по ней, появится здесь сам; каждый засчитанный — новая звезда.";
 const refShareText = (d) => `Попробуй Dewiar — помощницу Лиру для телефона и компьютера: слышит по имени, отвечает голосом, помнит и напоминает. ${d.link}\nКод приглашения: ${d.code}`;
 async function refShare() {
-  const d = refInfo || await cloudGet(cloudBase(), S.llm.api_key, "/ref"); refInfo = d;
+  let d = refInfo && refInfo.link && refInfo.code ? refInfo : await cloudGet(cloudBase(), S.llm.api_key, "/ref");
+  // №1418 (10.12): сайт ответил без ссылки и кода (вход не прошёл, связь) — в мессенджер уходило «undefined Код приглашения:
+  // undefined». Нет кода — не делимся, а говорим, что сделать
+  if (!d || !d.link || !d.code) { refInfo = null; throw new Error("Не получилось получить ваш код приглашения — проверьте вход в аккаунт Dewiar и связь, потом нажмите ещё раз."); }
+  refInfo = d;
   D.share(refShareText(d));
 }
 async function refUse(code) {
@@ -13655,8 +13684,15 @@ async function famLeave(pid) {
 function famShareSpend(x) {                                // новая трата на телефоне (money_add) — семье
   if (x.kind !== "expense" || famLoad().share === false) return;
   const e = { id: x.id, who: "", name: famMe(), amount: +x.amount, cur: x.currency || "", cat: x.category || "", note: x.note || "", said: String(x.said || "").slice(0, 120), date: x.date, ts: Date.now() };
-  FAM.ledger.push(e); famSave();
+  FAM.ledger = FAM.ledger.filter(y => !(y.id === e.id && !y.who)).concat([e]); famSave();   // правка — та же запись (ревью 1.1.71)
   const pids = famJoined(); if (pids.length) { const s = Object.assign({}, e); delete s.who; famSend(pids, { op: "spend", e: s }); }
+}
+// правка траты (money_fix): у близких — «удалить», дождаться, потом та же трата заново (старые версии принимают только так;
+// новые и одно «spend» примут заменой). Делиться выключено или стала доходом — только убрать прежнюю (ревью 1.1.71)
+async function famUpdSpend(x) {
+  const had = famLoad().ledger.some(y => y.id === x.id && !y.who);
+  if (had) { FAM.ledger = FAM.ledger.filter(y => !(y.id === x.id && !y.who)); famSave(); if (famJoined().length) await famSend(famJoined(), { op: "del", id: x.id }); }
+  famShareSpend(x);
 }
 function famDelSpend(id) {
   const n = famLoad().ledger.length;
@@ -13716,7 +13752,9 @@ function famIn(peer, name, body, out) {                    // входящее �
   } else if (!(m && m.st === "joined") && !out) return;         // не из семьи — не принимаем
   else if (k === "spend") {
     const e = op.e || {}, who = out ? "" : peer;
-    if (e.id && !F.ledger.some(x => x.id === e.id && (x.who || "") === who)) F.ledger.push(Object.assign({}, e, { who, name: e.name || name }));
+    // та же трата пришла снова — это правка: заменить, а не отбросить (ревью 1.1.71: правка шла «удалить + новая» двумя
+    // сообщениями, и при обратном порядке трата пропадала у близких)
+    if (e.id) F.ledger = F.ledger.filter(x => !(x.id === e.id && (x.who || "") === who)).concat([Object.assign({}, e, { who, name: e.name || name })]);
   } else if (k === "del") F.ledger = F.ledger.filter(x => !(x.id === op.id && (x.who || "") === (out ? "" : peer)));
   else if (k === "bill") famMergeBill(op.b);
   else if (k === "limit") famMergeLimit(op.l);
@@ -13724,7 +13762,12 @@ function famIn(peer, name, body, out) {                    // входящее �
 }
 function famPublic() {
   const F = famLoad(), month = famToday().slice(0, 7), today = famToday(), me = famMe();
-  const led = F.ledger.filter(x => String(x.date || "").slice(0, 7) === month), by = {};
+  // №1419 (10.12): «Общий бюджет» (свои — по копиям в ленте семьи) и «Мой день» → «Деньги» показывали за декабрь разные
+  // суммы (663,90 и 824,25): траты до семьи, правки и удаления, записи с компьютера в ленту не попадали. Свои — как на
+  // компьютере (family.entries): прямо из «Денег», в основной валюте; близких — присланные
+  const mine = money().filter(x => x && x.kind === "expense" && String(x.date || "").slice(0, 7) === month && String(x.currency || CUR).toUpperCase() === String(CUR).toUpperCase())
+    .map(x => ({ id: x.id, who: "", name: me, amount: +x.amount || 0, cur: x.currency || CUR, cat: x.category || "", note: x.note || "", said: String(x.said || "").slice(0, 120), date: x.date, ts: (+x.created || 0) * 1000 || Date.parse(x.date) || 0 }));
+  const led = mine.concat(F.ledger.filter(x => x.who && String(x.date || "").slice(0, 7) === month)), by = {};
   const nameOf = (pid) => !pid ? "Я" : (F.members[pid] || {}).name || "";
   led.forEach(x => { const k = x.who || ""; (by[k] = by[k] || { pid: k, name: nameOf(k) || x.name, sum: 0 }).sum = Math.round((by[k].sum + (+x.amount || 0)) * 100) / 100; });
   ["", ...famJoined()].forEach(pid => by[pid] = by[pid] || { pid, name: nameOf(pid), sum: 0 });
