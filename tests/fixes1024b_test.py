@@ -31,7 +31,7 @@ ok(not bare_done("Напомнишь завтра позвонить маме?",
 ok(not bare_done("поставь будильник на 7?", "Готово, будильник на 7:00.", ["alarm_set"]), "ответ со смыслом — без подсказки")
 ok(not bare_done(ask, "Смогу: в файле три листа с заказами, программа на Python их сведёт.", ["read_file"]), "ответ по существу — без подсказки")
 src = srctext.text(ROOT, "core/engine_answer.py")
-ok("bare_done(text, step_text, called)" in src and re.search(r"from quality import [^\n]*bare_done", src), "проверка — в цепочке ответа и импортирована")
+ok("bare_done(text, step_text, called_n)" in src and re.search(r"from quality import [^\n]*bare_done", src), "проверка — в цепочке ответа и импортирована")
 
 # --- №237: текст про аккаунт ---
 st = (ROOT / "ui/settings.html").read_text(encoding="utf-8")

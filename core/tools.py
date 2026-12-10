@@ -212,6 +212,36 @@ TOOLS = {
                 "when": {"type": "string"}, "find": {"type": "string"}, "new_text": {"type": "string"},
                 "items": {"type": "array", "items": {"type": "string"}}, "undo": {"type": "boolean"}, "only_new": {"type": "boolean"}}, ["op"]),
              "safe", t_dela, "Дела"),
+    # «Музыка» одним действием (шаг 4 плана, 1.2.0) — вид для модели: исполняют узкие (domains.lower в ходе); в общий список
+    # не идёт — его ставит llm.big_all вместо узких
+    "music": ("Музыка и звук — одним действием. op: radio — включить радио прямо здесь, в Dewiar (query — станция, жанр или "
+              "настроение, пусто — на свой вкус; url — ссылка на поток, если её дали); song — песня или исполнитель в YouTube "
+              "Music (query); video — ролик на YouTube (query); yandex — поиск в Яндекс Музыке (query); play, pause, next, "
+              "previous — кнопки плеера, который уже открыт; stop — выключить радио Dewiar; volume — громкость (percent 0–150, "
+              "или change +/-, или mute true/false). «Выключи радио», «хватит» — stop, а не radio; «включи радио» — radio: не "
+              "открывай сайты и приложения. Не говори «включила» или «выключила», ничего не сделав.",
+              S({"op": {"type": "string", "enum": ["radio", "song", "video", "yandex", "play", "pause", "next", "previous", "stop",
+                                                   "volume"]},
+                 "query": {"type": "string"}, "url": {"type": "string"}, "percent": {"type": "integer"},
+                 "change": {"type": "integer"}, "mute": {"type": "boolean"}}, ["op"]),
+              "safe", lambda a, ctx: __import__("domains").music_bad_op(a), "Музыка"),
+    # «Почта» одним действием (шаг 4) — вид для модели: исполняют узкие (domains.LOWER), отправка — с их подтверждением
+    "mail": ("Почта пользователя — одним действием. op: list — последние письма (кто, тема, начало; unread_only — только "
+             "непрочитанные, query — слово для поиска, box — один ящик, если назвали); read — одно письмо целиком (uid — номер из "
+             "list); send — отправить письмо (to — адреса через запятую, пусто — самому пользователю; subject; body — письмо "
+             "целиком, вежливо, по-русски; attachments — пути файлов из папки ассистента; ответ на письмо — reply_to: номер из "
+             "list или от кого оно, тогда кому, «Re:» и цитату подставлю сама); delete, spam — письмо в «Корзину» или «Спам», "
+             "forward — переслать (uid — номер или от кого; to; note — пара слов сверху); table — таблица Excel по письмам "
+             "(days, box, limit, title). Адрес по имени — из памяти о пользователе, нет его — спроси одной фразой. Номера письма "
+             "нет — сначала list. Не пиши «читаю» — сразу list.",
+             S({"op": {"type": "string", "enum": ["list", "read", "send", "delete", "spam", "forward", "table"]},
+                "uid": {"type": "string"}, "query": {"type": "string"}, "unread_only": {"type": "boolean"}, "limit": {"type": "integer"},
+                "box": {"type": "string"}, "to": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"},
+                "reply_to": {"type": "string"}, "attachments": {"type": "array", "items": {"type": "string"}},
+                "from": {"type": "string"}, "note": {"type": "string"}, "days": {"type": "integer"}, "title": {"type": "string"}},
+               ["op"]),
+             "safe", lambda a, ctx: "Ошибка: op — что сделать: list, read, send, delete, spam, forward, table. Ничего не сделано.",
+             "Почта"),
     "photo": ("Нарисовать картинку или переделать фото генератором Dewiar (готовое — сразу на экране и в «Рисунках»). op: make — "
               "новая картинка: prompt — подробно ПО-АНГЛИЙСКИ (что, обстановка, свет, стиль, ракурс; без надписей), aspect — "
               "«1:1», «16:9», «9:16», «4:3», «3:4», count — 1–4. edit — переделать приложенные фото: files — пути из «Вложения» "
@@ -839,7 +869,7 @@ class Toolbox:
         (modules.groups) — когда вопрос про них, их предлагали или ими пользовались последние 6 часов (SLIM_RECENT) или модель попросила (keep, more_tools);
         отложенные — списком в описании more_tools. text None — весь набор (большие задачи, проверки, справка)."""
         out = [{"name": n, "description": d, "parameters": p} for n, (d, p, *_rest) in TOOLS.items()
-               if n not in ("more_tools", "dela", "money", "notes") and self.policy(n)[0]]
+               if n not in ("more_tools", "dela", "money", "notes", "music", "mail") and self.policy(n)[0]]
         kids = self.hooks.get("kids")
         kid_on = kids is not None and kids.on()
         # детский режим: набор и так маленький (KIDS_TOOLS) — целиком, без групп и more_tools (kids1027, 19.11)
@@ -987,6 +1017,8 @@ class Toolbox:
         en = ((self.s.get("tools") or {}).get("enabled") or {}) if getattr(self, "s", None) is not None else {}
         out = []
         for n, v in TOOLS.items():
+            if n in ("music", "mail"):                     # вид для модели (шаг 4): включают и выключают узкие («Музыка», «Почта»)
+                continue
             on, conf = self.policy(n)
             want = en.get(n, n not in DEFAULT_OFF)
             # почему выключено: user — сами в студии; service — служба не подключена или замок/стоп-кран
@@ -1195,6 +1227,10 @@ class Toolbox:
             return f"Отправить письмо «{args.get('subject', '')}» → {to}" + (f" с вложениями ({len(att)})" if att else "") + "?"
         return f"Выполнить действие «{self.title(name)}»?"
 
+    def ctx(self):
+        """То, что получают обработчики инструментов (настройки, напоминания, навыки, крючки) — и domains.after."""
+        return {"settings": self.s, "reminders": self.reminders, "skills": self.skills, **self.hooks}
+
     def run(self, name, args):
         """Выполнить инструмент -> текст или {"text", "image"}. Ошибки (ToolError и др.) ловит вызывающий."""
         if not self.policy(name)[0]:
@@ -1221,7 +1257,7 @@ class Toolbox:
             return mcp_outside_hint(r, self.mcp.server_of(name)) if isinstance(r, str) else r
         # _truncated — служебная пометка llm.py об оборванном ответе, обработчикам не нужна
         args = {k: v for k, v in coerce_args(TOOLS[name][1], args).items() if not k.startswith("_trunc")}
-        call = lambda: TOOLS[name][3](args or {}, {"settings": self.s, "reminders": self.reminders, "skills": self.skills, **self.hooks})  # noqa: E731
+        call = lambda: TOOLS[name][3](args or {}, self.ctx())  # noqa: E731
         g = modules.pack_of(name)
         if g is not None:                               # пользовались — группа остаётся у модели ещё 6 часов (specs)
             self.__dict__.setdefault("_used", {})[g["id"]] = time.time()

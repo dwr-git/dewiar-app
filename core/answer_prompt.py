@@ -421,6 +421,8 @@ class PromptMixin:
         names = getattr(self, "_rule_names", None)
         if keys is None or names is None or not PromptMixin._llm_switch(self, "rules_with_tools"):
             return True
+        if self.s.get("llm", "big_all") is True:       # шаг 4: правила узких нужны и крупному, что их заменил
+            names = __import__("domains").narrow_of_big(names)
         return any(k in names for k in keys)
 
     def _tool_rules(self):
@@ -453,7 +455,10 @@ class PromptMixin:
                  # OS_NAME на Windows — «Windows 10»/«Windows 11», поэтому систему узнаём по os.name, не по строке
                  + (" Нужны права администратора — пиши sudo как обычно: Dewiar сам покажет окно для пароля. Никогда "
                     "не проси пароль в разговоре и не вставляй его в команды (echo … | sudo -S)." if os.name != "nt" else ""))
-        return out
+        # шаг 4 плана: в ходе крупные «Дела», «Музыка»… — в правилах их имена, а не узких, которых у модели нет
+        if self.s.get("llm", "big_all") is not True:
+            return out
+        return __import__("domains").as_big(out, getattr(self, "_rule_names", None))
 
     def _slim_prompt(self, with_tools=True):
         """Харнесс, шаг 2 (15.11): облегчённая подсказка — вместе с облегчённым набором действий (tools.slim, по умолчанию

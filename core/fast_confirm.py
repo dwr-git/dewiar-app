@@ -117,6 +117,10 @@ def confirm(ask, calls, results, said="", turnlog=False):
     out = []
     for c, r in zip(calls, results):
         n = c.get("name")
+        if c.get("_as") == "dela":                    # шаг 4: «Дела» исполнили узким — «что впереди» вслух не говорим
+            r = DELA_TAIL.sub("", str(r or ""))
+        if c.get("_as") == "money":                   # и итог месяца после записи
+            r = MONEY_TAIL.sub("", str(r or ""))
         if n == "dela":                               # «Дела» (CORE2, шаг 3): то же, что узкие, плюс «что впереди» — его не говорим
             n = DELA_AS.get(str((c.get("args") or c.get("arguments") or {}).get("op") or ""), "")
             r = DELA_TAIL.sub("", str(r or ""))

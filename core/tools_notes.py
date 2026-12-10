@@ -515,13 +515,11 @@ NOTES_OPS = ("new", "add", "find")
 
 
 def t_notes(a, ctx):
-    op = str(a.get("op") or "").strip().lower()
-    if op not in NOTES_OPS:
+    """«Заметки» без хода (эксперт без llm.big_all): та же таблица op -> узкое, что в ходе (domains.LOWER)."""
+    import domains
+    out = domains.run_big("notes", a or {}, ctx)
+    if out is None:
         from tools_base import ToolError
         raise ToolError("op — что сделать: new (новая заметка: title, text), add (дописать в существующую: note — название или "
                         "путь, text, where end|top), find (найти: query)")
-    if op == "find":
-        return t_find_notes({"query": a.get("query") or a.get("text") or a.get("title") or ""}, ctx)
-    if op == "add":
-        return t_update_note({"note": a.get("note") or a.get("title") or "", "text": a.get("text", ""), "where": a.get("where")}, ctx)
-    return t_save_note({"title": a.get("title", ""), "text": a.get("text", ""), "folder": a.get("folder", "")}, ctx)
+    return out

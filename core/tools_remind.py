@@ -783,24 +783,10 @@ def dela_state(ctx, n=3):
 
 
 def t_dela(a, ctx):
-    op = str(a.get("op") or "").strip().lower()
-    if op not in DELA_OPS:
+    """«Дела» без хода (эксперт без llm.big_all): та же таблица op -> узкое, что в ходе (domains.LOWER), и состояние после."""
+    import domains
+    out = domains.run_big("dela", a or {}, ctx)
+    if out is None:
         raise ToolError("op — что сделать: add (поставить), move (перенести или изменить), cancel (отменить), done (отметить "
                         "сделанным), list (показать)")
-    if op == "list":
-        when = str(a.get("when") or "").lower()
-        if re.search(r"сделал|сделано|итог|достижен", when):
-            return t_done_report({"days": 7 if "недел" in when else 1}, ctx)
-        return t_list_reminders({}, ctx)
-    if op == "done":
-        return t_mark_done({"items": a.get("items") or a.get("text"), "undo": a.get("undo")}, ctx)
-    if op == "add":
-        out = t_reminder({k: a[k] for k in ("text", "when", "in_minutes", "at", "repeat", "_guessed") if a.get(k) is not None}, ctx)
-    elif op == "move":
-        out = t_change_reminder({"id": a.get("find") or a.get("id"), "text": a.get("find") or a.get("text"), "when": a.get("when"),
-                                 "new_text": a.get("new_text"), "only_new": a.get("only_new")}, ctx)
-    else:
-        out = t_cancel_reminder({"id": a.get("find") or a.get("id") or a.get("text")}, ctx)
-    if out.startswith(("Не нашёл", "Подходит несколько", "Что изменить")):
-        return out.replace("посмотри list_reminders и возьми id", "посмотри dela(op=list) и возьми id в find")
-    return out + " " + dela_state(ctx)
+    return out

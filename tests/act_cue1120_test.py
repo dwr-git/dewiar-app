@@ -57,7 +57,7 @@ ok(all(v.split()[0].rstrip("…").endswith(("ю", "у")) for v in act_cue.ACT_CU
 src = (ROOT / "core/engine_remote.py").read_text(encoding="utf-8")
 ok("text in CUE_TEXTS" in src and "_cue_audio" in src, "синтез фраз-подсказок запоминается (второй раз — мгновенно)")
 src = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok(src.index("self._act_cue_arm(turn, c.get(\"name\"), sentences)") < src.index("r_ = self._use_tool(turn, c, sentences)"),
+ok(src.index("self._act_cue_arm(turn, c_run.get(\"name\"), sentences)") < src.index("r_ = self._use_tool(turn, c_run, sentences)"),
    "таймер ставится до действия")
 from engine_remote import RemoteMixin  # noqa: E402
 

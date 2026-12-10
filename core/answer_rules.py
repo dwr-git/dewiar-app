@@ -282,8 +282,11 @@ def hist_calls(done):
         name = str((c or {}).get("name") or "")
         if not name or name in HIST_SKIP:
             continue
+        # шаг 4: исполнило узкое, а модель звала крупное — в истории её вызов («music» op=radio), не невидимое ей play_radio
+        src = c.get("as") if isinstance(c.get("as"), dict) and c["as"].get("name") else c
+        name = str(src.get("name"))
         args = {}
-        for k, v in dict(c.get("args") or {}).items():
+        for k, v in dict(src.get("args") or {}).items():
             if isinstance(v, str):
                 v = redact(v)
                 v = v[:HIST_ARG] + "…" if len(v) > HIST_ARG else v
@@ -631,7 +634,7 @@ IDEA_RULE = ("\n\nЧего-то не умеешь и инструмента дл
 CORE_TOOLS = {"web_search", "weather", "open_url", "open_app", "play_music", "play_radio", "media_control", "set_volume",
               "set_reminder", "list_reminders", "cancel_reminder", "change_reminder", "calc", "world_time", "mark_done", "save_note", "update_note", "find_notes",
               "remember", "money_add", "money_report", "calendar_list", "smart_home", "read_emails", "send_email", "mail_table",
-              "search_documents"}
+              "search_documents", "dela", "notes", "money", "music", "mail"}   # шаг 4: крупные — тоже главные (окно своей модели)
 
 
 

@@ -138,7 +138,7 @@ ok(Q.hold_sentence("Ладно", "Запиши потраченную 2.000 ру
 ok(Q.hold_sentence("Что по плану?", "Что по плану?", "В 13:17 презентация.", set(), NM, agenda=AG)
    and not Q.hold_sentence("Что по плану?", "Что по плану?", "В 10:00 встреча с Ирой.", set(), NM, agenda=AG), "планы: только дело не из планов")
 src_a = srctext.text(ROOT, "core/engine_answer.py")
-ok("strict[0] = gate[0] and _hold_step(ask0, called, names0)" in src_a and "_hold_s(ask0, text, s_, called" in src_a
+ok("strict[0] = gate[0] and _hold_step(ask0, called_n, names0)" in src_a and "_hold_s(ask0, text, s_, called_n" in src_a
    and "_PL)" not in src_a and "_app\n" not in src_a, "ядро: строгий режим — по hold_step/hold_sentence на каждом шаге, а не весь ход")
 
 import money as M  # noqa: E402

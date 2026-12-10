@@ -185,6 +185,204 @@ def with_dela(sub, dela_spec):
     return [dela_spec] + [x for x in sub if spec_name(x) not in DELA_REPLACES]
 
 
+MAIL_REPLACES = frozenset({"read_emails", "read_email", "send_email", "manage_email", "mail_table"})
+
+
+def with_mail(sub, mail_spec):
+    """«Почта» (шаг 4 плана) вместо списка писем, письма целиком, отправки, удаления, спама, пересылки и таблицы.
+    Рассылка (mailing) — своё действие: каждому своё письмо и пределы в день."""
+    return [mail_spec] + [x for x in sub if spec_name(x) not in MAIL_REPLACES and spec_name(x) != "mail"]
+
+
+MUSIC_REPLACES = frozenset({"play_music", "play_radio", "play_youtube", "yandex_music", "media_control", "set_volume"})
+
+
+def with_music(sub, music_spec):
+    """«Музыка» (шаг 4 плана) вместо радио, песни, YouTube, Яндекс Музыки, кнопок плеера и громкости."""
+    return [music_spec] + [x for x in sub if spec_name(x) not in MUSIC_REPLACES and spec_name(x) != "music"]
+
+
+# Крупное действие — вид для модели, исполнение — узкое (CORE2, шаг 4, решение 10.12): op -> (узкое имя, аргументы).
+# Охраны _use_tool (время «через 20 минут», «перенеси» — перенос, «не просили записывать», вложения), журнал хода,
+# быстрые подтверждения, факты в истории, события окнам — по узким именам, как всегда. Одна таблица и для t_dela / t_notes /
+# t_money (эксперт без llm.big_all) — второй реализации нет
+def _keep(a, *keys):
+    return {k: a[k] for k in keys if a.get(k) not in (None, "")}
+
+
+def _schema(name, a):
+    """Аргументы крупного -> только те, что знает узкое (ревью: чужой ключ «text» уходил в недостающий kind — «вид: кофе»);
+    запись траты без kind — расход, как было у t_money."""
+    import tools
+    props = ((tools.TOOLS.get(name) or ("", {}))[1] or {}).get("properties") or {}
+    out = {k: v for k, v in a.items() if k in props and v not in (None, "")}
+    if name == "money_add" and not out.get("kind"):
+        out["kind"] = "expense"
+    if name == "money_add" and not out.get("note") and a.get("text"):
+        out["note"] = a["text"]                     # «что именно» модель назвала text — не теряем
+    return out
+
+
+def _dela_list(a):
+    when = str(a.get("when") or "").lower()
+    if re.search(r"сделал|сделано|итог|достижен", when):
+        return "done_report", {"days": 7 if "недел" in when else 1}
+    return "list_reminders", {}
+
+
+LOWER = {
+    "dela": {"add": lambda a: ("set_reminder", _keep(a, "text", "when", "in_minutes", "at", "repeat", "_guessed")),
+             "move": lambda a: ("change_reminder", {"id": a.get("find") or a.get("id"), "text": a.get("find") or a.get("text"),
+                                                    **_keep(a, "when", "new_text", "only_new")}),
+             "cancel": lambda a: ("cancel_reminder", {"id": a.get("find") or a.get("id") or a.get("text")}),
+             "done": lambda a: ("mark_done", {"items": a.get("items") or a.get("text"), **_keep(a, "undo")}),
+             "list": _dela_list},
+    "notes": {"find": lambda a: ("find_notes", {"query": a.get("query") or a.get("text") or a.get("title") or ""}),
+              "add": lambda a: ("update_note", {"note": a.get("note") or a.get("title") or "", "text": a.get("text", ""),
+                                                **_keep(a, "where")}),
+              "new": lambda a: ("save_note", {"title": a.get("title", ""), "text": a.get("text", ""), "folder": a.get("folder", "")})},
+    "money": {op: (lambda n: lambda a: (n, _schema(n, a)))(n)
+              for op, n in (("add", "money_add"), ("find", "money_find"), ("report", "money_report"))},
+    "music": {"radio": lambda a: ("play_radio", _keep(a, "query", "url")),
+              "song": lambda a: ("play_music", {"query": a.get("query") or a.get("url") or ""}),
+              "video": lambda a: ("play_youtube", {"query": a.get("query") or a.get("url") or ""}),
+              "yandex": lambda a: ("yandex_music", {"query": a.get("query") or a.get("url") or ""}),
+              **{b: (lambda b: lambda a: ("media_control", {"action": b}))(b)
+                 for b in ("play", "pause", "next", "previous", "stop")},
+              "volume": lambda a: ("set_volume", _keep(a, "percent", "change", "mute"))},
+}
+LOWER["mail"] = {"list": lambda a: ("read_emails", _schema("read_emails", a)), "read": lambda a: ("read_email", _schema("read_email", a)),
+                 "send": lambda a: ("send_email", _schema("send_email", a)),
+                 **{x: (lambda x: lambda a: ("manage_email", dict(_schema("manage_email", a), action=x)))(x)
+                    for x in ("delete", "spam", "forward")},
+                 "table": lambda a: ("mail_table", _schema("mail_table", a))}
+BIG_NAMES = frozenset(LOWER)
+
+
+def lower(call):
+    """Вызов модели -> вызов, который исполняется: крупное с известным op — узкое (копия с полем _as — как звала модель,
+    _op — что просили); остальное — тот же объект."""
+    n = str(call.get("name") or "")
+    a = call.get("args")
+    if n not in LOWER or not isinstance(a, dict):
+        return call
+    op = str(a.get("op") or "").strip().lower()
+    if op == "prev":
+        op = "previous"
+    if op not in LOWER[n]:
+        return call
+    name, args = LOWER[n][op](a)
+    if a.get("_truncated"):
+        args["_truncated"] = True                  # охрана «аргументы оборвались» — и для крупного
+    return dict(call, name=name, args=args, _as=n, _op=op)
+
+
+# узкое -> как его назвать модели, у которой вместо него крупное (правила действий, подсказки проверок)
+AS_BIG = {"set_reminder": "dela (op add)", "list_reminders": "dela (op list)", "change_reminder": "dela (op move)",
+          "cancel_reminder": "dela (op cancel)", "mark_done": "dela (op done)", "done_report": "dela (op list, when «что сделано»)",
+          "save_note": "notes (op new)", "update_note": "notes (op add)", "find_notes": "notes (op find)",
+          "money_add": "money (op add)", "money_find": "money (op find)", "money_report": "money (op report)",
+          "play_radio": "music (op radio)", "play_music": "music (op song)", "play_youtube": "music (op video)",
+          "yandex_music": "music (op yandex)", "media_control": "music (op play, pause, next, previous, stop)",
+          "set_volume": "music (op volume)", "read_emails": "mail (op list)", "read_email": "mail (op read)",
+          "send_email": "mail (op send)", "manage_email": "mail (op delete, spam, forward)", "mail_table": "mail (op table)"}
+_NARROW_BIG = {n: b for b, reps in (("dela", DELA_REPLACES), ("notes", NOTES_REPLACES), ("money", MONEY_REPLACES),
+                                     ("music", MUSIC_REPLACES), ("mail", MAIL_REPLACES)) for n in reps}
+
+
+def narrow_of_big(names):
+    """Имена действий хода -> они же и узкие, которые заменены крупными (правила к узким нужны и крупному)."""
+    names = set(names or ())
+    return names | {n for n, b in _NARROW_BIG.items() if b in names}
+
+
+def as_big(text, names):
+    """Текст правил или подсказки проверки: узкие имена, вместо которых в ходе крупные, — именами крупных с op."""
+    names = set(names or ())
+    if not text or not names & BIG_NAMES:
+        return text
+    big = {n: AS_BIG[n] for n, b in _NARROW_BIG.items() if b in names and n in AS_BIG and n not in names}
+    if not big:
+        return text
+    return re.sub(r"(?<![\w])(" + "|".join(sorted(map(re.escape, big), key=len, reverse=True)) + r")(?![\w])",
+                  lambda m: big[m.group(1)], text)
+
+
+_DELA_MISS = ("Не нашёл", "Подходит несколько", "Что изменить")
+
+
+def after(run, out, ctx):
+    """Итог узкого -> итог крупного: состояние мира после (дела впереди, деньги за месяц), подсказки — в словах крупного."""
+    big, op = run.get("_as"), run.get("_op")
+    if not big or not isinstance(out, str):
+        return out
+    if big == "dela":
+        if out.startswith(_DELA_MISS):
+            return out.replace("посмотри list_reminders и возьми id", "посмотри dela(op=list) и возьми id в find")
+        if op in ("add", "move", "cancel") and not out.startswith(("Ошибка", "Инструмент", "Не ")) and "на паузе" not in out[:160]:
+            from tools_remind import dela_state
+            return out + " " + dela_state(ctx)
+    if big == "money" and op == "add" and out.startswith("Записано"):
+        from tools_money import money_state
+        st = money_state(ctx)
+        return out + (" " + st if st else "")
+    return out
+
+
+def run_big(name, a, ctx):
+    """Крупное без хода (эксперт, проверки): узкое по таблице напрямую + состояние после. Неизвестный op — None."""
+    import tools
+    lc = lower({"name": name, "args": a})
+    if lc.get("_as") != name:
+        return None
+    out = tools.TOOLS[lc["name"]][3]({k: v for k, v in lc["args"].items() if not k.startswith("_trunc")}, ctx)
+    return after(lc, out, ctx)
+
+
+def music_bad_op(a):
+    """«Музыка» с неизвестным op дошла до исполнения — честная подсказка модели (известные op опускаются в узкие)."""
+    return ("Ошибка: op — что сделать: radio (радио здесь), song (песня), video (YouTube), yandex (Яндекс Музыка), play, pause, "
+            "next, previous (кнопки плеера), stop (выключить радио), volume (громкость). Ничего не включено.")
+
+
+# План «Стабильно», шаг 4 (1.2.0): крупные действия — в каждом ходе, а не только у эксперта. Слова угадывают направление
+# в 25 % ходов (пакет 10.12), остальные 75 % видели россыпь узких (в среднем 48 действий). Переключатель llm.big_all
+# (стенд: llm.big_all=true — «после»); каждое крупное — ещё и под своим (dela / notes1 / money1)
+BIG = (("dela", "dela", DELA_REPLACES, with_dela), ("notes1", "notes", NOTES_REPLACES, with_notes),
+       ("money1", "money", MONEY_REPLACES, with_money), ("music1", "music", MUSIC_REPLACES, with_music),
+       ("mail1", "mail", MAIL_REPLACES, with_mail))
+
+
+# крупное действие с op — то же, что узкое: проверки хода («поставила напоминание без set_reminder», «записала трату без
+# money_add») смотрят на имена узких; без этого у своей модели (старый каскад проверок) вызов «Дела» считался «не вызвала»
+def call_names(calls):
+    """Имена вызовов хода -> множество: само имя и, для крупного с op, имя того узкого, что сделано."""
+    out = set()
+    for c in calls or ():
+        n = str(c.get("name") or "")
+        out.add(n)
+        lc = lower(c)
+        if lc is not c:
+            out.add(lc["name"])
+    return out
+
+
+def big_swap(specs, get, kids=False):
+    """Действия хода -> те же, но узкие «Дел», «Заметок», «Денег», «Музыки» заменены крупными (если llm.big_all и их
+    переключатели включены, а узкие в ходе есть). get(section, key) — настройки. Узких нет (беседа, другое направление) —
+    как было. kids — детский режим или дело по расписанию: как было (набор ребёнка узкий и проверенный — крупное умеет
+    больше: YouTube, перенос, правка; поручения дел по расписанию и их «молчи, если нового нет» знают узкие имена)."""
+    if not specs or kids or get("llm", "big_all") is not True:
+        return specs
+    import tools
+    have = {spec_name(x) for x in specs}
+    for key, big, replaces, swap in BIG:
+        if get("llm", key) is True and have & replaces and big in tools.TOOLS:
+            d, p = tools.TOOLS[big][:2]
+            specs = swap(specs, {"name": big, "description": d, "parameters": p})
+    return specs
+
+
 def narrow(specs, dom):
     """Действия хода — только направления dom (и more_tools — выход ко всем). -> список или None, если своих нет."""
     sub = [x for x in specs or () if of_tool(spec_name(x)) == dom or spec_name(x) == "more_tools"]

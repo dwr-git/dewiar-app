@@ -41,9 +41,24 @@ def img_edit_ask(text):
     return bool(IMG_EDIT_RX.search(t)) and not IMG_NOT_EDIT_RX.search(t)
 
 
+
+def _dom_lower(call, get):
+    """Вызов модели -> что исполнить (domains.lower): «Музыка», «Почта» — всегда (их дают только при llm.big_all); «Дела»,
+    «Заметки», «Деньги» — при llm.big_all, иначе их обработчики сами (эксперт — как было)."""
+    import domains
+    if call.get("name") not in ("music", "mail") and get("llm", "big_all") is not True:
+        return call
+    return domains.lower(call)
+
+
 class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin):
     # ---------- ответ ----------
     CODER_RX = re.compile(r"coder|codellama|codegemma|starcoder|codestral|devstral|sqlcoder|code-?llama|wizardcoder", re.I)
+
+    def _kids_on(self):
+        """Детский режим включён (kids.py) — набор действий узкий и проверенный, крупные не ставим."""
+        k = getattr(self, "kids", None)
+        return bool(k is not None and k.on())
 
     def ask(self, text, images=None, quiet=False, via=None, raw=False, shown=None, report=None):
         """Вопрос → ответ (_ask) под «Рентгеном» (core/xray.py): путь хода, подсказка, действия, проверки — по ходу целиком.
@@ -615,6 +630,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     specs, turn.expert = sub_, ex_
                 if ex_:                                    # настоящее состояние направления — к вопросу (видеть, а не догадываться);
                     turn.expert_state = _dom.state_line(self, ex_)   # и без своих действий: «почта не подключена» — это и есть ответ
+            if specs and not getattr(turn, "raw", False):
+                # шаг 4 плана (1.2.0, llm.big_all): крупные «Дела», «Заметки», «Деньги», «Музыка» — в каждом ходе, вместо узких
+                # (у эксперта первые три уже заменены своими переключателями — повторная замена ничего не меняет)
+                import domains as _dom
+                specs = _dom.big_swap(specs, self.s.get, kids=self._kids_on() or getattr(turn, "via_job", False) or getattr(turn, "raw", False))
             if specs and not turn.expert_state and not getattr(turn, "via_job", False) and not getattr(turn, "raw", False):
                 # «что я умею здесь» — по настоящим настройкам (стенд 08.12: «Ты с почтой работаешь?» — «Да, с почтой работаю»
                 # без подключённой почты; «прочитай мой навык» — а его нет): о почте и своих навыках — правда к вопросу. Слова —
@@ -846,6 +866,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 self.lat.mark("req", t_start)
             from quality import DELIVERABLE, FAKE_NUDGE, REFUSAL_NUDGE, REMIND_NOT_SET, WATCH_ASK_RX, WATCH_NUDGE, action_claim, call_claim, mail_claim, mail_fresh_missing, CAN_ASK_RX, found_pics_claim, fake_call, bare_done, diagram_missing, reminder_missing, remind_claim, saved_claim, note_claim, money_claim, looks_like_promise, looks_like_refusal, number_mismatch, promise_nudge, task_claim
             called, nudged = set(), 0                    # какие действия уже были; сколько раз просили «сделай, а не обещай»
+            called_n = set()                             # они же с узкими именами крупных («Дела» add → set_reminder; шаг 4 плана)
             deliver = bool(DELIVERABLE.search(text)) and any(x.get("name") == "start_task" for x in specs or [])
             # отговорку «нет доступа к интернету» на шаге 0 (когда есть поиск) просим переделать (ниже) — значит, первую
             # фразу с отговоркой и всё после неё в озвучку не отдаём, пока шаг не кончится: иначе отказ прозвучит, а потом
@@ -859,13 +880,15 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             # После вызова нужного инструмента фразы идут сразу; стихи и вопросы о приложении не придерживаются — проверка после.
             from quality import COUNCIL_ASK as _CA, hold_sentence as _hold_s, hold_step as _hold_step, failed_claim as _failed_c, habit_said as _habit_s
             names0 = {x.get("name") for x in specs or []}
+            if self.s.get("llm", "big_all") is True:     # шаг 4: и узкие за крупными — их исполнит ход, и проверки ждут их имён
+                names0 = __import__("domains").narrow_of_big(names0)
             known0 = text + "\n" + "\n".join(c for c in ctx if c)
             strict, gate = [False], [True]           # gate: на последнем шаге (только слова) проверок нет — не придерживаем
 
             def say(s_):
                 if gate[0] and not strict[0] and not turn.cancel.is_set():
                     try:
-                        strict[0] = _hold_s(ask0, text, s_, called, names0, known0, getattr(turn, "agenda", "")) \
+                        strict[0] = _hold_s(ask0, text, s_, called_n, names0, known0, getattr(turn, "agenda", "")) \
                             or bool(getattr(turn, "tools_err", None) and _failed_c(s_, turn.tools_err, getattr(turn, "tools_ok", None) or [])) \
                             or bool(getattr(turn, "no_habits", False) and _habit_s(s_, getattr(turn, "habit", None)))   # итог: привычка — не вслух
                     except Exception:  # noqa: BLE001
@@ -914,7 +937,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     # «Чистый разговор», а проверка ответа попросила переделать (вызвать плагин, действие, поиск…) — переделывать
                     # уже с полной подсказкой и всеми действиями: налегке их нет (полный прогон 22.11: «полнолуние» — плагин «Луна»)
                     turn.lean = False
-                    specs = self.toolbox.specs(slim_text, keep=set(getattr(turn, "packs", None) or ()))
+                    specs = __import__("domains").big_swap(self.toolbox.specs(slim_text, keep=set(getattr(turn, "packs", None) or ())),
+                                                           self.s.get, kids=self._kids_on() or getattr(turn, "via_job", False) or getattr(turn, "raw", False))
                     self._rule_names = spec_names(specs)
                     system = self._system(True, personal=not pmsg)
                     log.info("🧰 Проверка просит переделать — дальше с полной подсказкой и действиями")
@@ -928,7 +952,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                    "довести её большой задачей в фоне («Сделать это задачей? Доведу до конца и сообщу»).")
                 hold[0] = step == 0 and any(x.get("name") == "web_search" for x in specs or [])
                 gate[0] = step < 5 and bool(specs) and not deed_checked
-                strict[0] = gate[0] and _hold_step(ask0, called, names0)    # весь шаг — только пока нужный инструмент не вызван
+                strict[0] = gate[0] and _hold_step(ask0, called_n, names0)    # весь шаг — только пока нужный инструмент не вызван
                 if blind_key in self._blind and _has_images(msgs):
                     msgs = _drop_images(msgs)
                 if step and econ_main is not None:       # после действий продолжает основная модель
@@ -1189,7 +1213,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     for s_ in held:                           # не отказ (длинный ответ с оговоркой или вызвала инструменты) — озвучить
                         speak(s_)
                     held.clear()
-                called |= {c.get("name") for c in calls}
+                # и имя узкого, которым исполнится крупное (llm.big_all): все проверки хода — по тому, что сделано на деле
+                called |= {_dom_lower(c, self.s.get).get("name") for c in calls}   # «Музыка» stop — это media_control
+                called_n |= __import__("domains").call_names(calls) | called   # «Дела»(op=add) — это и set_reminder для проверок «не вызвала»
                 from llm import last_net
                 if last_net():
                     turn.net = True                     # ответ этого шага дал узел «Сети Лиры» — пометка в истории
@@ -1236,6 +1262,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         continue
                 if not calls and not turn.cancel.is_set() and step < 5 and specs and not remind_asked and not getattr(turn, "greet", False):
                     fix = remind_claim(step_text, called, self._reminder_times(), done_calls)   # приветствие — не просьба: не проверяем
+                    if fix and self.s.get("llm", "big_all") is True:
+                        fix = __import__("domains").as_big(fix, {x.get("name") for x in specs or []})
                     if fix:                                  # «напомню тебе в понедельник в 9» — а напоминания нет (19.10)
                         remind_asked = True
                         log.info("✋ Пообещала напомнить, а напоминание не поставлено — прошу поставить")
@@ -1259,20 +1287,24 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     # 29.11: какая именно проверка сработала — в журнал, в пульс (chk_<имя>, только числа) и в журнал промахов:
                     # «Сказала „готово“» срабатывало и на «привет, что ты умеешь?» — без имени не найти, какая врёт
                     _names = {x.get("name") for x in specs or []}
-                    _checks = (("reminder", lambda: reminder_missing(text, turn.full, called)), ("money", lambda: money_claim(text, step_text, called)),
-                               ("saved", lambda: saved_claim(text, step_text, called)),
-                               ("note", lambda: note_claim(text, step_text, called) if "save_note" in _names else ""),
-                               ("call", lambda: call_claim(text, step_text, called)),
-                               ("mail", lambda: mail_claim(text, step_text, self._mail_on(), called)),
-                               ("mail_fresh", lambda: mail_fresh_missing(text, step_text, self._mail_on(), set(called) | set(getattr(turn, "mail_fetched", ()) or ()))
+                    if self.s.get("llm", "big_all") is True:   # шаг 4: «Заметки» в ходе — проверка «сохранила без записи» тоже
+                        _names = __import__("domains").narrow_of_big(_names)
+                    _checks = (("reminder", lambda: reminder_missing(text, turn.full, called_n)), ("money", lambda: money_claim(text, step_text, called_n)),
+                               ("saved", lambda: saved_claim(text, step_text, called_n)),
+                               ("note", lambda: note_claim(text, step_text, called_n) if "save_note" in _names else ""),
+                               ("call", lambda: call_claim(text, step_text, called_n)),
+                               ("mail", lambda: mail_claim(text, step_text, self._mail_on(), called_n)),
+                               ("mail_fresh", lambda: mail_fresh_missing(text, step_text, self._mail_on(), set(called_n) | set(getattr(turn, "mail_fetched", ()) or ()))
                                 if "read_emails" in _names else ""),
-                               ("pics", lambda: found_pics_claim(text, step_text, called)), ("action", lambda: action_claim(text, step_text, called)),
-                               ("done", lambda: bare_done(text, step_text, called)),
-                               ("task", lambda: task_claim(step_text, called) if "start_task" in _names else ""))
+                               ("pics", lambda: found_pics_claim(text, step_text, called_n)), ("action", lambda: action_claim(text, step_text, called_n)),
+                               ("done", lambda: bare_done(text, step_text, called_n)),
+                               ("task", lambda: task_claim(step_text, called_n) if "start_task" in _names else ""))
                     fix, fired = "", ""
                     for fired, fn_ in _checks:
                         fix = fn_()
                         if fix:
+                            if self.s.get("llm", "big_all") is True:   # «вызови set_reminder» — «dela (op add)», если в ходе крупное
+                                fix = __import__("domains").as_big(fix, _names)
                             break
                     if fix:
                         saved_checked = True
@@ -1369,6 +1401,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         looked_claim, LOOK_TOOLS
                     from quality_answer import unfound_facts
                     names_ = {x.get("name") for x in specs or []}
+                    if self.s.get("llm", "big_all") is True:   # и узкие за крупными (шаг 4)
+                        names_ = __import__("domains").narrow_of_big(names_)
                     # №1286 (03.12, «два раза утренняя сводка»): в данных сводки — напоминание «…для домена dvr.com», и
                     # проверка «в вопросе ссылка, а страницу не прочитала» заставила переделать ответ. Служебное поручение
                     # (сводка, дело по расписанию) — ссылки ищем только в словах самого человека
@@ -1394,6 +1428,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         or (poem_unsourced(ask0, step_text, called) if "web_search" in names_ else "") \
                         or (law_unsourced(ask0, step_text, called) if "web_search" in names_ else "") \
                         or (looked_claim(step_text, called) if names_ & LOOK_TOOLS else "")
+                    if fix and self.s.get("llm", "big_all") is True:   # «посмотри find_notes» — словами «Заметок», если в ходе крупное
+                        fix = __import__("domains").as_big(fix, {x.get("name") for x in specs or []})
                     if fix:                                  # экзамен ПК 0.81.1: сказала, но не сделала; числа без инструмента
                         deed_checked = True
                         log.info("✋ %s — прошу переделать", fix.split(" — ")[0].split(":", 1)[-1].strip()[:90])
@@ -1438,8 +1474,15 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         results.append("Этот вызов с теми же параметрами уже был — его результат выше. Не повторяй: "
                                        "используй его или попробуй иначе, а если сведений хватает — отвечай.")
                         continue
-                    self._act_cue_arm(turn, c.get("name"), sentences)
-                    r_ = self._use_tool(turn, c, sentences)
+                    # шаг 4 плана: крупное («Музыка» op=radio, «Дела» op=add) исполняет узкое — со всеми охранами _use_tool; к итогу —
+                    # состояние после (дела впереди, деньги за месяц). Без llm.big_all «Дела», «Заметки», «Деньги» — как были
+                    c_run = _dom_lower(c, self.s.get)
+                    self._act_cue_arm(turn, c_run.get("name"), sentences)
+                    r_ = self._use_tool(turn, c_run, sentences)
+                    r_raw = r_
+                    if c_run is not c:                  # итог — с состоянием после и в словах крупного («Инструмент play_radio…» — music)
+                        r_ = __import__("domains").as_big(__import__("domains").after(c_run, r_, self.toolbox.ctx()),
+                                                          {x.get("name") for x in specs or []})
                     seen_calls[key] = True
                     if c.get("name") == "write_diary":
                         seen_calls["write_diary"] = True
@@ -1447,7 +1490,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     if c.get("name") in ("web_search", "read_webpage", "search_documents", "ask_knowledge"):
                         turn.searched = True                 # ответ после поиска — по найденному (unfound_facts)
                     turn.found = (getattr(turn, "found", "") + "\n" + str(r_))[-400000:]   # всё, что вернули действия хода
-                    done_calls.append({"name": c.get("name"), "args": c.get("args") or {}, "result": __import__("outside_guard").plain(r_)[:300]})
+                    done_calls.append({"name": c_run.get("name"), "args": c_run.get("args") or {}, "result": __import__("outside_guard").plain(r_raw)[:300],
+                                       **({"as": {"name": c.get("name"), "args": c.get("args") or {}}} if c_run is not c else {})})
                 if turn.cancel.is_set():
                     break
                 more = [str(g) for c, r in zip(calls, results) if c.get("name") == "more_tools" and str(r).startswith("Добавлены")
@@ -1455,20 +1499,20 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 if more and getattr(turn, "lean", False):   # из беседы — к делу: полная подсказка и нужные действия
                     turn.lean = False
                     turn.packs = set(getattr(turn, "packs", None) or ()) | (set(more) - {"core"})
-                    specs = self.toolbox.specs(slim_text, keep=turn.packs)
+                    specs = __import__("domains").big_swap(self.toolbox.specs(slim_text, keep=turn.packs), self.s.get, kids=self._kids_on() or getattr(turn, "via_job", False) or getattr(turn, "raw", False))
                     self._rule_names = spec_names(specs)
                     system = self._system(True, personal=not pmsg)
                     log.info("🧰 Из разговора — к делу: полная подсказка и действия (%s)", ", ".join(sorted(more)))
                 elif more and getattr(turn, "expert", None):   # эксперту не хватило своих — дальше со всеми действиями хода
                     turn.expert = None
                     turn.packs = set(getattr(turn, "packs", None) or ()) | (set(more) - {"core"})
-                    specs = self.toolbox.specs(slim_text, keep=turn.packs)
+                    specs = __import__("domains").big_swap(self.toolbox.specs(slim_text, keep=turn.packs), self.s.get, kids=self._kids_on() or getattr(turn, "via_job", False) or getattr(turn, "raw", False))
                     self._rule_names = spec_names(specs)
                     system = self._system(True, personal=not pmsg)
                     log.info("🧰 Эксперту не хватило действий — дальше со всеми (%s)", ", ".join(sorted(more)))
                 elif more and specs:                    # модель попросила группу действий — следующий шаг уже с ними
                     turn.packs = set(getattr(turn, "packs", None) or ()) | set(more)
-                    specs = self.toolbox.specs(slim_text, keep=turn.packs)
+                    specs = __import__("domains").big_swap(self.toolbox.specs(slim_text, keep=turn.packs), self.s.get, kids=self._kids_on() or getattr(turn, "via_job", False) or getattr(turn, "raw", False))
                     if PromptMixin._llm_switch(self, "rules_with_tools", prof):   # Опыт 2: пришла группа — с ней её правила (на месте прежних)
                         old_r = self._tool_rules()
                         self._rule_names = spec_names(specs)
@@ -1482,7 +1526,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 # 02.12 «Лира тормознутая»: простое действие сделано — итог говорит программа по его настоящему результату,
                 # без второго круга модели (ответ с действием — 15,3 с против 5,6 с без него). Переключатель llm.fast_confirm
                 if step == 0 and not turn.cancel.is_set() and self.s.get("llm", "fast_confirm") is not False and not getattr(turn, "raw", False):
-                    fc = self._fast_confirm(ask0, calls, results, step_text)
+                    fc = self._fast_confirm(ask0, [_dom_lower(c, self.s.get) for c in calls], results, step_text)
                     if fc:
                         if not turn.full.strip():
                             turn.t_first = time.monotonic() - t_start
@@ -1609,7 +1653,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 turn.full = meta_
             from quality import MEMORY_TOOLS, remember_asked
             fact_ = remember_asked(think_ask(ask0, True) if getattr(turn, "raw", False) else ask0) \
-                if not called & MEMORY_TOOLS and not turn.cancel.is_set() and not getattr(turn, "via_job", False) else ""
+                if not called_n & MEMORY_TOOLS and not turn.cancel.is_set() and not getattr(turn, "via_job", False) else ""
             if fact_:
                 # владелец 05.12: «запомни мой адрес …» — ход кончился без единой записи. Просили запомнить — кладёт программа
                 try:

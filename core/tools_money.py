@@ -191,16 +191,10 @@ def money_state(ctx):
 
 
 def t_money(a, ctx):
-    op = str(a.get("op") or "").strip().lower()
-    if op not in MONEY_OPS:
+    """«Деньги» без хода (эксперт без llm.big_all): та же таблица op -> узкое, что в ходе (domains.LOWER), и итог месяца."""
+    import domains
+    out = domains.run_big("money", a or {}, ctx)
+    if out is None:
         raise ToolError("op — что сделать: add (записать расход или доход), find (найти запись, чтобы удалить или исправить — "
                         "потом money_fix), report (итоги за период)")
-    if op == "find":
-        return t_money_find(a, ctx)
-    if op == "report":
-        return t_money_report(a, ctx)
-    out = t_money_add(a, ctx)
-    if not out.startswith("Записано"):
-        return out
-    st = money_state(ctx)
-    return out + (" " + st if st else "")
+    return out

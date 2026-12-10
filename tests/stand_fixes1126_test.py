@@ -62,7 +62,7 @@ ok(not mail_claim(q, "Да, с почтой работаю.", True), "почта
 ok(not mail_claim(q, "Почта пока не подключена. Вот текст: «Завтра я на больничном».", False), "честный ответ — молчим")
 ok(bool(mail_claim("Напиши письмо Ивану", "Напишу и отправлю — скажи адрес.", False)), "«напишу и отправлю» без почты — тоже")
 eng = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok("mail_claim(text, step_text, self._mail_on(), called)" in eng, "проверка стоит в ходе рядом со «звонила / отправила»")
+ok("mail_claim(text, step_text, self._mail_on(), called_n)" in eng, "проверка стоит в ходе рядом со «звонила / отправила»")
 
 # ---------- стенд Б: «место на диске» — без модели, но в журнале хода (судья 0/10 «ничего не вызвал, выдумал цифры») ----------
 import types  # noqa: E402

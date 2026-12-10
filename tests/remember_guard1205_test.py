@@ -31,7 +31,7 @@ src = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
 g = src.index("fact_ = remember_asked(")
 ok(g < src.index("import ledger\n            if ledger.on("), "гарантия — до ворот «сказала — сделала»: «запомнила» после неё — правда")
 seg = src[g:g + 1800]
-ok("not called & MEMORY_TOOLS" in seg and "self.workspace.remember(fact_)" in seg, "ход без записей — факт в память кладёт программа")
+ok("not called_n & MEMORY_TOOLS" in seg and "self.workspace.remember(fact_)" in seg, "ход без записей — факт в память кладёт программа")
 ok('self.emit("tool", name="remember"' in seg, "и в журнал хода — как действие (рентген, ворота, экзамен)")
 ok("Записано в память: «" in seg and "sentences.put(note_)" in seg, "человек слышит, что записано")
 sc = {x["id"]: x for x in json.loads((ROOT / "data/exam/scenarios.json").read_text(encoding="utf-8"))["scenarios"]}

@@ -36,7 +36,7 @@ r = TN.t_notes({"op": "add", "note": "Ремонт", "text": "- позвонит
 ok(r.startswith("Готово, сохранено") and "теперь в заметке" in r, f"add: «{r[:80]}…»")
 r = TN.t_notes({"op": "find", "query": "мастеру"}, ctx)
 ok("Ремонт" in r, "find — находит")
-ok("notes" in T.TOOLS and '"dela", "money", "notes")' in (ROOT / "core/tools.py").read_text(encoding="utf-8"), "в общий список не попадает — только эксперту")
+ok("notes" in T.TOOLS and '"dela", "money", "notes"' in (ROOT / "core/tools.py").read_text(encoding="utf-8"), "в общий список не попадает — только эксперту")
 sub = [{"name": n} for n in ("save_note", "find_notes", "update_note", "remember")]
 ok([x["name"] for x in D.with_notes(sub, {"name": "notes"})] == ["notes", "remember"], "у эксперта: одно «Заметки» вместо трёх")
 ok(S.DEFAULTS["llm"].get("notes1") is True and S.DEFAULTS["llm"].get("core2_v") == 1, "переключатель llm.notes1 — всем с 1.1.50 (стенд владельца 07.12 ×5 не хуже)")

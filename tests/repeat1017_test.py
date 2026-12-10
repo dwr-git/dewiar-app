@@ -169,7 +169,7 @@ spoken = cf.feed("Включаю.\n[в этом ответе выполнено 
 ok(spoken == "Включаю.\nГотово." and EA.ACTS_RX.sub("", "Включаю. [в этом ответе выполнено инструментами: x]") == "Включаю.",
    f"пометку модель могла повторить — вслух и на экране её нет: {spoken!r}")
 ok("self._call_cmd(text, via)" in srctext.text(ROOT, "core/engine_answer.py"), "быстрый звонок стоит перед моделью")
-ok('("action", lambda: action_claim(text, step_text, called))' in srctext.text(ROOT, "core/engine_answer.py"), "проверка стоит в ходе разговора")
+ok('("action", lambda: action_claim(text, step_text, called_n))' in srctext.text(ROOT, "core/engine_answer.py"), "проверка стоит в ходе разговора")
 # владелец 01.12 (снимок «С возвращением» — приветствие дважды): «повтор слово в слово» — только на вопрос человека;
 # приветствие и дела по расписанию (raw) с теми же фактами, что час назад, — не переспрашиваем
 src_ea = srctext.text(ROOT, "core/engine_answer.py")

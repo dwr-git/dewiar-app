@@ -30,7 +30,7 @@ ok(not mail_fresh_missing("Проверь почту", "Три письма: …
 ok(not mail_fresh_missing("Проверь почту", "Почта не подключена.", False, ()), "почта не подключена — это другая проверка (mail_claim)")
 ok(not mail_fresh_missing("Напиши письмо Ивану", "Готово.", True, ()), "написать письмо — не проверка почты")
 eng = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok("mail_fresh_missing(text, step_text, self._mail_on(), set(called) | set(getattr(turn, \"mail_fetched\", ()) or ()))" in eng, "проверка стоит в ходе")
+ok("mail_fresh_missing(text, step_text, self._mail_on(), set(called_n) | set(getattr(turn, \"mail_fetched\", ()) or ()))" in eng, "проверка стоит в ходе")
 
 import recall as R  # noqa: E402
 ws = Path(tempfile.mkdtemp())

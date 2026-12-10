@@ -63,7 +63,7 @@ ok(Q.money_claim("Ладно, остановимся на 65 тысячах.", "
    "сумма-решение («остановимся на 65 тысячах») — не трата: общая проверка, а не money_add")
 ok("money_add" in Q.saved_claim("потратил 300", "Записала.", []), "общая проверка «записала» тоже называет money_add")
 src = srctext.text(ROOT, "core/engine_answer.py")
-ok("money_claim(text, step_text, called)" in src, "компьютер: проверка в ходе ответа")
+ok("money_claim(text, step_text, called_n)" in src, "компьютер: проверка в ходе ответа")
 import json  # noqa: E402
 sc = json.loads((ROOT / "data/exam/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
 ok(any(x["id"] == "money_dot" for x in sc) and "money_dot" in (ROOT / "android/assets/www/exam.js").read_text(encoding="utf-8"),
