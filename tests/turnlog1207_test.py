@@ -59,7 +59,7 @@ import done as D  # noqa: E402
 dn = D.Done(tmp / "done.json") if hasattr(D, "Done") else None
 if dn is not None:
     r8 = TR.t_mark_done({"items": ["Тренировка"]}, {"reminders": rem, "done": dn, "turn_text": lambda: "я сделал тренировку"})
-    ok(O.say_of(r8).startswith("Отлично! Отметил: «Тренировка». Сегодня уже 1") and "Похвали" in r8,
+    ok(O.say_of(r8).startswith("Отлично! Отметил: «Тренировка». Сегодня уже 1") and "Подтверди коротко" in r8 and "серия" not in O.say_of(r8).lower(),
        f"отметить сделанным — тёплая фраза программы, к ней ничего не приклеивается: {O.say_of(r8)}")
     r9 = TR.t_mark_done({"items": ["Тренировка"], "undo": True}, {"reminders": rem, "done": dn})
     ok(O.say_of(r9) == "Снял отметку: «Тренировка».", f"снять отметку: {O.say_of(r9)}")

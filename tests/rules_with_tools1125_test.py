@@ -46,11 +46,11 @@ ok(e._tool_rules().startswith(D.rules() + full) and "МУЗЫКА" in e._tool_ru
 # 1.1.42: «Дела» по частям — планы делами идут с напоминаниями, отметки «сделано» — с mark_done / done_report
 e._rule_names = {"web_search", "set_reminder"}
 r = e._tool_rules()
-ok("ДЕЛА И ДОСТИЖЕНИЯ" in r and "mark_done" not in r, "с напоминаниями — правило «планы — делами», без отметок «сделано»")
+ok("ДЕЛА. «Запланируй" in r and "mark_done" not in r, "с напоминаниями — правило «планы — делами», без отметок «сделано»")
 e._rule_names = {"web_search", "set_reminder", "mark_done"}
 ok(e._tool_rules().startswith(D.rules()), "с mark_done — «Дела» целиком, прежним текстом (кэш начала запроса)")
 e._rule_names = {"web_search"}
-ok("ДЕЛА И ДОСТИЖЕНИЯ" not in e._tool_rules() and "ОТМЕТКИ" not in e._tool_rules(), "без действий дел — без правил дел")
+ok("ДЕЛА. «Запланируй" not in e._tool_rules() and "ОТМЕТКИ" not in e._tool_rules(), "без действий дел — без правил дел")
 e._rule_names = None
 
 src = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")

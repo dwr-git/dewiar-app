@@ -114,7 +114,7 @@ def context(d):
     L = [f"[Мой месяц с Лирой — {d['title']} {d['year']}]"]
     dn = d.get("done") or {}
     if dn.get("n"):
-        L.append(f"Сделано дел: {dn['n']} (дней с делами — {dn.get('days', 0)}, лучшая серия — {dn.get('streak', 0)} дн. подряд, "
+        L.append(f"Сделано дел: {dn['n']} (дней с делами — {dn.get('days', 0)}, "      # №1437: без серий
                  f"лучший день — {dn.get('best_day', '')}: {dn.get('best_n', 0)}). Последние: " + "; ".join(f"«{t}»" for t in dn.get("top", [])) + ".")
     if (d.get("rem") or {}).get("n"):
         L.append(f"Напоминаний прозвенело: {d['rem']['n']}.")

@@ -265,7 +265,7 @@ function toolSpecs() {
     { name: "cancel_reminder", description: skill("cancel_reminder"), parameters: O({ id: STR }, ["id"]) },
     { name: "mark_done", description: skill("mark_done"),
       parameters: O({ items: { type: "array", items: STR }, undo: { type: "boolean" } }, ["items"]) },
-    { name: "done_report", description: "Что пользователь сделал и его достижения: days — за сколько дней (1 — сегодня, 7 — неделя). Для «что я сегодня сделал», «сколько дел за неделю», «какие у меня достижения».", parameters: O({ days: NUM }) },
+    { name: "done_report", description: "Что пользователь сделал: days — за сколько дней (1 — сегодня, 7 — неделя). Для «что я сегодня сделал», «сколько дел за неделю», «какие у меня достижения».", parameters: O({ days: NUM }) },
     { name: "call", description: "Позвонить по телефону: who — имя из контактов («мама», «Лёша») или номер. Человеку из «Близких» звони через close_call.", parameters: O({ who: STR }, ["who"]) },
     { name: "send_sms", description: "Подготовить SMS: who — имя или номер, text — текст. Откроется приложение сообщений, отправит пользователь.", parameters: O({ who: STR, text: STR }, ["text"]) },
     { name: "open_app", description: "Открыть приложение на телефоне по названию.", parameters: O({ name: STR }, ["name"]) },

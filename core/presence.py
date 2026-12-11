@@ -147,12 +147,9 @@ def plan(gone, since, tasks, upcoming, last_greet, now=None, night=(23, 7), day_
     if care:                                             # «Заботливая память» (0.61): событие прошло — спросить, как прошло
         facts.append(care)
     if dstat and dstat.get("today") and now.hour >= 19 and eve_said != now.date():
-        from done import dela, dney
+        from done import dela                             # №1437 (11.12): без серий — только сделанное
         f = (f"Сегодня пользователь отметил сделанными {dstat['today']} {dela(dstat['today'])}: "
              + ", ".join(f"«{x['title']}»" for x in dstat.get("items", [])[-7:]) + ".")
-        from done import STREAK_ROUND                     # серия — только круглая (владелец 20.11: «серия пять дней» — не новость)
-        if dstat.get("streak", 0) in STREAK_ROUND:
-            f += f" Серия: {dstat['streak']} {dney(dstat['streak'])} подряд — круглая дата."
         return {"kind": "eve", "facts": [f] + facts, "gone": _hm(gone)}
     first_today = day_brief and (last_greet is None or last_greet.date() < now.date()) and gone >= 3 * 3600
     if first_today:

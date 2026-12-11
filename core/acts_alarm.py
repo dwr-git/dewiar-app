@@ -373,7 +373,7 @@ class AlarmMixin:
                 "repeat_text": describe_repeat(it.get("repeat")), "note": self._reminder_note(it) if it.get("note") or it.get("note_id") else ""}
 
     def _done_cmd(self, cmd, a):
-        """Студия → «Дела»: список и достижения, отметить сделанное (в том числе напоминание), снять отметку."""
+        """Студия → «Дела»: список сделанного, отметить сделанное (в том числе напоминание), снять отметку."""
         dn = self.done
         if cmd == "done":
             return dn.public()
@@ -404,8 +404,7 @@ class AlarmMixin:
         pub = dn.public()
         extra = {}
         if r:
-            extra = {"fresh": [{"icon": x[3], "name": x[4], "what": x[5]} for x in r["fresh"]], "mile": r["mile"],
-                     "added": [x["title"] for x in r["items"]]}
+            extra = {"added": [x["title"] for x in r["items"]]}     # №1437: без значков и рубежей
         self.emit("done", **pub, **extra)
         return dict(pub, **extra)
 

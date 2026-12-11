@@ -29,7 +29,7 @@ function moRibbon(d) {
 }
 function moStats(d) {
   const st = [], dn = d.done || {}, m = d.money || {};
-  if (dn.n) st.push([dn.n, moN(dn.n, "дело сделано", "дела сделано", "дел сделано"), dn.streak > 1 ? `лучшая серия — ${dn.streak} ${moN(dn.streak, "день", "дня", "дней")} подряд` : ""]);
+  if (dn.n) st.push([dn.n, moN(dn.n, "дело сделано", "дела сделано", "дел сделано"), dn.days ? `дней с делами — ${dn.days}` : ""]);   // №1437: без серий
   if ((d.rem || {}).n) st.push([d.rem.n, moN(d.rem.n, "напоминание", "напоминания", "напоминаний"), "прозвенело"]);
   if (m.n && m.expense) st.push([moMoney(m.expense), `${moE(m.cur)} потрачено`, m.income ? `пришло ${moMoney(m.income)}` : ""]);
   if ((d.notes || {}).n) st.push([d.notes.n, moN(d.notes.n, "заметка", "заметки", "заметок"), "новые и изменённые"]);

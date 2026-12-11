@@ -1,4 +1,4 @@
-//@ Телефон и веб-версия, часть 14: листы снизу, дела и достижения, календарь, маршрут, «Что нового», сделанное, файлы задач, душа.
+//@ Телефон и веб-версия, часть 14: листы снизу, дела, календарь, маршрут, «Что нового», сделанное, файлы задач, душа.
 //@ Собирается в android/assets/www/app.js (tools/app_join.py) — порядок частей = порядок исполнения; шапка «//@» в app.js не попадает.
 /* ---------- листы снизу (.sheet): открыть, закрыть, смахнуть вниз; за ними — содержимое каждого листа ---------- */
 function openSheet(id) { closeSheets(true); hUse("sh:" + String(id).replace("#sh-", "").replace(/-/g, "_")); $(id).classList.add("on"); $("#dim").classList.add("on"); if (typeof courseSeen === "function") courseSeen(id.replace("#sh-", "")); }
@@ -190,29 +190,12 @@ $("#b-voice").onclick = () => {
 };
 voiceBtn();
 const X_SVG = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-/* шапка «Дела»: сколько сделано сегодня, серия и значки (полученные — ярко, следующий в каждой группе — бледно, с прогрессом) */
-/* 24.10, владелец: «первый блок размытый и не понятный — чуть чётче и понятнее»: без размытого свечения; сверху — сколько
-   сделано и серия словами; ниже — ближайшие цели строками с полоской («Пятёрка — 5 дел за день · 3 из 5»); полученные
-   значки — отдельной строкой «Ваши значки». */
+/* шапка «Дела»: сколько сделано сегодня и всего; ниже — вписать сделанное вручную */
 function doneHead(s) {
-  const goals = [], got = [];
-  for (const g of ["day", "streak", "total"]) {
-    const all = ACHIEVE.filter(a => a.g === g), next = all.find(a => achVal(a, s) < a.n);
-    all.filter(a => achVal(a, s) >= a.n).forEach(a => got.push(`<button class="ach on" data-tip="${esc(a.icon + " " + a.name + " — " + a.what + " · получено")}">${a.icon}<span>${esc(a.name)}</span></button>`));
-    if (next) { const v = Math.min(achVal(next, s), next.n);
-      goals.push(`<button class="ach" data-tip="${esc(next.icon + " " + next.name + " — " + next.what + " · сейчас " + achVal(next, s) + " из " + next.n)}"><i>${next.icon}</i><span class="dg"><b>${esc(next.name)}</b><small>${esc(next.what)}</small><span class="dbar"><em style="width:${Math.round(v / next.n * 100)}%"></em></span></span><span class="dgn">${v}/${next.n}</span></button>`); }
-  }
-  const streak = s.streak >= 2 ? `🔥 Серия: ${s.streak} ${dnRu(s.streak)} подряд` : s.today ? "Первый день серии — завтра продолжим" : s.total ? "Отметьте сегодня дело — серия продолжится" : "Сделали дело — отметьте его";
-  const sub = s.today ? `лучший день — ${s.bestDay} ${delaRu(s.bestDay)}, всего ${s.total}` : "голосом («я позвонила маме, отметь»), ✓ у напоминания или строкой ниже";
+  // №1437 (11.12, владелец: «салюты и кубки… просто видеть дела»): без значков и серий — сколько сделано сегодня и всего
+  const sub = s.total ? `всего отмечено: ${s.total}` : "голосом («я позвонила маме, отметь»), ✓ у напоминания или строкой ниже";
   return `<div class="donehd"><div class="dtop"><div class="dnum"><b>${s.today}</b><small>Сделано сегодня</small></div>`
-    + `<div class="dside"><span class="dstreak">${streak}</span><small class="dsub">${esc(sub)}</small></div>`
-    + `<button class="dwhy${doneWhy ? " on" : ""}" id="done-why" aria-label="Что это за награды" aria-expanded="${doneWhy}">?</button></div>`
-    + (goals.length ? `<div class="dgoals"><small class="dlab">Следующие значки</small>${goals.join("")}</div>` : "")
-    + (got.length ? `<div class="dgot"><small class="dlab">Ваши значки</small><div class="achs">${got.join("")}</div></div>` : "") + `</div>`
-    + (doneWhy ? `<div class="donewhy" id="done-whybox"><b>Зачем это</b><p>Сделали дело — отметьте: скажите «я позвонила маме, отметь», нажмите ✓ у напоминания или впишите ниже. `
-      + `Отмеченное попадает сюда, а за него — значки: за дела за день (3, 5, 7, 10), за дни подряд и за всё время. Яркие — уже ваши, бледные — следующие, `
-      + `нажмите на значок — сколько осталось. Это просто чтобы видеть, сколько уже сделано, и радоваться: ничего не тратится, видите только вы.</p>`
-      + `<button class="btn" id="done-whyok">Понятно</button></div>` : "")
+    + `<div class="dside"><small class="dsub">${esc(sub)}</small></div></div></div>`
     + `<form class="doneadd" id="done-add"><input placeholder="Что уже сделали?" maxlength="120" enterkeyhint="done" aria-label="Что сделали"><button class="ib" aria-label="Отметить сделанным">✓</button></form>`;
 }
 /* Карточка заметки в списке «Мой день» → «Заметки» (03.11, владелец прислал снимки: крупное фото выбивалось из ряда,
@@ -532,10 +515,6 @@ function renderDay() {
     $$("[data-done]", box).forEach(b => b.onclick = () => { const x = l.find(i => i.id === b.dataset.done); if (!x) return;
       if (!x.repeat) { D.alarmCancel(x.id); syncSoon(); } celebrate(Object.assign(doneAdd([{ title: x.title, rid: x.id }], "tap"), { closed: [] })); renderDay(); });
     $$("[data-undo]", box).forEach(b => b.onclick = () => { const x = doneUndo(b.dataset.undo); renderDay(); if (x) toast("Отметка снята: " + x.title, 2000); });
-    $$(".ach", box).forEach(b => b.onclick = () => toast(b.dataset.tip, 2600));
-    const why = $("#done-why", box), seen = () => { if (!S.doneWhySeen) { S.doneWhySeen = true; saveS(); } };
-    if (why) why.onclick = () => { doneWhy = !doneWhy; seen(); renderDay(); };
-    if ($("#done-whyok", box)) { seen(); $("#done-whyok", box).onclick = () => { doneWhy = false; renderDay(); }; }
     const f = $("#done-add", box);
     f.onsubmit = (e) => { e.preventDefault(); const t = $("input", f).value.trim(); if (!t) { $("input", f).focus(); return; } markDone([t], "tap"); renderDay(); };
   } else if (dayTab === "notes") {
@@ -634,12 +613,10 @@ function spendPhone(box) {
   $$(".x", box).forEach(b_ => b_.onclick = () => { saveMoney(money().filter(x => x.id !== b_.dataset.id)); try { famDelSpend(b_.dataset.id); } catch (e) { } renderDay(); });
 }
 
-/* ---------- дела: «сделано» и достижения (отзыв 13.10: «геймификация — выполнил 3 дела, значки и достижения, в конце дня
-   "ты сегодня сделал 5–7 дел"»; отчёт №14: «Отметь как исполненное» — нечем было отметить).
+/* ---------- дела: «сделано» (отчёт №14: «Отметь как исполненное» — нечем было отметить).
    Журнал done.json: {id, title, at (мс), src: voice|tap|alarm|pc, rid — напоминание, если закрыто им}. Он же уходит в
-   синхронизацию видом «done» (core/done.py на компьютере — тот же формат и те же достижения: меняешь здесь — меняй и там).
-   Достижения не хранятся — считаются по журналу (doneStats): так они одинаковы на телефоне и компьютере. Дневные рубежи
-   (3, 5, 7, 10 дел за день) поздравляют каждый день; значки (ACHIEVE) — один раз, когда получены впервые. */
+   синхронизацию видом «done» (core/done.py на компьютере — тот же формат: меняешь здесь — меняй и там). №1437 (11.12,
+   владелец): значки, серии и рубежи дня человеку не показываются и не говорятся; doneStats считает их по-прежнему. */
 const DONE_F = "done.json", DONE_MAX = 1500, DAY_MILES = [3, 5, 7, 10];
 const ACHIEVE = [
   { id: "d3", g: "day", n: 3, icon: "🥉", name: "Тройка", what: "3 дела за день" },
@@ -733,11 +710,10 @@ function markDone(titles, src) {
   return r;
 }
 function doneSay(r) {
-  const s = r.stats, ach = r.fresh.map(a => `${a.icon} «${a.name}» — ${a.what}`).join("; ");
+  const s = r.stats;                                   // №1437: без серий, значков и рубежей
   return `Отмечено сделанным: ${r.items.map(x => "«" + x.title + "»").join(", ")}.` + (r.closed.length ? ` Напоминание закрыто: ${r.closed.join(", ")}.` : "")
-    + ` Сегодня сделано ${s.today} ${delaRu(s.today)}` + (s.streak >= 2 ? `, ${s.streak} ${dnRu(s.streak)} подряд` : "") + ", всего " + s.total + "."
-    + (ach ? ` Новое достижение: ${ach}.` : r.mile ? ` Рубеж дня: ${r.mile} ${delaRu(r.mile)}!` : "")
-    + " Похвали коротко и тепло, одной фразой" + (ach ? ", назови достижение" : "") + "; не перечисляй дела заново.";
+    + ` Сегодня сделано ${s.today} ${delaRu(s.today)}, всего ${s.total}.`
+    + " Подтверди коротко и тепло, одной фразой; не перечисляй дела заново.";
 }
 /* План дня и «сделано» — без модели, как core/dayplan.py (отзыв 17.10: «Запланируй на сегодня: в 13 позвонить в банк,
    в 16 тренировка, в 19 купить подарок маме» — «записала», а в «Делах» пусто: модель писала в календарь). Меняешь здесь —
@@ -825,7 +801,7 @@ function planQuick(text) {                          // и в экзамене: �
   const p = planParse(text); if (!p) return null;
   const made = p.items.map(x => addAlarm(x.text, x.at, "reminder", ""));
   plog("info", "🗓 план дня (без модели): " + made.map(x => `${whenText(new Date(x.at))} ${x.title}`).join("; "));
-  setTimeout(() => openDone(false), 400);           // сразу видно: «Мой день» → «Дела»
+  setTimeout(() => openDone(), 400);           // сразу видно: «Мой день» → «Дела»
   return { say: planSay(p) };
 }
 const DONE_PAST = "[а-я]+(?:л|ла|ли|лся|лась|лись)";
@@ -855,11 +831,8 @@ function doneParse(text) {
   return items.length ? { items, explicit } : null;
 }
 function doneSpeak(r) {
-  const n = r.stats.today, a = r.fresh[r.fresh.length - 1];
-  let out = `Отметил ${r.items.map(x => "«" + x.title + "»").join(", ")}.`;
-  out += a ? ` Сегодня уже ${n} ${delaRu(n)} — новое достижение «${a.name}»!` : r.mile ? ` Уже ${n} ${delaRu(n)} за сегодня — так держать!` : ` Сегодня ${n === 1 ? "это первое дело" : "уже " + n + " " + delaRu(n)}.`;
-  if (r.stats.streak >= 2 && (a || r.mile || n === 1)) out += ` Серия — ${r.stats.streak} ${dnRu(r.stats.streak)} подряд.`;
-  return out;
+  const n = r.stats.today;                             // №1437: без серий и значков
+  return `Отметил ${r.items.map(x => "«" + x.title + "»").join(", ")}. Сегодня ${n === 1 ? "это первое дело" : "уже " + n + " " + delaRu(n)}.`;
 }
 function doneQuick(text) {
   const d = doneParse(text); if (!d) return null;
@@ -903,28 +876,15 @@ function renderTricks() {
     setTimeout(() => ask(say), 200);
   });
 }
-/* Праздник: короткий тост на каждое дело; рубеж дня и новый значок — конфетти, вибрация и карточка. */
+/* Отметили дело — короткий тост и лёгкая вибрация. №1437 (11.12): без конфетти, карточек «новое достижение» и значков. */
 function celebrate(r) {
   if (!r.items.length) return;
-  const s = r.stats, big = r.fresh.length || r.mile;
-  toast(`✓ ${r.items.length === 1 ? r.items[0].title : r.items.length + " " + delaRu(r.items.length)} — сегодня ${s.today}`, 2600);
-  try { D.vibrate(big ? 60 : 25); } catch (e) { }
-  if (!big) return;
-  confetti();
-  const a = r.fresh[r.fresh.length - 1];
-  // отзыв 16.10: «нужен крестик, и чтобы по нажатию было понятно, что это за награды» — карточка ведёт в «Мой день» → «Дела»
-  // (там все значки и объяснение), ✕ — убрать; пока объяснение не открывали, внизу подсказка «Что это за награды?»
-  showCard(`<div class="achc" id="achc" role="button" tabindex="0" aria-label="Открыть дела и достижения">${a ? `<i>${a.icon}</i><div class="achb"><b>${esc(a.name)}</b><small>Новое достижение · ${esc(a.what)}</small>`
-    : `<i>🎉</i><div class="achb"><b>${r.mile} ${delaRu(r.mile)} за сегодня</b><small>${s.streak >= 2 ? s.streak + " " + dnRu(s.streak) + " подряд · " : ""}так держать</small>`}`
-    + `<em>${S.doneWhySeen ? "Все значки — в «Мой день»" : "Что это за награды? Нажмите"}</em></div><button class="achx" aria-label="Убрать">${X_SVG}</button></div>`);
-  const c = $("#achc"); if (!c) return;
-  c.onclick = (e) => { if (e.target.closest(".achx")) { e.stopPropagation(); showCard(""); return; } openDone(!S.doneWhySeen); };
-  c.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDone(!S.doneWhySeen); } };
+  toast(`✓ ${r.items.length === 1 ? r.items[0].title : r.items.length + " " + delaRu(r.items.length)} — сегодня ${r.stats.today}`, 2600);
+  try { D.vibrate(25); } catch (e) { }
 }
-/* «Мой день» → «Дела»: сделанное, серия и все значки; why — сразу с объяснением, зачем это */
-let doneWhy = false;
-function openDone(why) {
-  showCard(""); doneWhy = !!why;
+/* «Мой день» → «Дела» */
+function openDone() {
+  showCard("");
   openSheet("#sh-day"); dayTab = "rem"; $$("#day-tabs button").forEach(x => x.classList.toggle("on", x.dataset.t === "rem")); renderDay();
 }
 function confetti() {
@@ -946,7 +906,7 @@ function doneInbox() {
   let rest = []; try { rest = (JSON.parse(prefGet("done_inbox") || "[]") || []).filter(x => !q.some(y => y.id === x.id && y.at === x.at)); } catch (e) { }
   prefSet("done_inbox", JSON.stringify(rest));                       // уведомление могло добавить ещё одно, пока читали
   const r = doneAdd(q.map(x => ({ title: x.title, rid: x.id, at: +x.at || Date.now() })), "alarm");
-  if (r.fresh.length || r.mile) celebrate(r);
+  if (r.items.length) celebrate(r);
   if ($("#sh-day.on") && dayTab === "rem") renderDay();
 }
 N.on("done_inbox", () => doneInbox());
@@ -954,25 +914,22 @@ function doneReport(days) {
   const d = Math.max(1, Math.min(60, +days || 1)), l = doneList(), s = doneStats(l), from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - d + 1);
   const it = l.filter(x => x.at >= from.getTime()), by = {};
   it.forEach(x => (by[dayKey(x.at)] = by[dayKey(x.at)] || []).push(x.title));
-  const next = ["day", "streak", "total"].map(g => ACHIEVE.find(a => a.g === g && achVal(a, s) < a.n)).filter(Boolean);
   return (it.length ? (d === 1 ? `Сегодня сделано ${it.length} ${delaRu(it.length)}: ` + by[dayKey(Date.now())].join("; ")
       : `За ${d} ${dnRu(d)} сделано ${it.length} ${delaRu(it.length)}:\n` + Object.entries(by).map(([k, v]) => `${k.slice(8)}.${k.slice(5, 7)}: ${v.join("; ")}`).join("\n"))
     : (d === 1 ? "Сегодня пока ничего не отмечено." : `За ${d} ${dnRu(d)} ничего не отмечено.`))
-    + `\nСерия: ${s.streak} ${dnRu(s.streak)} подряд (лучшая — ${s.bestStreak}). Всего: ${s.total}. Лучший день: ${s.bestDay}.`
-    + `\nДостижения: ${s.earned.length ? s.earned.map(a => a.icon + " " + a.name).join(", ") : "пока нет"}.`
-    + (next.length ? ` Следующие: ${next.map(a => `${a.icon} ${a.name} (${a.what}, сейчас ${achVal(a, s)})`).join("; ")}.` : "");
+    + `\nВсего отмечено: ${s.total}.`;
 }
 function donePrompt() { return doneRules() + " " + doneNow(); }
 /* правила — в общей подсказке; сколько сделано сегодня — в личной справке (меняется с каждой отметкой) */
 function doneRules() {
-  return "ДЕЛА И ДОСТИЖЕНИЯ. «Запланируй на сегодня…», «план на день», «мои дела на завтра» — это дела, не календарь: на каждое дело — свой set_reminder с его временем. Встреча, запись к мастеру, дело со временем («запиши встречу с Ирой на вторник в 12», «завтра в 13 у меня массаж», «в 8:10 встреча с Максимом») — тоже дело: set_reminder на это время, не заметка; «напомни за день / за час» — ещё один set_reminder на то время. В календарь — только если прямо сказано «в календарь». Поставил(а) или отметил(а) дело — подтверди одной фразой только его; остальные дела и планы вслух не перечисляй, пока не спросят: рядом могут быть чужие люди (19.10: «перед клиентами начал вслух перечислять то, что касается только меня»). Пользователь говорит, что сделал дело («я позвонила Игорю и сделала тренировку», «отметь как исполненное», «готово, купил хлеб») — "
+  return "ДЕЛА. «Запланируй на сегодня…», «план на день», «мои дела на завтра» — это дела, не календарь: на каждое дело — свой set_reminder с его временем. Встреча, запись к мастеру, дело со временем («запиши встречу с Ирой на вторник в 12», «завтра в 13 у меня массаж», «в 8:10 встреча с Максимом») — тоже дело: set_reminder на это время, не заметка; «напомни за день / за час» — ещё один set_reminder на то время. В календарь — только если прямо сказано «в календарь». Поставил(а) или отметил(а) дело — подтверди одной фразой только его; остальные дела и планы вслух не перечисляй, пока не спросят: рядом могут быть чужие люди (19.10: «перед клиентами начал вслух перечислять то, что касается только меня»). Пользователь говорит, что сделал дело («я позвонила Игорю и сделала тренировку», «отметь как исполненное», «готово, купил хлеб») — "
     + "вызови mark_done (каждое дело — отдельной строкой, коротко: «Позвонить Игорю», «Тренировка»), подходящее напоминание закроется само; потом похвали коротко, одной фразой. "
-    + "Отметил по ошибке — mark_done с undo. «Что я сегодня сделал», «мои достижения» — done_report.";
+    + "Отметил по ошибке — mark_done с undo. «Что я сегодня сделал», «какие у меня достижения» — done_report (что сделано).";
 }
 function doneNow() {
   const s = doneStats();
   return `Дела сейчас: сегодня сделано ${s.today} ${delaRu(s.today)}` + (s.items.length ? ` (${s.items.slice(-6).map(x => x.title).join("; ")})` : "")
-    + (s.streak >= 2 ? `, серия ${s.streak} ${dnRu(s.streak)} подряд` : "") + `, всего ${s.total}.`;
+    + `, всего ${s.total}.`;                               // №1437: без серии
 }
 
 /* ---------- календарь телефона (Cal.java: Android-календарь — в нём Google и другие аккаунты человека, без паролей) ----------

@@ -99,8 +99,8 @@ ok(ET.ToolsMixin._mark_cmd(eng, "Я позвонил в банк") and [x["text"
 ok(ET.ToolsMixin._mark_cmd(eng, "Отметь тренировку") and eng.done.stats()["today"] == 2, "«отметь тренировку» — второе")
 ET.ToolsMixin._mark_cmd(eng, "Готово, купил подарок маме")
 ev = [k for e, k in events if e == "done"][-1]
-ok(not eng.reminders.items and "новое достижение «Тройка»" in said[-1][0] and [a["name"] for a in ev["fresh"]] == ["Тройка"]
-   and ev["added"] == ["Купить подарок маме"], f"третье дело — значок «Тройка», студия получает его в событии: {said[-1][0]}")
+ok(not eng.reminders.items and said[-1][0] == "Отметил «Купить подарок маме». Сегодня уже 3 дела." and ev["added"] == ["Купить подарок маме"],
+   f"третье дело — коротко, без значков (№1437), студия получает событие: {said[-1][0]}")
 src = srctext.text(ROOT, "core/engine_answer.py")
 ok(src.index("self._plan_cmd(text, via)") < src.index("parse_when(text)") and "self._mark_cmd(text, via)" in src, "план и отметки — до модели и до разбора «напомни»")
 brain = (ROOT / "ui/studio/brain.js").read_text(encoding="utf-8")
@@ -147,7 +147,7 @@ with sync_playwright() as pw:
        f"телефон: «запланируй…» — три дела в «Делах» сразу: {r['plan']} {r['alarms']}")
     ok(r["mama"] is None or "Позвонил маме" not in str(r["mama"]), f"телефон: «я позвонил маме» — не дело из плана, не отмечаем сами: {r['mama']}")
     ok(r["a"] == "Отметил «Позвонить в банк». Сегодня это первое дело." and r["left"] == 0 and r["today"] == 3
-       and "новое достижение «Тройка»" in r["c"] and r["card"], f"телефон: три отметки — дела закрыты, «Тройка» с карточкой: {r}")
+       and r["c"] == "Отметил «Купить подарок маме». Сегодня уже 3 дела." and not r["card"], f"телефон: три отметки — дела закрыты, без значков и карточки (№1437): {r}")
     ok(not errs, f"без ошибок на странице: {errs[:2]}")
     b.close()
 shutil.rmtree(tmp, ignore_errors=True)                # не оставлять копии страниц в /tmp

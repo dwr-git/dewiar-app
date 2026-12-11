@@ -252,7 +252,7 @@ function hmToday() {
   const w = tk.find(t => t.status === "waiting");
   if (w) out.push({ cls: "task", lab: "Задача ждёт ответа", b: `⏳ ${w.title}`, s: w.question || "откройте и ответьте", go: "tasks" });
   if (dn) out.push({ cls: "done", lab: "Сделано сегодня", b: `${dn.today || 0} ${(dn.today || 0) % 10 === 1 && (dn.today || 0) % 100 !== 11 ? "дело" : [2, 3, 4].includes((dn.today || 0) % 10) && ![12, 13, 14].includes((dn.today || 0) % 100) ? "дела" : "дел"}`,
-    s: dn.streak >= 2 ? `🔥 серия ${dn.streak} дн. подряд` : "отметьте сделанное — голосом или в «Делах»", go: "reminders" });
+    s: "отметьте сделанное — голосом или в «Делах»", go: "reminders" });   // №1437: без серий
   return out.slice(0, 4);
 }
 /* «Радар» на «Главной» (владелец 12.11: «на главной показывало находки — лучшее из найденного и проанализированного»):

@@ -131,7 +131,7 @@ with sync_playwright() as p:
       saveDone([{ id: 'a', title: 'сдал отчёт', at: t(3) }, { id: 'b', title: 'починил кран', at: t(4) }, { id: 'c', title: 'купил подарок', at: t(4, 15) }, { id: 'd', title: 'сентябрь', at: new Date(2026, 8, 30).getTime() }]);
       fileSave('money.json', JSON.stringify([{ kind: 'expense', amount: 300, currency: 'BYN', category: 'дом', date: '2026-10-10' }, { kind: 'expense', amount: 50, currency: 'BYN', category: 'кафе', date: '2026-10-11' }, { kind: 'expense', amount: 999, currency: 'BYN', category: 'дом', date: '2026-11-01' }]));
       return [monthSummary('2026-10'), monthSummary('2026-08'), monthSummary('октябрь'), JSON.stringify(toolSpecs()).includes('month_summary')]; }""")
-    ok("октябрь 2026" in r[0] and "Сделано дел: 3" in r[0] and "серия — 2" in r[0] and "«починил кран»" in r[0] and "расходы 350" in r[0] and "дом 300" in r[0], f"телефон: итоги октября: {r[0][:160]}")
+    ok("октябрь 2026" in r[0] and "Сделано дел: 3" in r[0] and "серия" not in r[0] and "дней с делами" in r[0] and "«починил кран»" in r[0] and "расходы 350" in r[0] and "дом 300" in r[0], f"телефон: итоги октября: {r[0][:160]}")
     ok("почти нет" in r[1] and r[2].startswith("Ошибка") and r[3], "телефон: пустой месяц — честно; неверный месяц — ошибка; инструмент есть у модели")
     # карточкой: «Всё» → «Мой месяц» (листаем на октябрь 2026)
     pg.evaluate("() => { MON_AT = [2026, 9]; openMonth(); }"); pg.wait_for_timeout(300)

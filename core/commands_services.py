@@ -229,7 +229,7 @@ class ServicesCommands:
                     self.s.update({"ui": {"news_seen": VERSION}})
                     return {"version": VERSION, "releases": []}
             return {"version": VERSION, "releases": news.releases(seen, VERSION) if seen != VERSION else []}
-        if cmd in ("done", "done_add", "done_undo", "done_reminder"):    # «Дела»: сделанное и достижения (студия, done.py)
+        if cmd in ("done", "done_add", "done_undo", "done_reminder"):    # «Дела»: сделанное (студия, done.py)
             return self._done_cmd(cmd, a)
         if cmd in ("reminders", "reminder_add", "reminder_update", "reminder_split", "reminder_cancel", "alarm_ack", "alarm_snooze",
                    "alarm_get", "alarm_test", "reminder_parse", "job_add", "job_run", "reminder_files", "capture_parse", "capture_save"):

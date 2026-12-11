@@ -177,8 +177,22 @@ def t_read_email(a, ctx):
         m = _mail(ctx).read(a.get("uid", ""), mark=True)    # прочитали человеку — и на почте «прочитано»
     except MailError as e:
         raise ToolError(str(e)) from e
+    # №1439 (11.12): «не видит ссылки в письмах» — кнопки «Посмотреть вакансию» живут в HTML-части, а модели шла только
+    # текстовая; ссылки письма — списком в конце (адрес и подпись кнопки), открыть — read_webpage
+    # рецензия 1.1.75: адрес не режем (обрезанный трекер hh — не та страница); слишком длинные пропускаем, всего — до 4000 знаков
+    rows, size = [], 0
+    for x in m.get("links") or []:
+        u = str(x.get("url") or "").strip()
+        if not u.lower().startswith(("http://", "https://")) or len(u) > 2000:
+            continue
+        row = f"- {(x.get('text') or 'ссылка')[:80]} — {u}"
+        if rows and (size + len(row) > 4000 or len(rows) >= 20):
+            break
+        rows.append(row)
+        size += len(row)
+    tail = ("\n\nСсылки в письме (открыть — read_webpage):\n" + "\n".join(rows)) if rows else ""
     return (f"От: {m['from']}\nКому: {m['to']}\nТема: {m['subject']}\nДата: {m['date']}\n"
-            + (f"Вложения: {', '.join(m['files'])}\n" if m["files"] else "") + "\n" + m["text"][:8000])
+            + (f"Вложения: {', '.join(m['files'])}\n" if m["files"] else "") + "\n" + m["text"][:8000] + tail)
 
 
 def t_manage_email(a, ctx):

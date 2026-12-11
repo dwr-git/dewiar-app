@@ -554,7 +554,7 @@ function monthSummary(m) {
   else if (m && !/^(this|текущий|этот)$/i.test(m)) return "Ошибка: месяц — в виде 2026-10, или prev — прошлый.";
   const d = monthData(y, mo), dn = d.done;
   const L = [`[Мой месяц с Лирой — ${d.title} ${y}]`];
-  if (dn.n) L.push(`Сделано дел: ${dn.n} (дней с делами — ${dn.days}, лучшая серия — ${dn.streak} дн. подряд, лучший день — ${dn.best[0]}-е: ${dn.best[1]}). Последние: ` + dn.top.map(t => `«${t}»`).join("; ") + ".");
+  if (dn.n) L.push(`Сделано дел: ${dn.n} (дней с делами — ${dn.days}, лучший день — ${dn.best[0]}-е: ${dn.best[1]}). Последние: ` + dn.top.map(t => `«${t}»`).join("; ") + ".");
   Object.entries(d.all).forEach(([c, v]) => L.push(`Деньги (${c}): расходы ${+v.exp.toFixed(2)}, доходы ${+v.inc.toFixed(2)}; больше всего — ` + Object.entries(v.cats).sort((p, q) => q[1] - p[1]).slice(0, 3).map(([k, s]) => `${k} ${+s.toFixed(2)}`).join(", ") + "."));
   if (L.length === 1) return L[0] + " Записей за этот месяц почти нет: дел и трат не было. Скажи об этом мягко и предложи отмечать сделанное («я позвонил в банк»).";
   return L.join("\n") + "\n\nРасскажи пользователю его месяц тепло и живо, своими словами, 4–6 предложений: главное число дел и чем он может гордиться (назови одно-два дела), куда ушли деньги (одной фразой, без нравоучений). В конце — одно доброе пожелание на следующий месяц. Без списков и без цифр подряд.";
@@ -572,7 +572,7 @@ const MON_N = (n, a, b, c) => { const x = n % 10, y = n % 100; return x === 1 &&
 function monthHtml(d) {
   const dn = d.done, m = d.money, max = Math.max(1, ...dn.by), first = (new Date(d.y, d.mo, 1).getDay() + 6) % 7;
   const st = [];
-  st.push([dn.n, MON_N(dn.n, "дело сделано", "дела сделано", "дел сделано"), dn.streak > 1 ? `серия — ${dn.streak} ${MON_N(dn.streak, "день", "дня", "дней")} подряд` : ""]);
+  st.push([dn.n, MON_N(dn.n, "дело сделано", "дела сделано", "дел сделано"), dn.days ? `дней с делами — ${dn.days}` : ""]);   // №1437: без серий
   if (m && m.exp) st.push([Math.round(m.exp).toLocaleString("ru-RU"), `${esc(m.cur)} потрачено`, m.inc ? `пришло ${Math.round(m.inc).toLocaleString("ru-RU")}` : ""]);
   const tot = m ? m.cats.reduce((a, c) => a + c[1], 0) || 1 : 1, now = new Date(), isNow = d.y === now.getFullYear() && d.mo === now.getMonth();
   return `<div class="mon-nav"><button class="ib soft" id="mon-prev" aria-label="Прошлый месяц"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>

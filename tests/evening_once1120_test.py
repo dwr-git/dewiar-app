@@ -47,8 +47,8 @@ p = presence.plan(4 * 3600, now - timedelta(hours=4), [], [], None, now=now, dst
 ok(p is None or p["kind"] not in ("eve", "day"), f"при возвращении — ни итога, ни сводки дня: {p and p['kind']}")
 p2 = presence.plan(4 * 3600, now - timedelta(hours=4), [], [], None, now=now, dstat=dstat)
 ok(p2 and p2["kind"] == "eve" and "Серия" not in p2["facts"][0], "без дела-итога — итог при возвращении, серия 5 не звучит")
-ok("Серия: 7" in presence.plan(4 * 3600, now - timedelta(hours=4), [], [], None, now=now, dstat=dict(dstat, streak=7))["facts"][0],
-   "серия 7 — круглая, звучит")
+ok("Серия" not in presence.plan(4 * 3600, now - timedelta(hours=4), [], [], None, now=now, dstat=dict(dstat, streak=7))["facts"][0],
+   "№1437 (11.12): серий нет совсем — и круглая 7 не звучит")
 pr = presence.prompt(p2)
 ok("не «проверила»" in pr and "без догадок" in pr and "без инструментов" in pr, "приветствие: дела — его, только факты")
 
@@ -73,7 +73,7 @@ ms = lambda d: int(d.timestamp() * 1000)  # noqa: E731
 dn.items.append({"id": "d1", "title": "Посмотреть ответы лёгких моделей", "rid": "", "at": ms(datetime.now())})
 full = D.report(dn, 1)
 brief = D.report(dn, 1, skip=lambda t, r: False)
-ok("Всего:" in full and "Всего:" not in brief and "Достижения" not in brief and "не «проверила»" in brief,
+ok("Всего отмечено:" in full and "Всего" not in brief and "Достижения" not in brief and "не «проверила»" in brief,
    "done_report в ходе-итоге: без «всего», достижений; дела — пользователя")
 ok("specs = []" in (ROOT / "core/engine_answer.py").read_text(encoding="utf-8").split('if getattr(turn, "greet", False):', 1)[1][:400],
    "«С возвращением» — без инструментов")

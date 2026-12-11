@@ -1331,20 +1331,15 @@ html.framed:not(.max) #fedge { display: block; position: fixed; inset: 0; border
 .nt-drop svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 @media (max-width: 900px) { .nt-cols { grid-template-columns: 1fr; } .nt-list { max-height: 40vh; } .nt-cols > .nt-list { position: static; max-height: 40vh; } }
 
-/* «Дела»: сделано сегодня, серия, значки и неделя (brain.js → renderDone) */
+/* «Дела»: сделано сегодня, всего и неделя (brain.js → renderDone) */
 .dbanner { display: grid; grid-template-columns: auto 1fr auto; gap: 22px; align-items: center; padding: 18px 20px; border-radius: 20px; margin: 4px 0 12px;
          background: radial-gradient(120% 160% at 0% 0%, rgba(75,227,161,.16), transparent 60%), var(--frost); }
-.dbanner.cheer { animation: dcheer .7s cubic-bezier(.2,1.4,.4,1); }
-@keyframes dcheer { 40% { transform: scale(1.015); background-color: rgba(255,201,120,.12); } }
 .dnum { text-align: center; min-width: 84px; }
 .dnum b { display: block; font: 600 46px/1.05 "Unbounded", "Manrope", sans-serif; color: #3fd497; font-variant-numeric: tabular-nums; }
 .dnum span { font-size: 12.5px; color: var(--muted); }
 .dmid { min-width: 0; }
-.dstreak { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+.dstreak { font-size: 15px; font-weight: 600; }
 .dstreak small { display: block; font-weight: 400; font-size: 12.5px; color: var(--muted); margin-top: 3px; }
-.dachs { display: flex; flex-wrap: wrap; gap: 6px; }
-.dach { padding: 4px 10px; border-radius: 999px; font-size: 12.5px; background: rgba(127,127,127,.12); color: var(--muted); filter: grayscale(1); cursor: default; }
-.dach.on { filter: none; background: rgba(255,181,71,.16); color: #E9A640; }
 .dweek { display: flex; gap: 7px; align-items: flex-end; height: 78px; }
 .dweek div { display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .dweek i { width: 12px; border-radius: 6px; background: rgba(127,127,127,.28); }
@@ -1371,7 +1366,6 @@ html.framed:not(.max) #fedge { display: block; position: fixed; inset: 0; border
 .ritem.td.ok { background: transparent; box-shadow: none; }
 .ritem.td .rmeta .tst { color: #3fd497; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .ritem .tchk, .ritem .tchk svg { transition: none; } }
-@media (prefers-reduced-motion: reduce) { .dbanner.cheer { animation: none; } }
 
 /* «Близкие»: эмодзи и реакции (close.js → clRePick) */
 .cl-m { position: relative; }

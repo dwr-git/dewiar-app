@@ -749,11 +749,10 @@ def t_mark_done(a, ctx):
             lst.append({"title": t})
     r = dn.add(lst, "pc")
     if eng is not None:
-        eng.emit("done", **dn.public(), fresh=[{"icon": x[3], "name": x[4], "what": x[5]} for x in r["fresh"]], mile=r["mile"],
-                 added=[x["title"] for x in r["items"]])
+        eng.emit("done", **dn.public(), added=[x["title"] for x in r["items"]])   # №1437: без значков и рубежей
     from outcome import Done
     return Done(D.say(r, closed), cap="dela", op="done", say=D.said(r),
-                state={"today": (r.get("stats") or {}).get("today"), "streak": (r.get("stats") or {}).get("streak"), "closed": closed})
+                state={"today": (r.get("stats") or {}).get("today"), "closed": closed})
 
 
 def t_done_report(a, ctx):

@@ -441,7 +441,7 @@ function editReminder(el, x) {
    Выбор вкладки — localStorage rem_tab. То же на телефоне — «Мой день» (там свои вкладки). */
 const RT = { tab: "all", done: null };
 try { RT.tab = ["all", "do", "rem"].includes(localStorage.getItem("rem_tab")) ? localStorage.getItem("rem_tab") : "all"; } catch (e) { }
-const RT_HINT = { all: "", do: "Разовые дела: отметьте сделанное кружком — оно зачеркнётся и посчитается в достижениях. Без времени — напомню вечером, в 20:00.",
+const RT_HINT = { all: "", do: "Разовые дела: отметьте сделанное кружком — оно зачеркнётся и попадёт в сделанное. Без времени — напомню вечером, в 20:00.",
   rem: "То, что звенит само: повторяющиеся напоминания, будильники, таймеры и дела по расписанию. Разовые дела — во вкладке «Дела»." };
 const isTodo = (x) => !x.repeat && !["job", "alarm", "timer"].includes(x.kind);
 function rtApply() {
@@ -576,23 +576,16 @@ async function loadReminders() {
   try { renderDone(await core.call("done")); } catch (e) { $("#d-list").textContent = e.message; }
   try { renderReminders(await core.call("reminders")); } catch (e) { $("#r-list").textContent = e.message; }
 }
-/* ---------- дела: сделано сегодня, серия, значки и неделя (core/done.py; то же на телефоне — «Мой день» → «Дела») ---------- */
+/* ---------- дела: сделано сегодня и неделя (core/done.py; то же на телефоне — «Мой день» → «Дела») ---------- */
 const dEsc = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const dela = (n) => n % 10 === 1 && n % 100 !== 11 ? "дело" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "дела" : "дел";
-const dney = (n) => n % 10 === 1 && n % 100 !== 11 ? "день" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "дня" : "дней";
 function renderDone(d) {
   if (!d) return;
   RT.done = d; renderTodo(); rtCounts();
   const head = $("#d-head"), max = Math.max(1, ...d.week.map(w => w.n)), WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
-  const chips = [];
-  for (const g of ["day", "streak", "total"]) {
-    const all = d.achievements.filter(a => a.group === g), next = all.find(a => !a.got);
-    all.filter(a => a.got).forEach(a => chips.push(`<span class="dach on" title="${dEsc(a.what)} · получено">${a.icon} ${dEsc(a.name)}</span>`));
-    if (next) chips.push(`<span class="dach" title="${dEsc(next.what)} · сейчас ${next.val} из ${next.n}">${next.icon} ${Math.min(next.val, next.n)}/${next.n}</span>`);
-  }
+  // №1437 (11.12, владелец): без значков и серий — сколько сделано сегодня, всего и неделя
   head.innerHTML = `<div class="dnum"><b>${d.today}</b><span>Сделано сегодня</span></div>`
-    + `<div class="dmid"><div class="dstreak">${d.streak >= 2 ? `🔥 ${d.streak} ${dney(d.streak)} подряд` : d.today ? "Первый день серии" : d.total ? "Отметьте дело — серия продолжится" : "Сделали дело — отметьте его"}`
-    + `<small>всего ${d.total} · лучший день ${d.best_day} · лучшая серия ${d.best_streak}</small></div><div class="dachs">${chips.join("")}</div></div>`
+    + `<div class="dmid"><div class="dstreak">${d.total ? `Всего отмечено: ${d.total}` : "Сделали дело — отметьте его"}`
+    + `<small>голосом («я позвонила маме, отметь»), ✓ у напоминания или строкой ниже</small></div></div>`
     + `<div class="dweek" aria-label="Дела за неделю">${d.week.map((w, i) => `<div title="${w.day}: ${w.n}"><i style="height:${Math.round(6 + 52 * w.n / max)}px"${i === 6 ? ' class="now"' : ""}></i><small>${WD[new Date(w.day + "T12:00").getDay()]}</small></div>`).join("")}</div>`;
   const box = $("#d-list"); box.innerHTML = "";
   if (d.items.length) { const h = document.createElement("div"); h.className = "rgroup"; h.textContent = "Сделано сегодня"; box.appendChild(h); }
@@ -607,11 +600,9 @@ function renderDone(d) {
     $(".ract", el).appendChild(b); box.appendChild(el);
   });
 }
-function doneCelebrate(r) {
+function doneCelebrate(r) {                          // №1437: короткий тост, без значков и «рубежей»
   if (!r || !r.added) return;
-  const a = (r.fresh || [])[r.fresh.length - 1];
-  toast(a ? `${a.icon} Новое достижение: ${a.name} — ${a.what}` : r.mile ? `🎉 ${r.mile} ${dela(r.mile)} за сегодня — так держать` : `✓ ${r.added.join(", ")} — сегодня ${r.today}`);
-  if ((a || r.mile) && !matchMedia("(prefers-reduced-motion: reduce)").matches) { const h = $("#d-head"); h.classList.remove("cheer"); void h.offsetWidth; h.classList.add("cheer"); }
+  toast(`✓ ${r.added.join(", ")} — сегодня ${r.today}`);
 }
 async function doneAdd() {
   const v = $("#d-phrase").value.trim(); if (!v) { $("#d-phrase").focus(); return; }

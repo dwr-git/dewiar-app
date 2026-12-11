@@ -21,8 +21,7 @@ function welcomePlan(now, seen, lastGreet, tasks, alarms, dstat, eveSaid) {
   const goneTxt = gone < 3600000 ? Math.round(gone / 60000) + " мин" : Math.floor(gone / 3600000) + " ч";
   // вечер (с 19:00) и сегодня есть сделанные дела — итог дня, один раз за вечер (отзыв 13.10: «в конце дня — ты сегодня сделал 5–7 дел»)
   if (dstat && dstat.today && h >= 19 && eveSaid !== dayKey(now)) {
-    facts.unshift(`Сегодня пользователь отметил сделанными ${dstat.today} ${delaRu(dstat.today)}: ${dstat.items.slice(-7).map(x => "«" + x.title + "»").join(", ")}.`
-      + (dstat.streak >= 2 ? ` Серия: ${dstat.streak} ${dnRu(dstat.streak)} подряд.` : ""));
+    facts.unshift(`Сегодня пользователь отметил сделанными ${dstat.today} ${delaRu(dstat.today)}: ${dstat.items.slice(-7).map(x => "«" + x.title + "»").join(", ")}.`);   // №1437: без серии
     return { kind: "eve", facts, gone: goneTxt };
   }
   const firstToday = (!lastGreet || new Date(lastGreet).toDateString() !== new Date(now).toDateString()) && gone >= 3 * 3600000;

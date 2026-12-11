@@ -652,9 +652,14 @@ class Box:
             out = {"uid": str(uid), "from": _dec(msg.get("From")), "to": _dec(msg.get("To")), "subject": _dec(msg.get("Subject")),
                    "date": msg.get("Date", ""), "text": body, "files": files, "message_id": (msg.get("Message-ID") or "").strip(),
                    "references": (msg.get("References") or "").strip(), "reply_to": _dec(msg.get("Reply-To") or "")}
+            import mailhtml
+            src = mailhtml.html_part(msg)
+            if src:                                             # №1439: ссылки письма («Посмотреть вакансию») — и модели
+                try:
+                    out["links"] = mailhtml.sanitize(src)["links"]
+                except Exception:  # noqa: BLE001 — разбор ссылок не мешает прочитать письмо
+                    out["links"] = []
             if html_view:                                       # №562: «как в письме» — безопасный HTML (core/mailhtml.py)
-                import mailhtml
-                src = mailhtml.html_part(msg)
                 out["plain"] = any(pt.get_content_type() == "text/plain" and not pt.get_filename()
                                    for pt in (msg.walk() if msg.is_multipart() else [msg]))
                 if src:
