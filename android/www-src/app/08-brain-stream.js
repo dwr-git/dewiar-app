@@ -58,7 +58,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
   const tAsk = Date.now(); let tFirst = 0, usage = null;
   let hold = null, held = "", text = "", buf = "", inThink = false, gate = true, gbuf = "", tcBuf = "", inTool = false, finish = "", sawReason = false;
   let afterCall = false, dropped = "";      // текст после вызова — сочинённый до результата: не озвучиваем
-  const known = new Set((tools || []).map(x => x.name));
+  const known = knownNames(tools);
   const tcRaw = [];
   const calls = {}, slot = {};   // slot: номер вызова у сервера -> наш ключ (стенд 11.12)
   /* начало ответа придерживаем, пока не ясно: это ответ или рассуждение без тега (…</think> ответ, gpt-oss «assistantfinal») */
@@ -336,7 +336,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
   else if (tcRaw.length) plog("warn", `🌐 Сеть Лиры: узел ${srv} прислал вызовы текстом — не выполняю`);
   if (afterCall && !found.length && dropped.trim()) { text += dropped; emitT(dropped); }   // вызов так и не разобрался — текст не теряем
   if (hold) {
-    const bare = found.length || fromNet ? [] : bareCalls(text, new Set((tools || []).map(x => x.name)), { ext: turnReadOutside(messages) });
+    const bare = found.length || fromNet ? [] : bareCalls(text, knownNames(tools), { ext: turnReadOutside(messages) });
     if (bare.length) { bare.forEach((c, i) => found.push({ id: "call_b" + i, name: c.name, args: JSON.stringify(c.args) })); text = ""; plog("info", "🛠 вызов голым JSON: " + bare.map(c => c.name).join(", ")); }
     else if (held) emitT(held);
   }

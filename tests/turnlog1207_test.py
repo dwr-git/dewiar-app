@@ -41,7 +41,8 @@ ok(isinstance(r1, str) and r1.startswith("Напоминание «Позвон�
    f"«Дела» → поставить: текст для модели как раньше, а данные и фраза — из результата: {o}")
 r2 = TR.t_reminder({"text": "Будильник", "at": at.replace(hour=6, minute=41).strftime("%Y-%m-%d %H:%M")}, ctx)
 ok(O.say_of(r2).startswith("Будильник — ") and "6:41" in O.say_of(r2), f"будильник: {O.say_of(r2)}")
-past = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M")
+now_ = datetime.now()   # сразу после полуночи «час назад» — вчера, и следующее такое время — сегодня (прогон 12.12, 00:47)
+past = max(now_ - timedelta(hours=1), now_.replace(hour=0, minute=0)).strftime("%Y-%m-%d %H:%M")
 r3 = TR.t_reminder({"text": "Выпить таблетку", "at": past}, ctx)
 ok(O.say_of(r3).startswith("Сегодня это время уже прошло — напомню завтра") and "выпить таблетку" in O.say_of(r3),
    f"время прошло — программа говорит это сама, а не молчит: {O.say_of(r3)}")

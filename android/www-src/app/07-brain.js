@@ -112,7 +112,9 @@ function systemPrompt() {
   const pers = systemPersonal();
   return systemStable() + (pers ? "\n\n" + pers : "");
 }
-function systemStable(talk) {
+// шаг 4 (1.0.50): правила называют действия так, как их видит модель — крупными («Дела», «Заметки», «Деньги»), если они есть
+function systemStable(talk) { return bigView(systemStableRaw(talk)); }
+function systemStableRaw(talk) {
   if (kidsOn()) return kidsSystemPrompt();         // детский режим — своя короткая подсказка с правилами
   const p = persona(), others = PERSONAS.filter(x => x.id !== p.id).map(x => `${x.name} — ${(x.role || "").toLowerCase()}`).join("; ");
   const head = [p.character, window.DEWIAR_TALK_RULES || "", (window.DEWIAR_GENDER_RULES || {})[p.gender] || "", p.focus, window.DEWIAR_VOICE_RULES || "Отвечай коротко, живой речью, по-русски.",
@@ -350,6 +352,9 @@ const BR_READ = new Set(["use_skill", "more_tools", "find_tool", "search_documen
 /* 08.12 (проверяющий 1.1.54): в ходе с вложением или прочитанным письмом — только то, что не уходит наружу (как BRACKET_LOCAL
    в core/llm_text.py): поиск в интернете из скобок унёс бы чужие слова. Набор записей обеих сторон — data/bracket_phrases.json */
 const BR_LOCAL = new Set([...BR_READ].filter(n => !["web_search", "weather", "world_time", "ask_knowledge", "read_file"].includes(n)));
+// крупное имя («dela») — решаем по узкому, которое исполнится; разбор берут и проверки без 12-tools.js — тогда имя как есть
+function isBig(n) { return typeof BIG_REPLACES !== "undefined" && !!BIG_REPLACES[n]; }
+function brName(n, a) { return isBig(n) ? ((bigLower(n, a) || {}).name || "") : n; }
 const BR_LABEL = String.raw`(?:вызов\s+инструмента|вызываю\s+инструмент|вызвать\s+инструмент|вызов\s+функции|инструмент|tool[\s_]*call|calling\s+tool|call\s+tool|function\s+call)`;
 const BR_TAG_RX = new RegExp(String.raw`(?:^|\n|[.!?…:]\s)\[\s*` + BR_LABEL + String.raw`\s*\]\s*([A-Za-z_][\w.-]*)\s*`, "i");
 function turnReadOutside(messages) {
@@ -376,18 +381,18 @@ function bareCalls(text, known, opt = {}) {
     rx.lastIndex = m.index + 1;
   }
   if (tag) {
-    const nm = tag[1], rest = raw.slice(tag.index + tag[0].length);
-    if (!(opt.ext ? BR_LOCAL : BR_READ).has(nm)) return [];
-    if (!rest.startsWith("{")) return rest.trim() ? [] : [{ name: nm, args: {} }];
+    const nm = tag[1], rest = raw.slice(tag.index + tag[0].length), rd = (a) => (opt.ext ? BR_LOCAL : BR_READ).has(brName(nm, a));
+    if (!isBig(nm) && !rd({})) return [];
+    if (!rest.startsWith("{")) return rest.trim() || !rd({}) ? [] : [{ name: nm, args: {} }];
     const e = jsonEnd(rest), tail = e < 0 ? "" : rest.slice(e);
     if (e < 0 || tail.trim() && (tail.trim().length > 300 || !/^[ \t]*\n/.test(tail) || new RegExp(String.raw`\[\s*` + BR_LABEL, "i").test(tail))) return [];
     let a; try { a = JSON.parse(rest.slice(0, e)); } catch (x) { return []; }
-    return a && typeof a === "object" && !Array.isArray(a) ? [{ name: nm, args: a }] : [];
+    return a && typeof a === "object" && !Array.isArray(a) && rd(a) ? [{ name: nm, args: a }] : [];
   }
   let act = /(?:^|\n|[.!?…:]\s)\[\s*(?:действие|действия|action|tool|tool[\s_]*call|calling\s+tool|call\s+tool|function\s+call|вызов\s+инструмента|вызываю\s+инструмент|вызвать\s+инструмент|вызов\s+функции|инструмент)\s*:\s*([A-Za-z_][\w.-]*)\s*(?:(\{[\s\S]*\})|[,;(]\s*([\s\S]*?)\)?)?\s*\]\s*$/i.exec(t.length < 700 ? t : "");
   if (act || /^\[/.test(t) && (act = /^\[\s*(?:действие|действия|action|tool)\s*:\s*([A-Za-z_]\w*)\s*(\{[\s\S]*\})?\s*\]$/i.exec(t))) {
-    if (!known.has(act[1]) || opt.ext && !BR_LOCAL.has(act[1]) || inCode(t.length < 700 ? raw.lastIndexOf("[") : 0)) return [];
-    if (/вызов|вызываю|вызвать|инструмент|call/i.test(act[0].slice(0, 30)) && !BR_READ.has(act[1])) return [];
+    if (!known.has(act[1]) || inCode(t.length < 700 ? raw.lastIndexOf("[") : 0)) return [];
+    const viaCall = /вызов|вызываю|вызвать|инструмент|call/i.test(act[0].slice(0, 30));
     let a = {};
     if (act[2]) { try { a = JSON.parse(act[2]); } catch (e) { a = {}; } }
     else if (act[3]) for (const part of act[3].split(/[,;]\s*(?=[A-Za-z_][\w-]*\s*[=:])/)) {
@@ -397,6 +402,8 @@ function bareCalls(text, known, opt = {}) {
       else if (/^(-?\d+(\.\d+)?|true|false)$/.test(v)) v = JSON.parse(v);
       a[kv[1]] = v;
     }
+    const en = brName(act[1], a);                   // крупное («notes {op:find}») — решаем по узкому, которое исполнится
+    if (opt.ext && !BR_LOCAL.has(en) || viaCall && !BR_READ.has(en)) return [];
     return [{ name: act[1], args: a }];
   }
   if (!t.startsWith("{") && !t.startsWith("[")) return [];

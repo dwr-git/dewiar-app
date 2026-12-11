@@ -202,12 +202,7 @@ TOOLS = {
                    "Время в городе"),
     "list_reminders": ("см. data/skills.json", S({}), "safe", t_list_reminders, "Напоминания: список"),
     # «Дела» одним действием (CORE2, шаг 3) — видит только эксперт дел при llm.dela (engine_answer); в общий список не идёт
-    "dela": ("Дела: напоминания, будильники, таймеры и отметки «сделано» — одним действием. op: add — поставить (text — о чём, "
-             "when — когда обычными словами: «через 10 минут», «завтра в 9», «по будням в 8:30»), move — перенести или изменить "
-             "(find — какое, словами или id; when и/или new_text), cancel — отменить (find), done — отметить сделанным (items — "
-             "каждое дело коротко), list — показать (when: «сегодня», «завтра», «что сделано»). В ответе — что сделано и что "
-             "теперь впереди: говори по нему, коротко. Делать должен ТЫ («проверяй почту») — не это, а schedule_job. У дела по "
-             "расписанию move с only_new=true — «молчи, если нового нет», false — «сообщай каждый раз».",
+    "dela": ("см. data/skills.json",
              S({"op": {"type": "string", "enum": ["add", "move", "cancel", "done", "list"]}, "text": {"type": "string"},
                 "when": {"type": "string"}, "find": {"type": "string"}, "new_text": {"type": "string"},
                 "items": {"type": "array", "items": {"type": "string"}}, "undo": {"type": "boolean"}, "only_new": {"type": "boolean"}}, ["op"]),
@@ -460,11 +455,8 @@ TOOLS = {
     "save_note": ("см. data/skills.json",
                   S({"title": {"type": "string"}, "text": {"type": "string"}, "folder": {"type": "string"},
                      "append": {"type": "boolean"}}, ["title", "text"]), "safe", t_save_note, "Заметки"),
-    "notes": ("Заметки — одним действием. op: new — новая заметка в папке ассистента (title — короткое название, text — Markdown: "
-              "список, план, конспект; folder — подпапка, необязательно); add — дописать в СУЩЕСТВУЮЩУЮ (note — название или путь "
-              "из find, text, where — end по умолчанию или top: сразу под заголовком); find — найти заметки, дневник, память по "
-              "словам (query). Ответ «Готово, сохранено» — значит записано: так и скажи, повторно не вызывай.",
-              S({"op": {"type": "string", "enum": ["new", "add", "find"]}, "title": {"type": "string"}, "text": {"type": "string"},
+    "notes": ("см. data/skills.json",
+             S({"op": {"type": "string", "enum": ["new", "add", "find"]}, "title": {"type": "string"}, "text": {"type": "string"},
                  "folder": {"type": "string"}, "note": {"type": "string"}, "where": {"type": "string", "enum": ["end", "top"]},
                  "query": {"type": "string"}}, ["op"]),
               "safe", t_notes, "Заметки"),
@@ -484,13 +476,8 @@ TOOLS = {
                   S({"kind": {"type": "string", "enum": ["expense", "income"]}, "amount": {"type": "number"},
                      "currency": {"type": "string"}, "category": {"type": "string"}, "note": {"type": "string"},
                      "date": {"type": "string"}}, ["kind", "amount"]), "safe", t_money_add, "Деньги: записать"),
-    "money": ("Деньги — одним действием. op: add — записать уже сделанный расход или доход («купил продукты на 40», «получил "
-              "зарплату»; бюджет, лимит, план — НЕ это, а remember): kind — expense|income, amount — число, currency — код "
-              "(BYN, RUB, USD, EUR; пусто — основная), category — по-русски («Продукты», «Транспорт»), note — что именно, date — "
-              "ГГГГ-ММ-ДД (пусто — сегодня); несколько покупок — несколько вызовов. find — найти запись, чтобы удалить или "
-              "исправить (from/to или date, amount, text), потом money_fix с её id. report — итоги за период (from/to; пусто — "
-              "месяц). В ответе на add — что записано и итог месяца: говори по нему, коротко.",
-              S({"op": {"type": "string", "enum": ["add", "find", "report"]}, "kind": {"type": "string", "enum": ["expense", "income"]},
+    "money": ("см. data/skills.json",
+             S({"op": {"type": "string", "enum": ["add", "find", "report"]}, "kind": {"type": "string", "enum": ["expense", "income"]},
                  "amount": {"type": "number"}, "currency": {"type": "string"}, "category": {"type": "string"}, "note": {"type": "string"},
                  "date": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}, "text": {"type": "string"}}, ["op"]),
               "safe", t_money, "Деньги"),

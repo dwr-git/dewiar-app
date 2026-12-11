@@ -274,11 +274,11 @@ async function ask(text, opts = {}) {
       const updFix = !opts.hidden && !r.calls.length && !xAsked && round < maxRounds - 1 ? updateClaim(text, r.text || "", called) : "";   // №528
       sink.endRound(r.calls.some(c => c.name === "calc"), !!updFix);   // числа, сказанные до calc, — не в ответ (экзамен 0.9.18)
       // №528: «я на актуальной версии», не проверив, — сказанное не показано; просим проверить по-настоящему (app_update)
-      if (updFix) { xAsked = true; msgs.push(aMsg(r.text), { role: "user", content: updFix }); continue; }
+      if (updFix) { xAsked = true; msgs.push(aMsg(r.text), progMsg(updFix)); continue; }
       final += r.text;
       if (!r.calls.length && round === 0 && CAM_REFUSAL_RX.test(r.text || "") && String(r.text).length < 1200) {
         // «нет доступа к камере» — а камера есть: один раз напоминаем про take_photo
-        msgs.push(aMsg(r.text), { role: "user", content: CAM_NUDGE });
+        msgs.push(aMsg(r.text), progMsg(CAM_NUDGE));
         sink.push(" Секунду — открываю камеру. ");
         continue;
       }
@@ -289,7 +289,7 @@ async function ask(text, opts = {}) {
         nudged = true;
         // «Звоню маме», «Включаю Маяк», «Фотографирую» — а инструмент не вызван (модель повторила прошлый ответ из истории):
         // один раз просим сделать это по-настоящему
-        msgs.push(aMsg(r.text), { role: "user", content: `СТОП. Ты написал, что ${claim.what}, но не вызвал инструмент ${claim.tool.replace(/\|/g, " или ")} — ничего не произошло. Вызови его сейчас, без лишних слов; не получится — честно скажи, что не вышло.` });
+        msgs.push(aMsg(r.text), progMsg(`СТОП. Ты написал, что ${claim.what}, но не вызвал инструмент ${claim.tool.replace(/\|/g, " или ")} — ничего не произошло. Вызови его сейчас, без лишних слов; не получится — честно скажи, что не вышло.`));
         if (claim.tool === "make_app") sink.push(" Секунду — собираю. ");
         else if (claim.tool.startsWith("take_photo")) sink.push(" Секунду — включаю камеру. ");
         continue;
@@ -304,18 +304,18 @@ async function ask(text, opts = {}) {
         else if (again && again.tool === "money_add" && !moneyDo) { plog("warn", "✋ money_add: not called after the nudge"); sink.own(window.t("ask.money_unsaved")); }   // moneyDo — ниже: программа запишет сама или скажет честно
       }
       const fix = !r.calls.length && !numChecked ? numberMismatch(r.text || "", doneCalls) : "";
-      if (fix) { numChecked = true; msgs.push(aMsg(r.text), { role: "user", content: fix }); sink.push(" "); continue; }   // «на 79 минут», а поставлено 59
+      if (fix) { numChecked = true; msgs.push(aMsg(r.text), progMsg(fix)); sink.push(" "); continue; }   // «на 79 минут», а поставлено 59
       const rfix = !aboutMe && !r.calls.length && !remindAsked && round < maxRounds - 1 ? remindClaim(r.text || "", called) : "";
-      if (rfix) { remindAsked = true; plog("info", "✋ пообещала напомнить без напоминания — прошу поставить"); msgs.push(aMsg(r.text), { role: "user", content: rfix }); sink.push(" "); continue; }
+      if (rfix) { remindAsked = true; plog("info", "✋ пообещала напомнить без напоминания — прошу поставить"); msgs.push(aMsg(r.text), progMsg(rfix)); sink.push(" "); continue; }
       const sfix = !aboutMe && !r.calls.length && !nudged && round < maxRounds - 1 ? (remindMissing(text, called) || (!called.size ? savedClaim(text, r.text || "") : "")) : "";
-      if (sfix) { nudged = true; msgs.push(aMsg(r.text), { role: "user", content: sfix }); sink.push(" "); continue; }   // «Готово», а ничего не сделано (№66)
+      if (sfix) { nudged = true; msgs.push(aMsg(r.text), progMsg(sfix)); sink.push(" "); continue; }   // «Готово», а ничего не сделано (№66)
       const dfix = !r.calls.length && !drew && round < maxRounds - 1 ? diagramMissing(text, sink.text() + (r.text || ""), called) : "";
-      if (dfix) { drew = true; msgs.push(aMsg(r.text), { role: "user", content: dfix }); sink.push(" "); continue; }   // «нарисуй схему» — словами
+      if (dfix) { drew = true; msgs.push(aMsg(r.text), progMsg(dfix)); sink.push(" "); continue; }   // «нарисуй схему» — словами
       if (!r.calls.length && round === 0 && REFUSAL_RX.test(r.text || "") && String(r.text).length < 1200) {
         // «у меня нет доступа к интернету», а поиск есть — один раз просим поискать (как в задачах на компьютере).
         // Раньше проверок ниже: «у меня нет…» FEATURE_DENY принимал за «такой функции нет» и просил app_help, а до поиска
         // дело уже не доходило (android_conv_test, 04.11: «Сколько сейчас стоит биткоин?» — «ПРОВЕРКА: вопрос про приложение»)
-        msgs.push(aMsg(r.text), { role: "user", content: REFUSAL_NUDGE });
+        msgs.push(aMsg(r.text), progMsg(REFUSAL_NUDGE));
         sink.push(" Секунду — посмотрю в интернете. ");
         continue;
       }
@@ -324,7 +324,7 @@ async function ask(text, opts = {}) {
       const xfix = !opts.hidden && !r.calls.length && !xAsked && round < maxRounds - 1 ? (sameMinutesFix(text, doneCalls) || inventedFacts(text, sink.text() + (r.text || ""), called) || lawUnsourced(text, sink.text() + (r.text || ""), called)
         || imagesMissing(text, r.text || "", called) || appHelpMissing(text, r.text || "", called) || daysMissing(text, sink.text() + (r.text || ""), called)
         || (!nudged && !aboutMe ? orderUndone(text, r.text || "", called) : "")) : "";
-      if (xfix) { xAsked = true; msgs.push(aMsg(r.text), { role: "user", content: xfix }); sink.push(" "); continue; }
+      if (xfix) { xAsked = true; msgs.push(aMsg(r.text), progMsg(xfix)); sink.push(" "); continue; }
       if (!r.calls.length) break;
       leanKeep = r.calls.every(c => TALK_LEAN_KEEP.has(c.name));   // только «запомнить» и «коллега» — беседа продолжается налегке
       msgs.push({ role: "assistant", content: (r.fromNet ? NET_WRAP : "") + (r.text || ""), tool_calls: r.calls.map(c => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.args || "{}" } })) });
@@ -332,11 +332,13 @@ async function ask(text, opts = {}) {
       if (r.calls.some(c => HANDS_SET.has(c.name))) maxRounds = 30;
       const once = new Set();                       // один и тот же вызов несколько раз в одном ответе — делаем один раз
       const roundSays = [];
-      for (const c of r.calls) {                    // (экзамен 0.6.40: remember «бюджет 70/65/50» девять раз подряд)
-        called.add(c.name);
+      for (const c0 of r.calls) {                   // (экзамен 0.6.40: remember «бюджет 70/65/50» девять раз подряд)
+        // шаг 4 (1.0.50): «Дела», «Заметки», «Деньги» — исполняет узкое; все проверки ниже — по нему, история — по вызову модели
+        const lw = bigLower(c0.name, safeJSON(c0.args)), c = lw ? Object.assign({}, c0, { name: lw.name, args: JSON.stringify(lw.args) }) : c0;
+        called.add(c0.name); called.add(c.name);
         let res;
         const key = c.name + " " + JSON.stringify(safeJSON(c.args));
-        if (once.has(key)) { msgs.push({ role: "tool", tool_call_id: c.id, name: c.name, content: "(то же самое уже сделано этим ответом — не повторяй)" }); continue; }
+        if (once.has(key)) { msgs.push({ role: "tool", tool_call_id: c.id, name: c0.name, content: "(то же самое уже сделано этим ответом — не повторяй)" }); continue; }
         once.add(key);
         ranTools = true;
         if (!cueArmed && !opts.hidden) { cueArmed = true; actCueArm(c.name, ctl, sink); }
@@ -348,7 +350,8 @@ async function ask(text, opts = {}) {
           // не записывает трату по памяти о старом разговоре («13,71 за столовую» через 7 часов) — как tools_money на компьютере
           res = `Ошибка: не записано — суммы ${safeJSON(c.args).amount} нет в словах человека, трату по памяти о прошлом не записываю. Не говори «записала». Спроси человека, какую сумму и за что записать; если речь о чеке на фото — попроси прислать его снова.`;
           plog("warn", "💸 money_add: суммы нет в словах человека — не записано"); called.add("money_refused");
-        } else try { res = await runTool(c.name, safeJSON(c.args)); } catch (e) { res = "Ошибка: " + e.message; }
+        } else if (!lw && BIG_REPLACES[c0.name] && bigOn()) res = bigBadOp(c0.name, safeJSON(c0.args));
+        else try { res = await runTool(c.name, safeJSON(c.args)); } catch (e) { res = "Ошибка: " + e.message; }
         roundSays.push(toolSay());                  // итог для человека от самого действия (или пусто — скажет модель)
         plog("info", `🔧 ${c.name} → ${clip(String((res && res.text) || res || "").split("\n")[0], 90)}`);   // что сделано — видно в отчёте (№56)
         if (c.name === "calendar_add" && /^Записано/.test(String(res))) called.add("calendar_write");   // правда записано, а не только спросили
@@ -361,8 +364,9 @@ async function ask(text, opts = {}) {
             + "комментариев, компактный код — и вызови снова.)";
         seenOut = (seenOut + "\n" + String(res)).slice(-60000);
         if (OUT_READ.has(c.name) && !/^Ошибка/.test(String(res))) { outRead = true; res = OUT_NOTE + String(res); }
-        msgs.push({ role: "tool", tool_call_id: c.id, name: c.name, content: String(res).slice(0, 8000) });
-        doneCalls.push({ name: c.name, args: safeJSON(c.args), result: String(res).replace(OUT_NOTE, "").slice(0, 300) });
+        // текст программы — именами крупных (как _prog на компьютере); содержимое заметок, файлов, страниц — как есть
+        msgs.push({ role: "tool", tool_call_id: c.id, name: c0.name, content: (BIG_CONTENT.has(c.name) ? String(res) : bigView(String(res))).slice(0, 8000) });
+        doneCalls.push(Object.assign({ name: c.name, args: safeJSON(c.args), result: String(res).replace(OUT_NOTE, "").slice(0, 300) }, lw ? { as: c0.name } : {}));
       }
       // итог говорит программа (1.1.53): каждое действие круга дало фразу, ошибок нет, а в просьбе нет вопроса и «и расскажи…» —
       // второй круг модели не нужен (и «Записала… Готово, записала…» дважды больше нет)
