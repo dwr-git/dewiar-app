@@ -202,6 +202,23 @@ def with_music(sub, music_spec):
     return [music_spec] + [x for x in sub if spec_name(x) not in MUSIC_REPLACES and spec_name(x) != "music"]
 
 
+TASKS_REPLACES = frozenset({"start_task", "task_status", "stop_task", "remove_task", "resume_task", "tell_task"})
+
+
+def with_tasks(sub, tasks_spec):
+    """«Задачи» (шаг 4 плана, 1.1.76) вместо запуска, статуса, остановки, продолжения, сообщения задаче и удаления."""
+    return [tasks_spec] + [x for x in sub if spec_name(x) not in TASKS_REPLACES and spec_name(x) != "tasks"]
+
+
+FILES_REPLACES = frozenset({"read_file", "doc_find", "doc_replace", "archive_open", "ocr", "print_file", "delete_files"})
+
+
+def with_files(sub, files_spec):
+    """«Файлы» (шаг 4 плана, 1.1.76) вместо чтения файла, поиска и правки в документе, архива, распознавания, печати и
+    удаления в корзину. Открыть папку (open_path), команды (run_command) — свои действия компьютера."""
+    return [files_spec] + [x for x in sub if spec_name(x) not in FILES_REPLACES and spec_name(x) != "files"]
+
+
 # Крупное действие — вид для модели, исполнение — узкое (CORE2, шаг 4, решение 10.12): op -> (узкое имя, аргументы).
 # Охраны _use_tool (время «через 20 минут», «перенеси» — перенос, «не просили записывать», вложения), журнал хода,
 # быстрые подтверждения, факты в истории, события окнам — по узким именам, как всегда. Одна таблица и для t_dela / t_notes /
@@ -256,7 +273,20 @@ LOWER["mail"] = {"list": lambda a: ("read_emails", _schema("read_emails", a)), "
                  **{x: (lambda x: lambda a: ("manage_email", dict(_schema("manage_email", a), action=x)))(x)
                     for x in ("delete", "spam", "forward")},
                  "table": lambda a: ("mail_table", _schema("mail_table", a))}
+# «Задачи» и «Файлы» (1.1.76): исполняют прежние узкие — подтверждение папок и сети у start_task / tell_task, корзина у
+# delete_files (с «да» человека) — как было
+LOWER["tasks"] = {"start": lambda a: ("start_task", _schema("start_task", a)), "status": lambda a: ("task_status", {}),
+                  "stop": lambda a: ("stop_task", _schema("stop_task", a)), "resume": lambda a: ("resume_task", _schema("resume_task", a)),
+                  "tell": lambda a: ("tell_task", _schema("tell_task", a)), "remove": lambda a: ("remove_task", _schema("remove_task", a))}
+LOWER["files"] = {"read": lambda a: ("read_file", _schema("read_file", a)), "find": lambda a: ("doc_find", _schema("doc_find", a)),
+                  "replace": lambda a: ("doc_replace", _schema("doc_replace", a)), "unzip": lambda a: ("archive_open", _schema("archive_open", a)),
+                  "ocr": lambda a: ("ocr", _schema("ocr", a)), "print": lambda a: ("print_file", _schema("print_file", a)),
+                  "delete": lambda a: ("delete_files", {"paths": a.get("paths") or ([a["path"]] if a.get("path") else [])})}
 BIG_NAMES = frozenset(LOWER)
+# крупные, у которых своей реализации нет — только вид для модели: опускаются в узкие всегда (даются только при llm.big_all)
+VIEW_ONLY = frozenset({"music", "mail", "tasks", "files"})
+# итог этих узких — содержимое (файл, письмо): имена в нём — чужие слова, не переписываем (рецензия 1.1.76)
+CONTENT_TOOLS = frozenset({"read_file", "doc_find", "ocr", "archive_open", "read_email", "read_emails", "mail_table"})
 
 
 def lower(call):
@@ -285,9 +315,15 @@ AS_BIG = {"set_reminder": "dela (op add)", "list_reminders": "dela (op list)", "
           "play_radio": "music (op radio)", "play_music": "music (op song)", "play_youtube": "music (op video)",
           "yandex_music": "music (op yandex)", "media_control": "music (op play, pause, next, previous, stop)",
           "set_volume": "music (op volume)", "read_emails": "mail (op list)", "read_email": "mail (op read)",
-          "send_email": "mail (op send)", "manage_email": "mail (op delete, spam, forward)", "mail_table": "mail (op table)"}
+          "send_email": "mail (op send)", "manage_email": "mail (op delete, spam, forward)", "mail_table": "mail (op table)",
+          "start_task": "tasks (op start)", "task_status": "tasks (op status)", "stop_task": "tasks (op stop)",
+          "resume_task": "tasks (op resume)", "tell_task": "tasks (op tell)", "remove_task": "tasks (op remove)",
+          "read_file": "files (op read)", "doc_find": "files (op find)", "doc_replace": "files (op replace)",
+          "archive_open": "files (op unzip)", "ocr": "files (op ocr)", "print_file": "files (op print)",
+          "delete_files": "files (op delete)"}
 _NARROW_BIG = {n: b for b, reps in (("dela", DELA_REPLACES), ("notes", NOTES_REPLACES), ("money", MONEY_REPLACES),
-                                     ("music", MUSIC_REPLACES), ("mail", MAIL_REPLACES)) for n in reps}
+                                     ("music", MUSIC_REPLACES), ("mail", MAIL_REPLACES), ("tasks", TASKS_REPLACES),
+                                     ("files", FILES_REPLACES)) for n in reps}
 
 
 def narrow_of_big(names):
@@ -304,7 +340,9 @@ def as_big(text, names):
     big = {n: AS_BIG[n] for n, b in _NARROW_BIG.items() if b in names and n in AS_BIG and n not in names}
     if not big:
         return text
-    return re.sub(r"(?<![\w])(" + "|".join(sorted(map(re.escape, big), key=len, reverse=True)) + r")(?![\w])",
+    # рецензия 1.1.76: путь, ссылка, имя файла — не вызов («Входящие/ocr.pdf», «tesseract-ocr», «~/ocr/»); точка в конце
+    # фразы («вызови start_task.») — по-прежнему имя
+    return re.sub(r"(?<![\w/\\.\-])(" + "|".join(sorted(map(re.escape, big), key=len, reverse=True)) + r")(?![\w]|[./\\\-][\w])",
                   lambda m: big[m.group(1)], text)
 
 
@@ -350,7 +388,8 @@ def music_bad_op(a):
 # (стенд: llm.big_all=true — «после»); каждое крупное — ещё и под своим (dela / notes1 / money1)
 BIG = (("dela", "dela", DELA_REPLACES, with_dela), ("notes1", "notes", NOTES_REPLACES, with_notes),
        ("money1", "money", MONEY_REPLACES, with_money), ("music1", "music", MUSIC_REPLACES, with_music),
-       ("mail1", "mail", MAIL_REPLACES, with_mail))
+       ("mail1", "mail", MAIL_REPLACES, with_mail), ("tasks1", "tasks", TASKS_REPLACES, with_tasks),
+       ("files1", "files", FILES_REPLACES, with_files))
 
 
 # крупное действие с op — то же, что узкое: проверки хода («поставила напоминание без set_reminder», «записала трату без
@@ -380,7 +419,10 @@ def big_swap(specs, get, kids=False):
         if get("llm", key) is True and have & replaces and big in tools.TOOLS:
             d, p = tools.TOOLS[big][:2]
             specs = _in_place(specs, {"name": big, "description": d, "parameters": p}, replaces)
-    return specs
+    # рецензия 1.1.76: «…не командой, а start_task» в описании run_command — именами крупных, что есть у модели; в каждом
+    # ходе одинаково (описание не меняется от хода к ходу — кэш начала запроса)
+    names = {spec_name(x) for x in specs} | big_on(get)
+    return [dict(x, description=as_big(x["description"], names)) if isinstance(x.get("description"), str) else x for x in specs]
 
 
 def _in_place(specs, spec, replaces):

@@ -242,6 +242,44 @@ TOOLS = {
                ["op"]),
              "safe", lambda a, ctx: "Ошибка: op — что сделать: list, read, send, delete, spam, forward, table. Ничего не сделано.",
              "Почта"),
+    # «Задачи» и «Файлы» одним действием (шаг 4, 1.1.76) — вид для модели: исполняют узкие (domains.LOWER) с их охранами
+    "tasks": ("Большие задачи в фоне — одним действием. op: start — запустить задачу, когда нужно много шагов: исследование с "
+              "отчётом, работа с кодом проекта, документ, презентация, разбор файлов, дело на несколько дней с ожиданием ответов; "
+              "задача работает сама по плану и скажет, когда готово (goal — подробная цель: что сделать, с какими данными и в "
+              "каком виде итог; title — коротко; project — папка проекта с кодом; folders — папки пользователя (полные пути), "
+              "только если он сам их назвал; network — интернет для скриптов задачи, только если он сам просит; on — на каком "
+              "своём компьютере, if_off — тот не на связи: wait или cloud, по ответу человека; confirmed — человек уже согласился "
+              "на план и цену); status — как идут задачи и подкасты; stop — остановить (name — часть названия, пусто — текущую); "
+              "resume — продолжить остановленную (или ждущую — прямо сейчас); tell — передать задаче сведения, уточнение, ответ на её "
+              "вопрос, разрешение («по багажу ответили, номер такой-то», «бюджет до 500 евро»; name, text; folders — папки, "
+              "которые дал человек); ждущая задача сразу проснётся; remove — удалить задачу совсем с её файлами, когда просят "
+              "«удали задачу», «хватит напоминать про задачу» (name; если есть готовые файлы — сначала спроси). Не говори «запустила» или «готово», не вызвав start: итог задачи придёт позже.",
+              S({"op": {"type": "string", "enum": ["start", "status", "stop", "resume", "tell", "remove"]},
+                 "goal": {"type": "string"}, "title": {"type": "string"}, "project": {"type": "string"},
+                 "folders": {"type": "array", "items": {"type": "string"}}, "network": {"type": "boolean"},
+                 "on": {"type": "string"}, "if_off": {"type": "string", "enum": ["", "wait", "cloud"]}, "confirmed": {"type": "boolean"},
+                 "name": {"type": "string"}, "text": {"type": "string"}}, ["op"]),
+              "safe", lambda a, ctx: "Ошибка: op — что сделать: start, status, stop, resume, tell, remove. Ничего не сделано.",
+              "Задачи"),
+    "files": ("Файлы и документы — одним действием. path — путь или имя файла (из «Вложения», «Входящих», папки ассистента, "
+              "«Загрузок», «Документов», «Рабочего стола»). op: read — прочитать файл (сканы PDF и картинки распознаются сами); "
+              "find — найти текст в документе Word, Excel, PowerPoint, OpenOffice (text; whole_word) — перед заменой, если не "
+              "уверен в написании; replace — заменить в таком документе фамилии, даты, суммы точечно, оформление не меняется, "
+              "оригинал остаётся, результат — рядом «(исправлено)» (replacements — [{find, replace}], каждый падеж — своей парой; "
+              "save_as — новый файл по образцу); документ НЕ переписывай заново; перестроить разделы — задача (tasks op start); "
+              "unzip — открыть архив .zip и узнать, что внутри; ocr — распознать текст на картинке или в скане PDF (pages — "
+              "«1-3»; install — поставить распознавание, если просят); print — распечатать на принтере (copies; path пусто — "
+              "последнее вложение), только когда просят; delete — удалить файлы или папки в корзину (paths — полные пути; "
+              "человек подтвердит; системные и главные папки — Документы, Загрузки, Рабочий стол — удалить нельзя; удаляй только так, "
+              "не командами терминала; «удали всё» — сначала уточни). Говори «распечатала», «удалила», «заменила» только по результату.",
+              S({"op": {"type": "string", "enum": ["read", "find", "replace", "unzip", "ocr", "print", "delete"]},
+                 "path": {"type": "string"}, "text": {"type": "string"}, "whole_word": {"type": "boolean"},
+                 "replacements": {"type": "array", "items": {"type": "object", "properties": {"find": {"type": "string"},
+                                                                                               "replace": {"type": "string"}}}},
+                 "save_as": {"type": "string"}, "pages": {"type": "string"}, "install": {"type": "boolean"},
+                 "copies": {"type": "number"}, "paths": {"type": "array", "items": {"type": "string"}}}, ["op"]),
+              "safe", lambda a, ctx: "Ошибка: op — что сделать: read, find, replace, unzip, ocr, print, delete. Ничего не сделано.",
+              "Файлы"),
     "photo": ("Нарисовать картинку или переделать фото генератором Dewiar (готовое — сразу на экране и в «Рисунках»). op: make — "
               "новая картинка: prompt — подробно ПО-АНГЛИЙСКИ (что, обстановка, свет, стиль, ракурс; без надписей), aspect — "
               "«1:1», «16:9», «9:16», «4:3», «3:4», count — 1–4. edit — переделать приложенные фото: files — пути из «Вложения» "
@@ -869,7 +907,7 @@ class Toolbox:
         (modules.groups) — когда вопрос про них, их предлагали или ими пользовались последние 6 часов (SLIM_RECENT) или модель попросила (keep, more_tools);
         отложенные — списком в описании more_tools. text None — весь набор (большие задачи, проверки, справка)."""
         out = [{"name": n, "description": d, "parameters": p} for n, (d, p, *_rest) in TOOLS.items()
-               if n not in ("more_tools", "dela", "money", "notes", "music", "mail") and self.policy(n)[0]]
+               if n not in ("more_tools", "dela", "money", "notes", "music", "mail", "tasks", "files") and self.policy(n)[0]]
         kids = self.hooks.get("kids")
         kid_on = kids is not None and kids.on()
         # детский режим: набор и так маленький (KIDS_TOOLS) — целиком, без групп и more_tools (kids1027, 19.11)
@@ -1017,7 +1055,7 @@ class Toolbox:
         en = ((self.s.get("tools") or {}).get("enabled") or {}) if getattr(self, "s", None) is not None else {}
         out = []
         for n, v in TOOLS.items():
-            if n in ("music", "mail"):                     # вид для модели (шаг 4): включают и выключают узкие («Музыка», «Почта»)
+            if n in ("music", "mail", "tasks", "files"):   # вид для модели (шаг 4): включают и выключают узкие
                 continue
             on, conf = self.policy(n)
             want = en.get(n, n not in DEFAULT_OFF)

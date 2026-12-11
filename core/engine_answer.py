@@ -42,11 +42,39 @@ def img_edit_ask(text):
 
 
 
+def _prog(text):
+    """Сообщение программы модели (проверка, подсказка «сделай, а не обещай»): его пишет программа, не человек — имена
+    действий в нём переписываются на имена крупных (_viewed). Метка снимается перед запросом."""
+    return {"role": "user", "content": text, "_prog": True}
+
+
+def _viewed(get, system, msgs, tools=None):
+    """1.1.76, шаг 4: «модель видит те имена, что ей дали». Подсказка и проверки («запусти start_task», «вызови
+    set_reminder») пишут узкие имена, а у модели крупные («Задачи», «Дела»): Gemini не может вызвать того, чего нет в
+    списке. При llm.big_all — подсказка и сообщения программы (_prog) именами крупных (domains.as_big с включёнными
+    крупными; узкие, что есть в ходе, — как есть). Слова человека, вложения, письма и содержимое файлов — как есть
+    (рецензия 1.1.76: «Входящие/ocr.pdf» → «files (op ocr).pdf»). Только в разговоре: у задач свои инструменты."""
+    clean = [{k: v for k, v in m.items() if k != "_prog"} if isinstance(m, dict) and "_prog" in m else m for m in msgs or []]
+    if get("llm", "big_all") is not True:
+        return system, clean
+    import domains
+    names = spec_names(tools or []) | domains.big_on(get)
+    out = [dict(c, content=domains.as_big(c["content"], names)) if isinstance(m, dict) and m.get("_prog") and isinstance(c.get("content"), str)
+           else c for m, c in zip(msgs or [], clean)]
+    return (domains.as_big(system, names) if isinstance(system, str) else system), out
+
+
+def _sev(get, p, system, msgs, **kw):
+    """stream_events — с именами крупных действий в тексте программы (_viewed)."""
+    system, msgs = _viewed(get, system, msgs, kw.get("tools"))
+    return stream_events(p, system, msgs, **kw)
+
+
 def _dom_lower(call, get):
-    """Вызов модели -> что исполнить (domains.lower): «Музыка», «Почта» — всегда (их дают только при llm.big_all); «Дела»,
+    """Вызов модели -> что исполнить (domains.lower): «Музыка», «Почта», «Задачи», «Файлы» — всегда (их дают только при llm.big_all); «Дела»,
     «Заметки», «Деньги» — при llm.big_all, иначе их обработчики сами (эксперт — как было)."""
     import domains
-    if call.get("name") not in ("music", "mail") and get("llm", "big_all") is not True:
+    if call.get("name") not in domains.VIEW_ONLY and get("llm", "big_all") is not True:
         return call
     return domains.lower(call)
 
@@ -867,7 +895,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             from quality import DELIVERABLE, FAKE_NUDGE, REFUSAL_NUDGE, REMIND_NOT_SET, WATCH_ASK_RX, WATCH_NUDGE, action_claim, call_claim, mail_claim, mail_fresh_missing, CAN_ASK_RX, found_pics_claim, fake_call, bare_done, diagram_missing, reminder_missing, remind_claim, saved_claim, note_claim, money_claim, looks_like_promise, looks_like_refusal, number_mismatch, promise_nudge, task_claim
             called, nudged = set(), 0                    # какие действия уже были; сколько раз просили «сделай, а не обещай»
             called_n = set()                             # они же с узкими именами крупных («Дела» add → set_reminder; шаг 4 плана)
-            deliver = bool(DELIVERABLE.search(text)) and any(x.get("name") == "start_task" for x in specs or [])
+            # 1.1.76: запуск задачи — и у крупного «Задачи» (tasks op start)
+            deliver = bool(DELIVERABLE.search(text)) and "start_task" in __import__("domains").narrow_of_big(spec_names(specs or []))
             # отговорку «нет доступа к интернету» на шаге 0 (когда есть поиск) просим переделать (ниже) — значит, первую
             # фразу с отговоркой и всё после неё в озвучку не отдаём, пока шаг не кончится: иначе отказ прозвучит, а потом
             # его заменит ответ по поиску. Обычная первая фраза идёт в голос сразу — задержки для неё нет
@@ -943,7 +972,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     system = self._system(True, personal=not pmsg)
                     log.info("🧰 Проверка просит переделать — дальше с полной подсказкой и действиями")
                 if step == 5 and specs:                  # последний шаг — только слова: ответить тем, что уже узнал
-                    can_task = any(x.get("name") == "start_task" for x in specs) and "start_task" not in called
+                    can_task = "start_task" in __import__("domains").narrow_of_big(spec_names(specs)) and "start_task" not in called
                     specs = []
                     system += ("\n\nДействий больше не будет: прямо сейчас ответь пользователю словами по тому, что уже "
                                "узнал и сделал. Не пиши «готово» без сути.")
@@ -965,16 +994,16 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     sprof = dict(prof, _force_call=True) if getattr(turn, "force_call", False) and specs else prof
                     turn.force_call = False
                     try:
-                        events = list(stream_events(sprof, system, msgs, cancel=turn.cancel, tools=specs or None)) \
+                        events = list(_sev(self.s.get, sprof, system, msgs, cancel=turn.cancel, tools=specs or None)) \
                             if _has_images(msgs) else _first_then_stream(
-                                stream_events(sprof, system, msgs, cancel=turn.cancel, tools=specs or None))
+                                _sev(self.s.get, sprof, system, msgs, cancel=turn.cancel, tools=specs or None))
                     except LLMError as e0:
                         if econ_main is None or step or turn.full or turn.cancel.is_set():
                             raise
                         log.warning("💸 Недорогая модель «%s» не ответила (%s) — отвечает основная", prof.get("model"), e0)
                         prof = dict(econ_main, temperature=prof.get("temperature")) if prof.get("temperature") is not None else econ_main
                         econ_main = None
-                        events = _first_then_stream(stream_events(prof, system, msgs, cancel=turn.cancel, tools=specs or None))
+                        events = _first_then_stream(_sev(self.s.get, prof, system, msgs, cancel=turn.cancel, tools=specs or None))
                 except LLMError as e:
                     # №805 (пакет 17.11): действия уже сделаны (ответ MCP-программы, поиск), а модель вернула пустоту — не
                     # «Не получилось: ответ без текста» и не молчание, а ниже, после цикла: «ответь словами по сделанному»
@@ -997,21 +1026,21 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         log.warning("Фильтр тем поставщика отказал (%s) — повторяю без отрывков из папок и прошлой переписки", e)
                         msgs = last_ask(strip_text(msgs, kbt) if kbt else msgs)
                         try:
-                            events = _first_then_stream(stream_events(prof, system, msgs, cancel=turn.cancel, tools=specs or None))
+                            events = _first_then_stream(_sev(self.s.get, prof, system, msgs, cancel=turn.cancel, tools=specs or None))
                         except LLMError as e4:
                             raise LLMError(f"{e4} Отрывки из ваших папок и прошлую переписку я тоже убирала — фильтр срабатывает на сам вопрос.") from e4
                     elif fb:                                # облако не ответило / заряд кончился — отвечает запасной мозг
                         prof = fb
                         self._turn_prof = prof
-                        events = _first_then_stream(stream_events(prof, system, msgs, cancel=turn.cancel, tools=specs or None))
+                        events = _first_then_stream(_sev(self.s.get, prof, system, msgs, cancel=turn.cancel, tools=specs or None))
                     elif not _has_images(msgs):
                         if "без текста" in str(e) and specs and not turn.cancel.is_set() and not getattr(turn, "blank_nudged", False):
                             # пустой ответ — сбой, а не «модель не умеет действия»: ещё раз с инструментами и подсказкой
                             turn.blank_nudged = True
                             log.warning("Модель ответила пустотой (%s) — повторяю с подсказкой", e)
-                            msgs = msgs + [{"role": "user", "content": "Ответь на мой вопрос: вызови нужный инструмент или ответь словами."}]
+                            msgs = msgs + [_prog("Ответь на мой вопрос: вызови нужный инструмент или ответь словами.")]
                             try:
-                                events = _first_then_stream(stream_events(prof, system, msgs, cancel=turn.cancel, tools=specs or None))
+                                events = _first_then_stream(_sev(self.s.get, prof, system, msgs, cancel=turn.cancel, tools=specs or None))
                             except LLMError as e3:
                                 if not (step and done_calls and "без текста" in str(e3)):
                                     raise
@@ -1049,7 +1078,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                                             "Если просят действие или свежие данные — честно скажи одной фразой, что "
                                                             "сейчас не можешь это проверить.")
                             try:
-                                events = _first_then_stream(stream_events(prof, system, msgs, cancel=turn.cancel, tools=None))
+                                events = _first_then_stream(_sev(self.s.get, prof, system, msgs, cancel=turn.cancel, tools=None))
                             except LLMError as e2:
                                 if not (ctx_full(e2) or CTX_TEXT in str(e2)):
                                     raise
@@ -1057,7 +1086,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                 # кто ты и вопрос; лучше простой ответ, чем «модели не хватило окна» на каждый вопрос
                                 log.warning("Окно модели мало и без действий — отвечаю с самой короткой подсказкой")
                                 system, msgs = self._system_min(), drop_profile(msgs[-1:])
-                                events = _first_then_stream(stream_events(prof, system, msgs, cancel=turn.cancel, tools=None))
+                                events = _first_then_stream(_sev(self.s.get, prof, system, msgs, cancel=turn.cancel, tools=None))
                         else:
                             raise
                     else:
@@ -1069,7 +1098,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         if why_kind(e) in ("rejected", "other"):
                             self._blind.add(blind_key)
                         msgs = _drop_images(msgs)
-                        events = stream_events(prof, system, msgs, cancel=turn.cancel, tools=specs or None)
+                        events = _sev(self.s.get, prof, system, msgs, cancel=turn.cancel, tools=specs or None)
                 # №435 (31.10, на телефоне и так же здесь): итог сказан до действия и повторён после — начало следующего
                 # шага придерживаем, пока не ясно, не повтор ли это сказанного (repeat_head); повтор не говорим и не пишем
                 probe, probing, muted = "", bool(step and _rep_norm(turn.full)), False
@@ -1205,7 +1234,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         held.clear()                           # отговорка так и не прозвучала
                         self.day_miss("refusal", turn.asked or text, step_text)
                         sentences.put("Секунду — настрою." if watch else "Секунду — посмотрю в интернете.")
-                        msgs = msgs + [{"role": "assistant", "content": step_text}, {"role": "user", "content": WATCH_NUDGE if watch else REFUSAL_NUDGE}]
+                        msgs = msgs + [{"role": "assistant", "content": step_text}, _prog(WATCH_NUDGE if watch else REFUSAL_NUDGE)]
                         turn.full = ""
                         self.set_state("thinking")
                         continue
@@ -1244,8 +1273,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         retract(drop=bool(faked))                    # текст с выдуманным вызовом — не в ответ
                         turn.force_call = PromptMixin._llm_switch(self, "force_call", prof)
                         msgs = msgs + [{"role": "assistant", "content": step_text or "…"},
-                                       {"role": "user", "content": FAKE_NUDGE if faked else promise_nudge(want_task, again=nudged > 1,
-                                                                                 hint=getattr(turn, "plugin_hint", ""))}]
+                                       _prog(FAKE_NUDGE if faked else promise_nudge(want_task, again=nudged > 1,
+                                                                                 hint=getattr(turn, "plugin_hint", "")))]
                         if turn.full.strip() and not turn.full.endswith(" "):
                             turn.full += " "
                         self.set_state("thinking")
@@ -1255,7 +1284,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         checked = True
                         log.info("✋ Число в ответе не совпадает с поставленным — прошу исправить")
                         retract()
-                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, {"role": "user", "content": fix}]
+                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, _prog(fix)]
                         if turn.full.strip() and not turn.full.endswith(" "):
                             turn.full += " "
                         self.set_state("thinking")
@@ -1268,7 +1297,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         remind_asked = True
                         log.info("✋ Пообещала напомнить, а напоминание не поставлено — прошу поставить")
                         retract()
-                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, {"role": "user", "content": fix}]
+                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, _prog(fix)]
                         if turn.full.strip() and not turn.full.endswith(" "):
                             turn.full += " "
                         self.set_state("thinking")
@@ -1311,7 +1340,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         self.day_miss("claim_" + fired, turn.asked or text, step_text)
                         log.info("✋ Сказала «готово/записала» или не поставила просимое напоминание (%s) — прошу сделать", fired)
                         retract()
-                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, {"role": "user", "content": fix}]
+                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, _prog(fix)]
                         if turn.full.strip() and not turn.full.endswith(" "):
                             turn.full += " "
                         self.set_state("thinking")
@@ -1324,7 +1353,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         failed_checked = True
                         log.info("✋ Действие вернуло ошибку, а ответ говорит «сделано» — прошу сделать правильно или сказать честно")
                         retract(drop=True)                   # неправда в итог не идёт
-                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, {"role": "user", "content": fix}]
+                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, _prog(fix)]
                         if turn.full.strip() and not turn.full.endswith(" "):
                             turn.full += " "
                         self.set_state("thinking")
@@ -1337,7 +1366,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         plug_checked = True
                         log.info("✋ Ответила по памяти, не вызвав плагин «%s», — прошу вызвать", pn)
                         retract()
-                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, {"role": "user", "content": fix}]
+                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, _prog(fix)]
                         if step_text and turn.full.endswith(step_text):     # неверный ответ по памяти в итог не идёт
                             turn.full = turn.full[:-len(step_text)]
                         if turn.full.strip() and not turn.full.endswith(" "):
@@ -1362,7 +1391,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                            "значит, тот ответ его не устроил. Ответь сейчас по существу на его последний вопрос, развёрнуто и "
                            "живо, своими словами; прошлый ответ не повторяй.")
                     retract()
-                    msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, {"role": "user", "content": fix}]
+                    msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, _prog(fix)]
                     if turn.full.strip() and not turn.full.endswith(" "):
                         turn.full += " "
                     self.set_state("thinking")
@@ -1390,7 +1419,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         drew += 1
                         log.info("✋ Просили схему, а её нет — прошу нарисовать (mermaid)")
                         retract()
-                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, {"role": "user", "content": fix}]
+                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, _prog(fix)]
                         if turn.full.strip() and not turn.full.endswith(" "):
                             turn.full += " "
                         self.set_state("thinking")
@@ -1437,7 +1466,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         # 13.11, итог недели: «Извини, я ошиблась — 17:50 … это я подтянула» — человек прошлого ответа не видел
                         fix += (" Прошлый ответ человек не видел: не извиняйся и не говори об ошибке или проверке — просто дай "
                                 "верный ответ.")
-                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, {"role": "user", "content": fix}]
+                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, _prog(fix)]
                         if turn.full.strip() and not turn.full.endswith(" "):
                             turn.full += " "
                         self.set_state("thinking")
@@ -1481,8 +1510,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     r_ = self._use_tool(turn, c_run, sentences)
                     r_raw = r_
                     if c_run is not c:                  # итог — с состоянием после и в словах крупного («Инструмент play_radio…» — music)
-                        r_ = __import__("domains").as_big(__import__("domains").after(c_run, r_, self.toolbox.ctx()),
-                                                          {x.get("name") for x in specs or []})
+                        r_ = __import__("domains").after(c_run, r_, self.toolbox.ctx())
+                        if c_run.get("name") not in __import__("domains").CONTENT_TOOLS:   # рецензия 1.1.76: файл и письмо — как есть
+                            r_ = __import__("domains").as_big(r_, {x.get("name") for x in specs or []})
                     seen_calls[key] = True
                     if c.get("name") == "write_diary":
                         seen_calls["write_diary"] = True
@@ -1520,7 +1550,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         if new_r != old_r and old_r in system:
                             system = system.replace(old_r, new_r, 1)
                     log.info("🧰 Модель попросила действия: %s", ", ".join(sorted(turn.packs)))
-                if any(c.get("name") == "start_task" and not str(r).startswith(("Ошибка", "Инструмент")) for c, r in zip(calls, results)):
+                if any(_dom_lower(c, self.s.get).get("name") == "start_task" and not str(r).startswith(("Ошибка", "Инструмент"))
+                       for c, r in zip(calls, results)):
                     specs = []                          # задача запущена — делает она; в разговоре только сказать, что взялся
                     log.info("🧵 Задача запущена — в разговоре дальше без действий")
                 # 02.12 «Лира тормознутая»: простое действие сделано — итог говорит программа по его настоящему результату,
@@ -1552,11 +1583,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 # set_reminder) не попадало ни сюда (было: только справочные), ни в «Готово.» (только действия) — и выходило
                 # «модель вернула пустой ответ». Теперь — сюда: есть что сказать по найденному и сделанному
                 log.warning("Модель замолчала после поиска и чтения — прошу ответить по найденному")
-                ask_ = [{"role": "user", "content": "Ответь мне сейчас словами по тому, что уже нашлось и сделано выше (страницы, поиск, действия). "
+                ask_ = [_prog("Ответь мне сейчас словами по тому, что уже нашлось и сделано выше (страницы, поиск, действия). "
                                                     "Новых действий не будет. Чего-то не хватило — так и скажи и предложи, "
-                                                    "что сделать дальше (например, какие разделы сайта открыть)."}]
+                                                    "что сделать дальше (например, какие разделы сайта открыть).")]
                 try:
-                    for kind, val in stream_events(prof, system, msgs + ask_, cancel=turn.cancel, tools=None):
+                    for kind, val in _sev(self.s.get, prof, system, msgs + ask_, cancel=turn.cancel, tools=None):
                         if kind == "tools" or turn.cancel.is_set():
                             continue
                         turn.full += val
@@ -1709,7 +1740,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
 
                 def _ask_(sys_, user_):
                     out_ = ""
-                    for kind_, val_ in stream_events(prof, sys_, [{"role": "user", "content": user_}], cancel=turn.cancel, tools=None):
+                    for kind_, val_ in _sev(self.s.get, prof, sys_, [{"role": "user", "content": user_}], cancel=turn.cancel, tools=None):
                         if kind_ == "text":
                             out_ += val_
                     return out_

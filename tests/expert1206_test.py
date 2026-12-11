@@ -142,8 +142,8 @@ ok(DM.expert_of("Почисти Загрузки от дубликатов") == 
    "«почисти Загрузки» — эксперт задач; «собери дайджест» (плагин) — нет")
 MODE[0] = "plain"
 tk, logk = run(True, "Почисти Загрузки от дубликатов")
-ok(tk and "start_task" in tk[0] and "run_command" not in tk[0] and "set_reminder" not in tk[0],
-   f"эксперт задач видит start_task, а не терминал и всё подряд: {tk[0] if tk else []}")
+ok(tk and ("start_task" in tk[0] or "tasks" in tk[0]) and "run_command" not in tk[0] and "set_reminder" not in tk[0],
+   f"эксперт задач видит запуск задачи (с 1.1.76 — крупные «Задачи»), а не терминал и всё подряд: {tk[0] if tk else []}")
 # 1.1.47 (стенд 06.12 ×5 — не хуже): эксперт всем. До 1.1.47 файл настроек хранил «expert: false» из умолчаний —
 # переключаем один раз (expert_v); после этого выбор (стенд, настройки) не трогаем
 os.environ.setdefault("DEWIAR_CONFIG_DIR", tempfile.mkdtemp())

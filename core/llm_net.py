@@ -131,7 +131,7 @@ def net_calls_filter(calls, q, enums=frozenset()):
     for c in calls or []:
         args = c.get("args") if isinstance(c.get("args"), dict) else {}
         # шаг 4: «Музыка» (op pause, volume) — безопасна, если безопасно узкое, которым она исполнится
-        run = __import__("domains").lower(c) if c.get("name") in ("music", "mail") else c
+        run = __import__("domains").lower(c) if c.get("name") in __import__("domains").VIEW_ONLY else c
         why = "не из безопасных" if run.get("name") not in NET_SAFE_TOOLS else net_args_bad(args, q or "", enums)
         if why or not isinstance(c.get("args"), dict):
             log.warning("🌐 Сеть Лиры: вызов %s от узла не выполнен — %s", c.get("name"), why or "испорченные данные")

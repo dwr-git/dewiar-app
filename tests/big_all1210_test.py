@@ -182,7 +182,7 @@ import llm_net as LN  # noqa: E402
 ok(LN.net_calls_filter([{"name": "music", "args": {"op": "pause"}}], "поставь на паузу", {"pause"}) == [{"name": "music", "args": {"op": "pause"}}]
    and not LN.net_calls_filter([{"name": "music", "args": {"op": "video", "query": "клип"}}], "клип", set()),
    "сеть: «Музыка» pause проходит, video (YouTube) — нет")
-ok('if n in ("music", "mail"):' in (ROOT / "core/tools.py").read_text(encoding="utf-8"), "в студии нет пустых переключателей «Музыка», «Почта» (включают узкие)")
+ok('if n in ("music", "mail", "tasks", "files"):' in (ROOT / "core/tools.py").read_text(encoding="utf-8"), "в студии нет пустых переключателей «Музыка», «Почта», «Задачи», «Файлы» (включают узкие)")
 ok("if not called_n & MEMORY_TOOLS" in src, "«запомни» после «Дела» не пишется ещё и в память")
 ap = (ROOT / "core/answer_prompt.py").read_text(encoding="utf-8")
 ok('dom_.as_big(out, set(getattr(self, "_rule_names", None) or ()) | dom_.big_on(self.s.get))' in ap and "narrow_of_big(names)" in ap,

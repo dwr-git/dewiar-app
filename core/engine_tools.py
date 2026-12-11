@@ -101,7 +101,12 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
             if m is not None and self.toolbox.fuse.tripped(m["id"]):    # предохранитель (1.0): не «выключен пользователем»
                 return (f"«{m['title']}» сейчас на паузе после сбоя и вернётся сама через несколько минут — скажи это человеку "
                         "одной фразой; остальное работает.")
-            return f"Инструмент {name} выключен пользователем."
+            t_en = (self.s.get("tools") or {}).get("enabled", {}) if getattr(self, "s", None) is not None else {}
+            if t_en.get(name) is False or (name in __import__("tools").DEFAULT_OFF and not t_en.get(name)):
+                return f"Инструмент {name} выключен пользователем."
+            # рецензия 1.1.76: «Файлы» op print на сервере — принтера нет, а не «выключил пользователь»
+            return (f"Действие {name} здесь недоступно (на этом устройстве его нет или оно не подключено) — скажи это человеку "
+                    "одной фразой, без догадок о причине.")
         if isinstance(args, dict) and args.get("_truncated"):
             # GitHub #45 (19.11): ответ модели оборвался по лимиту длины посреди аргументов, llm.py их «закрыл» (repair_json),
             # а чат выполнял как есть — save_note сохранял начало заметки и отвечал «Записал». Чтение и поиск — можно (хуже
