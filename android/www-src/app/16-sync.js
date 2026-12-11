@@ -316,7 +316,8 @@ function syncApply(it) {
     const l = myPersonas().filter(x => x.id !== it.id);
     if (!del) { if (!d.name) return false; l.push({ id: it.id, name: String(d.name).slice(0, 24), gender: d.gender === "male" ? "male" : "female", role: String(d.role || "").slice(0, 60),
       about: String(d.about || "").slice(0, 4000), color: /^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "#8A9BFF", avatar: /^data:image\//.test(d.avatar || "") ? d.avatar : "" }); }
-    prefSet("my_personas", JSON.stringify(l.slice(-MY_MAX)));
+    try { prefSet("my_personas", JSON.stringify(l)); } catch (e) { plog("warn", "персонаж с другого устройства не сохранился: " + e.message); }   // №1427: не срезаем
+    if (!del) myPersonaMarkDeleted(it.id, false);
     myPersonasApply();
     if (!PERSONAS.some(x => x.id === S.persona)) { S.persona = PERSONAS[0].id; saveS(); }
     applyPersona();
@@ -571,6 +572,8 @@ async function syncOne(c, opts) {
     changes.push({ kind, id, data, updated: upd, _h: h }); }
   for (const k in st.idx) { const e = st.idx[k];
     if (k in snap || e.del || e.skip || e.seed || (!cliOk && k.startsWith("client:"))) continue;   // шифрование выключили — это не удаление клиентов
+    // №1427: своего персонажа нет в снимке, но здесь его не удаляли (не сохранился, старая версия срезала список) — не удаление
+    if (k.startsWith("persona:") && !myPersonaDeleted(k.slice(8))) continue;
     if (e.keep !== undefined) { delete st.idx[k]; continue; }      // в канале её и не было — удалять там нечего
     changes.push({ kind: k.slice(0, k.indexOf(":")), id: k.slice(k.indexOf(":") + 1), data: {}, updated: now, deleted: true, _h: null }); }
   const info = JSON.parse(D.info() || "{}");

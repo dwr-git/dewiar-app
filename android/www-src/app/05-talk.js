@@ -157,7 +157,15 @@ const PERSONAS = window.DEWIAR_PERSONAS || [{ id: "lira", name: "Лира", styl
 /* Свои персонажи на телефоне (19.10: «на телефоне нет функции создать персонажа», «хочу этот аватар»): имя, кто (он/она),
    роль, характер, облик из галереи, цвет. Хранятся в pref my_personas и стоят в PERSONAS после встроенных — дальше всё
    как у встроенных: имя зовёт, характер — в подсказке модели, облик — портретом. id «u…» — свои, встроенные не трогаем. */
-const MY_MAX = 8;
+// №1427: было 8 — и с синхронизацией 9-й и старше пропадали на компьютере (телефон срезал список, а нехватку в снимке синхронизация
+// считала удалением). Предел — только для «+ Свой персонаж» на телефоне; пришедших с компьютера не срезаем
+const MY_MAX = 60;
+// персонаж уходит удалением только если его удалили здесь руками («Удалить персонажа»), а не потому что его нет в списке
+function myPersonaDeleted(id) { try { const l = JSON.parse(prefGet("my_personas_del") || "[]"); return Array.isArray(l) && l.includes(id); } catch (e) { return false; } }
+function myPersonaMarkDeleted(id, on) {
+  let l = []; try { l = JSON.parse(prefGet("my_personas_del") || "[]"); if (!Array.isArray(l)) l = []; } catch (e) { l = []; }
+  l = l.filter(x => x !== id); if (on) l.push(id); prefSet("my_personas_del", JSON.stringify(l.slice(-200)));
+}
 function myPersonas() { try { const l = JSON.parse(prefGet("my_personas") || "[]"); return Array.isArray(l) ? l.filter(x => x && x.id && x.name) : []; } catch (e) { return []; } }
 function myPersonaFull(x) {
   const fem = x.gender === "female", role = String(x.role || "").trim();

@@ -11,6 +11,12 @@ JOB_SILENT = "ТИШИНА"                   # итог дела «нового
 
 # итог и сводка по расписанию («Итог дня», «итоги недели», «подведи итоги») — без ежедневных привычек (_routine_note)
 SUMMARY_JOB_RX = re.compile(r"итог|подвед|сводк|что сделано", re.I)
+# №1433 (пакет 11.12: «если у неё не получилось выполнить задачу — зацикливает и сжигает токены»): дело «Найди новые заказы
+# (действие плагина «Заказы и тендеры» tenders_scan)» — каждый раз два круга модели по 18 тыс. токенов, чтобы вызвать одно
+# действие без аргументов и сказать «нового нет». Такое дело программа выполняет сама: нового нет — без модели вовсе
+# Напрямую — только действие без аргументов: имя действия и сразу закрывающая скобка. «(действие плагина «Jira» jira, what=…)»,
+# «book_day, when: «сегодня»» — с аргументами, их подставляет модель, как раньше (ревью 1.1.73)
+PLUGIN_JOB_RX = re.compile(r"действи\w* плагина «([^»]{1,80})»\s+([\w.-]{1,64})\s*\)")
 
 class MusicMixin:
     # ---------- дела по расписанию и утренняя сводка ----------
@@ -388,6 +394,77 @@ class MusicMixin:
                                                    r"новостей|изменений|ничего нового)(?: (?:нет|не пришло|не появилось|не было))?\W*"
                                                    r"(?:нет|не пришло|не появилось|не было)?\W*", t)) and bool(re.search(r"нет|не (?:пришл|появ|был)|ничего", t))
 
+    def _job_direct(self, item, attempt=0):
+        """Дело — действие плагина без аргументов («… (действие плагина «Заказы и тендеры» tenders_scan)»)? -> (данные, текст)
+        его итога, вызванного программой без модели; иначе или при сбое вызова — None (тогда как раньше, через модель).
+        Только у установленного плагина, только действие, которое и модели разрешено без вопроса (только читает или серверу
+        доверяют), и не на паузе предохранителя. Повтор дела после сбоя модели — с тем же итогом, действие второй раз не
+        зовём (оно могло отметить найденное как виденное — иначе новое потерялось бы)."""
+        m = PLUGIN_JOB_RX.search(str(item.get("text") or ""))
+        P, mcp = getattr(self, "plugins", None), getattr(self, "mcp", None)
+        if not m or P is None or mcp is None:
+            return None
+        cache = self.__dict__.setdefault("_job_direct_cache", {})
+        if attempt and item.get("id") in cache:
+            return cache[item.get("id")]
+        cache.pop(item.get("id"), None)
+        name, tool = m.group(1).strip().lower(), m.group(2)
+        try:
+            inst = P.installed() if hasattr(P, "installed") else list(getattr(P, "items", {}).values())
+        except Exception:  # noqa: BLE001
+            return None
+        p = next((x for x in inst if str(x.get("name") or "").strip().lower() == name and x.get("mcp")), None)
+        if p is None:
+            return None
+        key = next((k for k, (s, t) in (mcp._index().items() if hasattr(mcp, "_index") else [])
+                    if s.cfg.get("plugin") == p["id"] and t.get("name") == tool), None)
+        tb = getattr(self, "toolbox", None)
+        if key is None or tb is None:
+            return None
+        on, need_ok = tb.policy(key)
+        if not on or need_ok:
+            return None                                 # выключено, на паузе или требует «Выполнить?» — решает модель с вопросом
+        try:
+            from plugin_pages import shape
+            r = shape(mcp.plugin_call(p["id"], tool, {}, wait=20, timeout=180))
+        except Exception as e:  # noqa: BLE001 — не вышло само — пусть попробует модель, как раньше
+            log.info("🗓 действие плагина «%s» %s без модели не вышло (%s) — как раньше, через модель", p.get("name"), tool, e)
+            return None
+        if r.get("is_error"):
+            return None
+        parts = r.get("parts") or []
+        data = next((x["data"] for x in parts if x.get("type") == "data" and isinstance(x.get("data"), dict)), None)
+        raw = "\n".join(str(x.get("text") or "") if x.get("type") == "text" else json.dumps(x.get("data"), ensure_ascii=False)
+                        for x in parts if x.get("type") in ("text", "data") and not (x.get("type") == "data" and x.get("data") is data))
+        cache[item.get("id")] = (data, raw)
+        return data, raw
+
+    def _job_direct_quiet(self, item, title, data):
+        """Итог действия плагина без нового («new»: 0) — молчим и модель не зовём. Все источники с ошибкой — строкой в
+        виджете раз в сутки (молча человек не узнал бы, что площадка не отдаёт список). -> True, если дело закрыто."""
+        if not isinstance(data, dict) or data.get("error") or "new" not in data:
+            return False
+        try:
+            new = int(data.get("new") or 0)
+        except (TypeError, ValueError):
+            return False
+        if new or data.get("new_good") or data.get("new") is None:
+            return False
+        src = [s for s in data.get("sources") or [] if isinstance(s, dict)]
+        bad = [s for s in src if s.get("problem")]
+        today = datetime.now().date().isoformat()
+        if src and len(bad) == len(src) and item.get("err_said") != today:
+            s0 = bad[0]
+            self.note(f"🗓 {title}: площадки не отдали список — {s0.get('source') or 'источник'}: {str(s0.get('problem'))[:160]}", ttl=60)
+            item["err_said"] = today
+        log.info("🗓 «%s»: нового нет — сказала программа, без модели", title)
+        try:
+            self.reminders.update(item.get("id"), {"last_run": datetime.now().isoformat(timespec="seconds"), "last_ok": True,
+                                                   "last_error": "", **({"err_said": today} if item.get("err_said") == today else {})})
+        except Exception:  # noqa: BLE001
+            pass
+        return True
+
     def _run_job(self, item, attempt=0):
         """Выполнить дело (в своём потоке): подождать до 3 минут, пока ассистент свободен (не перебивать разговор
         и будильник), и ответить туда, куда просили; бот не подключён — голосом. Не удалось — повтор через
@@ -405,6 +482,15 @@ class MusicMixin:
                 pass
             return
         prompt = self._job_prompt(item)
+        if not item.get("brief"):
+            d = self._job_direct(item, attempt)
+            if d is not None:
+                data, raw = d
+                if self._job_direct_quiet(item, title, data):
+                    return
+                # новое есть — модели только пересказать: действие уже выполнено (второй вызов — лишний круг и токены)
+                prompt += ("\n\nДействие плагина программа уже выполнила — вызывать его снова не нужно. Его результат: "
+                           + (json.dumps(data, ensure_ascii=False) if data else raw)[:6000])
         log.info("🗓 По расписанию: %s%s", title, f" (попытка {attempt + 1})" if attempt else "")
         bot = self._bot_for(item.get("deliver"))
         to_bot = bot is not None and bot.paired()

@@ -822,7 +822,7 @@ function personaEditor(id) {
     if (clash) { r.className = "res bad"; r.textContent = `Имя «${clash.name}» уже занято — выберите другое.`; return false; }
     const v = { id: x.id || uid("u"), name, gender: ($("#pe-g .on") || {}).dataset ? $("#pe-g .on").dataset.g : "female",
       role: $("#pe-role").value.trim(), about: $("#pe-about").value.trim(), color: ($("#pe-c .on") || { dataset: { c: PE_COLORS[0] } }).dataset.c, avatar: peAvatar };
-    const l = myPersonas().filter(q => q.id !== v.id); l.push(v);
+    const l = myPersonas().filter(q => q.id !== v.id); l.push(v); myPersonaMarkDeleted(v.id, false);
     try { prefSet("my_personas", JSON.stringify(l)); } catch (e) { r.className = "res bad"; r.textContent = "Не сохранилось: " + e.message; return false; }
     myPersonasApply(); S.persona = v.id; saveS(); applyPersona(); closeSheets(); syncSoon();
     showYou(""); showBot(`${v.name} — с вами. Зовите по имени.`); if (!quiet) say(gfix(`Привет! Это ${v.name}.`));
@@ -831,6 +831,7 @@ function personaEditor(id) {
   if ($("#pe-del")) $("#pe-del").onclick = () => {
     if (!confirm(`Удалить персонажа «${x.name}»? Разговор и заметки останутся.`)) return;
     prefSet("my_personas", JSON.stringify(myPersonas().filter(q => q.id !== x.id)));
+    myPersonaMarkDeleted(x.id, true);                       // удалили руками — это удаление и на других устройствах (№1427)
     myPersonasApply(); if (S.persona === x.id) { S.persona = PERSONAS[0].id; saveS(); applyPersona(); }
     closeSheets(); toast(`«${x.name}» удалён`); syncSoon();
   };

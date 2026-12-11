@@ -573,8 +573,11 @@ function sppDays(days, m2) {
   const S_ = window.DewiarSpend, key = [SPP.per, SPP.off, SPP.cat].join("|");
   if (SPP.key !== key) { SPP.key = key; SPP.nd = S_.DAYS_PAGE; }
   const left = days.length - SPP.nd, n = Math.min(left, S_.DAYS_PAGE);
-  return days.slice(0, SPP.nd).map(g => `<div class="spp-dh"><b>${esc(trL(g.title))}</b><small>${esc(trL(g.sub))}</small><i>−${m2(g.sum)}</i></div>`
-    + g.items.map(x => `<div class="it spp-it"><span class="sp-oi" style="--c: var(--ser-${S_.hue(x.cat)})">${S_.icon(x.cat)}</span><div class="bd"><b>${esc(x.note || x.cat)}</b><small>${[S_.clock(x), x.note ? esc(x.cat) : ""].filter(Boolean).join(" · ")}</small></div><b class="spp-am">−${m2(x.amount)}</b><button class="x" data-id="${esc(x.id)}" aria-label="Удалить">×</button></div>`).join("")).join("")
+  return days.slice(0, SPP.nd).map(g => `<div class="spp-dh"><b>${esc(trL(g.title))}</b><small>${esc(trL(g.sub))}</small>${g.sum ? `<i>−${m2(g.sum)}</i>` : ""}</div>`
+    // №1431: в списке — и доходы (+, зелёным), и траты в другой валюте (в своей валюте), как в студии на компьютере
+    + g.items.map(x => { const inc = x.kind === "income", own = !x.currency || x.currency === CUR;
+      const am = (inc ? "+" : "−") + (own ? m2(x.amount) : `${(Math.round(x.amount * 100) / 100).toLocaleString("ru-RU")} ${esc(x.currency)}`);
+      return `<div class="it spp-it${inc ? " inc" : ""}"><span class="sp-oi" style="--c: var(--ser-${S_.hue(x.cat)})">${S_.icon(x.cat)}</span><div class="bd"><b>${esc(x.note || x.cat)}</b><small>${[S_.clock(x), x.note ? esc(x.cat) : ""].filter(Boolean).join(" · ")}</small></div><b class="spp-am">${am}</b><button class="x" data-id="${esc(x.id)}" aria-label="Удалить">×</button></div>`; }).join("")).join("")
     + (left > 0 ? `<button class="spp-more" id="spp-more">${esc(trL(`Ещё ${n} ${S_.plural(n, "день", "дня", "дней")}`))}</button>` : "");
 }
 function spendPhone(box) {
@@ -586,6 +589,8 @@ function spendPhone(box) {
   const inc = mine.filter(x => x.kind === "income" && inP(x, A, B)).reduce((s_, x) => s_ + x.amount, 0);
   const prev = mine.filter(x => x.kind !== "income" && inP(x, PA, PB)).reduce((s_, x) => s_ + x.amount, 0);
   const other = all.filter(x => x.currency && x.currency !== CUR && x.kind !== "income" && inP(x, A, B));
+  // №1432: «ещё 20 USD, 5 USD, 20 USD» — по валютам одной суммой: «ещё 45 USD»
+  const otherBy = new Map(); other.forEach(x => otherBy.set(x.currency, (otherBy.get(x.currency) || 0) + (+x.amount || 0)));
   const tot = ex.reduce((s_, x) => s_ + x.amount, 0), m2 = (v) => { const r = Math.round(v * 100) / 100; return r.toLocaleString("ru-RU", { minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " " + CUR; };
   const by = new Map(); ex.forEach(x => { const e = by.get(x.cat) || { name: x.cat, sum: 0, n: 0 }; e.sum += x.amount; e.n++; by.set(x.cat, e); });
   const cats = [...by.values()].sort((p, q) => q.sum - p.sum); if (SPP.cat && !by.has(SPP.cat)) SPP.cat = "";
@@ -598,7 +603,9 @@ function spendPhone(box) {
     bars = `<div class="sp-days" style="--n:${n}">${v.map((x, i) => { const d = new Date(a); d.setDate(d.getDate() + i); const iso = S_.iso(d);
       return `<div class="sp-day${iso === today ? " now" : iso > today ? " ahead" : ""}"><i style="height:${x ? Math.max(6, 100 * x / mx) : 2}%"></i><small>${SPP.per === "week" ? WD[i] : (i + 1) % 10 === 0 || i === 0 ? d.getDate() : ""}</small></div>`; }).join("")}</div>`;
   }
-  const ops = (SPP.cat ? ex.filter(x => x.cat === SPP.cat) : ex).slice().sort((p, q) => String(q.date).localeCompare(String(p.date)) || (+q.created || 0) - (+p.created || 0));   // новые сверху (1.1.54)
+  // №1431: все записи периода — траты в своей и другой валюте и доходы; по категории — только её траты
+  const allP = all.filter(x => inP(x, A, B)).map(x => Object.assign({}, x, { cat: x.kind === "income" ? (x.category || "Доход") : S_.show(x.category, x.note) }));
+  const ops = (SPP.cat ? allP.filter(x => x.kind !== "income" && x.cat === SPP.cat) : allP).slice().sort((p, q) => String(q.date).localeCompare(String(p.date)) || (+q.created || 0) - (+p.created || 0));   // новые сверху (1.1.54)
   box.innerHTML = `<div class="spp">
     <div class="spp-period"><div class="spp-per" role="tablist" aria-label="Период">${[["day", "День"], ["week", "Неделя"], ["month", "Месяц"]].map(([k, t]) => `<button data-per="${k}" class="${SPP.per === k ? "on" : ""}" role="tab" aria-selected="${SPP.per === k}">${t}</button>`).join("")}</div>
       <div class="spp-nav"><button class="ib" id="spp-prev" aria-label="Раньше"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
@@ -607,15 +614,15 @@ function spendPhone(box) {
     <div class="spp-hero"><small>Потрачено</small><b>${m2(tot)}</b>
       <span>${[diff == null ? "" : `<em class="${diff > 0 ? "up" : "down"}">${diff > 0 ? "▲" : "▼"} ${Math.abs(diff)}%</em> к ${{ day: "вчерашнему", week: "прошлой неделе", month: "прошлому месяцу" }[SPP.per]}`,
         inc ? `доходы <i>+${m2(inc)}</i>` : ""].filter(Boolean).join(" · ")}</span>
-      ${other.length ? `<small>ещё ${other.map(x => x.amount + " " + x.currency).join(", ")} — в другой валюте</small>` : ""}</div>
+      ${other.length ? `<small>и ещё ${[...otherBy].map(([c, v]) => (Math.round(v * 100) / 100).toLocaleString("ru-RU") + " " + esc(c)).join(", ")} — в другой валюте (в списке ниже)</small>` : ""}</div>
     ${bars}
     ${cats.length ? `<div class="sp-tiles">${cats.map(c => { const p = tot ? Math.round(100 * c.sum / tot) : 0;
       return `<button class="sp-tile${SPP.cat === c.name ? " on" : ""}" data-cat="${esc(c.name)}" style="--c: var(--ser-${S_.hue(c.name)}); --p:${Math.max(2, p)}">
         <span class="sp-ic">${S_.icon(c.name)}</span><span class="sp-pct">${p}<small>%</small></span><b>${esc(c.name)}</b><em>${m2(c.sum)}</em>
         <small>${c.n} ${S_.plural(c.n, "покупка", "покупки", "покупок")}</small></button>`; }).join("")}</div>`
-      : `<div class="empty">${SPP.off === 0 ? "Трат пока нет" : "Трат не было"}.<br>Скажите: «купил кофе за восемь пятьдесят».</div>`}
+      : ops.length ? "" : `<div class="empty">${SPP.off === 0 ? "Трат пока нет" : "Трат не было"}.<br>Скажите: «купил кофе за восемь пятьдесят».</div>`}
     ${ops.length ? `<div class="spp-k">${SPP.cat ? esc(SPP.cat) + " · " : ""}${ops.length} ${S_.plural(ops.length, "запись", "записи", "записей")}${SPP.cat ? ' <button class="lnk" id="spp-all">все</button>' : ""}</div>`
-      + sppDays(S_.days(ops, x => x.amount), m2) : ""}
+      + sppDays(S_.days(ops, x => x.kind !== "income" && (!x.currency || x.currency === CUR) ? x.amount : 0), m2) : ""}
     ${payHtml()}
   </div>`;
   $$(".spp-per button", box).forEach(x => x.onclick = () => { SPP.per = x.dataset.per; SPP.off = 0; SPP.cat = ""; renderDay(); });

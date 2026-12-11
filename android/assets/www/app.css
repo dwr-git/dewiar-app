@@ -2408,6 +2408,7 @@ body.light .spp-period { --trk: rgba(40,50,90,.08); --seg: #fff; --seg-sh: 0 1px
 .spp-it .sp-oi svg { width: 18px; height: 18px; }
 .spp-it .bd { flex: 1; min-width: 0; } .spp-it .bd b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spp-am { color: #FF8FA8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.spp-it.inc .spp-am { color: #4BE3A1; }   /* №1431: доход в списке — зелёным, как в студии */
 @media (prefers-reduced-motion: reduce) { .spp .sp-ic { animation: none; } }
 
 

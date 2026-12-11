@@ -13,7 +13,8 @@
   const NE = "(?![" + L + "])";                             // конец слова
   const CURRENCIES = {
     BYN: "бел(?:орусск[а-яё]*)?\\s*руб[а-яё]*|byn|br", RUB: "российск[а-яё]*\\s*руб[а-яё]*|rub|₽",
-    USD: "доллар[а-яё]*|бакс[а-яё]*|usd|\\$", EUR: "евро(?![а-яё])|eur|€", PLN: "злот[а-яё]*|pln", CNY: "юан[а-яё]*|cny",
+    // «условных единиц» — доллары (владелец 11.12); «у.е.» — только сразу после числа (UE ниже), как в money.py
+    USD: "доллар[а-яё]*|бакс[а-яё]*|usd|\\$|условн[а-яё]*\\s+единиц[а-яё]*", EUR: "евро(?![а-яё])|eur|€", PLN: "злот[а-яё]*|pln", CNY: "юан[а-яё]*|cny",
     UAH: "гривн[а-яё]*|гривен[а-яё]*|грн|uah|₴", KZT: "тенге|kzt|₸", UZS: "узбекск[а-яё]*\\s*сум[а-яё]*|uzs",
     KGS: "киргизск[а-яё]*\\s*сом[а-яё]*|кыргызск[а-яё]*\\s*сом[а-яё]*|kgs", AMD: "драм[а-яё]*|amd|֏",
     GEL: "лари" + NE + "|gel|₾", AZN: "манат[а-яё]*|azn|₼", MDL: "молдавск[а-яё]*\\s*ле[а-яё]*|mdl",
@@ -21,7 +22,11 @@
     TRY: "турецк[а-яё]*\\s*лир[а-яё]*|₺",
   };
   const RUB_WORD = "руб[а-яё]*|р" + NE;
-  const CUR_ANY = RUB_WORD + "|" + Object.values(CURRENCIES).join("|");
+  // «20 у.е.», «20уе» — доллары; в CUR_ANY оно стоит всегда после числа (\d…\s*), поэтому без границы слова (без lookbehind —
+  // старые WebView); «у Е. Петровой» — не валюта: выбор валюты ищет «у.е.» только сразу после цифры (UE_NUM)
+  const UE = "у\\.?\\s?е\\.?(?![а-яё])", UE_NUM = new RegExp("\\d\\s*" + UE);
+  const CUR_ANY = RUB_WORD + "|" + Object.values(CURRENCIES).join("|") + "|" + UE;                     // после числа
+  const CUR_IN = RUB_WORD + "|" + Object.values(CURRENCIES).join("|") + "|\\d\\s*" + UE;           // «в тексте названа валюта»
   const EXPENSE_CATS = [
     ["Продукты", "продукт|магазин|(?:^|[^а-яё])ед[ау](?![а-яё])|хлеб|молок|овощ|фрукт|мяс|рыб|сыр|яйц|гипермаркет|евроопт|соседи|гиппо|корзин|"
       + "трубочк|пирожн|пирож|торт|эклер|булоч|булк|выпечк|конфет|шоколад|сладост|сладк|подушечк|мороженое|печень|вафл|круассан|пончик|"
@@ -119,6 +124,7 @@
   }
   function currency(text, def) {
     const t = String(text || "").toLowerCase();
+    if (UE_NUM.test(t)) return "USD";
     for (const [code, rx] of Object.entries(CURRENCIES)) {
       const r = new RegExp(rx);
       if ((code === "BYN" || code === "RUB") && !r.test(t)) continue;
@@ -138,7 +144,7 @@
     rest = String(rest || "").replace(new RegExp(NW + "(?:запиш|занес|внес|внёс|добав|отмет)[а-яё]*\\s+(?:мне\\s+)?(?:в\\s+|на\\s+)?(?:мои\\s+|мой\\s+)?(?:расход|трат|доход|деньг)[а-яё]*", "gi"), (m) => m.match(/^[^а-яё]*/i)[0] + " ");
     let t = String(rest || "").trim().replace(new RegExp(NW + "(?:за|на|в|по|всего|около|примерно|целых|аж)" + NE + "\\s*$"), "");
     t = t.replace(new RegExp("(\\d[\\d\\s]*(?:[.,]\\d{1,2})?)\\s*(?:к(?![а-яё])|k(?![a-z])|тыс[а-яё]*|тыщ[а-яё]*)?\\s*(?:" + RUB_WORD + "|копе[а-яё]*|"
-      + Object.values(CURRENCIES).join("|") + ")?", "g"), " ");
+      + Object.values(CURRENCIES).join("|") + "|" + UE + ")?", "g"), " ");
     for (let i = 0; i < 2; i++) t = t.replace(STOP, (m) => m.replace(/[а-яё]+$/, " "));
     // 1.1.65 (№1401): «потратил на магазин» → «магазин»; «до магазина» — огрех распознавания «в»
     for (let i = 0; i < 2; i++) t = t.replace(new RegExp(NW + "(?:рубл[а-яё]*|копе[а-яё]*|доллар[а-яё]*|евро|за|на|в|по|всего|около|примерно|сегодня|вчера|мне|я|до|из|у|это|не|нет|"
@@ -186,7 +192,7 @@
     }
     t = t.replace(PAIR_RX, (m, p, a, b) => +a < 10000 ? `${p}${a},${b}` : m);
     const m = LEAD_AMT_RX.exec(t);
-    if (m && !(/^купил/.test(m[3]) && !new RegExp(CUR_ANY).test(m[2]))) t = `${m[1]}${m[3]} ${m[2]} ${m[4]}`;   // «2 купил билета» — не сумма
+    if (m && !(/^купил/.test(m[3]) && !new RegExp(CUR_IN).test(m[2]))) t = `${m[1]}${m[3]} ${m[2]} ${m[4]}`;   // «2 купил билета» — не сумма
     return t.split(/\s+/).filter(Boolean).join(" ");
   }
   function splitAmounts(kind, verb, rest, t, def) {
@@ -208,7 +214,7 @@
     // запятая внутри суммы («2,70») — не разделитель
     const parts = rest.replace(/(\d),(\d)/g, "$1\u0001$2").split(/\s*(?:,|;|(?:^|\s)(?:и|а\s+также|плюс)(?=\s|$))\s*/).map(x => x.replace(/\u0001/g, ",").trim()).filter(Boolean);
     if (parts.length < 2 || parts.length > 6) return splitAmounts(kind, verb, rest, t, def);
-    const curRx = new RegExp(CUR_ANY);
+    const curRx = new RegExp(CUR_IN);
     const named = parts.slice().reverse().find(x => curRx.test(x));
     const cur = (named && currency(named, "")) || def;
     const items = [];
@@ -255,7 +261,7 @@
       const amount = amountOf(rest);
       if (!amount || amount <= 0 || amount > 5e7) return null;
       if (kind === "income" && /^(?:получил|пришл|пришел|пришёл|дали|вернули|подарили|поступ)/.test(verb)
-          && !new RegExp(CUR_ANY).test(rest) && category(rest, "income") === "Другое") return null;   // «получил 5 сообщений»
+          && !new RegExp(CUR_IN).test(rest) && category(rest, "income") === "Другое") return null;   // «получил 5 сообщений»
       if (kind === "expense" && /^(?:купил[аи]?)\s+(?:билет|подарок)?\s*$/.test(t)) return null;
       return splitMany(kind, verb, rest, t, def) || addOf(kind, verb, rest, t, def);
     }
@@ -270,7 +276,7 @@
     const kind = last.kind || "expense";
     let cat = category(rest, kind);
     if (cat === "Другое" || !new RegExp(NW + "(?:на|за|в)\\s+[а-яёa-z0-9]").test(rest)) cat = last.category || cat;
-    const cur = new RegExp(CUR_ANY).test(rest) ? currency(rest, last.currency || def) : (last.currency || def);
+    const cur = new RegExp(CUR_IN).test(rest) ? currency(rest, last.currency || def) : (last.currency || def);
     return { op: "add", kind, amount: Math.round(amount * 100) / 100, currency: cur, category: cat, note: cleanNote(rest).slice(0, 80), date: "today" };
   }
   /* 1.1.65 — как core/money.py: сумма только из слов человека или с чека (№1401: модель записала 13,71 из старого разговора) */

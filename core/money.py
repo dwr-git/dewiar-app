@@ -15,7 +15,8 @@ import uuid
 from pathlib import Path
 
 CURRENCIES = {"BYN": ("руб.", r"бел(?:орусск\w*)?\s*руб\w*|byn|br"), "RUB": ("₽", r"российск\w*\s*руб\w*|rub|₽"),
-              "USD": ("$", r"доллар\w*|бакс\w*|usd|\$"), "EUR": ("€", r"евро(?![а-яё])|eur|€"), "PLN": ("zł", r"злот\w*|pln"),
+              # «условных единиц» — доллары (владелец 11.12); «у.е.» — только сразу после числа (UE ниже)
+              "USD": ("$", r"доллар\w*|бакс\w*|usd|\$|условн\w*\s+единиц\w*"), "EUR": ("€", r"евро(?![а-яё])|eur|€"), "PLN": ("zł", r"злот\w*|pln"),
               "CNY": ("¥", r"юан\w*|cny"),
               # 30.10 (№422, пользователь из Украины: «валюту на ПК не переопределяет и нет возможности самому выбрать»)
               "UAH": ("₴", r"гривн\w*|гривен\w*|грн|uah|₴"), "KZT": ("₸", r"тенге|kzt|₸"), "UZS": ("сум", r"узбекск\w*\s*сум\w*|uzs"),
@@ -213,7 +214,12 @@ def words_to_number(text):
 
 
 NUM_START = r"(?:\d|" + "|".join(list(UNITS) + ["полторы", "полтора", "тысячу"]) + r")"
-CUR_ANY = RUB_WORD + "|" + "|".join(rx for _, rx in CURRENCIES.values())
+# «20 у.е.», «20уе», «20 у. е.» — доллары (владелец 11.12: записывалось в рублях). Только сразу после числа: «у Е. Петровой»,
+# «у е-маркета» — не валюта (ревью 1.1.73)
+UE = r"у\.?\s?е\.?(?![а-яё])"                # в CUR_ANY оно всегда после числа (\d…\s*) — без границы слова
+UE_NUM = r"\d\s*" + UE                       # само по себе — только сразу после цифры
+CUR_ANY = RUB_WORD + "|" + "|".join(rx for _, rx in CURRENCIES.values()) + "|" + UE      # после числа
+CUR_IN = RUB_WORD + "|" + "|".join(rx for _, rx in CURRENCIES.values()) + "|" + UE_NUM   # «в тексте названа валюта»
 
 
 def amount_of(rest):
@@ -233,6 +239,8 @@ def amount_of(rest):
 def _currency(text, default):
     """Код валюты, названной в тексте, иначе default (просто «рубли» — тоже default)."""
     t = text.lower()
+    if re.search(UE_NUM, t):
+        return "USD"
     for code, (_, rx) in CURRENCIES.items():
         if code in ("BYN", "RUB") and not re.search(rx, t):
             continue
@@ -341,7 +349,7 @@ def _clean_note(rest):
                   r"(?:расход\w*|трат\w*|доход\w*|деньг\w*)", " ", rest)
     t =re.sub(r"\b(?:за|на|в|по|всего|около|примерно|целых|аж)\b\s*$", "", rest.strip())
     t = re.sub(r"(\d[\d\s]*(?:[.,]\d{1,2})?)\s*(?:к(?![а-яё])|k(?![a-z])|тыс\w*|тыщ\w*)?\s*(?:" + RUB_WORD + r"|копе\w*|"
-               + "|".join(rx for _, rx in CURRENCIES.values()) + r")?", " ", t)
+               + "|".join(rx for _, rx in CURRENCIES.values()) + "|" + UE + r")?", " ", t)
     t = re.sub(r"\b(?:" + "|".join(list(UNITS) + list(SCALES) + ["полторы", "полтора"]) + r")\b", " ", t)
     # 1.1.65 (№1401): «потратил на магазин» → «магазин», а не «потратил магазин»; «до магазина» (огрех распознавания «в»)
     t = re.sub(r"\b(?:рубл\w*|копе\w*|доллар\w*|евро|за|на|в|по|всего|около|примерно|сегодня|вчера|мне|я|до|из|у|это|не|нет|"
@@ -402,7 +410,7 @@ def parse(text, default_currency="BYN"):
         if not amount or amount <= 0 or amount > 50_000_000:
             return None
         if kind == "income" and re.match(r"получил|пришл|пришел|пришёл|дали|вернули|подарили|поступ", m.group("verb")) \
-                and not re.search(CUR_ANY, rest) and _category(rest, "income") == "Другое":
+                and not re.search(CUR_IN, rest) and _category(rest, "income") == "Другое":
             return None                                   # «получил 5 сообщений» — это не деньги
         if kind == "expense" and re.match(r"^(?:купил[аи]?)\s+(?:билет|подарок)?\s*$", t):
             return None                                   # «купил билет» без суммы — не запись
@@ -486,7 +494,7 @@ def _spoken(t):
     t = PAIR_RX.sub(lambda m: f"{m.group(1)},{m.group(2)}" if int(m.group(1)) < 10000 else m.group(0), t)
     m = LEAD_AMT_RX.match(t)
     # «2 купил билета» — не сумма: перед «купил» число считаем суммой, только если с валютой (ревью 1.1.66)
-    if m and not (m.group("verb").startswith("купил") and not re.search(CUR_ANY, m.group("amt"))):
+    if m and not (m.group("verb").startswith("купил") and not re.search(CUR_IN, m.group("amt"))):
         t = f"{m.group('lead')}{m.group('verb')} {m.group('amt')} {m.group('rest')}"
     return " ".join(t.split())
 
@@ -520,7 +528,7 @@ def _split_many(kind, verb, rest, t, default_currency):
     parts = [x.strip() for x in re.split(r"\s*(?:(?<!\d),|,(?!\d)|;|(?<![а-яё])(?:и|а\s+также|плюс)(?![а-яё]))\s*", rest) if x.strip()]
     if len(parts) < 2 or len(parts) > 6:
         return _split_amounts(kind, verb, rest, t, default_currency)
-    cur = next((_currency(x, "") for x in reversed(parts) if re.search(CUR_ANY, x)), "") or default_currency
+    cur = next((_currency(x, "") for x in reversed(parts) if re.search(CUR_IN, x)), "") or default_currency
     items = []
     for x in parts:
         a = amount_of(x)
@@ -530,7 +538,7 @@ def _split_many(kind, verb, rest, t, default_currency):
         it = _add_of(kind, verb, x, t, cur)
         if not it:
             return None
-        if not re.search(CUR_ANY, x):
+        if not re.search(CUR_IN, x):
             it["currency"] = cur
         items.append(it)
     return {"op": "multi", "items": items}
@@ -559,7 +567,7 @@ def parse_more(text, last, default_currency="BYN"):
     cat = _category(rest, kind)
     if cat == "Другое" or not re.search(r"\b(?:на|за|в)\s+\w", rest):
         cat = last.get("category") or cat
-    cur = _currency(rest, last.get("currency") or default_currency) if re.search(CUR_ANY, rest) else (last.get("currency") or default_currency)
+    cur = _currency(rest, last.get("currency") or default_currency) if re.search(CUR_IN, rest) else (last.get("currency") or default_currency)
     return {"op": "add", "kind": kind, "amount": round(amount, 2), "currency": cur, "category": cat,
             "note": _clean_note(rest)[:80], "date": dt.date.today().isoformat()}
 

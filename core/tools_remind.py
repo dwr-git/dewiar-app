@@ -656,8 +656,21 @@ def t_list_reminders(a, ctx):
         items = [x for x in items if x.get("kind") not in ("job", "brief") and not habit(x.get("text"), x.get("id"))]
     if not items:
         return "Напоминаний нет."
+    # №1423/1424 (пакет 11.12): модель не отличала напоминание (человеку — сказать текст) от дела по расписанию (выполняю сама) —
+    # «каждое утро собирай сводку и клади в папку» правила как напоминание, и сводка не собиралась. Теперь — пометкой в строке
     return "\n".join(f"{x['id']}: {human(datetime.fromisoformat(x['at']))} — {x['text']}" +
-                     (f" ({describe_repeat(x['repeat'])})" if x.get("repeat") else "") for x in items)
+                      (f" ({describe_repeat(x['repeat'])})" if x.get("repeat") else (" (разово)" if x.get("kind") == "job" else "")) +
+                      (" · дело по расписанию: в срок выполняю сама" if x.get("kind") == "job" else
+                       " · напоминание: в срок только скажу текст" if _task_like(x.get("text")) else "") for x in items)
+
+
+# текст напоминания похож на поручение Лире («найти и собрать…», «проверяй почту», «присылай сводку») — а это напоминание
+_TASK_TEXT = re.compile(r"(?<![а-яё])(?:найти|найди|собрать|собери|сохран\w*|подготов\w*|проверя\w*|провер(?:ь|ить)|присыла\w*|"
+                        r"пришли|сообща\w*|следи|отслежива\w*|сводк\w*|дайджест\w*|отч[её]т\w*)(?![а-яё])", re.I)
+
+
+def _task_like(text):
+    return bool(_TASK_TEXT.search(str(text or "")))
 
 
 def t_cancel_reminder(a, ctx):

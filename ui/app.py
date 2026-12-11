@@ -355,6 +355,36 @@ def wayland_blur_hint(scale):
 HYPR_FLOAT = r"^(Dewiar|Dewiar — значок|Dewiar — напоминание|Dewiar — закинуть идею|Dewiar — вырезать с экрана|Dewiar — суфлёр)$"
 
 
+def webkit_version():
+    """Версия WebKitGTK 4.1 (major, minor) без запуска GTK — по библиотеке (dlopen), иначе None. Только если окна правда
+    возьмут 4.1 (есть её привязка, WebKit2-4.1.typelib): при одной привязке 4.0 загрузка 4.1 подтянула бы libsoup3 рядом с
+    libsoup2 — и программа упала бы на старте (ревью 1.1.73); тогда None — переменные как раньше."""
+    import glob
+    if not any(glob.glob(d + "/WebKit2-4.1.typelib") for d in ("/usr/lib/girepository-1.0", "/usr/lib64/girepository-1.0",
+                                                                 "/usr/lib/*/girepository-1.0", "/usr/local/lib/girepository-1.0")):
+        return None
+    try:
+        import ctypes
+        lib = ctypes.CDLL("libwebkit2gtk-4.1.so.0")
+        return int(lib.webkit_get_major_version()), int(lib.webkit_get_minor_version())
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def webkit_env(ver, gpu=False, legacy=None):
+    """Какие переменные WebKitGTK ставить по умолчанию -> {имя: "1"}.
+    До 2.54: программная отрисовка и без DMABUF — против белых/чёрных окон на NVIDIA и «пересвеченных» пятен.
+    С 2.54 (№1425, Manjaro, KDE X11): с этими переменными у прозрачного окна рисуется только изменённое — виджет
+    «наполовину пустой»; 2.54 справляется сам. ui.webkit_legacy=true — по-старому (если на 2.54 окна белые)."""
+    old = ver is None or tuple(ver) < (2, 54) if legacy is None else bool(legacy)
+    if not old:
+        return {}
+    env = {"WEBKIT_DISABLE_DMABUF_RENDERER": "1"}
+    if not gpu:
+        env["WEBKIT_DISABLE_COMPOSITING_MODE"] = "1"
+    return env
+
+
 def hypr_rules(run=None):
     """Hyprland: окна-карточки Dewiar — плавающие, без рамки и тени, виджет — на всех рабочих столах. -> принятый вариант или ""."""
     if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or not (run or shutil.which("hyprctl")):
@@ -4769,12 +4799,14 @@ def main():
     elif blur:
         _ui_log(f"окна: прямо на Wayland — текст чёткий при масштабе {blur:g} (ui.wayland_sharp)")
     hypr_rules()                                                       # №576: Hyprland — карточки не «плитками»
-    os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")     # частая причина белых/чёрных окон на NVIDIA
-    if not uis.get("gpu", False):
-        # Программная отрисовка: ускоренный WebKitGTK на части систем неверно смешивает полупрозрачные
-        # пиксели — отсюда «пересвеченные» пятна и рваный текст. Виджет маленький, процессору это почти
-        # ничего не стоит (но см. _raise_idle_priority). Включить ускорение: settings.ui.gpu = true.
-        os.environ.setdefault("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
+    # Без DMABUF — частая причина белых/чёрных окон на NVIDIA; программная отрисовка — ускоренный WebKitGTK на части систем
+    # неверно смешивает полупрозрачные пиксели («пересвеченные» пятна, рваный текст); ускорение — settings.ui.gpu = true.
+    # С WebKitGTK 2.54 эти переменные ломают прозрачное окно (№1425) — там не ставим (webkit_env)
+    wk = webkit_version()
+    for k_, v_ in webkit_env(wk, uis.get("gpu", False), uis.get("webkit_legacy")).items():
+        os.environ.setdefault(k_, v_)
+    if wk and tuple(wk) >= (2, 54) and uis.get("webkit_legacy") is None:
+        _ui_log(f"окна: WebKitGTK {wk[0]}.{wk[1]} — отрисовка по умолчанию WebKit (№1425; по-старому — ui.webkit_legacy)")
 
     held = lock("ui")
     if held is None:

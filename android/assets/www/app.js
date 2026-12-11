@@ -8,7 +8,7 @@
    (общая с core/sync.py и cloud.php ?p=/sync), облако, аккаунт, мессенджеры, запуск.
    В браузере вместо D — заглушка с теми же методами: на ней страницу проверяют тесты tests/android_*. */
 "use strict";
-const SKILLS = {"set_reminder":{"text":"Поставить напоминание, будильник или таймер, в том числе повторяющееся. when — когда, словами человека: «через 10 минут», «завтра в 9», «в пятницу в 18:30», «28 числа в 10», «каждый день в 8», «по будням, кроме пятницы, в 17:50», «каждые 2 часа» — время посчитает программа по своим часам, сам не считай. Дни недели и повтор — только в when, не в text. text — о чём напомнить, коротко. Напоминание — ЧЕЛОВЕКУ: в срок он сам что-то сделает.","pc":"Если делать должен ТЫ («проверяй почту», «присылай курс», «сообщай о важном», «следи за…») — это schedule_job, а не напоминание.","phone":"at — дата и время ISO (ГГГГ-ММ-ДДTЧЧ:ММ, местное) — только если when не подходит. kind: reminder | alarm (будильник) | timer. repeat: '' | daily | weekdays | weekly — а «по будням, кроме пятницы», «пн-чт» — словами в when."},"list_reminders":{"text":"Какие напоминания и будильники стоят."},"cancel_reminder":{"text":"Отменить напоминание или будильник: id из list_reminders или слова из текста."},"mark_done":{"text":"Отметить дела сделанными — только когда человек сам сказал, что сделал («я позвонил Игорю и сделал тренировку», «отметь как исполненное», «готово, купил хлеб»); на «что по плану?» — НЕ вызывать. items — каждое дело отдельно и коротко, как оно называется («Позвонить Игорю», «Тренировка»); подходящее напоминание на сегодня закроется само. undo: true — снять отметку, если отметили по ошибке."},"money_add":{"text":"Записать уже сделанный расход или полученный доход («купил продукты на 40», «получил зарплату»). Бюджет, лимит, план («бюджет на мебель — 50 тысяч», «заложим 70») — НЕ расход и не доход: это remember. kind — expense|income; amount — число; currency — код (BYN, RUB, USD, EUR), пусто — {CUR}; category — по-русски («Продукты», «Транспорт», «Зарплата»); note — что именно; date — ГГГГ-ММ-ДД, пусто — сегодня («вчера», «в среду» — тот день). Несколько покупок — несколько вызовов. Сумму называет человек — по памяти о старом разговоре не записывай."},"money_find":{"text":"Найти записи о деньгах, чтобы удалить или исправить («удали вчерашний кофе», «такси записалось дважды», «это было в гривнах»). date или from/to — ГГГГ-ММ-ДД (пусто — последний месяц); amount — сумма; text — слова из заметки или категории; currency — код (UAH, RUB, BYN…). Потом — money_fix с id найденного.","pc":"kind — expense|income."},"money_fix":{"text":"Удалить (action delete) или исправить (action update: amount, currency — код UAH, RUB, BYN…, category, note, date — ГГГГ-ММ-ДД, «это было вчера») записи о деньгах по id из money_find.","pc":"kind — expense|income (расход ↔ доход). Человек подтверждает сам — программа спросит его.","phone":"Первый вызов ничего не меняет — скажет, о чём спросить; после «да» пользователя — тот же вызов с confirmed: true."},"save_note":{"text":"Записать заметку или список, когда просят записать, запомнить текст, составить список, план, конспект. title — коротко; text — содержимое; folder — папка, только если её назвали («в папку Работа»).","pc":"Заметка — Markdown в папке ассистента; append=true — дописать в существующую."},"find_notes":{"text":"Найти в заметках по словам — что записывали раньше.","pc":"Ищет и в дневнике и памяти; если подключён Obsidian — и в его заметках (пути «obsidian:…»)."},"remember":{"text":"Запомнить надолго факт о человеке: имя, близкие, работа, предпочтения, привычки, важные даты. Одна короткая фраза в третьем лице («Любит крепкий чай», «Дочь зовут Аня»); предпочтение — вместе с тем, о чём шла речь («В сериалах любит детективы», а не «Любит детективы»).","pc":"Исправляешь неверную запись («не Харламент, а Харламенко», «уже не работает там») — fact: верный факт целиком, replace: часть старой записи; старая заменится, а не останется рядом."},"play_radio":{"text":"Включить радио онлайн прямо здесь, в Dewiar: query — название станции («Европа Плюс», «Маяк», «Рекорд»), жанр или настроение («джаз», «рок», «классика», «что-нибудь спокойное»), пусто — на свой вкус. Только чтобы ВКЛЮЧИТЬ: «выключи радио», «хватит» — не этот инструмент; не говори «выключила», ничего не выключив. На «включи радио» или «включи музыку» — только этот инструмент: не открывай сайты, Яндекс Музыку и другие приложения.","pc":"Выключить — media_control с action stop.","phone":"Выключить и переключить станцию — radio_control."},"media_control":{"text":"Кнопки плеера, который уже открыт (Яндекс Музыка, Spotify, VK Музыка, браузер…) — как на наушниках: play — играть, pause — пауза, следующий и предыдущий трек.","pc":"next / previous; stop — выключить радио Dewiar. Всегда этим, а не кликами по экрану и не командами терминала.","phone":"next / prev. Это плеер ДРУГОГО приложения; радио здесь, в приложении, — radio_control."},"set_volume":{"text":"Громкость звука.","pc":"percent (0–150), или change (+/-), или mute (true/false).","phone":"action up|down|set|mute|unmute, percent — для set."}};   // data/skills.json
+const SKILLS = {"set_reminder":{"text":"Поставить напоминание, будильник или таймер, в том числе повторяющееся. when — когда, словами человека: «через 10 минут», «завтра в 9», «в пятницу в 18:30», «28 числа в 10», «каждый день в 8», «по будням, кроме пятницы, в 17:50», «каждые 2 часа» — время посчитает программа по своим часам, сам не считай. Дни недели и повтор — только в when, не в text. text — о чём напомнить, коротко. Напоминание — ЧЕЛОВЕКУ: в срок он сам что-то сделает.","pc":"Если делать должен ТЫ («проверяй почту», «присылай курс», «сообщай о важном», «следи за…») — это schedule_job, а не напоминание.","phone":"at — дата и время ISO (ГГГГ-ММ-ДДTЧЧ:ММ, местное) — только если when не подходит. kind: reminder | alarm (будильник) | timer. repeat: '' | daily | weekdays | weekly — а «по будням, кроме пятницы», «пн-чт» — словами в when."},"list_reminders":{"text":"Какие напоминания и будильники стоят."},"cancel_reminder":{"text":"Отменить напоминание или будильник: id из list_reminders или слова из текста."},"mark_done":{"text":"Отметить дела сделанными — только когда человек сам сказал, что сделал («я позвонил Игорю и сделал тренировку», «отметь как исполненное», «готово, купил хлеб»); на «что по плану?» — НЕ вызывать. items — каждое дело отдельно и коротко, как оно называется («Позвонить Игорю», «Тренировка»); подходящее напоминание на сегодня закроется само. undo: true — снять отметку, если отметили по ошибке."},"money_add":{"text":"Записать уже сделанный расход или полученный доход («купил продукты на 40», «получил зарплату»). Бюджет, лимит, план («бюджет на мебель — 50 тысяч», «заложим 70») — НЕ расход и не доход: это remember. kind — expense|income; amount — число; currency — код (BYN, RUB, USD, EUR; «у.е.», «баксы» — USD), пусто — {CUR}; category — по-русски («Продукты», «Транспорт», «Зарплата»); note — что именно; date — ГГГГ-ММ-ДД, пусто — сегодня («вчера», «в среду» — тот день). Несколько покупок — несколько вызовов. Сумму называет человек — по памяти о старом разговоре не записывай."},"money_find":{"text":"Найти записи о деньгах, чтобы удалить или исправить («удали вчерашний кофе», «такси записалось дважды», «это было в гривнах»). date или from/to — ГГГГ-ММ-ДД (пусто — последний месяц); amount — сумма; text — слова из заметки или категории; currency — код (UAH, RUB, BYN…). Потом — money_fix с id найденного.","pc":"kind — expense|income."},"money_fix":{"text":"Удалить (action delete) или исправить (action update: amount, currency — код UAH, RUB, BYN…, category, note, date — ГГГГ-ММ-ДД, «это было вчера») записи о деньгах по id из money_find.","pc":"kind — expense|income (расход ↔ доход). Человек подтверждает сам — программа спросит его.","phone":"Первый вызов ничего не меняет — скажет, о чём спросить; после «да» пользователя — тот же вызов с confirmed: true."},"save_note":{"text":"Записать заметку или список, когда просят записать, запомнить текст, составить список, план, конспект. title — коротко; text — содержимое; folder — папка, только если её назвали («в папку Работа»).","pc":"Заметка — Markdown в папке ассистента; append=true — дописать в существующую."},"find_notes":{"text":"Найти в заметках по словам — что записывали раньше.","pc":"Ищет и в дневнике и памяти; если подключён Obsidian — и в его заметках (пути «obsidian:…»)."},"remember":{"text":"Запомнить надолго факт о человеке: имя, близкие, работа, предпочтения, привычки, важные даты. Одна короткая фраза в третьем лице («Любит крепкий чай», «Дочь зовут Аня»); предпочтение — вместе с тем, о чём шла речь («В сериалах любит детективы», а не «Любит детективы»).","pc":"Исправляешь неверную запись («не Харламент, а Харламенко», «уже не работает там») — fact: верный факт целиком, replace: часть старой записи; старая заменится, а не останется рядом."},"play_radio":{"text":"Включить радио онлайн прямо здесь, в Dewiar: query — название станции («Европа Плюс», «Маяк», «Рекорд»), жанр или настроение («джаз», «рок», «классика», «что-нибудь спокойное»), пусто — на свой вкус. Только чтобы ВКЛЮЧИТЬ: «выключи радио», «хватит» — не этот инструмент; не говори «выключила», ничего не выключив. На «включи радио» или «включи музыку» — только этот инструмент: не открывай сайты, Яндекс Музыку и другие приложения.","pc":"Выключить — media_control с action stop.","phone":"Выключить и переключить станцию — radio_control."},"media_control":{"text":"Кнопки плеера, который уже открыт (Яндекс Музыка, Spotify, VK Музыка, браузер…) — как на наушниках: play — играть, pause — пауза, следующий и предыдущий трек.","pc":"next / previous; stop — выключить радио Dewiar. Всегда этим, а не кликами по экрану и не командами терминала.","phone":"next / prev. Это плеер ДРУГОГО приложения; радио здесь, в приложении, — radio_control."},"set_volume":{"text":"Громкость звука.","pc":"percent (0–150), или change (+/-), или mute (true/false).","phone":"action up|down|set|mute|unmute, percent — для set."}};   // data/skills.json
 if (typeof window.t !== "function") window.t = (k) => k;   // словари языков (i18n.js) не подключены — например, в проверках: ключ вместо текста, без ошибки
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1273,7 +1273,15 @@ const PERSONAS = window.DEWIAR_PERSONAS || [{ id: "lira", name: "Лира", styl
 /* Свои персонажи на телефоне (19.10: «на телефоне нет функции создать персонажа», «хочу этот аватар»): имя, кто (он/она),
    роль, характер, облик из галереи, цвет. Хранятся в pref my_personas и стоят в PERSONAS после встроенных — дальше всё
    как у встроенных: имя зовёт, характер — в подсказке модели, облик — портретом. id «u…» — свои, встроенные не трогаем. */
-const MY_MAX = 8;
+// №1427: было 8 — и с синхронизацией 9-й и старше пропадали на компьютере (телефон срезал список, а нехватку в снимке синхронизация
+// считала удалением). Предел — только для «+ Свой персонаж» на телефоне; пришедших с компьютера не срезаем
+const MY_MAX = 60;
+// персонаж уходит удалением только если его удалили здесь руками («Удалить персонажа»), а не потому что его нет в списке
+function myPersonaDeleted(id) { try { const l = JSON.parse(prefGet("my_personas_del") || "[]"); return Array.isArray(l) && l.includes(id); } catch (e) { return false; } }
+function myPersonaMarkDeleted(id, on) {
+  let l = []; try { l = JSON.parse(prefGet("my_personas_del") || "[]"); if (!Array.isArray(l)) l = []; } catch (e) { l = []; }
+  l = l.filter(x => x !== id); if (on) l.push(id); prefSet("my_personas_del", JSON.stringify(l.slice(-200)));
+}
 function myPersonas() { try { const l = JSON.parse(prefGet("my_personas") || "[]"); return Array.isArray(l) ? l.filter(x => x && x.id && x.name) : []; } catch (e) { return []; } }
 function myPersonaFull(x) {
   const fem = x.gender === "female", role = String(x.role || "").trim();
@@ -8282,8 +8290,11 @@ function sppDays(days, m2) {
   const S_ = window.DewiarSpend, key = [SPP.per, SPP.off, SPP.cat].join("|");
   if (SPP.key !== key) { SPP.key = key; SPP.nd = S_.DAYS_PAGE; }
   const left = days.length - SPP.nd, n = Math.min(left, S_.DAYS_PAGE);
-  return days.slice(0, SPP.nd).map(g => `<div class="spp-dh"><b>${esc(trL(g.title))}</b><small>${esc(trL(g.sub))}</small><i>−${m2(g.sum)}</i></div>`
-    + g.items.map(x => `<div class="it spp-it"><span class="sp-oi" style="--c: var(--ser-${S_.hue(x.cat)})">${S_.icon(x.cat)}</span><div class="bd"><b>${esc(x.note || x.cat)}</b><small>${[S_.clock(x), x.note ? esc(x.cat) : ""].filter(Boolean).join(" · ")}</small></div><b class="spp-am">−${m2(x.amount)}</b><button class="x" data-id="${esc(x.id)}" aria-label="Удалить">×</button></div>`).join("")).join("")
+  return days.slice(0, SPP.nd).map(g => `<div class="spp-dh"><b>${esc(trL(g.title))}</b><small>${esc(trL(g.sub))}</small>${g.sum ? `<i>−${m2(g.sum)}</i>` : ""}</div>`
+    // №1431: в списке — и доходы (+, зелёным), и траты в другой валюте (в своей валюте), как в студии на компьютере
+    + g.items.map(x => { const inc = x.kind === "income", own = !x.currency || x.currency === CUR;
+      const am = (inc ? "+" : "−") + (own ? m2(x.amount) : `${(Math.round(x.amount * 100) / 100).toLocaleString("ru-RU")} ${esc(x.currency)}`);
+      return `<div class="it spp-it${inc ? " inc" : ""}"><span class="sp-oi" style="--c: var(--ser-${S_.hue(x.cat)})">${S_.icon(x.cat)}</span><div class="bd"><b>${esc(x.note || x.cat)}</b><small>${[S_.clock(x), x.note ? esc(x.cat) : ""].filter(Boolean).join(" · ")}</small></div><b class="spp-am">${am}</b><button class="x" data-id="${esc(x.id)}" aria-label="Удалить">×</button></div>`; }).join("")).join("")
     + (left > 0 ? `<button class="spp-more" id="spp-more">${esc(trL(`Ещё ${n} ${S_.plural(n, "день", "дня", "дней")}`))}</button>` : "");
 }
 function spendPhone(box) {
@@ -8295,6 +8306,8 @@ function spendPhone(box) {
   const inc = mine.filter(x => x.kind === "income" && inP(x, A, B)).reduce((s_, x) => s_ + x.amount, 0);
   const prev = mine.filter(x => x.kind !== "income" && inP(x, PA, PB)).reduce((s_, x) => s_ + x.amount, 0);
   const other = all.filter(x => x.currency && x.currency !== CUR && x.kind !== "income" && inP(x, A, B));
+  // №1432: «ещё 20 USD, 5 USD, 20 USD» — по валютам одной суммой: «ещё 45 USD»
+  const otherBy = new Map(); other.forEach(x => otherBy.set(x.currency, (otherBy.get(x.currency) || 0) + (+x.amount || 0)));
   const tot = ex.reduce((s_, x) => s_ + x.amount, 0), m2 = (v) => { const r = Math.round(v * 100) / 100; return r.toLocaleString("ru-RU", { minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2 }) + " " + CUR; };
   const by = new Map(); ex.forEach(x => { const e = by.get(x.cat) || { name: x.cat, sum: 0, n: 0 }; e.sum += x.amount; e.n++; by.set(x.cat, e); });
   const cats = [...by.values()].sort((p, q) => q.sum - p.sum); if (SPP.cat && !by.has(SPP.cat)) SPP.cat = "";
@@ -8307,7 +8320,9 @@ function spendPhone(box) {
     bars = `<div class="sp-days" style="--n:${n}">${v.map((x, i) => { const d = new Date(a); d.setDate(d.getDate() + i); const iso = S_.iso(d);
       return `<div class="sp-day${iso === today ? " now" : iso > today ? " ahead" : ""}"><i style="height:${x ? Math.max(6, 100 * x / mx) : 2}%"></i><small>${SPP.per === "week" ? WD[i] : (i + 1) % 10 === 0 || i === 0 ? d.getDate() : ""}</small></div>`; }).join("")}</div>`;
   }
-  const ops = (SPP.cat ? ex.filter(x => x.cat === SPP.cat) : ex).slice().sort((p, q) => String(q.date).localeCompare(String(p.date)) || (+q.created || 0) - (+p.created || 0));   // новые сверху (1.1.54)
+  // №1431: все записи периода — траты в своей и другой валюте и доходы; по категории — только её траты
+  const allP = all.filter(x => inP(x, A, B)).map(x => Object.assign({}, x, { cat: x.kind === "income" ? (x.category || "Доход") : S_.show(x.category, x.note) }));
+  const ops = (SPP.cat ? allP.filter(x => x.kind !== "income" && x.cat === SPP.cat) : allP).slice().sort((p, q) => String(q.date).localeCompare(String(p.date)) || (+q.created || 0) - (+p.created || 0));   // новые сверху (1.1.54)
   box.innerHTML = `<div class="spp">
     <div class="spp-period"><div class="spp-per" role="tablist" aria-label="Период">${[["day", "День"], ["week", "Неделя"], ["month", "Месяц"]].map(([k, t]) => `<button data-per="${k}" class="${SPP.per === k ? "on" : ""}" role="tab" aria-selected="${SPP.per === k}">${t}</button>`).join("")}</div>
       <div class="spp-nav"><button class="ib" id="spp-prev" aria-label="Раньше"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
@@ -8316,15 +8331,15 @@ function spendPhone(box) {
     <div class="spp-hero"><small>Потрачено</small><b>${m2(tot)}</b>
       <span>${[diff == null ? "" : `<em class="${diff > 0 ? "up" : "down"}">${diff > 0 ? "▲" : "▼"} ${Math.abs(diff)}%</em> к ${{ day: "вчерашнему", week: "прошлой неделе", month: "прошлому месяцу" }[SPP.per]}`,
         inc ? `доходы <i>+${m2(inc)}</i>` : ""].filter(Boolean).join(" · ")}</span>
-      ${other.length ? `<small>ещё ${other.map(x => x.amount + " " + x.currency).join(", ")} — в другой валюте</small>` : ""}</div>
+      ${other.length ? `<small>и ещё ${[...otherBy].map(([c, v]) => (Math.round(v * 100) / 100).toLocaleString("ru-RU") + " " + esc(c)).join(", ")} — в другой валюте (в списке ниже)</small>` : ""}</div>
     ${bars}
     ${cats.length ? `<div class="sp-tiles">${cats.map(c => { const p = tot ? Math.round(100 * c.sum / tot) : 0;
       return `<button class="sp-tile${SPP.cat === c.name ? " on" : ""}" data-cat="${esc(c.name)}" style="--c: var(--ser-${S_.hue(c.name)}); --p:${Math.max(2, p)}">
         <span class="sp-ic">${S_.icon(c.name)}</span><span class="sp-pct">${p}<small>%</small></span><b>${esc(c.name)}</b><em>${m2(c.sum)}</em>
         <small>${c.n} ${S_.plural(c.n, "покупка", "покупки", "покупок")}</small></button>`; }).join("")}</div>`
-      : `<div class="empty">${SPP.off === 0 ? "Трат пока нет" : "Трат не было"}.<br>Скажите: «купил кофе за восемь пятьдесят».</div>`}
+      : ops.length ? "" : `<div class="empty">${SPP.off === 0 ? "Трат пока нет" : "Трат не было"}.<br>Скажите: «купил кофе за восемь пятьдесят».</div>`}
     ${ops.length ? `<div class="spp-k">${SPP.cat ? esc(SPP.cat) + " · " : ""}${ops.length} ${S_.plural(ops.length, "запись", "записи", "записей")}${SPP.cat ? ' <button class="lnk" id="spp-all">все</button>' : ""}</div>`
-      + sppDays(S_.days(ops, x => x.amount), m2) : ""}
+      + sppDays(S_.days(ops, x => x.kind !== "income" && (!x.currency || x.currency === CUR) ? x.amount : 0), m2) : ""}
     ${payHtml()}
   </div>`;
   $$(".spp-per button", box).forEach(x => x.onclick = () => { SPP.per = x.dataset.per; SPP.off = 0; SPP.cat = ""; renderDay(); });
@@ -10309,7 +10324,8 @@ function syncApply(it) {
     const l = myPersonas().filter(x => x.id !== it.id);
     if (!del) { if (!d.name) return false; l.push({ id: it.id, name: String(d.name).slice(0, 24), gender: d.gender === "male" ? "male" : "female", role: String(d.role || "").slice(0, 60),
       about: String(d.about || "").slice(0, 4000), color: /^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : "#8A9BFF", avatar: /^data:image\//.test(d.avatar || "") ? d.avatar : "" }); }
-    prefSet("my_personas", JSON.stringify(l.slice(-MY_MAX)));
+    try { prefSet("my_personas", JSON.stringify(l)); } catch (e) { plog("warn", "персонаж с другого устройства не сохранился: " + e.message); }   // №1427: не срезаем
+    if (!del) myPersonaMarkDeleted(it.id, false);
     myPersonasApply();
     if (!PERSONAS.some(x => x.id === S.persona)) { S.persona = PERSONAS[0].id; saveS(); }
     applyPersona();
@@ -10564,6 +10580,8 @@ async function syncOne(c, opts) {
     changes.push({ kind, id, data, updated: upd, _h: h }); }
   for (const k in st.idx) { const e = st.idx[k];
     if (k in snap || e.del || e.skip || e.seed || (!cliOk && k.startsWith("client:"))) continue;   // шифрование выключили — это не удаление клиентов
+    // №1427: своего персонажа нет в снимке, но здесь его не удаляли (не сохранился, старая версия срезала список) — не удаление
+    if (k.startsWith("persona:") && !myPersonaDeleted(k.slice(8))) continue;
     if (e.keep !== undefined) { delete st.idx[k]; continue; }      // в канале её и не было — удалять там нечего
     changes.push({ kind: k.slice(0, k.indexOf(":")), id: k.slice(k.indexOf(":") + 1), data: {}, updated: now, deleted: true, _h: null }); }
   const info = JSON.parse(D.info() || "{}");
@@ -11538,7 +11556,7 @@ function personaEditor(id) {
     if (clash) { r.className = "res bad"; r.textContent = `Имя «${clash.name}» уже занято — выберите другое.`; return false; }
     const v = { id: x.id || uid("u"), name, gender: ($("#pe-g .on") || {}).dataset ? $("#pe-g .on").dataset.g : "female",
       role: $("#pe-role").value.trim(), about: $("#pe-about").value.trim(), color: ($("#pe-c .on") || { dataset: { c: PE_COLORS[0] } }).dataset.c, avatar: peAvatar };
-    const l = myPersonas().filter(q => q.id !== v.id); l.push(v);
+    const l = myPersonas().filter(q => q.id !== v.id); l.push(v); myPersonaMarkDeleted(v.id, false);
     try { prefSet("my_personas", JSON.stringify(l)); } catch (e) { r.className = "res bad"; r.textContent = "Не сохранилось: " + e.message; return false; }
     myPersonasApply(); S.persona = v.id; saveS(); applyPersona(); closeSheets(); syncSoon();
     showYou(""); showBot(`${v.name} — с вами. Зовите по имени.`); if (!quiet) say(gfix(`Привет! Это ${v.name}.`));
@@ -11547,6 +11565,7 @@ function personaEditor(id) {
   if ($("#pe-del")) $("#pe-del").onclick = () => {
     if (!confirm(`Удалить персонажа «${x.name}»? Разговор и заметки останутся.`)) return;
     prefSet("my_personas", JSON.stringify(myPersonas().filter(q => q.id !== x.id)));
+    myPersonaMarkDeleted(x.id, true);                       // удалили руками — это удаление и на других устройствах (№1427)
     myPersonasApply(); if (S.persona === x.id) { S.persona = PERSONAS[0].id; saveS(); applyPersona(); }
     closeSheets(); toast(`«${x.name}» удалён`); syncSoon();
   };
