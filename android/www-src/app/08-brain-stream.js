@@ -60,7 +60,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
   let afterCall = false, dropped = "";      // текст после вызова — сочинённый до результата: не озвучиваем
   const known = new Set((tools || []).map(x => x.name));
   const tcRaw = [];
-  const calls = {};
+  const calls = {}, slot = {};   // slot: номер вызова у сервера -> наш ключ (стенд 11.12)
   /* начало ответа придерживаем, пока не ясно: это ответ или рассуждение без тега (…</think> ответ, gpt-oss «assistantfinal») */
   const feedText = (piece) => {
     if (!gate) return feedInner(piece);
@@ -203,8 +203,18 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     if (d.reasoning_content || d.reasoning) sawReason = true;
     if (d.content) feedText(d.content);
     (d.tool_calls || []).forEach(c => {
-      const k = c.index != null ? c.index : 0, x = calls[k] = calls[k] || { id: c.id || "call_" + k, name: "", args: "" };
-      if (c.id) x.id = c.id; if (c.function) { if (c.function.name) x.name += c.function.name; if (c.function.arguments) x.args += c.function.arguments; }
+      // стенд 11.12 (Gemini): несколько вызовов за раз — под одним номером (index 0), каждый со своим id; имена и аргументы
+      // склеивались («{}{"op":"find"}»). Новый id под занятым номером или новое имя после целых аргументов — новый вызов
+      const i = c.index != null ? c.index : 0, fn = c.function || {};
+      let k = slot[i] != null ? slot[i] : i, x = calls[k];
+      const whole = (t) => { try { return /^\s*\{/.test(t) && !!JSON.parse(t); } catch (e) { return false; } };
+      if (x && ((c.id && x.sawId && c.id !== x.id && (fn.name || whole(x.args))) || (fn.name && fn.arguments && x.name && !c.id && whole(x.args)))) {
+        k = slot[i] = "s" + Object.keys(calls).length; x = null;
+      }
+      x = calls[k] = x || { id: c.id || "call_" + k, name: "", args: "" };
+      if (c.id) { x.id = c.id; x.sawId = true; }
+      if (fn.name && fn.name !== x.name) x.name += fn.name;
+      if (fn.arguments) x.args += fn.arguments;
     });
   };
   let err = null;

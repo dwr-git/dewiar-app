@@ -497,14 +497,50 @@ def _svc_norm(t):
     return re.sub(r"\s+", " ", t.lstrip().lower().replace("ё", "е"))
 
 
-class ServiceNoteFilter:
-    """Поток -> тот же поток без «[служебной пометки …]». С «[» и начала одной из пометок поток придерживается до «]»."""
+# Стенд 11.12 (своя модель, privacy): весь ответ — «[Выполнено: app_help]». Класс — эхо вызова: «[Выполнено: имя]»,
+# «[Вызвано: a, b]», «[done: имя(…)]», «[app_help]» — пометка о сделанном с именами действий, не слова Лиры. «[Вызов
+# инструмента: …]» сюда не входит: это вызов текстом, его исполняет BracketCallFilter
+_ECHO_ID = r"[a-z][a-z0-9_]{1,40}(?:\s*\([^()\n]{0,200}\))?"
+_SVC_ECHO = re.compile(r"(?:выполнен[оаы]?|вызван[оаы]?|сделан[оаы]?|done|called|executed)\s*[:—-]\s*" + _ECHO_ID +
+                       r"(?:\s*[,;]\s*" + _ECHO_ID + r")*\s*[.!]?", re.I)
+_SVC_ECHO_PRE = re.compile(r"[a-zа-я_]{0,12}\s?(?:[:—-][^\]\n]*)?", re.I)
+ECHO_MAX = 240
 
-    def __init__(self):
-        self.buf = ""
+
+def _echo_name(x, known):
+    """Имя в эхе — действие: из этого хода, со «_» (app_help) или с аргументами в скобках; «[Done: design]» — не эхо."""
+    return x in known or "_" in x or "(" in x
+
+
+def _svc_full(head, known=()):
+    """Пометка целиком: одна из _SVC_HEADS, «[Выполнено: имя]» или голое имя действия этого хода («[app_help]»)."""
+    h = head.strip()
+    if any(head.startswith(x) for x in _SVC_HEADS) or (h in known and "_" in h):
+        return True
+    if not _SVC_ECHO.fullmatch(h):
+        return False
+    ids = re.split(r"\s*[,;]\s*", re.sub(r"^[^:—-]*[:—-]\s*", "", h).rstrip(" .!"))
+    return all(_echo_name(re.sub(r"\s+\(", "(", x).strip(), known) for x in ids if x)
+
+
+def _svc_maybe(head):
+    return any(h.startswith(head) for h in _SVC_HEADS) or (len(head) < ECHO_MAX and bool(_SVC_ECHO_PRE.fullmatch(head)))
+
+
+class ServiceNoteFilter:
+    """Поток -> тот же поток без «[служебной пометки …]». С «[» и начала одной из пометок поток придерживается до «]».
+    owner.known — имена действий хода: «[app_help]» — эхо, «[a_b]» в тексте про код — нет."""
+
+    def __init__(self, owner=None):
+        self.buf, self.owner, self.cut = "", owner, False
+
+    def _known(self):
+        return getattr(self.owner, "known", None) or ()
 
     def feed(self, s):
         self.buf += s
+        if self.cut and self.buf:                         # пробел после вырезанной пометки, пришедший следующим куском
+            self.buf, self.cut = self.buf.lstrip(" "), not self.buf.strip(" ")
         out = ""
         while True:
             i = self.buf.find("[")
@@ -514,8 +550,8 @@ class ServiceNoteFilter:
             out, self.buf = out + self.buf[:i], self.buf[i:]
             j = self.buf.find("]")
             head = _svc_norm(self.buf[1:j if j >= 0 else len(self.buf)])
-            full = any(head.startswith(h) for h in _SVC_HEADS)
-            maybe = full or any(h.startswith(head) for h in _SVC_HEADS)
+            full = j >= 0 and _svc_full(head, self._known()) or j < 0 and any(head.startswith(h) for h in _SVC_HEADS)
+            maybe = full or _svc_maybe(head)
             if not maybe or len(self.buf) > SVC_MAX:
                 out, self.buf = out + self.buf[0], self.buf[1:]    # обычная скобка — дальше как текст
                 continue
@@ -524,12 +560,14 @@ class ServiceNoteFilter:
             if full:
                 log.warning("✋ Модель повторила служебную пометку — вырезаю: %s", self.buf[:j + 1][:120])
                 self.buf = self.buf[j + 1:].lstrip(" ")
+                self.cut = not self.buf and (out.endswith(" ") or not out)
                 continue
             out, self.buf = out + self.buf[0], self.buf[1:]
 
     def tail(self):
         t, self.buf = self.buf, ""
-        return "" if any(_svc_norm(t[1:]).startswith(h) for h in _SVC_HEADS) and t.startswith("[") else t
+        return "" if t.startswith("[") and (any(_svc_norm(t[1:]).startswith(h) for h in _SVC_HEADS)
+                                            or t.rstrip().endswith("]") and _svc_full(_svc_norm(t.rstrip()[1:-1]), self._known())) else t
 
 
 class ToolTagStripper:
@@ -547,7 +585,7 @@ class ToolTagStripper:
         self.known = set()          # имена функций этого запроса: голый JSON с другим именем (или без функций) — текст
         self.dsml = DSMLFilter()    # вызовы DeepSeek (DSML) — сначала в <tool_call>
         self.ids = TagIdFilter()    # №1322: «<tool_call:6124c78e>» (теги с номером) — сначала в обычные
-        self.svc = ServiceNoteFilter()   # стенд 05.12: «[До этого пользователь…]» — пометки программы, не ответ
+        self.svc = ServiceNoteFilter(self)   # стенд 05.12: «[До этого пользователь…]» — пометки программы, не ответ
         self.br = BracketCallFilter(self)   # «[Вызов инструмента: …]» текстом (№603) — тоже в <tool_call>
 
     def _bare_end(self):

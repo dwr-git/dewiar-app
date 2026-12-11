@@ -458,7 +458,8 @@ class PromptMixin:
         # шаг 4 плана: в ходе крупные «Дела», «Музыка»… — в правилах их имена, а не узких, которых у модели нет
         if self.s.get("llm", "big_all") is not True:
             return out
-        return __import__("domains").as_big(out, getattr(self, "_rule_names", None))
+        dom_ = __import__("domains")
+        return dom_.as_big(out, set(getattr(self, "_rule_names", None) or ()) | dom_.big_on(self.s.get))
 
     def _slim_prompt(self, with_tools=True):
         """Харнесс, шаг 2 (15.11): облегчённая подсказка — вместе с облегчённым набором действий (tools.slim, по умолчанию

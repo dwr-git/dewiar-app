@@ -56,6 +56,8 @@ class _Mock(BaseHTTPRequestHandler):
                 call = ("remember", {"fact": "Любит крепкий чай"})
             elif "купил хлеб" in txt and "mark_done" in tools:
                 call = ("mark_done", {"items": ["Купить хлеб"]})
+            elif "купил хлеб" in txt and "dela" in tools:     # 1.1.74: крупные «Дела» у всех
+                call = ("dela", {"op": "done", "items": ["Купить хлеб"]})
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
         if call:
             self.wfile.write(_sse({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "type": "function",

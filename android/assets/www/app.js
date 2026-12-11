@@ -2793,7 +2793,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
   let afterCall = false, dropped = "";      // текст после вызова — сочинённый до результата: не озвучиваем
   const known = new Set((tools || []).map(x => x.name));
   const tcRaw = [];
-  const calls = {};
+  const calls = {}, slot = {};   // slot: номер вызова у сервера -> наш ключ (стенд 11.12)
   /* начало ответа придерживаем, пока не ясно: это ответ или рассуждение без тега (…</think> ответ, gpt-oss «assistantfinal») */
   const feedText = (piece) => {
     if (!gate) return feedInner(piece);
@@ -2936,8 +2936,18 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     if (d.reasoning_content || d.reasoning) sawReason = true;
     if (d.content) feedText(d.content);
     (d.tool_calls || []).forEach(c => {
-      const k = c.index != null ? c.index : 0, x = calls[k] = calls[k] || { id: c.id || "call_" + k, name: "", args: "" };
-      if (c.id) x.id = c.id; if (c.function) { if (c.function.name) x.name += c.function.name; if (c.function.arguments) x.args += c.function.arguments; }
+      // стенд 11.12 (Gemini): несколько вызовов за раз — под одним номером (index 0), каждый со своим id; имена и аргументы
+      // склеивались («{}{"op":"find"}»). Новый id под занятым номером или новое имя после целых аргументов — новый вызов
+      const i = c.index != null ? c.index : 0, fn = c.function || {};
+      let k = slot[i] != null ? slot[i] : i, x = calls[k];
+      const whole = (t) => { try { return /^\s*\{/.test(t) && !!JSON.parse(t); } catch (e) { return false; } };
+      if (x && ((c.id && x.sawId && c.id !== x.id && (fn.name || whole(x.args))) || (fn.name && fn.arguments && x.name && !c.id && whole(x.args)))) {
+        k = slot[i] = "s" + Object.keys(calls).length; x = null;
+      }
+      x = calls[k] = x || { id: c.id || "call_" + k, name: "", args: "" };
+      if (c.id) { x.id = c.id; x.sawId = true; }
+      if (fn.name && fn.name !== x.name) x.name += fn.name;
+      if (fn.arguments) x.args += fn.arguments;
     });
   };
   let err = null;
@@ -5228,7 +5238,8 @@ function makeAppRefusal(ask) {
 }
 // «поставь таймер / напомни…» — прямо просили, а set_reminder за ход не вызван (экзамен 0.38.51: «скажи — поставлю»)
 // экзамен 0.9.18: «слушай встреча с Ирой переносится… напомни мне завтра в 9 утра» — «напомни» в середине фразы (речь без запятых)
-const SET_ASK = /(?:^|[\s,.])(?:поставь|заведи|установи|запусти|включи)\s+(?:мне\s+|нам\s+)?(?:[а-яё]+\s+)?(?:таймер|будильник|напоминани)|^\W*(?:[а-яё]+,\s*)?напомни(?:те)?\s|(?:^|[\s,.!])напомни(?:те)?\s+(?:мне\s+|нам\s+)?(?:завтра|сегодня|послезавтра|через|утром|вечером|дн[её]м|ночью|в\s+\d|во?\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|\d)/i;
+const SET_ASK = /(?:^|[\s,.])(?:поставь|заведи|установи|запусти|включи)\s+(?:мне\s+|нам\s+)?(?:[а-яё]+\s+)?(?:таймер|будильник|напоминани)|^\W*(?:[а-яё]+,\s*)?напомни(?:те)?\s|(?:^|[\s,.!])напомни(?:те)?\s+(?:мне\s+|нам\s+)?(?:(?:завтра|сегодня|послезавтра|утром|вечером|дн[её]м|ночью)(?![а-яё])|через\s|в\s+\d|во?\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|\d{1,2}[:.]\d{2})/i;
+// рецензия 1.1.74: «напомни мне завтрашние встречи», «…сегодняшний план», «…3 главных правила» — прочитать, а не поставить
 function remindMissing(ask, called) {
   if (!SET_ASK.test(String(ask || "")) || (called && called.has && called.has("set_reminder")) || /\?\s*$/.test(String(ask || ""))) return "";
   return "ПРОВЕРКА: пользователь прямо попросил поставить напоминание (таймер, будильник), а ты его не поставил(а). Поставь сейчас — set_reminder (через N минут — in_minutes; время — at), не переспрашивай; если правда не сказано, когда, — спроси одной фразой. Уже сказанное не повторяй.";
@@ -14950,7 +14961,10 @@ function lgHonest(bad, acts, answer) {
   // Утверждение уже есть в ответе (проверка вернула саму фразу) — не цитируем: коротко, что это не сделано
   const n = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/g, "");
   const quoted = bad.some(b => n(b).length >= 12 && n(answer).includes(n(b).slice(0, 40)));
-  return quoted ? window.t("ledger.fix_short", { fail }) : window.t("ledger.fix", { what: bad.join("; "), fail });
+  // стенд 11.12: «…не сделано — поставила напоминание на завтра» — цитата от первого лица спорила с «не сделано»: слова
+  // проверки — только в кавычках; что-то сделано, а сказанное дословно не всё — «часть не сделана», а не «я этого не сделал»
+  if (quoted) return window.t((acts || []).some(x => x.ok) ? "ledger.fix_part" : "ledger.fix_short", { fail });
+  return window.t("ledger.fix", { what: bad.map(b => String(b).replace(/^[\s«»".]+|[\s«»".]+$/g, "")).join("; "), fail });
 }
 function lgRemember(ask, acts) {                     // сделанное в этом ходе — для «Раньше в разговоре» следующих ходов
   if (acts.some(x => x.ok)) lgTurns.push({ ts: Date.now(), q: String(ask || ""), acts: acts.filter(x => x.ok) });

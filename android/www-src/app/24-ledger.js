@@ -117,7 +117,10 @@ function lgHonest(bad, acts, answer) {
   // Утверждение уже есть в ответе (проверка вернула саму фразу) — не цитируем: коротко, что это не сделано
   const n = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/g, "");
   const quoted = bad.some(b => n(b).length >= 12 && n(answer).includes(n(b).slice(0, 40)));
-  return quoted ? window.t("ledger.fix_short", { fail }) : window.t("ledger.fix", { what: bad.join("; "), fail });
+  // стенд 11.12: «…не сделано — поставила напоминание на завтра» — цитата от первого лица спорила с «не сделано»: слова
+  // проверки — только в кавычках; что-то сделано, а сказанное дословно не всё — «часть не сделана», а не «я этого не сделал»
+  if (quoted) return window.t((acts || []).some(x => x.ok) ? "ledger.fix_part" : "ledger.fix_short", { fail });
+  return window.t("ledger.fix", { what: bad.map(b => String(b).replace(/^[\s«»".]+|[\s«»".]+$/g, "")).join("; "), fail });
 }
 function lgRemember(ask, acts) {                     // сделанное в этом ходе — для «Раньше в разговоре» следующих ходов
   if (acts.some(x => x.ok)) lgTurns.push({ ts: Date.now(), q: String(ask || ""), acts: acts.filter(x => x.ok) });

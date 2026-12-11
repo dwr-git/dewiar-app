@@ -376,11 +376,35 @@ def big_swap(specs, get, kids=False):
         return specs
     import tools
     have = {spec_name(x) for x in specs}
-    for key, big, replaces, swap in BIG:
+    for key, big, replaces, _swap in BIG:
         if get("llm", key) is True and have & replaces and big in tools.TOOLS:
             d, p = tools.TOOLS[big][:2]
-            specs = swap(specs, {"name": big, "description": d, "parameters": p})
+            specs = _in_place(specs, {"name": big, "description": d, "parameters": p}, replaces)
     return specs
+
+
+def _in_place(specs, spec, replaces):
+    """Крупное — на место первого узкого, что оно заменяет (не в начало, как у эксперта): набор действий в разговоре
+    только растёт, новое — в конце, и начало запроса у сервера модели остаётся в кэше (prefix_cache1104, 1.1.74)."""
+    out, put = [], False
+    for x in specs:
+        if spec_name(x) in replaces or spec_name(x) == spec["name"]:
+            if not put:
+                out.append(spec)
+                put = True
+            continue
+        out.append(x)
+    return out
+
+
+def big_on(get):
+    """Какие крупные включены (llm.big_all и свой переключатель) — для правил подсказки: имена в них одни и те же в
+    каждом ходе, есть ли крупное в этом ходе или нет (иначе правила меняются от хода к ходу и кэш подсказки у сервера
+    модели не работает — prefix_cache1104, prompt_cache087)."""
+    if get("llm", "big_all") is not True:
+        return set()
+    import tools
+    return {big for key, big, _r, _s in BIG if get("llm", key) is True and big in tools.TOOLS}
 
 
 def narrow(specs, dom):

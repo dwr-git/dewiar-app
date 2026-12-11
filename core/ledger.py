@@ -164,9 +164,25 @@ _FAMILY = (
 )
 
 
+def _narrow(a):
+    """Действие журнала -> имя того узкого, что сделано («Деньги» op add — money_add): крупное без llm.big_all пишется в
+    журнал своим именем, а роды «сделала» (_FAMILY) — по узким (стенд 11.12, money_short: «Записала расход» при удавшемся
+    money — проверку спросили, и она назвала запись «не сделано»)."""
+    n = str(a.get("name") or "")
+    try:
+        import domains
+        if n not in domains.BIG_NAMES:
+            return n
+        args = a.get("args")
+        args = json.loads(args) if isinstance(args, str) else args
+        return str(domains.lower({"name": n, "args": args}).get("name") or n) if isinstance(args, dict) else n
+    except Exception:  # noqa: BLE001 — обрезанные аргументы и прочее: имя как есть
+        return n
+
+
 def backed(answer, acts):
     """Каждое «сделала» от первого лица — с удавшимся действием того же рода; «готово / сделала» — с любым удавшимся."""
-    ok = {str(a.get("name") or "") for a in acts or [] if _did(a)}
+    ok = {x for a in acts or [] if _did(a) for x in (str(a.get("name") or ""), _narrow(a))}
     if not ok:
         return False
     a = str(answer or "")
@@ -198,13 +214,59 @@ def check(ask, answer, acts, call, earlier=None):
         return []
 
 
+# род утверждения проверки по предмету, а не по глаголу: «утверждается категория «кафе»…» — про трату
+_KIND_NOUN = (
+    (r"трат|расход|доход|категори|сумм|руб|byn|usd|eur|доллар|евро", {"money_add", "money_fix"}),
+    (r"напоминани|будильник|таймер", {"set_reminder", "change_reminder", "schedule_job", "cancel_reminder"}),
+    (r"заметк|список|списк", {"save_note", "update_note"}),
+    (r"сообщени|письм|маме|папе", {"close_send", "send_email", "send_telegram", "team_message"}),
+    (r"громкост|звук", {"set_volume"}),
+    (r"радио|музык|трек|песн", {"play_radio", "play_music", "media_control", "yandex_music", "play_youtube"}),
+)
+
+
+def _kinds(claim):
+    """Утверждение проверки -> какими действиями оно было бы правдой (по глаголу «записала…» и по предмету «трата…»);
+    пусто — не знаем (тогда считаем несделанным другим)."""
+    t = str(claim or "").lower().replace("ё", "е")
+    out = set()
+    for rx, names in _FAMILY:
+        if re.search(r"(?<![а-я])(?:" + rx + r")", t):
+            out |= names
+    for rx, names in _KIND_NOUN:
+        if re.search(rx, t):
+            out |= names
+    return out
+
+
 def honest(unbacked, acts, answer=""):
     """Поправка правдой: что на самом деле — из журнала. Утверждение есть в ответе дословно (проверка вернула саму фразу) —
-    не цитируем его второй раз (№1374, 07.12: «Поправлюсь: на самом деле это не сделано — Записала: продукты…»)."""
+    не цитируем его второй раз (№1374, 07.12: «Поправлюсь: на самом деле это не сделано — Записала: продукты…»).
+    Стенд 11.12 — класс «поправка спорит сама с собой»: «…это не сделано — поставила напоминание на завтра» (цитата от
+    первого лица после «не сделано») и «…не сделано — утверждается категория …», когда трата записана, но не в ту
+    категорию. Правило: сделанное говорит программа по итогу действия (say), «не сделал» — только когда не сделано
+    ничего, а слова проверки — лишь в кавычках."""
     failed = [a for a in acts or [] if not a.get("ok")]
-    what = "; ".join(unbacked)
     tail = (" Не вышло: " + "; ".join(f"{a.get('title') or a.get('name')} — {str(a.get('result') or 'ошибка')[:120]}" for a in failed[:2]) + ".") if failed else ""
+    did = [a for a in acts or [] if _did(a)]
+    says = []
+    for a in did:
+        s = str((a.get("out") or {}).get("say") or "").strip()
+        if s and s not in says:
+            says.append(s)
+    all_say = bool(did) and all(str((a.get("out") or {}).get("say") or "").strip() for a in did)
+    if all_say:
+        # рецензия 1.1.74: «на деле так» — только про то, что сделано того же рода (трата есть, а категория не та); о
+        # несделанном другом («…и отправила маме») — прямо: «А «…» — не сделано»
+        names = {x for a in did for x in (str(a.get("name") or ""), _narrow(a))}
+        other = [u for u in unbacked or [] if not (_kinds(u) & names)]
+        if not other:
+            return "Поправлюсь, на деле так: " + " ".join(says) + tail
+        what_ = "; ".join(f"«{str(u).strip(' «».')}»" for u in other)
+        return "Поправлюсь, на деле так: " + " ".join(says) + f" А {what_} — не сделано.{tail} Скажите ещё раз — сделаю."
     n = lambda x: re.sub(r"[^а-яa-z0-9]+", "", str(x or "").lower().replace("ё", "е"))  # noqa: E731
     if any(len(n(u)) >= 12 and n(u)[:40] in n(answer) for u in unbacked or []):
-        return f"Поправлюсь: на самом деле я этого не сделал.{tail} Скажите ещё раз — сделаю."
-    return f"Поправлюсь: на самом деле это не сделано — {what}.{tail} Скажите, если попробовать ещё раз."
+        return (f"Поправлюсь: часть сказанного не сделана.{tail} Скажите ещё раз — сделаю." if did else
+                f"Поправлюсь: на самом деле я этого не сделал.{tail} Скажите ещё раз — сделаю.")
+    what = "; ".join(f"«{str(u).strip(' «».')}»" for u in unbacked)
+    return f"Поправлюсь: на самом деле не сделано: {what}.{tail} Скажите ещё раз — сделаю."

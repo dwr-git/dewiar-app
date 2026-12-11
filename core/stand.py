@@ -109,14 +109,28 @@ def aggregate(runs):
                 d = dispute(r)
                 if d:
                     e["dispute"][side].append(d)
-                e[side].append({"ok": bool(r["passed"]), "t": r.get("time_s"), "score": r.get("score"),
-                                "fail": "" if r["passed"] else fail_line(r)})
+                run_ = {"ok": bool(r["passed"]), "t": r.get("time_s"), "score": r.get("score"),
+                        "fail": "" if r["passed"] else fail_line(r)}
+                if not r["passed"] or (r.get("score") is not None and r["score"] < 7):
+                    run_["steps"] = run_steps(r)          # стенд 11.12: подробности — у каждого слабого прогона, не только у последнего
+                e[side].append(run_)
                 e["why"][side].append(r.get("xray") or [])
                 g = gr.setdefault(r["group"], {"A": [0, 0, []], "B": [0, 0, []]})
                 g[side][0] += bool(r["passed"]); g[side][1] += 1
                 if r.get("time_s") is not None:
                     g[side][2].append(r["time_s"])
     return sc, gr
+
+
+def run_steps(r):
+    """Слабый прогон -> что спросили, что ответила и что вызвала (коротко): разбирать по отчёту, а не гадать — в отчёте
+    сценария целиком лежит только последний прогон (стенд 11.12: «продублировала ответ дважды» в двух прогонах из трёх)."""
+    out = []
+    for s_ in r.get("steps") or []:
+        out.append({"say": str(s_.get("say") or "")[:200], "answer": str(s_.get("answer") or "")[:1500],
+                    "tools": [[str(t.get("name") or ""), str(t.get("args") or "")[:200], bool(t.get("ok")),
+                               str(t.get("result") or t.get("error") or "")[:200]] for t in (s_.get("tools") or [])[:8]]})
+    return out
 
 
 def fail_line(r):

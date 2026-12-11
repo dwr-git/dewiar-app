@@ -42,7 +42,8 @@ narrow = sorted(D.DELA_REPLACES | D.NOTES_REPLACES | D.MONEY_REPLACES)
 other = ["weather", "web_search", "open_app", "remember", "money_fix", "calendar_list", "schedule_job", "more_tools"]
 full = [spec(n) for n in narrow + other]
 
-ok(settings.DEFAULTS["llm"].get("big_all") is False, "по умолчанию выключено — включится после стенда ×5")
+ok(settings.DEFAULTS["llm"].get("big_all") is True and settings.DEFAULTS["llm"].get("big_v") == 1,
+   "1.1.74: по умолчанию включено (стенд владельца 11.12 — не хуже на своей модели и Gemini)")
 ok(names(D.big_swap(full, conf(big_all=False))) == names(full), "выключено — действия хода те же")
 got = names(D.big_swap(full, conf()))
 ok(not set(got) & set(narrow), f"включено — узких «Дел», «Заметок», «Денег» нет: {sorted(set(got) & set(narrow))}")
@@ -184,8 +185,11 @@ ok(LN.net_calls_filter([{"name": "music", "args": {"op": "pause"}}], "поста
 ok('if n in ("music", "mail"):' in (ROOT / "core/tools.py").read_text(encoding="utf-8"), "в студии нет пустых переключателей «Музыка», «Почта» (включают узкие)")
 ok("if not called_n & MEMORY_TOOLS" in src, "«запомни» после «Дела» не пишется ещё и в память")
 ap = (ROOT / "core/answer_prompt.py").read_text(encoding="utf-8")
-ok('return __import__("domains").as_big(out, getattr(self, "_rule_names", None))' in ap and "narrow_of_big(names)" in ap,
-   "правила к действиям: и для крупных, их словами (при llm.big_all)")
+ok('dom_.as_big(out, set(getattr(self, "_rule_names", None) or ()) | dom_.big_on(self.s.get))' in ap and "narrow_of_big(names)" in ap,
+   "правила к действиям: и для крупных, их словами (при llm.big_all) — одинаково в каждом ходе (кэш подсказки, 1.1.74)")
+# 1.1.74: крупное — на место первого узкого (не в начало): набор действий в разговоре только растёт, кэш у сервера цел
+sw = names(D.big_swap([{"name": "web_search"}, {"name": "money_add"}, {"name": "calc"}, {"name": "money_find"}], conf()))
+ok(sw == ["web_search", "money", "calc"], f"крупное — на месте первого узкого: {sw}")
 import answer_rules as AR  # noqa: E402
 ok({"dela", "notes", "money", "music"} <= AR.CORE_TOOLS, "малое окно своей модели: крупные — среди главных действий")
 print("ИТОГ:", "OK" if not fails else f"{len(fails)} ошибок")

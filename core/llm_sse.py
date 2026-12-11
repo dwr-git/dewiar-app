@@ -12,6 +12,18 @@ from llm_net import net_calls_filter, NET_SERVER_RX
 from llm_text import loads_args, repair_json, ThinkStripper, ToolTagStripper
 
 
+def _whole_json(t):
+    """Аргументы вызова — уже целый JSON-объект (следующее имя под тем же номером — новый вызов)."""
+    t = str(t or "").strip()
+    if not t.startswith("{"):
+        return False
+    try:
+        json.loads(t)
+        return True
+    except ValueError:
+        return False
+
+
 class _Collector:
     """Разбор ответа любого из форматов: поток OpenAI (SSE), один JSON целиком, поток Ollama (NDJSON),
     события Anthropic. Текст ответа отдельно от «размышлений» (их только считает — reasoning, в символах)
@@ -22,6 +34,7 @@ class _Collector:
         self.strip = ThinkStripper()
         self.tags = ToolTagStripper()
         self.calls = {}
+        self._slot = {}           # номер вызова у сервера -> наш ключ (новый id под тем же номером — новый вызов)
         self.reasoning = 0
         self.finish = ""
         self.fmt = ""
@@ -71,7 +84,20 @@ class _Collector:
             self.usage = {"prompt": int(obj.get("prompt_eval_count") or 0), "cached": None}
 
     def _call(self, idx, cid="", name="", args=""):
-        c = self.calls.setdefault(idx, {"id": "", "name": "", "args": ""})
+        # стенд 11.12 (Gemini, honest_promise): несколько вызовов за раз приходят под одним номером (index 0) — каждый со
+        # своим id; аргументы склеивались в «{}{"op":"find"}{"op":"list"}», и «Дела» трижды падали с «op — что сделать».
+        # Новый id под занятым номером, или новое имя после законченных аргументов, — это следующий вызов
+        key = self._slot.get(idx, idx)
+        c = self.calls.get(key)
+        # рецензия 1.1.74: прокси, что шлёт в каждом куске одного вызова свой id, — не делим: новый id — новый вызов, только
+        # если пришло имя или прежние аргументы уже целые
+        if c and ((cid and c["id"] and cid != c["id"] and (name or _whole_json(c["args"])))
+                  or (name and args and c["name"] and not cid and _whole_json(c["args"]))):
+            key = 500 + len(self.calls)
+            while key in self.calls:
+                key += 1
+            self._slot[idx] = key
+        c = self.calls.setdefault(key, {"id": "", "name": "", "args": ""})
         c["id"] = cid or c["id"]
         c["name"] = name or c["name"]
         c["args"] += args if isinstance(args, str) else json.dumps(args, ensure_ascii=False)

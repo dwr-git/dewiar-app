@@ -155,7 +155,11 @@ DEFAULTS = {
         # стенд владельца 07.12 ×5 (судья Gemini): напоминания 90 → 98 %, деньги 80 → 80 %, заметки 100 → 98 % (в разбросе)
         "dela": True, "money1": True, "notes1": True,
         "music1": True, "mail1": True,  # «Музыка», «Почта» одним действием — работают только при big_all (шаг 4 плана)
-        "big_all": False,           # шаг 4 плана (1.2.0, docs/CORE2.md): крупные действия и вне эксперта — после стенда ×5
+        # шаг 4 плана (docs/CORE2.md): крупные действия и вне эксперта; всем с 1.1.74 — стенд владельца 11.12 ×3, 39 сценариев
+        # (Честность, Заметки, Напоминания, Деньги): своя модель 113 → 113 из 117, Gemini 117 → 116 (провал — строгая проверка
+        # времени, судья 10/10); подсказка заметок и дел на ≈900 токенов короче. Вернуть как было — big_all: false
+        "big_all": True,
+        "big_v": 1,                 # переключили всем один раз (load): до 1.1.74 «false» сохранялось из умолчаний
         "core2_v": 1,               # переключили всем один раз (load): до 1.1.50 «false» сохранялось из умолчаний
         "quality_v": 1,             # 1.1.55: четыре опыта «Качества» — "auto" всем один раз (load), дальше выбор человека
         "recall_past": "ask",       # 1.1.46: архивы разговоров и дневник к вопросу — только о прошлом ("always" — как раньше)
@@ -377,6 +381,8 @@ class Settings:
                     self.data["llm"]["expert"], self.data["llm"]["expert_v"] = True, 1
                 if int(((raw.get("llm") or {}).get("core2_v")) or 0) < 1:      # 1.1.50: «Дела», «Деньги», «Заметки» — всем
                     self.data["llm"].update(dela=True, money1=True, notes1=True, core2_v=1)
+                if int(((raw.get("llm") or {}).get("big_v")) or 0) < 1:       # 1.1.74: крупные действия — всем (стенд 11.12)
+                    self.data["llm"].update(big_all=True, big_v=1)
                 if int(((raw.get("llm") or {}).get("quality_v")) or 0) < 1:    # 1.1.55: стенд 08.12 — «auto» (облако Dewiar)
                     old = raw.get("llm") or {}            # явное True (правили руками, стенд) — оставляем
                     self.data["llm"].update({k: "auto" for k in ("turnlog", "history_native", "force_call", "rules_with_tools")

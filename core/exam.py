@@ -186,7 +186,7 @@ class Core:
             "sync": {"enabled": False},
             "tasks": {"auto_run": True, "self_check": True},
             # --scene («Ум Лиры», шаг 1): сцена разговора; следующий шаг идёт сразу — ждём дописанную сцену до 30 с
-            "llm": {"active": "exam", "profiles": {"exam": self.profile}, "lean_prompt": self.lean, "expert_v": 1,
+            "llm": {"active": "exam", "profiles": {"exam": self.profile}, "lean_prompt": self.lean, "expert_v": 1, "big_v": 1,
                     **({"scene": True, "scene_wait": 30} if self.scene else {"scene": False, "scene_on": False})}}
         apply_overrides(conf, self.overrides)        # стенд гипотез: «раздел.ключ» -> значение
         (cfg / "settings.json").write_text(json.dumps(conf, ensure_ascii=False), encoding="utf-8")

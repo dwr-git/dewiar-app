@@ -58,7 +58,9 @@ class H(BaseHTTPRequestHandler):
         if last.get("role") == "user" and "бодрым" in u and names == ["more_tools", "remember", "widget", "write_diary"]:
             call("more_tools", {"packs": ["music"]})
         elif last.get("role") == "tool" and "Добавлены" in u:
-            call("play_radio", {"query": "бодрое"}) if "play_radio" in names else say("Не нашла радио.")
+            # 1.1.74: «Музыка» крупная у всех — радио это music (op radio); выключенный big_all — по-старому play_radio
+            call("music", {"op": "radio", "query": "бодрое"}) if "music" in names else \
+                call("play_radio", {"query": "бодрое"}) if "play_radio" in names else say("Не нашла радио.")
         elif last.get("role") == "tool":
             say("Включила бодрое радио.")
         else:
@@ -147,7 +149,7 @@ try:
     ok(rq2 and "web_search" in rq2[0]["names"] and "СЛОВА НЕ ДЕЙСТВУЮТ" in rq2[0]["sys"], "просьба-дело — полная подсказка и все действия")
     ok(rq and rq2 and len(rq[0]["sys"]) < len(rq2[0]["sys"]) * 0.75, f"беседа — подсказка заметно легче: {len(rq[0]['sys']) if rq else 0} против {len(rq2[0]['sys']) if rq2 else 0}")
     a3, rq3 = R["esc"]
-    ok(len(rq3) >= 2 and rq3[0]["names"] == ["more_tools", "remember", "widget", "write_diary"] and "play_radio" in rq3[1]["names"]
+    ok(len(rq3) >= 2 and rq3[0]["names"] == ["more_tools", "remember", "widget", "write_diary"] and ("music" in rq3[1]["names"] or "play_radio" in rq3[1]["names"])
        and "СЛОВА НЕ ДЕЙСТВУЮТ" in rq3[1]["sys"], f"беседа, а понадобилось дело — модель попросила действия, следующий шаг с полной подсказкой: {[r['names'][:4] for r in rq3]}")
     ok("бодрое" in (a3 or "").lower() or "радио" in (a3 or "").lower(), f"и дело сделано: {a3!r}")
 finally:
