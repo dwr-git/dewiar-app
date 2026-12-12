@@ -40,7 +40,8 @@ PAD_CORE = r"""(() => { window.calls = []; const ready = () => { if (!window.cor
   setTimeout(() => core.emit("hello", { settings: { ui: { skin: "vision", pad_colors: "monokai" } }, status: { state: "idle" } }), 150); }; ready(); })();""".replace("MDTEXT", json.dumps(MD)).replace("PNGB64", PNG)
 FAKE = """window.pywebview = { api: { clip_read: () => Promise.resolve('**жирное** из буфера'),
   save_file_b64: (b, n) => { window.saved = [b, n]; return Promise.resolve('/home/me/' + n); },
-  pad_full: (on) => { (window.fulls = window.fulls || []).push(on); return Promise.resolve(on); } } };"""
+  pad_full: (on) => { (window.fulls = window.fulls || []).push(on); return Promise.resolve(on); },
+  scene_pic: (src, name) => { window.scenePic = [src, name]; return Promise.resolve(true); } } };"""
 
 with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
@@ -82,26 +83,35 @@ with sync_playwright() as p:
                trash: document.querySelector('#imgx svg path').getAttribute('d').startsWith('M4.5 7h15') }; })()""")
     ok(bar["shown"] and bar["btns"] == ["imgz", "imgd", "imgx"] and bar["inside"] and bar["trash"],
        f"щелчок по картинке — одна панель на ней: во весь экран, скачать, удалить (корзина, а не крестик): {bar}")
-    pg.click("#imgz"); pg.wait_for_timeout(400)
-    ok(pg.locator(".dw-view.pic").count() == 1 and pg.locator(".dw-view [data-z='save']").count() == 1, "«⤢» — картинка крупно, в просмотре — «Скачать»")
-    ok(pg.evaluate("window.fulls") == [True], f"на время просмотра само окно Пульта — во весь экран (а не просмотр внутри листа): {pg.evaluate('window.fulls')}")
-    pg.click(".dw-view [data-z='save']"); pg.wait_for_timeout(300)
-    sv = pg.evaluate("window.saved")
-    ok(sv and sv[1] == "Скриншот экрана.png" and sv[0] == PNG, f"«Скачать» — окно «Сохранить как» с именем вложения и самой картинкой: {sv and sv[1]}")
-    ok("сохранена" in pg.inner_text("#st"), "после сохранения — где лежит файл")
-    pg.keyboard.press("Escape"); pg.wait_for_timeout(100)
-    ok(pg.locator(".dw-view").count() == 0 and pg.evaluate("window.fulls") == [True, False], "Esc — закрыть просмотр, окно Пульта — обратно к виджету")
+    pg.click("#imgz"); pg.wait_for_timeout(300)
+    sp = pg.evaluate("window.scenePic")
+    ok(sp and sp[0] == "data:image/png;base64," + PNG and sp[1] == "Скриншот экрана.png" and pg.locator(".dw-view").count() == 0 and not pg.evaluate("window.fulls"),
+       "«⤢» — картинка в окне сцены на весь экран (Api.scene_pic), Пульт не растягивается и просмотр не внутри листа")
     pg.evaluate("window.saved = null"); pg.mouse.click(ib["x"] + 40, ib["y"] + 20); pg.wait_for_timeout(100); pg.click("#imgd"); pg.wait_for_timeout(300)
-    ok((pg.evaluate("window.saved") or [0, ""])[1] == "Скриншот экрана.png", "«Скачать» — прямо на панели картинки, рядом с «во весь экран» и «удалить»")
-    pg.dblclick("#ed img"); pg.wait_for_timeout(400)
-    ok(pg.locator(".dw-view.pic").count() == 1, "двойной щелчок по картинке — тоже крупно")
-    pg.keyboard.press("Escape"); pg.wait_for_timeout(100)
+    sv = pg.evaluate("window.saved")
+    ok(sv and sv[1] == "Скриншот экрана.png" and sv[0] == PNG, f"«Скачать» на панели картинки — окно «Сохранить как» с именем вложения и самой картинкой: {sv and sv[1]}")
+    ok("сохранена" in pg.inner_text("#st"), "после сохранения — где лежит файл")
+    pg.evaluate("window.scenePic = null"); pg.dblclick("#ed img"); pg.wait_for_timeout(300)
+    ok(pg.evaluate("window.scenePic") is not None, "двойной щелчок по картинке — тоже во весь экран")
     pg.mouse.click(ib["x"] + 40, ib["y"] + 20, button="right"); pg.wait_for_timeout(150)
     acts = pg.evaluate("[...document.querySelectorAll('#aim [data-act]')].map(b => b.dataset.act)")
     ok(acts == ["imgview", "imgsave", "imgdel"], f"правая кнопка по картинке — «Во весь экран / Скачать / Удалить картинку»: {acts}")
     pg.click("#aim [data-act='imgdel']"); pg.wait_for_timeout(150)
     ok(pg.locator("#ed img").count() == 0 and pg.evaluate("document.querySelector('#imgbar').hidden"), "«Удалить картинку» — удалена, панель спрятана")
     ok(not errs, f"без ошибок на странице: {errs[:2]}")
+    # окно сцены, mode=pic: просмотр на всё окно, «Скачать», ✕/Esc — закрыть окно сцены
+    sc = b.new_page(viewport={"width": 1280, "height": 800}); sc.on("pageerror", lambda e: errs.append(str(e)))
+    sc.route(re.compile(r"^https?://"), lambda r: r.abort())
+    sc.add_init_script("""window.pywebview = { api: { scene_pic_get: () => Promise.resolve(window.__p ? {} : (window.__p = 1, { src: 'data:image/png;base64,PNGB64', name: 'Снимок.png' })),
+      scene_show: () => { window.shownScene = 1; return Promise.resolve(true); }, scene_close: () => { window.closedScene = 1; return Promise.resolve(true); },
+      save_file_b64: (b, n) => { window.saved2 = [b, n]; return Promise.resolve('/home/me/' + n); } } };""".replace("PNGB64", PNG))
+    sc.goto((ROOT / "ui/scene.html").as_uri() + "?mode=pic"); sc.wait_for_timeout(1500)
+    ok(sc.locator(".dw-view.pic").count() == 1 and sc.evaluate("window.shownScene") == 1 and sc.evaluate("document.querySelector('#x').offsetParent === null"),
+       "окно сцены: картинка на всё окно, окно показано, своего ✕ сцены нет (у просмотра — свой)")
+    sc.click(".dw-view [data-z='save']"); sc.wait_for_timeout(300)
+    ok((sc.evaluate("window.saved2") or [0, ""])[1] == "Снимок.png" and "сохранена" in sc.inner_text("#toast"), "в окне сцены «Скачать» — сохраняет и говорит куда")
+    sc.keyboard.press("Escape"); sc.wait_for_timeout(200)
+    ok(sc.evaluate("window.closedScene") == 1, "Esc — окно сцены закрыто, Пульт — как был")
     # рецензия 1.1.80: общее меню правой кнопки (виджет, студия) — в буфере не текст, окно отдаёт "" — выделенное не стирается
     cm = b.new_page()
     cm.set_content('<input id="f" value="Важный текст">')

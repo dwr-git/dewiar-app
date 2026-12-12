@@ -929,11 +929,18 @@ class BrainMixin:
         log.info("🔗 Подключено к своему Dewiar кодом с другого устройства (%s)", "аккаунт" if d.get("account") else "ключ")
         return self._cloud_connected(r, "код другого устройства")
 
-    def _cloud_use(self):
+    def _cloud_use(self, account=False):
         """«Отвечать моделями Dewiar» (студия, телефон, первый ответ без модели): сделать модели Dewiar активными тем,
         что есть, — своим ключом dw-… или входом аккаунтом dewiar.pro. Ключа нет и вход не выполнен — понятная ошибка.
-        -> cloud.status() + profile."""
+        account — человек сам выбрал «по входу аккаунтом» (№1459, 12.12: «подключён по логину и паролю, а заряд в
+        процентах» — на компьютере остался прежний ключ, и кнопка «по этому входу» подключала снова его): ключ этого
+        компьютера уступает аккаунту, баланс — в талерах, как на других устройствах. -> cloud.status() + profile."""
         from cloud import CloudError, PROFILE_ID, key_gone
+        if account and self.s.get("cloud", "key") and not self.s.get("cloud", "account"):
+            if not self.account.logged_in():
+                raise CloudError("войдите в аккаунт dewiar.pro (раздел «Dewiar.pro»)")
+            log.info("☁ Модели Dewiar — по входу аккаунтом вместо ключа …%s (выбрал человек)", (self.s.get("cloud", "key") or "")[-4:])
+            self.s.update({"cloud": {"key": "", "account": False}})
         key, acc = self.s.get("cloud", "key") or "", bool(self.s.get("cloud", "account"))
         if key and not acc:
             try:

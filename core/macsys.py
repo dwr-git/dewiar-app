@@ -22,7 +22,41 @@ APP_DIRS = ("/Applications", "/Applications/Utilities", "/System/Applications", 
 FOLDERS = {"Downloads": "Downloads", "Documents": "Documents", "Desktop": "Desktop", "Music": "Music",
            "Pictures": "Pictures", "Videos": "Movies", "Movies": "Movies"}
 SCREEN_HELP = ("на Mac нужно разрешение «Запись экрана»: Системные настройки → Конфиденциальность и безопасность → "
-               "Запись экрана и системного аудио → включите Dewiar, затем перезапустите Dewiar")
+               "Запись экрана и системного аудио. Если Dewiar там уже включён, macOS не узнала его после обновления: "
+               "выделите Dewiar, нажмите «−», затем «+» → Программы → Dewiar (или разрешите в окне, которое macOS "
+               "покажет сама), и перезапустите Dewiar целиком — значок в строке меню → «Выйти», затем откройте снова")
+BUNDLE_ID = "pro.dewiar.app"
+
+
+def tcc_refresh(service="ScreenCapture"):
+    """№1455 (12.12): «Запись экрана» у Dewiar включена, а снимок не выходит. Подпись приложения без сертификата Apple
+    (ad-hoc) меняется с каждым выпуском, и macOS держит старое разрешение за старой сборкой: в настройках «включено», а
+    новой не действует. Раз на выпуск, при запуске окон и только если разрешения нет, сбрасываем запись Dewiar (tccutil
+    reset — только своё, без пароля): macOS спросит заново уже про эту сборку, когда снимок понадобится. При запуске — чтобы
+    не стереть разрешение, которое человек даст уже в этой сборке (до перезапуска процесс видит старое «нет»).
+    Только из приложения (DEWIAR_APP_BUNDLE). -> True, если сбросили сейчас."""
+    if not os.environ.get("DEWIAR_APP_BUNDLE"):
+        return False
+    try:
+        import Quartz
+        if service == "ScreenCapture" and Quartz.CGPreflightScreenCaptureAccess():
+            return False                                  # действует — не трогаем
+    except Exception:  # noqa: BLE001
+        return False
+    try:
+        from version import VERSION
+    except Exception:  # noqa: BLE001
+        VERSION = "?"
+    mark = os.path.expanduser(f"~/Library/Caches/Dewiar/tcc-{service}-{VERSION}")
+    if os.path.exists(mark):
+        return False
+    try:
+        os.makedirs(os.path.dirname(mark), exist_ok=True)
+        open(mark, "w").close()
+        r = subprocess.run(["tccutil", "reset", service, BUNDLE_ID], capture_output=True, timeout=10)
+        return r.returncode == 0
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def osa(script, *args, timeout=8):
@@ -223,6 +257,23 @@ def screen_allowed(ask=True):
         return None
 
 
+def windows_named_fresh():
+    """То же, что windows_named, но в новом процессе (№1457, 12.12, macOS 27: разрешение включили после запуска Dewiar —
+    у уже запущенного процесса ответ остаётся «нет» до перезапуска, а screencapture (новый процесс) снимает как надо).
+    -> True / False / None."""
+    import sys
+    code = ("import os,Quartz\n"
+            "w=Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly|Quartz.kCGWindowListExcludeDesktopElements,"
+            "Quartz.kCGNullWindowID) or []\n"
+            "o=[x for x in w if int(x.get('kCGWindowOwnerPID',0))!=os.getppid() and int(x.get('kCGWindowLayer',1))==0]\n"
+            "print('none' if not o else ('yes' if any(str(x.get('kCGWindowName') or '').strip() for x in o) else 'no'))")
+    try:
+        r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=15)
+        return {"yes": True, "no": False}.get((r.stdout or "").strip())
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def windows_named():
     """Видны ли имена окон других программ (без разрешения «Запись экрана» macOS их скрывает) -> True / False / None (не узнать).
     Ревью 1.1.79: проверка разрешения ошибается в обе стороны — при «нет» и вышедшем снимке смотрим, правда ли видны окна."""
@@ -244,17 +295,21 @@ def screenshot():
     # №1447 (12.12, macOS 27): «Запись экрана» для Dewiar включена, а CGPreflightScreenCaptureAccess всё равно «нет» (ответ
     # кэшируется до перезапуска и не всегда видит разрешение приложения, из которого запущен Python) — и снимок не делали
     # вовсе. Проверка — только подсказка: снимаем всегда; не вышло — тогда подсказка, где включить
-    allowed = screen_allowed()
+    allowed = screen_allowed(ask=False)               # окно macOS «запрашивает разрешение» — только если правда не вышло
     d = tempfile.mkdtemp()
     f = Path(d) / "screen.png"
     try:
         r = subprocess.run(["screencapture", "-x", "-t", "png", str(f)], capture_output=True, text=True, timeout=20)
         if r.returncode != 0 or not f.is_file() or not f.stat().st_size:
             if allowed is False:
+                screen_allowed(ask=True)
                 raise RuntimeError(SCREEN_HELP)
             raise RuntimeError("screencapture: " + ((r.stderr or "").strip() or f"код {r.returncode}"))
-        if allowed is False and windows_named() is False:
-            raise RuntimeError(SCREEN_HELP)          # снимок вышел, но без разрешения — на нём одни обои (ревью 1.1.79)
+        # снимок вышел, но без разрешения — на нём одни обои (ревью 1.1.79). №1457: ответ «нет» у этого процесса — с его
+        # запуска (человек включил разрешение потом и перезапустил только ядро) — спрашиваем свежий процесс
+        if allowed is False and windows_named() is False and windows_named_fresh() is not True:
+            screen_allowed(ask=True)
+            raise RuntimeError(SCREEN_HELP)
         return f.read_bytes()
     finally:
         shutil.rmtree(d, ignore_errors=True)

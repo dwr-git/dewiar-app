@@ -279,7 +279,7 @@ class BrainCommands:
             from cloud import CloudError
             try:
                 if cmd == "cloud_connect" and (a.get("use") or not (a.get("key") or "").strip()):
-                    return self._cloud_use()             # «Отвечать моделями Dewiar»: своим ключом или по аккаунту
+                    return self._cloud_use(account=a.get("use") == "account")   # «Отвечать моделями Dewiar»: ключом или по аккаунту
                 if cmd == "cloud_connect":
                     key = (a.get("key") or "").strip()
                     if re.fullmatch(r"\d[\d\s-]{4,8}\d", key):          # 6 цифр — код с другого устройства

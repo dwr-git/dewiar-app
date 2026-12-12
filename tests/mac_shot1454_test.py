@@ -22,6 +22,49 @@ ok('"screen_png"' in app[app.index("JS_API = ("):app.index("JS_API = (") + 900],
 hud = (ROOT / "ui/hud.html").read_text(encoding="utf-8")
 bb = hud[hud.index('$("b-bug").onclick'):hud.index('$("b-idea").onclick')]
 ok("a0.screen_png" in bb and 'img ? { image: img } : {}' in bb, "жучок виджета — тот же путь: снимок от окон, иначе ядро")
+# №1455: «Запись экрана» включена, а не действует — подпись без сертификата Apple меняется с выпуском; раз на выпуск, при
+# запуске окон и только если разрешения нет — tccutil reset своего (pro.dewiar.app), macOS спросит про новую сборку
+import types, tempfile
+sys.path.insert(0, str(ROOT / "core"))
+import macsys  # noqa: E402
+runs, home = [], tempfile.mkdtemp()
+fakeq = types.SimpleNamespace(CGPreflightScreenCaptureAccess=lambda: fakeq.ok)
+sys.modules["Quartz"] = fakeq
+os.environ["HOME"] = home
+macsys.subprocess = types.SimpleNamespace(run=lambda a, **k: (runs.append(a), types.SimpleNamespace(returncode=0))[1])
+os.environ.pop("DEWIAR_APP_BUNDLE", None); fakeq.ok = False
+ok(macsys.tcc_refresh() is False and not runs, "не из приложения (исходники) — не трогаем")
+os.environ["DEWIAR_APP_BUNDLE"] = "/Applications/Dewiar.app"; fakeq.ok = True
+ok(macsys.tcc_refresh() is False and not runs, "разрешение действует — не трогаем")
+fakeq.ok = False
+ok(macsys.tcc_refresh() is True and runs == [["tccutil", "reset", "ScreenCapture", "pro.dewiar.app"]], f"нет — сбросить только своё: {runs}")
+ok(macsys.tcc_refresh() is False and len(runs) == 1, "второй раз в этом выпуске — нет (не стереть разрешение, данное уже сейчас)")
+ok("«−»" in macsys.SCREEN_HELP and "после обновления" in macsys.SCREEN_HELP, "подсказка: включён, но не действует — «−», затем «+»")
+mac_src = (ROOT / "ui/macui.py").read_text(encoding="utf-8")
+ok("threading.Thread(target=_tcc_fresh" in mac_src, "проверка — при запуске окон")
+# №1457: разрешение включили после запуска окон — у процесса «нет» до перезапуска, а screencapture (новый процесс) снимает:
+# свежий процесс подтверждает — снимок отдаём и окно macOS «запрашивает разрешение» не дёргаем
+asked = []
+fakeq.CGRequestScreenCaptureAccess = lambda: asked.append(1)
+fakeq.ok = False
+def fake_run(a, **k):
+    if a[0] == "screencapture":
+        Path(a[-1]).write_bytes(b"PNGDATA")
+    return types.SimpleNamespace(returncode=0, stdout="yes\n" if a[0] == sys.executable else "", stderr="")
+macsys.subprocess = types.SimpleNamespace(run=fake_run)
+macsys.windows_named = lambda: False
+ok(macsys.screenshot() == b"PNGDATA" and not asked, "включили после запуска: свежий процесс видит окна — снимок есть, без окна «запрашивает разрешение»")
+def fake_run_no(a, **k):
+    if a[0] == "screencapture":
+        Path(a[-1]).write_bytes(b"WALLPAPER")
+    return types.SimpleNamespace(returncode=0, stdout="no\n" if a[0] == sys.executable else "", stderr="")
+macsys.subprocess = types.SimpleNamespace(run=fake_run_no)
+try:
+    macsys.screenshot(); got = ""
+except RuntimeError as e:
+    got = str(e)
+ok("Выйти" in got and asked == [1], "и правда нет — подсказка (перезапустить целиком) и окно macOS — один раз")
+del sys.modules["Quartz"]
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page()
     pg.route(re.compile(r"^(https?|wss?)://"), lambda r: r.abort())

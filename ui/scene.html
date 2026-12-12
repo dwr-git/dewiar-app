@@ -23,17 +23,25 @@
   #none[hidden], #act[hidden] { display: none; }
   #none { position: fixed; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.7); font-size: 16px; text-align: center; padding: 30px; }
   button:focus-visible { outline: none; box-shadow: 0 0 16px rgba(139,140,247,.6); }
+  /* картинка из Пульта во весь экран (mode=pic, 12.12): просмотр DewiarRich.picture на всё окно, своё ✕ и «Скачать» */
+  body.pic #x, body.pic #act, body.pic #view { display: none; } body.pic.still { cursor: auto; }
+  #toast { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); z-index: 2147483647; max-width: min(90vw, 760px);
+    padding: 10px 16px; border-radius: 12px; background: rgba(20,22,30,.86); color: #fff; font-size: 14px; line-height: 1.4;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #toast.on { opacity: 1; }
 </style>
 </head>
 <body>
 <div id="view"></div>
 <button type="button" id="x" title="Назад (Esc)" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 <div id="act" hidden><button type="button" id="ans">Ответ</button><button type="button" id="read" hidden>Читать</button><button type="button" id="next">Дальше</button></div>
+<div id="toast" role="status"></div>
 <div id="none" hidden>Образы здесь не получатся: в системе включено «меньше движения» или нет ускорения графики.</div>
 <script src="assets/dewiar.js"></script>
 <script src="assets/holo.js"></script>
 <script src="assets/sceneviz.js"></script>
 <script src="assets/scene.js"></script>
+<script src="assets/rich.js"></script>
 <script>
 (() => {
   const $ = (s) => document.querySelector(s);
@@ -47,7 +55,28 @@
   let ct = 0;
   const wake = () => { document.body.classList.remove("still"); clearTimeout(idle); idle = setTimeout(() => { if (pick && pick.open) wake(); else document.body.classList.add("still"); }, 2600); };
   function showWin() { if (shown) return; shown = true; const a = A(); if (a && a.scene_show) a.scene_show(); }
+  const toast = (t) => { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 4000); };
+  async function startPic() {
+    document.body.classList.add("pic");
+    const a = A(); let p = {};
+    try { p = (a && a.scene_pic_get) ? (await a.scene_pic_get()) || {} : {}; } catch (e) { p = {}; }
+    if (!p.src || !window.DewiarRich) { close(); return; }
+    const name = p.name || "Картинка.png";
+    const save = async () => {
+      try {
+        if (/^https?:/i.test(p.src)) { if (a && a.open_url) a.open_url(p.src); close(); return; }   // из интернета — браузер сохранит
+        let b64 = p.src.startsWith("data:") ? p.src.slice(p.src.indexOf(",") + 1) : "";
+        if (!b64) { const bl = await (await fetch(p.src)).blob();
+          b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = no; r.readAsDataURL(bl); }); }
+        const path = a && a.save_file_b64 ? await a.save_file_b64(b64, name) : "";
+        if (path) toast("Картинка сохранена: " + path);
+      } catch (e) { toast("Картинка не сохранилась: " + (e.message || e)); }
+    };
+    DewiarRich.picture(p.src, { title: name.replace(/\.\w+$/, ""), save, onclose: close });
+    showWin();
+  }
   async function go() {
+    if (mode === "pic") { if (!go.pic) { go.pic = true; startPic(); } return; }
     if (!window.Scene || !Scene.ok()) { $("#none").hidden = false; showWin(); return; }
     try { await Scene.ready(); } catch (e) { $("#none").hidden = false; showWin(); return; }
     run = Scene.start($("#view"), { mode, full: true, onOpen: openUrl, onMode: (m) => { mode = m; marks(); }, onState: (x) => { $("#read").hidden = mode !== "radar" || !x.item; } });
@@ -63,9 +92,10 @@
   });
   document.addEventListener("dblclick", (e) => { if (e.target.closest(".sc-pick")) return; clearTimeout(ct); close(); });
   document.addEventListener("mousemove", wake); document.addEventListener("pointerdown", wake);
-  marks(); wake();
+  if (mode !== "pic") marks();
+  wake();
   if (window.pywebview && window.pywebview.api) go(); else window.addEventListener("pywebviewready", go, { once: true });
-  setTimeout(() => { if (!run && !shown) go(); }, 2500);      // без моста (проверка в браузере) — всё равно запуститься
+  setTimeout(() => { if (!run && !shown && mode !== "pic") go(); }, 2500);      // без моста (проверка в браузере) — всё равно запуститься
 })();
 </script>
 </body>

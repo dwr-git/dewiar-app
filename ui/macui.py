@@ -561,6 +561,17 @@ def _no_insets(win, root, bg=None):
     return n
 
 
+def _tcc_fresh():
+    """Новая сборка (подпись без сертификата Apple меняется) — старое разрешение «Запись экрана» к ней не относится, хотя в
+    настройках Dewiar «включён» (№1455). Раз на выпуск, при запуске и только если разрешения нет — сбросить (macsys)."""
+    try:
+        import macsys
+        if macsys.tcc_refresh("ScreenCapture"):
+            log("«Запись экрана»: запись от прошлой сборки сброшена — macOS спросит заново при первом снимке")
+    except Exception as e:  # noqa: BLE001
+        log(f"«Запись экрана»: {e}")
+
+
 def work_area(x=None, y=None):
     """Рабочая область экрана (без строки меню и Дока), где точка (x, y) в координатах окон pywebview (от левого
     верхнего угла главного экрана). -> (x, y, ш, в); не узнали — экран pywebview или очень большая область."""
@@ -780,6 +791,23 @@ class MacWindows:
             log(f"буфер обмена: {e}")
             return None
 
+    def scene_show(self):
+        """«Образы» и картинка из Пульта — на весь экран, где Пульт (№1455: на Mac сцена показывалась окном 1280×800)."""
+        win = getattr(self, "_scene", None)
+        if win is None or win == "opening":
+            return False
+        try:
+            pad = getattr(self, "_pad", None)
+            x, y, w, h = work_area((getattr(pad, "x", 0) or 0) + 40, (getattr(pad, "y", 0) or 0) + 40)
+            win.show()
+            win.resize(w, h)
+            win.move(x, y)
+            front(win, activate=True)
+            return True
+        except Exception as e:  # noqa: BLE001
+            log(f"сцена на весь экран: {e}")
+            return False
+
     def screen_png(self):
         """Снимок экрана для жалобы — из процесса окон (№1454, 12.12, Mac: «Запись экрана» для Dewiar включена, а «жучок»
         всё равно пишет «нужно разрешение»). Разрешение macOS даёт приложению — Dewiar.app, у которого окна; ядро — отдельный
@@ -799,7 +827,13 @@ class MacWindows:
             except Exception:  # noqa: BLE001
                 return "data:image/png;base64," + base64.b64encode(raw).decode()
         except Exception as e:  # noqa: BLE001
-            log(f"снимок экрана из окон: {e}")
+            try:                                           # №1457: что видит сама система — для разбора по отчёту
+                import Quartz
+                import macsys
+                why = f"разрешение {Quartz.CGPreflightScreenCaptureAccess()}, имена чужих окон {macsys.windows_named()}"
+            except Exception:  # noqa: BLE001
+                why = "?"
+            log(f"снимок экрана из окон: {e} ({why})")
             return ""
 
     def clip_secret(self, text, sec=30):
@@ -1404,6 +1438,7 @@ def main_mac(args, extra):
     fresh = not A.SETTINGS_PATH.exists() or A.ui_settings().get("welcome") == ""
     ensure_core()
     threading.Thread(target=core_watch, name="core-watch", daemon=True).start()
+    threading.Thread(target=_tcc_fresh, name="tcc", daemon=True).start()   # №1455: «Запись экрана» от прошлой сборки
     uis = A.ui_settings()
     threading.Thread(target=autostart, args=(uis,), daemon=True).start()
 

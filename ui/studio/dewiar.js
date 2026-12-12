@@ -744,7 +744,7 @@ $("#cc-ref").onclick = () => core.call("cloud_status", { refresh: true }).then(c
 $("#cc-off").onclick = async () => { if (await ask("Убрать ключ Dewiar Облака с этого компьютера? Баланс на сервере сохранится — ключ можно вставить снова.")) core.call("cloud_forget").then(c => { cloudFill(c); renderProfiles(); }).catch(e => toast(e.message)); };
 // «Пусть отвечает облако»: переподключение сохранённым ключом снова делает профиль облака активным
 // своим ключом dw-… или входом аккаунтом — ядро знает, чем (cloud_connect use); профиль облака снова активный
-async function cloudUse() { const r = await core.call("cloud_connect", { use: true }); DW.cloud = r; cloudFill(r); renderProfiles(); if ($("#p-dw").classList.contains("cur")) dwRender(); return r; }
+async function cloudUse(how) { const r = await core.call("cloud_connect", { use: how || true }); DW.cloud = r; cloudFill(r); renderProfiles(); if ($("#p-dw").classList.contains("cur")) dwRender(); return r; }
 $("#cc-use").onclick = async () => { try { await cloudUse(); toast("Отвечают модели Dewiar"); } catch (e) { toast(e.message); } };
 /* «Подключить ещё устройство» (0.56): всё про устройства — в разделе «Устройства» (код и QR там же) */
 const dvGo = (code) => { const b = document.querySelector('nav button[data-p="devices"]'); if (b) b.click(); if (code) setTimeout(() => { const g = $("#dv-give-go"); if (g && !g.disabled) g.click(); }, 600); };
@@ -773,12 +773,17 @@ function dkAccFill() {
   const on = c.connected && c.active && (c.account || c.site);
   box.className = "dk-acc" + (on ? " ok" : "");
   if (a.logged_in) {
-    box.innerHTML = `<div>Вы вошли в аккаунт dewiar.pro как <b>${escH(a.user && a.user.login || a.login || "")}</b> — ключ не нужен.<br>`
-      + (on ? "Сейчас отвечают модели Dewiar по вашему аккаунту." : "Модели Dewiar подключаются по этому входу одной кнопкой.") + `<span class="res" id="dk-acc-res"></span></div>`
-      + (on ? "" : `<button class="btn primary" id="dk-acc-go">Думать моделями Dewiar</button>`);
+    // №1459: вошли аккаунтом, а модели — по прежнему ключу этого компьютера (заряд в процентах) — так и сказать, и кнопка
+    // переводит на аккаунт (баланс в талерах, как на других устройствах), а не подключает тот же ключ снова
+    const byKey = c.connected && !c.account && !c.site && c.tail;
+    box.innerHTML = `<div>Вы вошли в аккаунт dewiar.pro как <b>${escH(a.user && a.user.login || a.login || "")}</b>.<br>`
+      + (on ? "Сейчас отвечают модели Dewiar по вашему аккаунту — баланс в талерах."
+        : byKey ? `Сейчас модели Dewiar работают по ключу …${escH(c.tail)} этого компьютера — поэтому заряд в процентах. По входу аккаунтом баланс будет в талерах, как на других устройствах; остаток ключа останется на ключе.`
+        : "Модели Dewiar подключаются по этому входу одной кнопкой, ключ не нужен.") + `<span class="res" id="dk-acc-res"></span></div>`
+      + (on ? "" : `<button class="btn primary" id="dk-acc-go">${byKey ? "Перейти на аккаунт" : "Думать моделями Dewiar"}</button>`);
     if (!on) $("#dk-acc-go").onclick = async (ev) => {
       const r = $("#dk-acc-res"); ev.target.disabled = true; r.className = "res"; r.textContent = "подключаю…";
-      try { const c2 = await cloudUse(); r.className = "res ok"; r.textContent = "Готово."; await wizardCheck(c2.profile); dkAccFill(); }
+      try { const c2 = await cloudUse("account"); r.className = "res ok"; r.textContent = "Готово."; await wizardCheck(c2.profile); dkAccFill(); }
       catch (e) { r.className = "res bad"; r.textContent = "Не получилось: " + e.message; ev.target.disabled = false; }
     };
   } else {

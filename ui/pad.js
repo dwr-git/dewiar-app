@@ -2,6 +2,7 @@
    устройств — событие pad_changed (sync.py). Окно — ui/app.py (pad_open / pad_hide / pad_toggle). */
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const Q = dwQuery();
+if (Q.get("tw") === "1") document.documentElement.classList.add("tw");
 const ED = $("#ed");
 const P = { tabs: [], active: "", base: null, dirty: false, saving: false, loaded: false, t: 0, imgCache: {}, edits: 0, openSeq: 0, saveP: null, failed: "", locked: false };
 
@@ -17,7 +18,9 @@ function skin(id, auto) {
   if (sk.light) document.body.classList.add("light");
   if (sk.neu) document.body.classList.add("neu");
   if (sk.vivid) document.body.classList.add("vivid");
-  document.documentElement.style.background = getComputedStyle(document.body).getPropertyValue("--paper").trim() || (sk.light ? "#e7edf6" : "#12131b");
+  // окно прозрачное (Mac, &tw=1) — фон только у листа (#wrap), зазор до виджета пустой; иначе — фон окна под цвет листа
+  document.documentElement.style.background = Q.get("tw") === "1" ? "transparent"
+    : getComputedStyle(document.body).getPropertyValue("--paper").trim() || (sk.light ? "#e7edf6" : "#12131b");
 }
 skin(Q.get("skin") || "", Q.get("skin_auto") === "1");
 setInterval(() => { if (padSkinAuto && window.dewiarSkinAuto && !document.body.classList.contains("skin-" + dewiarSkinAuto())) skin(padSkinId, true); }, 60000);
@@ -583,14 +586,14 @@ async function imgSave(img) {
     if (path) status("Картинка сохранена: " + path, "");
   } catch (e) { status("Картинка не сохранилась: " + (e.message || e), "bad"); }
 }
-/* 12.12, владелец: «открывается внутри блока редактора — это не просмотр во весь экран»: лист — маленькое окно у
-   виджета, поэтому на время просмотра само окно Пульта — во весь экран (Api.pad_full, как у игр), закрыли — обратно. */
+/* 12.12, владелец: «открывается внутри блока редактора — это не просмотр во весь экран», «края перестают быть
+   закруглёнными, исчезает разделение с виджетом»: картинка — в окне сцены (то же, что «Образы» во весь экран: настоящее
+   полноэкранное на всех системах, Api.scene_pic), Пульт остаётся, как был. Без окна (браузер) — просмотр в листе. */
 function imgView(img) {
-  if (!img || !img.src || !window.DewiarRich) return;
-  const a = api(), grow = !!(a && a.pad_full) && !document.body.classList.contains("full");
-  if (grow) a.pad_full(true).catch(() => { });
-  DewiarRich.picture(img.src, { title: imgName(img).replace(/\.\w+$/, ""), save: () => imgSave(img),
-    onclose: () => { if (grow) a.pad_full(false).catch(() => { }); } });
+  if (!img || !img.src) return;
+  const a = api();
+  if (a && a.scene_pic) { a.scene_pic(img.src, imgName(img)).catch(() => { }); return; }
+  if (window.DewiarRich) DewiarRich.picture(img.src, { title: imgName(img).replace(/\.\w+$/, ""), save: () => imgSave(img) });
 }
 window.PadImg = { view: imgView, save: imgSave, remove: (img) => imgRemove(img), select: (img) => imgSel(img) };
 $("#imgbar").addEventListener("mousedown", (e) => e.preventDefault());

@@ -91,7 +91,7 @@ ap = (ROOT / "ui/app.py").read_text(encoding="utf-8")
 show = ap[ap.index("    def scene_show(self):"):ap.index("    def scene_close(self):")]
 ok("_fullscreen_like(gw, PAD_TITLE)" in show and "winshell.hwnd(PAD_TITLE)" in show and "fullscreen_on_monitor" in ap,
    "во весь экран — на мониторе блокнота (Linux и Windows)")
-ok('("music", "radar", "dream", "calm", "breath", "guess", "mine")' in ap, "во весь экран — любой сценарий, а не только четыре")
+ok('("music", "radar", "dream", "calm", "breath", "guess", "mine", "pic")' in ap, "во весь экран — любой сценарий, а не только четыре (и картинка из Пульта — pic)")
 
 # ---------- перетаскивание картинки (браузер) ----------
 from playwright.sync_api import sync_playwright  # noqa: E402

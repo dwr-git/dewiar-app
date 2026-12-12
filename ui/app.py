@@ -3235,7 +3235,7 @@ class Api:
             self._focus_title(SCENE_TITLE)
             return True
         self._scene = "opening"
-        mode = mode if mode in ("music", "radar", "dream", "calm", "breath", "guess", "mine") else "music"
+        mode = mode if mode in ("music", "radar", "dream", "calm", "breath", "guess", "mine", "pic") else "music"
 
         def make():
             import webview
@@ -3251,6 +3251,21 @@ class Api:
             win.events.closed += lambda *a: setattr(self, "_scene", None) if getattr(self, "_scene", None) is win else None
         threading.Thread(target=make, daemon=True).start()
         return True
+
+    def scene_pic(self, src, name=""):
+        """Картинка из Пульта — во весь экран (владелец 12.12: «увеличил — оно увеличивается внутри окна редактора, края
+        перестают быть закруглёнными, исчезает разделение с виджетом»): то же окно, что «Образы» во весь экран — настоящее
+        полноэкранное на всех системах; Пульт не трогаем. Картинку страница сцены берёт сама (scene_pic_get) — в адрес
+        окна она не влезет. Окно сцены уже открыто — закрываем: сцена одна, картинка — новая."""
+        self._scene_pic = {"src": str(src or ""), "name": str(name or "")[:200]}
+        if getattr(self, "_scene", None) not in (None, "opening"):
+            self.scene_close()
+        return self.scene_open("pic")
+
+    def scene_pic_get(self):
+        """Картинку — странице сцены, один раз (data:… в памяти окна не держим дольше нужного)."""
+        p, self._scene_pic = getattr(self, "_scene_pic", None) or {}, None
+        return p
 
     def scene_show(self):
         """Сцена готова — окно на весь монитор, поверх всех и в фокусе (как «Вырезать с экрана»)."""
@@ -3855,12 +3870,16 @@ class Api:
         import json
         q = "&cfg=" + urllib.parse.quote(json.dumps({"side": g["side"], "gap": g["gap"], "clips": g["clips"]})) + "&skin=" + urllib.parse.quote(skin) \
             + ("&skin_auto=1" if ui_settings().get("skin_auto") is True else "") \
-            + ("&mode=" + mode if mode in ("play", "pult") else "") + ("&game=" + getattr(self, "_pad_game", "") if mode == "play" and getattr(self, "_pad_game", "") else "")
+            + ("&mode=" + mode if mode in ("play", "pult") else "") + ("&game=" + getattr(self, "_pad_game", "") if mode == "play" and getattr(self, "_pad_game", "") else "") \
+            + ("&tw=1" if MAC else "")
         self._pad_game = ""
         url, bridge = self._bridged(self._url("pad.html", q))
         win = webview.create_window(PAD_TITLE, url, width=W, height=g["h"], x=g["x"], y=g["y"],      # «поверх» — как виджет
                                     resizable=False, frameless=True, easy_drag=False, on_top=ON_TOP[0], hidden=True,
-                                    background_color="#dbe5f1" if light else "#12131b", js_api=bridge, **_no_shadow())
+                                    background_color="#dbe5f1" if light else "#12131b", js_api=bridge, **_no_shadow(),
+                                    # №1455 (Mac): формы окна там нет — окно прозрачное, лист и скругления рисует страница,
+                                    # зазор с защёлками до виджета — пустой (раньше закрашен — «слиплись, налазят»)
+                                    **({"transparent": True} if MAC else {}))
         self._pad, self._pad_born = win, time.monotonic()
         win.events.closed += lambda *a: (setattr(self, "_pad", None), setattr(self, "_pad_on", False)) if getattr(self, "_pad", None) is win else None
         win.events.loaded += lambda *a: setattr(self, "_pad_tries", 0)
@@ -4113,7 +4132,7 @@ JS_API = (
     "open_skills_folder", "open_url", "pad_flip", "pad_full", "pad_hide", "pad_mode_mark", "pad_resize", "pad_size",
     "pad_toggle", "pick_file", "pick_folder", "play_open", "quit_all", "resize_card", "rest_note", "rest_toggle", "restart",
     "restart_core", "run_installer", "save_copy", "save_file", "save_file_b64", "remember_pos", "save_pos", "set_mode", "set_on_top", "set_zoom", "shot_hide",
-    "scene_close", "scene_open", "scene_show", "show", "show_alarm", "show_capture", "snip_close", "snip_open", "snip_show", "studio_close", "studio_max", "studio_min",
+    "scene_close", "scene_open", "scene_pic", "scene_pic_get", "scene_show", "show", "show_alarm", "show_capture", "snip_close", "snip_open", "snip_show", "studio_close", "studio_max", "studio_min",
     "to_tray", "toggle_settings", "tray_back", "update_progress",
 )
 _BRIDGE_OWN = frozenset({"pywebviewMoveWindow", "pywebviewAsyncCallback"})   # служебные вызовы pywebview (без ключа)
