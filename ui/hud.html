@@ -1973,7 +1973,11 @@ $("b-lo").onclick = () => { const a = api(); if (a) a.open_settings("safety"); }
 // ошибка чаще всего в самом виджете, а он исчезает»): прятать виджет для снимка (№559) — только жучку разделов студии
 $("b-bug").onclick = guard($("b-bug"), async () => {
   note({ note: "Снимаю экран для жалобы…" });
-  try { await core.call("bug_shot", {}); } catch (e) { /* без снимка — форма всё равно откроется */ }
+  try {                                    // Mac (№1454): снимает процесс окон — у него разрешение «Запись экрана»
+    const a0 = api(); let img = "";
+    if (a0 && a0.screen_png) { try { img = await a0.screen_png(); } catch (e) { img = ""; } }
+    await core.call("bug_shot", img ? { image: img } : {});
+  } catch (e) { /* без снимка — форма всё равно откроется */ }
   note({ note: "" });
   const a = api(); if (a) a.open_settings("about");
 });

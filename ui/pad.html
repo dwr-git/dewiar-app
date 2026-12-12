@@ -288,12 +288,17 @@
   #cs .dots i { width: 9px; height: 9px; border-radius: 50%; }
   #ed img { max-width: 100%; border-radius: 12px; display: block; margin: 6px 0; min-height: 24px; background: var(--chip); }
   #ed img.sel, #ed .dw-diagram.sel { outline: 2px solid var(--acc); }
-  #imgx, #imgz { position: absolute; z-index: 5; width: 30px; height: 30px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center;
-          background: rgba(20,22,30,.72); color: #fff; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.25); transition: background .15s; }
-  #imgx[hidden], #imgz[hidden] { display: none; } #imgx:hover, #imgx:focus-visible { background: #e5484d; outline: none; }
-  #imgz:hover, #imgz:focus-visible { background: var(--acc); outline: none; }
+  /* у выбранной картинки — одна панель: крупно, скачать, удалить (владелец 12.12: «скачивание — рядом с открытием и
+     удалением; крестик — не корзина») */
+  #imgbar { position: absolute; z-index: 5; display: flex; gap: 2px; padding: 3px; border-radius: 12px;
+            background: rgba(20,22,30,.74); box-shadow: 0 4px 14px rgba(0,0,0,.28); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  #imgbar[hidden], #imgbar button[hidden] { display: none; }
+  #imgbar button { width: 30px; height: 30px; border-radius: 9px; border: 0; padding: 0; display: grid; place-items: center;
+                   background: transparent; color: #fff; cursor: pointer; transition: background .15s; }
+  #imgbar button:hover, #imgbar button:focus-visible { background: rgba(255,255,255,.16); outline: none; }
+  #imgbar #imgx:hover, #imgbar #imgx:focus-visible { background: #e5484d; }
+  #imgbar svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #ed img { cursor: zoom-in; }
-  #imgx svg, #imgz svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
   #ed table { border-collapse: collapse; width: 100%; font-size: .93em; }
   #ed th, #ed td { padding: 6px 9px; text-align: left; box-shadow: inset 0 -1px 0 var(--line); vertical-align: top; }
   #ed th { font-weight: 700; color: var(--muted); font-size: .92em; }
@@ -740,7 +745,7 @@
     <div id="cs" role="menu" aria-label="Цвета текста"></div>
   </div>
   <div id="play"><div id="shelf" role="list" aria-label="Игры"></div><iframe id="game" title="Игра" allow="autoplay; gamepad"></iframe></div>
-  <div id="sheet"><div id="ed" contenteditable="true" spellcheck="true" data-ph="Пишите прямо здесь — сохранится само.&#10;- пробел — список, [] пробел — задача, # пробел — заголовок.&#10;Ссылки, таблицы и картинки — просто вставьте (Ctrl+V)."></div><button id="imgz" hidden title="Открыть крупно (двойной щелчок)" aria-label="Открыть картинку крупно"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button><button id="imgx" hidden title="Убрать картинку (Delete)" aria-label="Убрать картинку"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div id="sheet"><div id="ed" contenteditable="true" spellcheck="true" data-ph="Пишите прямо здесь — сохранится само.&#10;- пробел — список, [] пробел — задача, # пробел — заголовок.&#10;Ссылки, таблицы и картинки — просто вставьте (Ctrl+V)."></div><div id="imgbar" hidden><button id="imgz" title="Во весь экран (двойной щелчок)" aria-label="Открыть картинку во весь экран"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button><button id="imgd" title="Скачать" aria-label="Скачать картинку"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></button><button id="imgx" title="Удалить картинку (Delete)" aria-label="Удалить картинку"><svg viewBox="0 0 24 24"><path d="M4.5 7h15M10 7V5h4v2M6.5 7l1 12.5h9l1-12.5M10 11v5.5M14 11v5.5"/></svg></button></div></div>
   <div id="foot"><i class="dot"></i><span id="st">Открываю…</span><em id="hint"></em></div>
   <div id="grip" title="Потяните — размер блокнота. Двойной щелчок — как было"></div>
   <div id="toast" role="status" aria-live="polite"><i><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17l9-10"/></svg></i><span id="toast-t"></span><button id="toast-b" hidden>Поставить</button></div>

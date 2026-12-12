@@ -1212,6 +1212,10 @@ class Api:
             print(f"буфер обмена: {e}", file=sys.stderr)
             return False
 
+    def screen_png(self):
+        """Снимок экрана для жалобы процессом окон — нужен только Mac (MacWindows.screen_png, №1454); здесь — "" (снимает ядро)."""
+        return ""
+
     def clipboard_image(self):
         """Картинка из буфера обмена (скопировали снимок экрана или фото) -> data:image/…;base64 или "" — нет картинки.
         Страница сама не всегда получает картинку при вставке (WebKitGTK отдаёт только текст), поэтому — через окно:
@@ -4103,7 +4107,7 @@ def no_file_xhr():
 # assets/dewiar.js подставляет ключ первым параметром, Python сверяет его (hmac.compare_digest) и в охране
 # js_bridge_call, и в самом фасаде. Чужой вызов молча отбрасывается: ответа фрейм не получит.
 JS_API = (
-    "auto_back", "cancel_back", "capture_set", "capture_status", "mic_set", "mic_status", "card_size", "clip_read", "clip_secret", "clip_text", "clipboard_image",
+    "auto_back", "cancel_back", "capture_set", "capture_status", "mic_set", "mic_status", "card_size", "clip_read", "clip_secret", "clip_text", "clipboard_image", "screen_png",
     "close_alarm", "close_capture", "close_prompter", "prompter_resize", "prompter_size", "drag_begin", "drag_native", "drag_step", "from_tray", "get_pos",
     "install_codec", "install_update", "move_to", "native_drag", "open_note", "open_prompter", "open_settings",
     "open_skills_folder", "open_url", "pad_flip", "pad_full", "pad_hide", "pad_mode_mark", "pad_resize", "pad_size",

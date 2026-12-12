@@ -39,7 +39,8 @@ PAD_CORE = r"""(() => { window.calls = []; const ready = () => { if (!window.cor
     if (c === "pad_read") return { name: a.name, text: MDTEXT, mtime: 1 }; return {}; };
   setTimeout(() => core.emit("hello", { settings: { ui: { skin: "vision", pad_colors: "monokai" } }, status: { state: "idle" } }), 150); }; ready(); })();""".replace("MDTEXT", json.dumps(MD)).replace("PNGB64", PNG)
 FAKE = """window.pywebview = { api: { clip_read: () => Promise.resolve('**жирное** из буфера'),
-  save_file_b64: (b, n) => { window.saved = [b, n]; return Promise.resolve('/home/me/' + n); } } };"""
+  save_file_b64: (b, n) => { window.saved = [b, n]; return Promise.resolve('/home/me/' + n); },
+  pad_full: (on) => { (window.fulls = window.fulls || []).push(on); return Promise.resolve(on); } } };"""
 
 with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
@@ -76,23 +77,30 @@ with sync_playwright() as p:
     # ---------- 1) картинка: крупно и скачать
     im = pg.locator("#ed img"); im.scroll_into_view_if_needed(); ib = im.bounding_box()
     pg.mouse.click(ib["x"] + 40, ib["y"] + 20); pg.wait_for_timeout(100)
-    ok(pg.evaluate("!document.querySelector('#imgz').hidden && !document.querySelector('#imgx').hidden"), "щелчок по картинке — «⤢» рядом с «×»")
+    bar = pg.evaluate("""(() => { const b = document.querySelector('#imgbar'), i = document.querySelector('#ed img').getBoundingClientRect(), r = b.getBoundingClientRect();
+      return { shown: !b.hidden, btns: [...b.querySelectorAll('button')].filter(x => !x.hidden).map(x => x.id), inside: r.left >= i.left && r.right <= i.right + 1 && r.top >= i.top,
+               trash: document.querySelector('#imgx svg path').getAttribute('d').startsWith('M4.5 7h15') }; })()""")
+    ok(bar["shown"] and bar["btns"] == ["imgz", "imgd", "imgx"] and bar["inside"] and bar["trash"],
+       f"щелчок по картинке — одна панель на ней: во весь экран, скачать, удалить (корзина, а не крестик): {bar}")
     pg.click("#imgz"); pg.wait_for_timeout(400)
-    ok(pg.locator(".dw-view.pic").count() == 1 and pg.locator(".dw-view [data-z='save']").count() == 1, "«⤢» — картинка во весь экран, в просмотре — «Скачать»")
+    ok(pg.locator(".dw-view.pic").count() == 1 and pg.locator(".dw-view [data-z='save']").count() == 1, "«⤢» — картинка крупно, в просмотре — «Скачать»")
+    ok(pg.evaluate("window.fulls") == [True], f"на время просмотра само окно Пульта — во весь экран (а не просмотр внутри листа): {pg.evaluate('window.fulls')}")
     pg.click(".dw-view [data-z='save']"); pg.wait_for_timeout(300)
     sv = pg.evaluate("window.saved")
     ok(sv and sv[1] == "Скриншот экрана.png" and sv[0] == PNG, f"«Скачать» — окно «Сохранить как» с именем вложения и самой картинкой: {sv and sv[1]}")
     ok("сохранена" in pg.inner_text("#st"), "после сохранения — где лежит файл")
     pg.keyboard.press("Escape"); pg.wait_for_timeout(100)
-    ok(pg.locator(".dw-view").count() == 0, "Esc — закрыть просмотр")
+    ok(pg.locator(".dw-view").count() == 0 and pg.evaluate("window.fulls") == [True, False], "Esc — закрыть просмотр, окно Пульта — обратно к виджету")
+    pg.evaluate("window.saved = null"); pg.mouse.click(ib["x"] + 40, ib["y"] + 20); pg.wait_for_timeout(100); pg.click("#imgd"); pg.wait_for_timeout(300)
+    ok((pg.evaluate("window.saved") or [0, ""])[1] == "Скриншот экрана.png", "«Скачать» — прямо на панели картинки, рядом с «во весь экран» и «удалить»")
     pg.dblclick("#ed img"); pg.wait_for_timeout(400)
     ok(pg.locator(".dw-view.pic").count() == 1, "двойной щелчок по картинке — тоже крупно")
     pg.keyboard.press("Escape"); pg.wait_for_timeout(100)
     pg.mouse.click(ib["x"] + 40, ib["y"] + 20, button="right"); pg.wait_for_timeout(150)
     acts = pg.evaluate("[...document.querySelectorAll('#aim [data-act]')].map(b => b.dataset.act)")
-    ok(acts == ["imgview", "imgsave", "imgdel"], f"правая кнопка по картинке — «Открыть крупно / Скачать… / Убрать картинку»: {acts}")
+    ok(acts == ["imgview", "imgsave", "imgdel"], f"правая кнопка по картинке — «Во весь экран / Скачать / Удалить картинку»: {acts}")
     pg.click("#aim [data-act='imgdel']"); pg.wait_for_timeout(150)
-    ok(pg.locator("#ed img").count() == 0 and pg.evaluate("document.querySelector('#imgz').hidden"), "«Убрать картинку» — убрана, кнопки спрятаны")
+    ok(pg.locator("#ed img").count() == 0 and pg.evaluate("document.querySelector('#imgbar').hidden"), "«Удалить картинку» — удалена, панель спрятана")
     ok(not errs, f"без ошибок на странице: {errs[:2]}")
     # рецензия 1.1.80: общее меню правой кнопки (виджет, студия) — в буфере не текст, окно отдаёт "" — выделенное не стирается
     cm = b.new_page()

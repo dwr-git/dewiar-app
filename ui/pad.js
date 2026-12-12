@@ -550,17 +550,16 @@ function imgSel(img) {
   imgBtn();
 }
 function imgBtn() {
-  const b = $("#imgx"), z = $("#imgz"), img = selImg();
-  z.hidden = !img || img.tagName !== "IMG";                             // у схемы «крупно» — своя кнопка (rich.js)
-  if (!img) { b.hidden = true; return; }
-  const sh = $("#sheet"), r = img.getBoundingClientRect(), s = sh.getBoundingClientRect();
-  const off = img.classList.contains("dw-diagram") ? 76 : 38;          // у схемы справа — своя кнопка «крупно»
-  b.style.top = (r.top - s.top + sh.scrollTop + 8) + "px"; b.style.left = (Math.max(r.left + 8, r.right - off) - s.left + sh.scrollLeft) + "px"; b.hidden = false;
-  b.title = img.classList.contains("dw-diagram") ? "Убрать схему" : "Убрать картинку";
-  if (!z.hidden) {                                                      // «⤢» — слева от «×»; узкая картинка у края — справа
-    const zl = parseFloat(b.style.left) - 36; z.style.top = b.style.top;
-    z.style.left = (zl >= r.left - s.left + sh.scrollLeft + 4 ? zl : parseFloat(b.style.left) + 36) + "px";
-  }
+  const bar = $("#imgbar"), img = selImg();
+  if (!img) { bar.hidden = true; return; }
+  const dg = img.classList.contains("dw-diagram");
+  $("#imgz").hidden = $("#imgd").hidden = dg;                           // у схемы «крупно» — своя кнопка (rich.js)
+  $("#imgx").title = dg ? "Удалить схему (Delete)" : "Удалить картинку (Delete)";
+  bar.hidden = false;
+  const sh = $("#sheet"), r = img.getBoundingClientRect(), s = sh.getBoundingClientRect(), w = bar.offsetWidth;
+  const right = r.right - (dg ? 46 : 8);                                // у схемы справа — её «крупно»
+  bar.style.top = (r.top - s.top + sh.scrollTop + 8) + "px";
+  bar.style.left = (Math.max(r.left + 4, right - w, s.left + 4) - s.left + sh.scrollLeft) + "px";
 }
 /* Картинка крупно и «Скачать» (12.12, владелец: «вставил изображение, захотел просмотреть в полный экран — никак; пытался
    скачать — тоже никак, есть только кнопка удаления»): двойной щелчок, «⤢» рядом с «×» или правая кнопка → «Открыть
@@ -584,13 +583,19 @@ async function imgSave(img) {
     if (path) status("Картинка сохранена: " + path, "");
   } catch (e) { status("Картинка не сохранилась: " + (e.message || e), "bad"); }
 }
+/* 12.12, владелец: «открывается внутри блока редактора — это не просмотр во весь экран»: лист — маленькое окно у
+   виджета, поэтому на время просмотра само окно Пульта — во весь экран (Api.pad_full, как у игр), закрыли — обратно. */
 function imgView(img) {
   if (!img || !img.src || !window.DewiarRich) return;
-  DewiarRich.picture(img.src, { title: imgName(img).replace(/\.\w+$/, ""), save: () => imgSave(img) });
+  const a = api(), grow = !!(a && a.pad_full) && !document.body.classList.contains("full");
+  if (grow) a.pad_full(true).catch(() => { });
+  DewiarRich.picture(img.src, { title: imgName(img).replace(/\.\w+$/, ""), save: () => imgSave(img),
+    onclose: () => { if (grow) a.pad_full(false).catch(() => { }); } });
 }
 window.PadImg = { view: imgView, save: imgSave, remove: (img) => imgRemove(img), select: (img) => imgSel(img) };
-$("#imgz").addEventListener("mousedown", (e) => e.preventDefault());
+$("#imgbar").addEventListener("mousedown", (e) => e.preventDefault());
 $("#imgz").onclick = () => imgView(selImg());
+$("#imgd").onclick = () => imgSave(selImg());
 ED.addEventListener("dblclick", (e) => { if (e.target.tagName === "IMG") { e.preventDefault(); imgView(e.target); } });
 function imgRemove(img) {
   if (!img || !ED.contains(img)) return false;
@@ -605,7 +610,6 @@ function imgRemove(img) {
   ensureP(); blank(); imgBtn(); changed(); status(dg ? "Схема убрана — Ctrl+Z вернёт" : "Картинка убрана", "");
   return true;
 }
-$("#imgx").addEventListener("mousedown", (e) => e.preventDefault());
 $("#imgx").onclick = () => imgRemove(selImg());
 $("#sheet").addEventListener("scroll", () => { if (selImg()) imgBtn(); }, { passive: true });
 addEventListener("resize", () => { if (selImg()) imgBtn(); });

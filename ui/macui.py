@@ -631,8 +631,10 @@ class MacWindows:
         return False
 
     def move_to(self, mode, x, y):
-        # лист прицеплен к виджету (дочернее окно) — AppKit двигает его сам; иначе — второй сдвиг на тот же шаг (ревью 1.1.80)
-        if mode == "card" and getattr(self, "_pad_on", False) and getattr(self, "_pad_full", False):
+        # лист прицеплен к виджету (дочернее окно) — AppKit двигает его сам (второй сдвиг на тот же шаг — ревью 1.1.80);
+        # не прицепился (№1454: «тяну за редактор — виджет открепляется») — ведём сами, как раньше; на весь экран — не трогаем
+        if (mode == "card" and getattr(self, "_pad_on", False) and not getattr(self, "_pad_full", False)
+                and not getattr(self, "_pad_attached", False)):
             self._pad_follow_at(x, y)
         win = self.wins.get(mode)
         if win is not None:
@@ -777,6 +779,28 @@ class MacWindows:
         except Exception as e:  # noqa: BLE001
             log(f"буфер обмена: {e}")
             return None
+
+    def screen_png(self):
+        """Снимок экрана для жалобы — из процесса окон (№1454, 12.12, Mac: «Запись экрана» для Dewiar включена, а «жучок»
+        всё равно пишет «нужно разрешение»). Разрешение macOS даёт приложению — Dewiar.app, у которого окна; ядро — отдельный
+        процесс в своей сессии (переживает перезапуск окон), и система может не считать его «Dewiar», а ответ о разрешении
+        у него остаётся старым, пока ядро не перезапустят. Снимаем здесь, ядро получает готовую картинку.
+        -> data:image/png;base64,… или "" (не вышло — ядро попробует само и скажет, почему)."""
+        import base64
+        try:
+            import macsys
+            raw = macsys.screenshot()
+            try:                                           # экран Retina в PNG — 5–15 МБ; через мост окна — JPEG
+                import io
+                from PIL import Image
+                buf = io.BytesIO()
+                Image.open(io.BytesIO(raw)).convert("RGB").save(buf, "JPEG", quality=88)
+                return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+            except Exception:  # noqa: BLE001
+                return "data:image/png;base64," + base64.b64encode(raw).decode()
+        except Exception as e:  # noqa: BLE001
+            log(f"снимок экрана из окон: {e}")
+            return ""
 
     def clip_secret(self, text, sec=30):
         """Пароль из сейфа: в буфер с пометкой «скрытое» (менеджеры буфера её уважают) и через sec секунд стереть, если
@@ -954,10 +978,33 @@ class MacWindows:
         Скрыть, на весь экран — отцепить."""
         pad, card = getattr(self, "_pad", None), self.wins.get("card")
 
+        def ns(w):
+            # №1454: у части версий pywebview native — не NSWindow, а обёртка (как у студии в seamless): берём окно у неё
+            n = getattr(w, "native", None)
+            if n is not None and not hasattr(n, "parentWindow"):
+                n = getattr(n, "window", None) or getattr(n, "native", None)
+            return n if n is not None and hasattr(n, "parentWindow") else None
+
+        def say(text, extra=""):
+            if getattr(self, "_pad_child_said", None) != text:  # в журнал — когда меняется (разбор по отчёту)
+                self._pad_child_said = text
+                log(f"Пульт у виджета: {text}{extra}")
+
+        def frames(pn, cn):
+            # №1454: «прицеплены — налазят друг на друга» — где окна на самом деле (точки экрана Cocoa)
+            try:
+                return f" (лист {_rect(pn.frame())}, виджет {_rect(cn.frame())})"
+            except Exception:  # noqa: BLE001
+                return ""
+
         def run():
             try:
-                pn, cn = getattr(pad, "native", None), getattr(card, "native", None)
+                pn, cn = ns(pad), ns(card)
                 if pn is None or cn is None:
+                    self._pad_attached = False
+                    if on:
+                        say(f"нет окна Cocoa (лист {type(getattr(pad, 'native', None)).__name__}, "
+                            f"виджет {type(getattr(card, 'native', None)).__name__}) — веду лист сам")
                     return
                 par = pn.parentWindow()
                 if on:
@@ -967,10 +1014,20 @@ class MacWindows:
                         pn.setLevel_(cn.level())
                         pn.setCollectionBehavior_(cn.collectionBehavior())   # на всех рабочих столах — как виджет
                         cn.addChildWindow_ordered_(pn, -1)          # NSWindowBelow
-                elif par is not None:
-                    par.removeChildWindow_(pn)
+                    if hasattr(pn, "setMovable_"):              # сам лист не утащить: тянут виджет или верх листа — едут оба
+                        pn.setMovable_(False)
+                    self._pad_attached = pn.parentWindow() is cn
+                    say("прицеплен" if self._pad_attached else "не прицепился — веду лист сам", frames(pn, cn))
+                else:
+                    if par is not None:
+                        par.removeChildWindow_(pn)
+                    if hasattr(pn, "setMovable_"):
+                        pn.setMovable_(True)
+                    self._pad_attached = False
+                    say("отцеплен")
             except Exception as e:  # noqa: BLE001
-                log(f"Пульт у виджета: {e}")
+                self._pad_attached = False
+                say(f"{e} — веду лист сам")
         _main(run)
 
     def pad_open(self, mode="notes"):

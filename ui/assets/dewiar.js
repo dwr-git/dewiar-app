@@ -91,7 +91,12 @@
       const a = window.api && window.api();
       let hid = false;
       try { hid = !!(a && a.shot_hide && await a.shot_hide(true)); } catch (e) { hid = false; }
-      try { return await this.call("bug_shot", args); }
+      try {
+        // №1454 (Mac): снимок — из процесса окон (у него разрешение «Запись экрана»), ядру — готовая картинка
+        let img = "";
+        if (!args.image && a && a.screen_png) { try { img = await a.screen_png(); } catch (e) { img = ""; } }
+        return await this.call("bug_shot", img ? Object.assign({}, args, { image: img }) : args);
+      }
       finally { if (hid) { try { await a.shot_hide(false); } catch (e) { /* вернётся сам через 15 с */ } } }
     }
     call(cmd, args = {}) {

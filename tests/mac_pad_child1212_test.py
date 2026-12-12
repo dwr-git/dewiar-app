@@ -17,7 +17,10 @@ def ok(c, m):
 
 class NSWin:
     def __init__(self, name, level=3):
-        self.name, self.parent, self.kids, self.lvl = name, None, [], level
+        self.name, self.parent, self.kids, self.lvl, self.movable = name, None, [], level, True
+
+    def setMovable_(self, v):
+        self.movable = v
 
     def parentWindow(self):
         return self.parent
@@ -50,16 +53,30 @@ M = ns["M"]
 card, pad = NSWin("card", 3), NSWin("pad", 0)
 m = M(); m._pad = types.SimpleNamespace(native=pad); m.wins = {"card": types.SimpleNamespace(native=card)}
 m._pad_child(True)
-ok(pad.parent is card and card.kids == [(pad, -1)] and pad.lvl == 3, "открыли — лист дочернее окно виджета, под ним (NSWindowBelow), того же уровня")
+ok(pad.parent is card and card.kids == [(pad, -1)] and pad.lvl == 3 and m._pad_attached, "открыли — лист дочернее окно виджета, под ним (NSWindowBelow), того же уровня")
+ok(pad.movable is False, "№1454: сам лист не утащить отдельно — тянут виджет или верх листа, едут оба")
 m._pad_child(True)
 ok(len(card.kids) == 1, "второй раз — не цепляем дважды")
 m._pad_child(False)
-ok(pad.parent is None and not card.kids, "скрыли — отцепили")
+ok(pad.parent is None and not card.kids and pad.movable and not m._pad_attached, "скрыли — отцепили")
 ok("self._pad_child(False)" in src[src.index("def pad_hide"):src.index("def pad_full")] and
    "self._pad_child(False)" in src[src.index("def pad_full"):src.index("def snip_show")], "скрыть и «на весь экран» — отцепляют")
 ok("self._pad_child(True)" in src[src.index("def _pad_apply"):src.index("def _pad_child")], "лист на месте у виджета — прицеплен")
 mv = src[src.index("    def move_to(self, mode, x, y):"):src.index("    def _place(")]
-ok('getattr(self, "_pad_full", False)' in mv, "ревью 1.1.80: прицепленный лист move_to не двигает второй раз (только на весь экран)")
+ok('not getattr(self, "_pad_attached", False)' in mv and 'not getattr(self, "_pad_full", False)' in mv,
+   "прицепленный лист move_to не двигает второй раз; не прицепился — ведёт сам (№1454), на весь экран — не трогает")
+# №1454: native — обёртка pywebview (окно — в .window); и окна Cocoa нет вовсе — лист ведём сами, в журнале — почему
+class Wrap:
+    def __init__(self, w): self.window = w
+card2, pad2 = NSWin("card", 3), NSWin("pad", 0)
+said = []
+exec("class M2:\n" + code, {"_main": lambda fn: fn(), "log": said.append}, ns)
+m2 = ns["M2"](); m2._pad = types.SimpleNamespace(native=Wrap(pad2)); m2.wins = {"card": types.SimpleNamespace(native=Wrap(card2))}
+m2._pad_child(True)
+ok(pad2.parent is card2 and m2._pad_attached and said[-1].endswith("прицеплен"), f"native — обёртка: окно берём у неё, лист прицеплен: {said}")
+m3 = ns["M2"](); m3._pad = types.SimpleNamespace(native=object()); m3.wins = {"card": types.SimpleNamespace(native=object())}
+m3._pad_child(True)
+ok(m3._pad_attached is False and "веду лист сам" in said[-1], f"окна Cocoa нет — не прицеплен, лист ведёт программа (move_to): {said[-1]}")
 sm = src[src.index("    def set_mode(self, mode, auto=False):"):]
 ok("self.pad_hide()" in sm[:sm.index("self.wins[src].hide()")], "ревью 1.1.80: виджет свернулся — лист прячется, а не висит у спрятанной карточки")
 ok("setCollectionBehavior_(cn.collectionBehavior())" in src, "лист — на всех рабочих столах, как виджет")

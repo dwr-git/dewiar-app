@@ -159,7 +159,7 @@
     im.onload = () => {
       const W = im.naturalWidth || 800, H = im.naturalHeight || 600;
       im.width = W; im.height = H;
-      stageOpen(im, W, H, { dark: true, label: opts.title || "Картинка", open: opts.open, save: opts.save, fitMax: 1, title: opts.title });
+      stageOpen(im, W, H, { dark: true, label: opts.title || "Картинка", open: opts.open, save: opts.save, onclose: opts.onclose, fitMax: 1, title: opts.title });
     };
     im.onerror = () => { if (opts.fallback && im.src !== opts.fallback) im.src = opts.fallback; };
     im.src = src;
@@ -186,10 +186,15 @@
       x = (r.width - W * k) / 2; y = Math.max(24, (r.height - 70 - H * k) / 2); put();
     };
     const zoom = (f, cx, cy) => {
+      touched = true;
       const r = ov.getBoundingClientRect(); cx = cx == null ? r.width / 2 : cx - r.left; cy = cy == null ? r.height / 2 : cy - r.top;
       const nk = Math.max(0.15, Math.min(6, k * f)); x = cx - (cx - x) * nk / k; y = cy - (cy - y) * nk / k; k = nk; put();
     };
-    const close = () => { ov.remove(); document.removeEventListener("keydown", key, true); };
+    let touched = false;                                      // сами крутили масштаб — окно меняется, а вид не трогаем
+    const refit = () => { if (!touched) fit(); };
+    const close = () => { ov.remove(); document.removeEventListener("keydown", key, true); removeEventListener("resize", refit);
+      if (o.onclose) try { o.onclose(); } catch (e) { } };
+    addEventListener("resize", refit);                       // окно выросло (Пульт — во весь экран) — вписать заново
     const key = (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
       else if (e.key === "+" || e.key === "=") zoom(1.2); else if (e.key === "-") zoom(1 / 1.2); else if (e.key === "0") fit();

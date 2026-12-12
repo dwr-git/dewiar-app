@@ -70,8 +70,8 @@
     + item("paste", "paste", "Вставить") + (hasSel ? "" : item("all", "all", "Выделить всё")) + `</div><i class="aisep"></i>`;
   function openImgMenu(x, y, img) {
     AI.img = img; AI.range = null;
-    menu.innerHTML = `<div class="aig">Картинка</div>` + item("imgview", "zoom", "Открыть крупно") + item("imgsave", "save", "Скачать")
-      + `<i class="aisep"></i>` + item("imgdel", "del", "Убрать картинку") + `<small class="aifoot">Shift + правая кнопка — обычное меню</small>`;
+    menu.innerHTML = `<div class="aig">Картинка</div>` + item("imgview", "zoom", "Во весь экран") + item("imgsave", "save", "Скачать")
+      + `<i class="aisep"></i>` + item("imgdel", "del", "Удалить картинку") + `<small class="aifoot">Shift + правая кнопка — обычное меню</small>`;
     place(x, y);
   }
   function place(x, y) {
