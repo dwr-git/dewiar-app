@@ -129,9 +129,10 @@ def predict(text):
     return out
 
 
-def measure(ask, offered, called):
+def measure(ask, offered, called, layers=True):
     """Ход -> {pred, dom, one, hit, top, off, use}: какие направления угаданы словами, какие вызваны делом."""
-    pred = predict(ask)
+    lay = sorted(layer_of(ask)) if ask and layers else []   # 12.12: разборы слоёв — тоже «угадали» (если ими выбирают)
+    pred = lay + [p for p in predict(ask) if p not in lay]
     dom = sorted({d for d in (of_tool(c) for c in called or ()) if d})
     return {"pred": pred, "dom": dom, "one": len(dom) == 1, "hit": bool(dom) and set(dom) <= set(pred),
             "top": len(dom) == 1 and bool(pred) and pred[0] == dom[0],
@@ -145,8 +146,96 @@ EXPERTS = frozenset({"reminders", "notes", "info", "money", "memory", "music", "
 BY_WORDS = frozenset({"reminders", "notes", "info", "money", "memory", "mail"})
 
 
-def expert_of(text):
-    """Направление эксперта для вопроса: слова дали ровно одно направление, и оно из EXPERTS. Иначе None — ход как раньше."""
+# вторая просьба после «, / и / а потом / затем …» — глаголом или вопросом: «включи музыку и напомни через 20 минут»
+_SECOND = None
+
+
+def _two_asks(text):
+    """В фразе вторая просьба (проверяющий 1.1.78: «Включи джаз и поставь таймер», «Потратил 20 на кофе, и какая погода?»)."""
+    global _SECOND
+    if _SECOND is None:
+        verbs = _VERB.pattern.lstrip("^")
+        _SECOND = re.compile(r"(?:[,;.!?]\s*(?:и\s+|а\s+)?(?:потом\s+|затем\s+|ещ[её]\s+|заодно\s+|также\s+)?|\s(?:и|а)\s+(?:потом\s+|затем\s+|ещ[её]\s+|заодно\s+|также\s+)?|"
+                             r"\s(?:потом|затем)\s+)(?:" + verbs + r"|поставь|включи|разбуди|засеки|какая|какой|какие|сколько|когда|где|кто)(?![а-яё])", re.I)
+    t = _LEAD.sub("", str(text or "").strip().lower().replace("ё", "е"))
+    # перед второй просьбой — хоть два слова первой («Э-э-э, напомни через час…» — одна просьба)
+    return any(len(re.findall(r"[а-яa-z0-9][а-яa-z0-9-]*", t[:m.start()])) >= 2 for m in _SECOND.finditer(t))
+
+
+# слова о музыке: без них «строгое» «включи …» — не музыка («включи свет в детской», «поставь попкорн», «детский режим»)
+_MUSIC_W = re.compile(r"(?<![а-яё])(?:музык|музычк|радио|песн|трек|плейлист|станци|альбом|исполнител|мелоди|волн[уы]\b)", re.I)
+_MUSIC_FILL = frozenset({"русский", "русскую", "русского", "мне", "немного", "хороший", "хорошую", "лёгкий", "легкий", "лёгкую",
+                         "легкую", "какой-нибудь", "какую-нибудь", "старый", "старую", "что-нибудь", "что-то", "веселую", "весёлую"})
+# у основ жанров с двойным смыслом («детск», «спокойн», «драм», «релакс», «медитац») — только «что-нибудь …» или слово о музыке
+_GENRE_AMBIG = frozenset({"детск", "спокойн", "драм", "релакс", "медитац", "ретро", "класси"})
+# кнопка плеера названа — «Паузу», «следующий трек»; одно «дальше» / «поехали» без открытого плеера — не плеер (engine_music explicit)
+_PLAYER_W = re.compile(r"нажми|жми|кнопк|play|плей|играй|приостанов|трек|песн|композиц|некст|next|skip|скип|воспроизвед|проигрыв|пауз|музык|радио|громк", re.I)
+
+
+def _music_claim(text, p, music):
+    if p.get("op") in ("stop", "app", "ask") or p.get("service"):
+        return p.get("op") != "stop" or bool(_MUSIC_W.search(text))
+    if p.get("op") != "play":
+        return False
+    if _MUSIC_W.search(text):
+        return True
+    words = [w for w in re.findall(r"[a-zа-яё0-9-]+", str(p.get("query") or "").lower().replace("ё", "е"))]
+    loose = any(w in ("что-нибудь", "что-то") for w in words)
+
+    def genre(w):
+        for k in music.GENRE_EN:
+            if w.startswith(k) and len(w) - len(k) <= 3 and (loose or k not in _GENRE_AMBIG):
+                return True
+        return False
+    return 0 < len(words) <= 3 and any(genre(w) for w in words) and all(genre(w) or w in _MUSIC_FILL for w in words)
+
+
+def layer_of(text):
+    """Направления, которые берут сами разборы одного слоя (те же, что у быстрых команд и телефона: money, capture, when,
+    music) -> множество. Вычитание, шаг 2 (12.12): у слов «куда вопрос» и у разборов были разные мнения — «запиши в мои
+    расходы 24 руб» слова отдавали «Заметкам» (эксперт видел только заметки), «поставь джаз» и «через 15 минут напомни» —
+    никому (модель видела все 30 действий). На наборах фраз слоёв: дела 51 → 55 из 55, заметки 51 → 61 из 63, деньги
+    47 → 73 из 73, музыка 4 → 42 из 46. Две просьбы в фразе — пусто (как head_of)."""
+    import capture, money, music, when
+    text = str(text or "")
+    if not text.strip() or _two_asks(text):
+        return set()
+    out = set()
+    try:
+        r = money.parse(text, "BYN")
+        if r and r.get("op") != "query":
+            out.add("money")
+    except Exception:  # noqa: BLE001 — разбор не должен ломать ход
+        pass
+    try:
+        c = capture.parse(text)
+        if c and not (c.get("op", "").startswith("list") and str(c.get("name") or "").lower() == "список дел"):
+            out.add("memory" if c.get("op") == "fact" else "notes")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        if when.parse(text):
+            out.add("reminders")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        p = music.parse(text, False, False)
+        if p and _music_claim(text, p, music):
+            out.add("music")
+        elif not p and music.control(text) and _PLAYER_W.search(text):
+            out.add("player")
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def expert_of(text, layers=False):
+    """Направление эксперта для вопроса: слова дали ровно одно направление, и оно из EXPERTS. Иначе None — ход как раньше.
+    layers (llm.route_layers) — сначала разборы слоёв: взял ровно один — его направление."""
+    if layers:
+        got = layer_of(text)
+        if len(got) == 1 and next(iter(got)) in EXPERTS:
+            return next(iter(got))
     h = head_of(text)
     if h:
         return h if h in EXPERTS else None
@@ -176,7 +265,7 @@ MONEY_REPLACES = frozenset({"money_add", "money_find", "money_report"})
 
 def with_money(sub, money_spec):
     """Эксперт денег при llm.money1 (CORE2, шаг 4): вместо трёх узких — одно «Деньги»; исправление (money_fix — с
-    подтверждением человека), итоги месяца и «Платежи» остаются своими действиями."""
+    подтверждением человека), итоги месяца и «Платежи» (когда их пачка в ходе) остаются своими действиями."""
     return [money_spec] + [x for x in sub if spec_name(x) not in MONEY_REPLACES and spec_name(x) != "money"]
 
 
@@ -451,7 +540,10 @@ def big_on(get):
 
 def narrow(specs, dom):
     """Действия хода — только направления dom (и more_tools — выход ко всем). -> список или None, если своих нет."""
-    sub = [x for x in specs or () if of_tool(spec_name(x)) == dom or spec_name(x) == "more_tools"]
+    # «Платежи» — своя пачка по словам о счетах (1.1.78), но у эксперта денег — свои, когда они в ходе
+    # музыка и плеер — вместе: без крупной «Музыки» (детский режим, big_all=false) у эксперта музыки — и кнопки плеера
+    doms = {"money": {"money", "bills"}, "music": {"music", "player"}, "player": {"player", "music"}}.get(dom, {dom})
+    sub = [x for x in specs or () if of_tool(spec_name(x)) in doms or spec_name(x) == "more_tools"]
     return sub if any(spec_name(x) != "more_tools" for x in sub) else None
 
 

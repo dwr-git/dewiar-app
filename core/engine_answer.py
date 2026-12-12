@@ -632,7 +632,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 # План 06.12, этап 1 (docs/CORE2.md): «куда вопрос» → эксперт: слова дали одно направление — модель видит только
                 # его действия (и more_tools — выход ко всему), правила — только к ним; надёжно модель выбирает из 4–10, а не из 80
                 import domains as _dom
-                ex_ = _dom.expert_of(ask_core(text))
+                # разборы слоёв — без вложений («запиши чек» с PDF: эксперту денег файл не прочитать; проверяющий 1.1.78)
+                ex_ = _dom.expert_of(ask_core(text), layers=self.s.get("llm", "route_layers") is not False
+                                     and "\n\nВложения:" not in text)
                 sub_ = _dom.narrow(specs, ex_) if ex_ else None
                 if ex_ and sub_ is None and ex_ in {g["id"] for g in __import__("modules").PACKS}:
                     # пачка направления не попала в ход по словам («почисти Загрузки» — слов задач нет) — берём её явно
