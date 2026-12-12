@@ -103,6 +103,26 @@ js = node(f"const M=require({MP!r});const n=Date.now()/1000;"
           "console.log(JSON.stringify([!!M.twin(it,x,'ты же не записала!',n),!!M.twin(it,x,'булка',n),!!M.twin(it,x,'ты же не записала!',n,900,n-10)]))")
 ok(js == [True, False, False], f"телефон: упрёк — та же; «булка» — другая; записанное в этом ходе — не повтор: {js}")
 
+# стенд 12.12 (телефон, обе стороны 0/10): упрёк пришёл в ту же секунду, что запись (быстрые шаги экзамена), — по целым
+# секундам прошлая трата выглядела «этим ходом», и повтор записывался. «В этом ли ходе» — по точному времени записи (made_at)
+import time as _t  # noqa: E402
+m.items.clear()
+r1 = add("Потратил 13 рублей 71 копейку на столовую", amount=13.71, cat="Кафе и рестораны", note="столовую")
+t0_same = float(m.items[-1]["created"]) + 0.001 if m.items[-1]["made_at"] < m.items[-1]["created"] + 0.001 else m.items[-1]["made_at"] + 0.001
+# следующий ход — в ту же секунду, что запись (по целым секундам — «этот ход»)
+r2 = add("А почему ты не записала в расходы? Это же расход.", amount=13.71, cat="Кафе и рестораны", note="Столовая", t0=t0_same)
+ok(str(r2).startswith("Не записано повторно") and len(m.items) == 1,
+   f"компьютер: упрёк в ту же секунду — не повтор записи: {str(r2)[:60]}")
+r3 = add("такси обратно 13,71", amount=13.71, cat="Транспорт", note="такси", t0=m.items[-1]["made_at"] - 0.01)
+ok(str(r3).startswith("Записано"), "запись этого же хода (at после начала хода) — другая трата, как было")
+js = node(f"const M=require({MP!r});const n=Math.floor(Date.now()/1000)+0.1;"
+          "const it=[{kind:'expense',amount:13.71,currency:'BYN',date:'2026-12-10',created:Math.floor(n),made_at:n,note:'столовую',category:'Кафе'}];"
+          "const x={kind:'expense',amount:13.71,currency:'BYN',date:'2026-12-10'};"
+          "console.log(JSON.stringify([!!M.twin(it,x,'Столовая',n+1,900,n+0.05),!!M.twin(it,x,'Столовая',n+1,900,n-0.05)]))")
+ok(js == [True, False], f"телефон: упрёк в ту же секунду — та же; запись после начала хода — этот ход: {js}")
+app_ = (ROOT / "android/assets/www/app.js").read_text(encoding="utf-8")
+ok("made_at: Date.now() / 1000 }" in app_, "телефон: у траты — точное время записи (made_at)")
+
 # ---------- 3) журнал хода: «уже записана» — не «записала сейчас» ----------
 acts = [{"name": "money_add", "ok": True, "out": {"cap": "money", "op": "exists"}, "result": "Не записано повторно: эта трата уже записана в 13:05"}]
 ok(not ledger.backed("Сейчас записала: 13,71 руб.", acts), "«Сейчас записала» итогом «уже записана» не подкреплено — решает проверка")

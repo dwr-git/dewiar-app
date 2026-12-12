@@ -355,7 +355,8 @@
     const now = nowSec || Date.now() / 1000, w = contentStems(words), lim = within || 900;
     const hits = (items || []).filter(y => y && y.kind === x.kind && Math.abs(+y.amount - +x.amount) < 0.011
       && String(y.currency || "").toUpperCase() === String(x.currency || "").toUpperCase() && y.date === x.date && now - (+y.created || 0) <= lim
-      && !(since && (+y.created || 0) >= Math.floor(since))
+      // записано в этом ходе — по точному made_at, сек. (стенд 12.12: упрёк в ту же секунду, что запись); у старых — по created
+      && !(since && (y.made_at ? +y.made_at >= since : (+y.created || 0) >= Math.floor(since)))
       && (!w.size || [...itemStems(y)].some(s => w.has(s))));
     return hits.length ? hits.reduce((a, b) => ((+b.created || 0) > (+a.created || 0) ? b : a)) : null;
   }

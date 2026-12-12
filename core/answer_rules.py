@@ -277,6 +277,7 @@ HIST_SKIP = {"more_tools"}                              # служебное: «
 
 def hist_calls(done):
     """Вызовы хода (engine_answer: done_calls — name, args, result) -> короткие для истории [{name, args, result}]."""
+    from engine_base import is_live, live_stamp
     out = []
     for c in list(done or ()):
         name = str((c or {}).get("name") or "")
@@ -295,7 +296,10 @@ def hist_calls(done):
                 v = v if len(s_) <= HIST_ARG else s_[:HIST_ARG] + "…"
             args[str(k)] = v
         res = redact(" ".join(str(c.get("result") or "").split()))
-        out.append({"name": name, "args": args, "result": res[:HIST_RES] + ("…" if len(res) > HIST_RES else "")})
+        res = res[:HIST_RES] + ("…" if len(res) > HIST_RES else "")
+        if is_live(str(c.get("name") or ""), c.get("args")):   # №1445: состояние меняется — со временем, когда узнано
+            res = f"[данные на {live_stamp()}; это меняется — если спрашивают, как сейчас, узнай заново] " + res
+        out.append({"name": name, "args": args, "result": res})
     return out[-HIST_CALLS:]
 
 
@@ -359,8 +363,16 @@ def team_window(hist, me, name_of, model="", native=False):
                 # «Отправила» — и модель решала, что достаточно сказать их ещё раз, не вызывая действие)
                 c += "\n[в этом ответе выполнено инструментами: " + ", ".join(msgs[i]["acts"]) + "]"
             if i in with_facts and not calls:
-                # и что они узнали — коротко («забывает IP»: на уточнение искала заново или выдумывала); последние ответы
-                c += "\n[узнано инструментами — опирайся на это, не ищи заново: " + "; ".join(msgs[i]["facts"]) + "]"
+                # и что они узнали — коротко («забывает IP»: на уточнение искала заново или выдумывала); последние ответы.
+                # №1445: то, что меняется само (память, погода, почта, дела…), — отдельно: со временем и «узнай заново»
+                live = [f for f in msgs[i]["facts"] if re.search(r"\) \[на \d\d\.\d\d в \d\d:\d\d\] → ", f)
+                        or f.split("(", 1)[0] in LIVE_TOOLS]   # старые записи — без времени
+                fixed = [f for f in msgs[i]["facts"] if f not in live]
+                if fixed:
+                    c += "\n[узнано инструментами — опирайся на это, не ищи заново: " + "; ".join(fixed) + "]"
+                if live:
+                    c += ("\n[узнано инструментами тогда (время — в скобках); это меняется — если спрашивают, как сейчас, "
+                          "узнай заново, старое число не повторяй: " + "; ".join(live) + "]")
             out.append({"role": msgs[i]["role"], "content": c, **({"calls": calls} if calls else {})})
             i += 1
             continue

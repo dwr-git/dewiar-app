@@ -108,7 +108,7 @@ const mPulseGo = () => { if (!mPulse && mLoop && mSparks.length && secOn("memory
 document.addEventListener("studio-sec", mPulseGo);
 document.addEventListener("visibilitychange", mPulseGo);
 secPoll("memory", 30000, () => loadMemory(true));
-/* Анимация карты: на мощном компьютере — живая (огоньки, физика), на слабом (лёгкий режим, ≤2 ядра) — карта раскладывается
+/* Анимация карты: на мощном компьютере — огоньки по связям (узлы после раскладки стоят, №1449), на слабом (лёгкий режим, ≤2 ядра) — карта раскладывается
    один раз и замирает: перерисовка только когда двигаете или масштабируете сами. Выбор — кнопкой, запоминается. */
 function memMotion() {
   const m = get("ui.memory_motion") || "auto";
@@ -122,8 +122,9 @@ function memMotionUi() {
 function memMotionApply() {
   memMotionUi();
   if (!mNet) return;
-  if (memMotion()) { mNet.setOptions({ physics: { enabled: true } }); startPulses(); }
-  else { stopPulses(); mNet.setOptions({ physics: { enabled: false } }); mNet.redraw(); }
+  // №1449 (12.12): «узлы очень быстро вращаются» — физика после раскладки больше не крутит граф; анимация — только огоньки
+  if (memMotion()) startPulses();
+  else { stopPulses(); mNet.redraw(); }
 }
 function drawSparks(ctx) {
   const body = mNet && mNet.body; if (!body) return;
@@ -158,6 +159,10 @@ async function loadMemory(keep) {
     const nodes = mData.nodes.map(nodeStyle), edges = mData.edges.map(edgeStyle);
     if (mNet && keep) {                     // обновление без «взрыва»: новые узлы появляются, старые на местах
       const have = new Set(mNodes.getIds()), want = new Set(nodes.map(n => n.id));
+      // новый узел — рядом с соседом, а не в кучу в середине: физика после раскладки выключена (№1449, ревью 1.1.79)
+      const pos = mNet.getPositions(), nb = {};
+      edges.forEach(e => { if (!have.has(e.from) && have.has(e.to)) nb[e.from] = nb[e.from] || e.to; if (!have.has(e.to) && have.has(e.from)) nb[e.to] = nb[e.to] || e.from; });
+      nodes.forEach(n => { if (have.has(n.id)) return; const p = pos[nb[n.id]]; if (p) { const a = hashN(String(n.id)) * 6.283; n.x = p.x + 70 * Math.cos(a); n.y = p.y + 70 * Math.sin(a); } });
       mNodes.remove([...have].filter(i => !want.has(i))); mNodes.update(nodes);
       mEdges.clear(); mEdges.add(edges); if (memMotion()) startPulses(); return;
     }
@@ -169,7 +174,8 @@ async function loadMemory(keep) {
       interaction: { hover: true, tooltipDelay: 120, navigationButtons: false, keyboard: false, zoomSpeed: 0.6 },
       nodes: { scaling: { label: { enabled: false } } }, edges: { selectionWidth: 2 } });
     mNet.on("afterDrawing", drawSparks);
-    mNet.once("stabilizationIterationsDone", () => { if (memMotion()) startPulses(); else mNet.setOptions({ physics: { enabled: false } }); });
+    // раскладка готова — узлы стоят (№1449: с включённой физикой граф без конца вращался); «Анимация» — огоньки по связям
+    mNet.once("stabilizationIterationsDone", () => { mNet.setOptions({ physics: { enabled: false } }); if (memMotion()) startPulses(); });
     mNet.on("click", p => { if (!p.nodes.length) return; const n = mData.nodes.find(x => x.id === p.nodes[0]);
       if (n && n.path && MN_TEXT.test(n.path) && !n.path.startsWith("obsidian:")) openNote(n.path, false); else showNode(p.nodes[0]); });
     mNet.on("doubleClick", p => { if (p.nodes.length) focusNode(p.nodes[0]); else mNet.fit({ animation: { duration: 600 } }); });

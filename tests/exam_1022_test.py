@@ -48,7 +48,7 @@ for ask, ans in (("Хватит ли места на флешке на 32 ГБ �
     ok(not system_invented(ask, ans, []), f"не про этот компьютер или без цифр — не трогаем: «{ask}»")
 ok(hold_sentence(q, q, "На диске свободно 210 ГБ из 490.", (), {"system_status"}), "выдуманные гигабайты не озвучиваются")
 ea = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok(re.search(r"system_invented\(ask0, step_text, called\) if \"system_status\" in names_", ea), "проверка стоит в ряду «сказала — проверь» разговора")
+ok(re.search(r'system_invented\(ask0, step_text, called(?:, getattr\(self, "_prev_ask", ""\))?\) if "system_status" in names_', ea), "проверка стоит в ряду «сказала — проверь» разговора")
 
 # ---------- skill_create_782: «Выполнить?» без ответа — не «создала»
 pend = [("create_skill", "не выполнено: человек ещё не ответил «да» на «Выполнить?»")]

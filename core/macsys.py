@@ -223,17 +223,38 @@ def screen_allowed(ask=True):
         return None
 
 
+def windows_named():
+    """Видны ли имена окон других программ (без разрешения «Запись экрана» macOS их скрывает) -> True / False / None (не узнать).
+    Ревью 1.1.79: проверка разрешения ошибается в обе стороны — при «нет» и вышедшем снимке смотрим, правда ли видны окна."""
+    try:
+        import Quartz
+        wins = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements,
+                                                 Quartz.kCGNullWindowID) or []
+        other = [w for w in wins if int(w.get("kCGWindowOwnerPID", 0)) != os.getpid() and int(w.get("kCGWindowLayer", 1)) == 0]
+        if not other:
+            return None
+        return any(str(w.get("kCGWindowName") or "").strip() for w in other)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def screenshot():
     """Снимок всего экрана -> байты PNG (screencapture -x: без звука затвора). Нет разрешения — RuntimeError со словами,
     где его включить."""
-    if screen_allowed() is False:
-        raise RuntimeError(SCREEN_HELP)
+    # №1447 (12.12, macOS 27): «Запись экрана» для Dewiar включена, а CGPreflightScreenCaptureAccess всё равно «нет» (ответ
+    # кэшируется до перезапуска и не всегда видит разрешение приложения, из которого запущен Python) — и снимок не делали
+    # вовсе. Проверка — только подсказка: снимаем всегда; не вышло — тогда подсказка, где включить
+    allowed = screen_allowed()
     d = tempfile.mkdtemp()
     f = Path(d) / "screen.png"
     try:
         r = subprocess.run(["screencapture", "-x", "-t", "png", str(f)], capture_output=True, text=True, timeout=20)
-        if r.returncode != 0 or not f.is_file():
+        if r.returncode != 0 or not f.is_file() or not f.stat().st_size:
+            if allowed is False:
+                raise RuntimeError(SCREEN_HELP)
             raise RuntimeError("screencapture: " + ((r.stderr or "").strip() or f"код {r.returncode}"))
+        if allowed is False and windows_named() is False:
+            raise RuntimeError(SCREEN_HELP)          # снимок вышел, но без разрешения — на нём одни обои (ревью 1.1.79)
         return f.read_bytes()
     finally:
         shutil.rmtree(d, ignore_errors=True)

@@ -632,6 +632,16 @@ def _item_stems(x):
     return w or content_stems(x.get("category") or "")
 
 
+
+def _in_turn(x, since):
+    """Запись сделана в этом ходе (since — его начало, сек.)? По точному made_at; у старых записей — по целым секундам created.
+    Стенд 12.12 (телефон, money_no_dup1401): упрёк пришёл в ту же секунду, что и запись, — по целым секундам прошлая трата
+    выглядела «этим ходом», и повтор записывался."""
+    at = x.get("made_at")
+    if at:
+        return float(at) >= float(since)
+    return float(x.get("created") or 0) >= int(since)
+
 def content_stems(text):
     """Предметные слова (основа — 4 буквы): «13,71 за столовую» -> {«стол»}; «ты же не записала!» -> пусто."""
     t = str(text or "").lower().replace("ё", "е")
@@ -695,7 +705,8 @@ def again(said):
 class Money:
     """Записи о деньгах: path — money.json, workspace — папка ассистента для «Финансы/*.md» (None — без них),
     currency_fn() — валюта по умолчанию. on_change (ставится снаружи) вызывается после каждого сохранения.
-    Запись: id, date (ГГГГ-ММ-ДД), kind (expense/income), amount, currency, category, note, said, created."""
+    Запись: id, date (ГГГГ-ММ-ДД), kind (expense/income), amount, currency, category, note, said, created (целые сек.),
+    made_at (точное время записи, сек. с долями — «в этом ли ходе», twin; у старых записей нет)."""
 
     def __init__(self, path, workspace=None, currency_fn=None):
         self.path = Path(path)
@@ -746,7 +757,8 @@ class Money:
         dt.date.fromisoformat(day)                         # проверка даты: неверная — ValueError
         it = {"id": uuid.uuid4().hex[:10], "date": day, "kind": kind, "amount": amount,
               "currency": (currency or self.currency()).upper(), "category": canon_category(category, kind) or _category(note, kind),
-              "note": (note or "").strip()[:200], "said": (said or "")[:300], "created": int(time.time())}
+              "note": (note or "").strip()[:200], "said": (said or "")[:300], "created": int(time.time()),
+              "made_at": round(time.time(), 3)}   # точное время записи: «в этом ли ходе» (стенд 12.12 — упрёк в ту же секунду)
         with self._lock:
             self.items.append(it)
             self._save([day[:7]])
@@ -822,7 +834,7 @@ class Money:
                 logging.getLogger("dewiar.money").exception("семья: удаление не ушло")
         return it
 
-    def twin(self, kind, amount, currency=None, date=None, words="", within=900, since=0):
+    def twin(self, kind, amount, currency=None, date=None, words="", within=900, since=0):  # noqa: C901
         """Та же запись, сделанная только что (за within секунд): вид, сумма (±0,01), валюта и день совпадают, и слова не
         говорят о другой покупке -> копия или None. words — что сказано сейчас (и заметка): в них есть предмет («молоко»),
         а у записи свой («хлеб») — это другая трата той же цены; предмета нет («ты же не записала!») или общий
@@ -839,7 +851,7 @@ class Money:
         with self._lock:
             hits = [x for x in self.items if x.get("kind") == kind and abs(float(x.get("amount") or 0) - amount) < 0.011
                     and str(x.get("currency") or "").upper() == cur and x.get("date") == day and now - float(x.get("created") or 0) <= within
-                    and not (since and float(x.get("created") or 0) >= int(since))   # записано в этом же ходе — другая трата
+                    and not (since and _in_turn(x, since))   # записано в этом же ходе — другая трата
                     and (not new_w or new_w & _item_stems(x))]
         return dict(max(hits, key=lambda x: x.get("created", 0))) if hits else None
 

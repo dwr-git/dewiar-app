@@ -1210,22 +1210,33 @@ def invented_numbers(ask, answer, called=(), known=""):
 # system_status (или команды)
 SYS_ASK = re.compile(r"(?:мест\w*|свободн\w*|занят\w*)\s+(?:[а-яё]+\s+){0,3}?(?:на\s+)?(?:диск|ssd|hdd)"
                      r"|(?:диск\w*|ssd|hdd)\s+(?:[а-яё]+\s+){0,2}?(?:свободн|занят|забит|места)"
-                     r"|оперативн\w*\s+памят|(?:сколько|много\s+ли)\s+(?:[а-яё]+\s+)?(?:памяти|оперативки|озу)"
+                     r"|оперативн\w*\s+памят|(?:сколько|много\s+ли)\s+(?:[а-яё]+\s+){0,3}?(?:памяти|оперативки|озу)"
                      r"|(?:заряд|батаре)\w*\s+(?:[а-яё]+\s+){0,2}?(?:ноутбук|компьютер|осталось)"
+                     r"|(?:какой|сколько)\s+(?:[а-яё]+\s+)?(?:заряд|батаре)"
                      r"|(?:загрузк|загружен)\w*\s+(?:[а-яё]+\s+)?(?:процессор|цп|cpu)|(?:процессор|cpu)\w*\s+(?:[а-яё]+\s+)?загружен", re.I)
 
 
 _SYS_NUM = re.compile(r"\d[\d\s.,]*\s*(?:[ГгМмТтКк][Бб]|гигабайт\w*|мегабайт\w*|терабайт\w*|GB|MB|TB|%|процент\w*)", re.I)
 
 
-SYS_TOOLS = {"system_status", "run_command", "cleanup", "disk_usage", "pc_info"}
+SYS_TOOLS = {"system_status", "run_command", "server_run"}
 
 
-def system_invented(ask, answer, called=()):
+# №1445 (12.12): «А сейчас?» после вопроса о памяти — тоже вопрос о системе (продолжение), цифры — только после проверки
+SYS_FOLLOW = re.compile(r"^\W*(?:(?:а|ну|и)\s+)?(?:сейчас|теперь|щас|сейчас\s+сколько|теперь\s+сколько|сколько\s+(?:сейчас|теперь)|"
+                        r"ещ[её]\s+раз(?:\s+провер\w*)?|провер\w*\s+(?:ещ[её]\s+раз|снова|заново)|а\s+так|снова)\W*$", re.I)
+
+
+def sys_asked(ask, prev=""):
+    """Вопрос о месте, памяти, заряде, загрузке этого компьютера — сам или коротким продолжением прошлого (prev)."""
+    return bool(SYS_ASK.search(ask or "") or SYS_FOLLOW.match(ask or "") and SYS_ASK.search(prev or ""))
+
+
+def system_invented(ask, answer, called=(), prev=""):
     """Про место, память, заряд или загрузку этого компьютера ответили числами, а system_status (или команды) за ход не
-    было -> подсказка или ""."""
+    было -> подсказка или "". prev — прошлый вопрос человека («А сейчас?» после «сколько свободной памяти»)."""
     a = answer or ""
-    if not SYS_ASK.search(ask or "") or set(called or ()) & SYS_TOOLS or not _SYS_NUM.search(a):
+    if not sys_asked(ask, prev) or set(called or ()) & SYS_TOOLS or not _SYS_NUM.search(a):
         return ""
     return ("ПРОВЕРКА: ты назвал(а) цифры этого компьютера («" + _SYS_NUM.search(a).group(0).strip() + "»), но не проверил(а) "
             "их — system_status за ход не вызван, значит, они выдуманы. Вызови system_status сейчас и ответь только по нему.")
@@ -1529,7 +1540,7 @@ def hold_step(ask, called=(), names=()):
     return bool(COUNCIL_ASK.search(ask or "") and "council" in names and "council" not in c)
 
 
-def hold_sentence(ask, text, sentence, called=(), names=(), known="", agenda=""):
+def hold_sentence(ask, text, sentence, called=(), names=(), known="", agenda="", prev=""):
     """Эта фраза — то, на чём сработает проверка (её и всё после — придержать) -> bool. ask — вопрос без вложений,
     text — весь ход (с пометкой утра), known — справка (погода утра), agenda — дела к вопросу."""
     c, names = set(called or ()), set(names or ())
@@ -1540,7 +1551,7 @@ def hold_sentence(ask, text, sentence, called=(), names=(), known="", agenda="")
         return True
     if names & {"weather", "web_search"} and not c & INFO_TOOLS_Q and invented_numbers(text, s, c, known=known):
         return True
-    if "system_status" in names and system_invented(ask, s, c):
+    if "system_status" in names and system_invented(ask, s, c, prev):
         return True                                   # «свободно 210 ГБ» без проверки — не озвучивать до переделки
     if names & LOOK_TOOLS and looked_claim(s, c):
         return True                                   # «в заметках ничего не нашла» без поиска — не озвучивать до переделки

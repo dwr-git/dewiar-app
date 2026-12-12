@@ -585,6 +585,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 log.info("💸 Простой вопрос — отвечает недорогая модель «%s»", cheap)
             from llm import creative_temp, prof_temp
             ask0 = text.split("\n\nВложения:")[0]
+            # прошлый вопрос человека — для коротких продолжений («А сейчас?» после «сколько свободной памяти», №1445)
+            self._prev_ask = next((m.get("content") or "" for m in reversed(self.history or []) if m.get("role") == "user"
+                                   and isinstance(m.get("content"), str)), "")
             temp = creative_temp(ask0, prof.get("temperature"))
             if temp != prof_temp(prof):
                 prof = dict(prof, temperature=temp)       # творческая просьба — смелее (отзыв 17.10 про креатив)
@@ -919,7 +922,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             def say(s_):
                 if gate[0] and not strict[0] and not turn.cancel.is_set():
                     try:
-                        strict[0] = _hold_s(ask0, text, s_, called_n, names0, known0, getattr(turn, "agenda", "")) \
+                        strict[0] = _hold_s(ask0, text, s_, called_n, names0, known0, getattr(turn, "agenda", ""), getattr(self, "_prev_ask", "")) \
                             or bool(getattr(turn, "tools_err", None) and _failed_c(s_, turn.tools_err, getattr(turn, "tools_ok", None) or [])) \
                             or bool(getattr(turn, "no_habits", False) and _habit_s(s_, getattr(turn, "habit", None)))   # итог: привычка — не вслух
                     except Exception:  # noqa: BLE001
@@ -1445,7 +1448,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         or (unfound_facts(text, step_text, getattr(turn, "found", ""), known="\n".join(c for c in ctx if c))
                             if getattr(turn, "searched", False) and self.s.get("llm", "grounded") is True else "") \
                         or (writing_missing(ask0, step_text, called) if "writing_today" in names_ else "") \
-                        or (system_invented(ask0, step_text, called) if "system_status" in names_ else "") \
+                        or (system_invented(ask0, step_text, called, getattr(self, "_prev_ask", "")) if "system_status" in names_ else "") \
                         or (council_missing(ask0, step_text, called) if "council" in names_ else "") \
                         or feature_deny(ask0, step_text, called, getattr(turn, "guided", False)) \
                         or agenda_invented(step_text, getattr(turn, "agenda", "")) \

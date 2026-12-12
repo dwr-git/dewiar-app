@@ -6217,7 +6217,7 @@ async function runTool(name, a) {
       const day = moneyDay(a.date); if (day && day.err) return day.err;
       const m = money(); const x = { id: uid("m"), date: day || isoLocal(new Date()).slice(0, 10), kind: a.kind === "income" ? "income" : "expense", amount: +a.amount || 0,
         currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "",
-        created: Math.floor(Date.now() / 1000) };                 // когда записали — время в списке (1.1.54, как created на компьютере)
+        created: Math.floor(Date.now() / 1000), made_at: Date.now() / 1000 };   // когда записали — время в списке (1.1.54); made_at — точно, сек.: «в этом ли ходе»
       if (!x.amount) return "Ошибка: нет суммы.";
       { // стенд 10.12 (money_no_dup1401, как tools_money на компьютере): на упрёк «ты же не записала!» — та же трата только что
         // записана: второй раз не пишем, а говорим, что уже есть (идемпотентность). «Ещё одна / снова» — новая, пишем

@@ -202,6 +202,42 @@ FACT_TOOLS = {"web_search", "weather", "read_webpage", "find_notes", "read_file"
               "look_at_screen", "look_through_camera", "app_update", "ocr", "run_command", "server_run", "world_time", "close_read",
               "save_screenshot"}   # экзамен 1.0.22 (№573): «сделай снимок» → «открой эту папку» — путь снимка в истории, а не догадка
 FACT_LEN, FACTS_PER_TURN, FACT_TURNS = 280, 3, 4
+# №1445 (12.12): «сколько свободной памяти» — второй раз модель отвечала старой цифрой из истории («узнано инструментами —
+# не ищи заново»). Состояние, которое меняется само (память и процессор, погода, время, почта и сообщения, дела и задачи,
+# итоги денег, экран), в истории — со временем, когда узнано, и пометкой «меняется — для «сейчас» узнай
+# заново». Вывод команд (run_command) — нет: внешний IP и список файлов не меняются сами (facts1022). Время — часы и дата, а не «5 минут назад»: строка не меняется от хода к ходу и не ломает кэш подсказки.
+LIVE_TOOLS = {"system_status", "weather", "world_time", "task_status", "list_reminders", "calendar_list", "money_report",
+              "payments", "read_emails", "close_read", "look_at_screen", "look_through_camera", "app_update", "done_report",
+              "month_summary", "smart_home", "tv", "team_status", "mailing_status", "client_list", "client_deals", "writing_today",
+              "insight_ask"}
+# крупные (при llm.big_all=false исполняются под своим именем) — живое по op
+_LIVE_OPS = {"dela": {"list"}, "money": {"report"}, "mail": {"list"}, "tasks": {"status", "list"}}
+# команды, вывод которых меняется сам (память, место, нагрузка, процессы); внешний IP, файлы — нет (facts1022)
+_LIVE_CMD = re.compile(r"(?<![\w-])(?:free|df|du|uptime|top|htop|ps|vmstat|iostat|nvidia-smi|sensors|systemctl\s+status|"
+                       r"docker\s+(?:ps|stats)|tasklist|wmic|get-process|get-psdrive|battery|acpi)(?![\w-])", re.I)
+# поиск о том, что меняется: курс, цена, новости, счёт матча, «сейчас», «сегодня»
+_LIVE_ASK = re.compile(r"курс|цен[аыу]|стоит|стоимост|котировк|новост|сч[её]т матча|результат матча|сейчас|сегодня|пробк|"
+                       r"rate|price|news|today|now\b", re.I)
+
+
+def is_live(name, args=None):
+    """Результат — состояние, которое меняется само (№1445): по имени, по op крупного, по команде, по словам поиска."""
+    a = args if isinstance(args, dict) else {}
+    if name in LIVE_TOOLS:
+        return True
+    if name in _LIVE_OPS:
+        return str(a.get("op") or "") in _LIVE_OPS[name]
+    if name in ("run_command", "server_run"):
+        return bool(_LIVE_CMD.search(str(a.get("command") or a.get("cmd") or "")))
+    if name in ("web_search", "read_webpage"):
+        return bool(_LIVE_ASK.search(str(a.get("query") or a.get("url") or "")))
+    return False
+
+
+def live_stamp(t=None):
+    """Когда узнано — «12.12 в 10:41» (для LIVE_TOOLS в истории)."""
+    import time as _t
+    return _t.strftime("%d.%m в %H:%M", _t.localtime(t))
 
 
 def fact_line(name, args, out):
@@ -213,7 +249,8 @@ def fact_line(name, args, out):
     res = " ".join(str(out or "").split())
     if len(res) > FACT_LEN:
         res = res[:FACT_LEN].rstrip() + "…"
-    return redact(f"{name}({a}) → {res}")
+    at = f" [на {live_stamp()}]" if is_live(name, args) else ""
+    return redact(f"{name}({a}){at} → {res}")
 
 
 # Ключи и токены (отчёт 256, 25.10: токен умного дома, вставленный в команду, попал в журнал и в отчёт целиком).
