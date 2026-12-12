@@ -24,7 +24,7 @@ def show(bad):
     return "; ".join(f"{x['sel']} «{x['text'][:30]}» {x['ratio']} (текст {x['fg']}, фон {x['bg']})" for x in bad[:4])
 
 
-LIGHT = ["neusky", "snow", "glass"]     # «Жемчужный» и «Мятный» убраны (1.1.50)
+LIGHT = ["neusky", "neu", "snow", "glass"]     # «Мятный» убран (1.1.50), «Жемчужный» вернули (№1450)
 CARDS = {
     "таймер": "tmrSet([{id:'t1', kind:'timer', text:'Таймер', at: new Date(Date.now()+16000).toISOString(), created: new Date(Date.now()-4000).toISOString()}])",
     "напоминание": "core.emit('reminder_set', {item:{id:'r1', kind:'reminder', when:'сегодня в 15:00', text:'Позвонить в банк'}})",

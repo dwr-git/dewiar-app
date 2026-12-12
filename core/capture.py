@@ -48,6 +48,13 @@ SKIP = re.compile(r"^(?:(?:для|на\s+время|в\s+рамках|пока\s
 APPT = re.compile(r"^(?:(?:задач[уи]|дело|задание)\s+)?(?:(?:на|к|в)\s+\d{1,2}(?:[:.]\d\d(?!\d)|\s+(?:час\w*|утра|вечера|дня|ночи)\b)|"
                   r"на\s+(?:сегодня|завтра|послезавтра)\b|(?:на|в|во)\s+(?:понедельник|вторник|сред[уа]|четверг|пятниц[уа]|суббот[уа]|воскресенье)\b)", re.I)
 
+def _appt(rest):
+    """«запиши встречу с Ирой на вторник в 12», «запиши созвон в 10:30 с Петей» — дело со временем, а не заметка (владелец
+    12.12: «да, дело»; то же правило, что охрана save_note — quality_answer.appt_ask; телефон — noteparse.js apptOf)."""
+    from quality_answer import appt_ask
+    return appt_ask(rest)
+
+
 # «запиши потраченную 2.000 руб», «запиши расход 500» — деньги: в «Деньги» (money.parse или модель с money_add), не в заметку
 MONEY = re.compile(r"(?<![а-яё])(?:потрач\w*|трат[аыуе]\w*|расход\w*|доход\w*|заплатил\w*|оплатил\w*|купил\w*)(?![а-яё])[^.!?]{0,40}\d"
                    r"|\d[\d\s.,]*\s*(?:руб\w*|р\.|₽|byn|бел\w*\s+руб|долл\w*|\$|евро|€|тенге|грив\w*)(?![а-яё])"
@@ -187,7 +194,7 @@ def _parse(t):
     rest = _unquote(rest)
     if len(rest) < 3 or SKIP.match(rest) or re.match(r"^(?:что|как|где|сколько|покажи|прочитай|что-?нибудь|что-?то)\W*$", rest, re.I):
         return None
-    if verb.startswith("запиши") and "заметк" not in t[:m.start("rest")].lower() and (MONEY.search(rest) or APPT.match(rest)):
+    if verb.startswith("запиши") and "заметк" not in t[:m.start("rest")].lower() and (MONEY.search(rest) or APPT.match(rest) or _appt(rest)):
         return None                              # «запиши потраченную 2.000 руб» — трата; «запиши на 12:00 …» — дело (№1369)
     if verb.startswith("запомни"):
         body = re.sub(r"^что\s+", "", rest, flags=re.I)

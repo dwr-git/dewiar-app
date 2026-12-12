@@ -95,12 +95,18 @@ def build(trace_dir):
     uniq = {b: fs[0] for b, fs in names.items() if len(fs) == 1 and len(b) >= 6 and "." in b}
     tests = sorted(runner_tests())
     tr = Path(trace_dir) if trace_dir else None
-    deps, traced, fns = {}, 0, {}
+    deps, traced, fns, secs = {}, 0, {}, {}
     for t in tests:
         p = ROOT / "tests" / t
         src = p.read_text(encoding="utf-8", errors="replace") if p.is_file() else ""
         d = static_deps(src, files, uniq) | {"tests/" + t}
         d |= {"src:" + x for x in d if x.endswith(".py") and not x.startswith(("src:", "dir:"))}   # назван в тексте проверки
+        sf = tr / (t + ".sec") if tr else None
+        if sf and sf.is_file():
+            try:
+                secs[t] = int(sf.read_text().strip() or 0)    # сколько шла проверка в полном прогоне (быстрый круг)
+            except ValueError:
+                pass
         tf = tr / (t + ".txt") if tr else None
         if tf and tf.is_file():
             traced += 1
@@ -112,7 +118,7 @@ def build(trace_dir):
     idx = sorted({x for d in deps.values() for x in d})
     pos = {x: i for i, x in enumerate(idx)}
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    MAP.write_text(json.dumps({"built_at": head, "traced": traced, "files": idx,
+    MAP.write_text(json.dumps({"built_at": head, "traced": traced, "files": idx, "secs": secs,
                                "tests": {t: sorted(pos[x] for x in d) for t, d in deps.items()}}, ensure_ascii=False,
                               separators=(",", ":")), encoding="utf-8")
     print(f"карта: проверок {len(deps)}, с записью прогона {traced}, файлов {len(idx)} -> {MAP.relative_to(ROOT)}")
@@ -922,6 +928,23 @@ def pick(base=None, verbose=True):
     return sorted(chosen), why
 
 
+def fast(res, why):
+    """Быстрый круг перед выпуском (владелец 12.12: «последние дни я в основном жду»): из выбранных — без тяжёлых (шли в
+    полном прогоне дольше DEWIAR_FAST_SEC, по умолчанию 25 с: браузер, ядро целиком). Тяжёлые — в полном прогоне после
+    выпуска, в фоне. Дымовые и новые (времени ещё нет) — всегда. ALL — весь набор без тяжёлых."""
+    try:
+        secs = json.loads(MAP.read_text(encoding="utf-8")).get("secs") or {}
+    except (OSError, ValueError):
+        secs = {}
+    if not secs:
+        return res, why + ["быстрого круга нет: в карте нет времени проверок (нужен полный прогон с записью)"]
+    lim = int(os.environ.get("DEWIAR_FAST_SEC") or 25)
+    pool = sorted(runner_tests()) if res == "ALL" else list(res)
+    keep = [t for t in pool if t in SMOKE or secs.get(t, 0) < lim]
+    late = len(pool) - len(keep)
+    return keep, why + [f"быстрый круг: {len(keep)} проверок, тяжёлых (≥ {lim} с) отложено {late} — в полном прогоне после выпуска"]
+
+
 def main(argv):
     if len(argv) >= 2 and argv[1] == "build":
         build(argv[2] if len(argv) > 2 else "")
@@ -934,6 +957,8 @@ def main(argv):
         return 0
     if len(argv) >= 2 and argv[1] == "pick":
         res, why = pick(argv[2] if len(argv) > 2 else None)
+        if os.environ.get("DEWIAR_FAST"):
+            res, why = fast(res, why)
         for w in why:
             print("# " + w, file=sys.stderr)
         if res == "ALL":

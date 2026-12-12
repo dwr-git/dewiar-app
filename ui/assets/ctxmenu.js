@@ -36,6 +36,7 @@
     if (typeof t !== "string") {
       try { t = await navigator.clipboard.readText(); } catch (e) { document.execCommand("paste"); return; }
     }
+    if (!t) return;                // в буфере не текст (снимок, файл) или пусто — выделенное не стираем (рецензия 1.1.80)
     el.focus();
     if (!document.execCommand("insertText", false, t) && "value" in el) {
       const a = el.selectionStart, b = el.selectionEnd; el.value = el.value.slice(0, a) + t + el.value.slice(b);

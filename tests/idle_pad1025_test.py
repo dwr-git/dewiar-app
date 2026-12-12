@@ -108,12 +108,12 @@ with sync_playwright() as p:
     ok(not pg.evaluate("document.querySelector('#ed').hasAttribute('data-cs')") and h1 != a,
        f"«Чернила» (по умолчанию): заголовок не цвета ссылки ({h1} ≠ {a})")
     ok(["settings_save", {"patch": {"ui": {"pad_colors": None}}}] in pg.evaluate("calls"), "по умолчанию — в настройках пусто")
-    for cs in ("ink", "forest", "sea", "dusk", "editor", "monokai", "carnival", "theme", "plain"):
+    for cs in ("ink", "forest", "sea", "dusk", "editor", "vivid", "carnival", "theme", "plain"):
         pg.evaluate(f"colorScheme('{cs}', true)"); pg.wait_for_timeout(60)
         bad = contrast_lib.audit(pg, "#ed", 3.0)
         ok(not bad, f"схема «{cs}»: текст читается (контраст ≥ 3): {bad[:2]}")
     pg.evaluate("skin('vision')"); pg.wait_for_timeout(150)
-    for cs in ("ink", "forest", "sea", "dusk", "editor", "monokai", "carnival", "theme", "plain"):
+    for cs in ("ink", "forest", "sea", "dusk", "editor", "vivid", "carnival", "theme", "plain"):
         pg.evaluate(f"colorScheme('{cs}', true)"); pg.wait_for_timeout(60)
         bad = contrast_lib.audit(pg, "#ed", 3.0)
         h = pg.evaluate("[getComputedStyle(document.querySelector('#ed h1')).color, getComputedStyle(document.querySelector('#ed h2')).color]")

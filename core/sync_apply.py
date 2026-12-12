@@ -207,6 +207,8 @@ class ApplyMixin:
                                "Если меняли не вы — верните их в «Душе» и перевыпустите ключ Dewiar в кабинете.")
                     except Exception:  # noqa: BLE001
                         pass
+        elif kind == "mind" and iid == "padorder":
+            self._apply_padorder(d)
         elif kind == "mind" and iid == "radar":
             try:
                 from engine_insight import radar as _radar
@@ -334,8 +336,13 @@ class ApplyMixin:
             base = _clean_name(d.get("title") or "Заметка") or "Заметка"
             rel = (folder + "/" if folder else "") + base + ".md"
             n = 2
-            taken = set(self.state["map"].values())
+            taken = set(self.state["map"].values()) | set(self._note_paths())   # и пути соседней синхронизации (Wi-Fi)
             while (root / rel).exists() or rel in taken:
+                try:                                       # на месте — пустая заготовка не из обмена (новый компьютер): пришедшая
+                    if rel not in taken and (root / rel).is_file() and not (root / rel).stat().st_size:   # ложится в неё,
+                        break                              # а не рядом «(2)» (12.12, «Главное» на Mac и Ubuntu)
+                except OSError:
+                    pass
                 rel = (folder + "/" if folder else "") + f"{base} ({n}).md"
                 n += 1
             self.state["map"][sid] = rel
@@ -361,7 +368,7 @@ class ApplyMixin:
             pass
         self._pad_event(rel, False)
 
-    COPY_RX = re.compile(r"^(?P<base>.+?) \((?:копия с [^)]*|правка с [^)]*|конфликт с [^)]*)\)(?: \d+)?$")
+    COPY_RX = re.compile(r"^(?P<base>.+?) \((?:копия с [^)]*|правка с [^)]*|конфликт с [^)]*|с «[^»)]*» до обмена[^)]*)\)(?: \d+)?$")
 
     def _copies_tidy(self):
         """Владелец 17.11: «замучился с вкладками: правлю на работе, а дома вместо поправленной — старая и поправленная
@@ -417,7 +424,33 @@ class ApplyMixin:
         обменом), а пришедшая ложится рядом копией «(конфликт с „Устройство“, время)»; раньше — наоборот: рядом копией
         здешняя. -> "mine" (здешняя остаётся, пришедшую не писать) или None."""
         p = self._notes_root() / rel
-        base = (self.state.get("idx", {}).get("note:" + sid) or {}).get("h")
+        st_ = self.state.get("idx", {}).get("note:" + sid)
+        base = (st_ or {}).get("h")
+        if not st_ and p.is_file() and (("note:" + sid) in (self.state.get("first") or {})
+                                        or (self.state.get("map") or {}).get(sid) != rel):
+            # заметка здесь ещё не бывала в обмене (новый компьютер, первый вход: ушла «первой», prev 0), а пришла одноимённая
+            # с другого устройства (связанная с этим sid и не «первая» — уже бывала: правку принимаем, как раньше —
+            # pad_copies1117, полный прогон 1.1.80)
+            # с другим текстом — здешнюю не затираем молча: она ложится рядом копией (ревью 1.1.80, «Главное» Mac/Ubuntu)
+            try:
+                cur = p.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                return
+            title = str(d.get("title") or p.stem)
+            if cur.strip() and not ({_note_norm(p.stem, cur), _note_norm(title, cur)}
+                                    & {_note_norm(title, d.get("text") or ""), _note_norm(p.stem, d.get("text") or "")}):
+                who = self._dev_name(getattr(self, "_cur_dev", "")) or "другим устройством"
+                try:                                       # копия уйдёт и на другие устройства — подписана, чья она
+                    me = str(self.host.device_name() or "").strip()[:24] or "этот компьютер"
+                except Exception:  # noqa: BLE001
+                    me = "этот компьютер"
+                me = re.sub(r"[\\/:*?\"<>|()]", " ", me).strip() or "этот компьютер"
+                alt, n = p.with_name(f"{p.stem} (с «{me}» до обмена, {dt.datetime.now():%d.%m %H-%M}).md"), 2
+                while alt.exists():
+                    alt, n = p.with_name(f"{p.stem} (с «{me}» до обмена, {dt.datetime.now():%d.%m %H-%M}) {n}.md"), n + 1
+                alt.write_text(cur, encoding="utf-8")
+                log.info("🔄 Заметка «%s» есть и здесь, и на «%s» с другим текстом — здешняя рядом: %s", p.stem, who, alt.name)
+            return
         if not isinstance(base, str) or not p.is_file():
             return
         try:
@@ -507,6 +540,31 @@ class ApplyMixin:
         log.info("📁 Заметка перенесена с телефона: %s → %s", rel, new)
         self._pad_event(rel, True)                     # вкладку блокнота унесли в другую папку — блокнот её уберёт
         return new
+
+    def _apply_padorder(self, d):
+        """Порядок вкладок Пульта с другого компьютера (12.12): новее здешнего (at) — берём его; вкладки, которых там нет,
+        остаются здесь после них в своём порядке. Время — того устройства, где двигали: встречные правки сходятся к
+        последней, а не меняются местами без конца."""
+        h = self.host
+        s_ = getattr(h, "s", None)
+        if s_ is None or not isinstance(d, dict):
+            return
+        try:
+            at = float(d.get("at") or 0)
+            theirs = [str(x) for x in (d.get("order") or []) if str(x).strip()][:200]
+        except (TypeError, ValueError):
+            return
+        cur = dict(s_.get("ui", "pad") or {})
+        if not theirs or at <= float(cur.get("order_at") or 0):
+            return
+        mine = [n for n in cur.get("order") or [] if n not in theirs]
+        cur.update(order=(theirs + mine)[:200], order_at=at)
+        s_.update({"ui": {"pad": cur}})
+        log.info("🔄 Пульт: порядок вкладок — с другого компьютера")
+        try:
+            h.emit("pad_changed", name="", deleted=True)        # открытый Пульт перечитает вкладки
+        except Exception:  # noqa: BLE001
+            pass
 
     def _pad_event(self, rel, deleted):
         """Вкладку блокнота поправили на другом устройстве — открытый блокнот перечитает её (ui/pad.html)."""

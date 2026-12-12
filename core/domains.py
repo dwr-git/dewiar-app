@@ -216,6 +216,10 @@ def layer_of(text):
     try:
         if when.parse(text):
             out.add("reminders")
+        elif "notes" not in out and re.match(r"\W*(?:лира\W+)?запиши", text, re.I):
+            from quality_answer import appt_ask              # «запиши встречу с Ирой на вторник в 12» — дело (владелец 12.12):
+            if appt_ask(text):                               # разбор заметок её не берёт — эксперт «Дел», а не «Заметок»
+                out.add("reminders")
     except Exception:  # noqa: BLE001
         pass
     try:

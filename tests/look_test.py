@@ -58,7 +58,7 @@ for (const fx of ["bars", "pulse", "wave"]) for (const tone of ["mono", "color"]
     pg.goto((ROOT / "ui/hud.html").as_uri() + "?mode=card&port=1"); pg.wait_for_timeout(800)
     w0 = pg.evaluate("() => [document.body.className, entity.tone, entity.fx]")
     ok("skin-neusky" in w0[0] and "light" in w0[0] and w0[1] == "neu" and w0[2] == "bars", f"виджет по умолчанию — «Небесный»: {w0}")
-    pg.evaluate("() => core.emit('settings', { settings: { ui: { skin: 'neu' } } })")      # убранный «Жемчужный» (1.1.50) — «Небесный»
+    pg.evaluate("() => core.emit('settings', { settings: { ui: { skin: 'neu' } } })")      # «Жемчужный» — вернули (№1450)
     wl = pg.evaluate("() => [document.body.className, entity.tone, getComputedStyle(document.getElementById('bubble')).color, getComputedStyle(document.getElementById('bubble')).boxShadow]")
     ok("light" in wl[0] and "neu" in wl[0] and wl[1] == "neu" and wl[2] != "rgb(255, 255, 255)" and wl[3].count("rgb") >= 2,
        f"неоморфизм: светлая тема, тёмный текст, двойные тени, тёмные лучи: {wl[:3]}")
@@ -66,7 +66,9 @@ for (const fx of ["bars", "pulse", "wave"]) for (const tone of ["mono", "color"]
     w1 = pg.evaluate("() => [document.body.className, entity.tone, entity.fx, getComputedStyle(document.getElementById('card')).backgroundImage.includes('51, 32, 58')]")
     ok("skin-neon" in w1[0] and "skin-calm" not in w1[0] and w1[1] == "color" and w1[2] == "pulse" and not w1[3], f"студия выбрала «Неон» и «Пульс» — виджет сразу перекрасился: {w1[:3]}")
     pg.evaluate("() => core.emit('settings', { settings: { ui: { skin: 'frost' } } })")
-    ok("skin-dusk" in pg.evaluate("document.body.className"), "убранное «Матовое стекло» (1.1.50) — у того, кто его выбрал, «Сумерки»")
+    ok("skin-frost" in pg.evaluate("document.body.className"), "«Матовое стекло» вернули (№1450, 12.12) — у выбравшего оно и есть")
+    pg.evaluate("() => core.emit('settings', { settings: { ui: { skin: 'fog' } } })")
+    ok("skin-dusk" in pg.evaluate("document.body.className"), "убранный «Туман» (1.1.50) — у того, кто его выбрал, «Сумерки»")
     pg.evaluate("() => core.emit('settings', { settings: { ui: { skin: 'calm' } } })")
     ok(pg.evaluate("getComputedStyle(document.getElementById('card')).backgroundImage.includes('51, 32, 58')"), "сдержанная тема — мягкий фон в фирменных цветах (#33203a в углу)")
     ok(pg.evaluate("getComputedStyle(document.getElementById('bubble')).borderTopWidth") == "0px", "строка состояния — без рамки")
@@ -147,8 +149,9 @@ for (const fx of ["bars", "pulse", "wave"]) for (const tone of ["mono", "color"]
     sn = pg.evaluate("() => [document.body.className, orb.tone, getComputedStyle(document.getElementById('bot')).color, window._bars, $('.skm.on').dataset.skin]")
     ok("light" in sn[0] and sn[1] == "ink" and sn[2] != "rgb(244, 244, 246)" and sn[3] == ["#F8F9FB", True] and sn[4] == "snow",
        f"телефон: «Белоснежная» — тёмный текст, тёмные лучи, светлая строка состояния: {sn}")
-    ok(pg.locator('.skm[data-skin="neudark"]').count() == 0 and pg.locator('.skm[data-skin="neudusk"]').count() == 0,
-       "телефон: убранных тем (1.1.50) в списке нет")
+    ok(pg.locator('.skm[data-skin="fog"]').count() == 0 and pg.locator('.skm[data-skin="neudusk"]').count() == 0
+       and pg.locator('.skm[data-skin="neudark"]').count() == 1 and pg.locator('.skm[data-skin="frost"]').count() == 1,
+       "телефон: убранных тем (1.1.50) в списке нет, возвращённые (№1450) — есть")
     pg.close()
     b.close()
 ok(not errs, f"без ошибок на страницах: {errs[:3]}")

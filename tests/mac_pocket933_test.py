@@ -33,6 +33,21 @@ ok(("hidden", True) in w.calls and ("enabled", False) in w.calls, f"карман
 ok(logged and "карман WebView" in logged[0] and "_topScrollPocket" in logged[0], f"в журнале — что нашлось: {logged}")
 macui._no_pocket(WV())
 ok(len(logged) == 1, "в журнал — один раз за запуск")
+class WV27:                                          # №1450: macOS 27.2 — что было в журнале пользователя
+    def __init__(self): self.calls = []
+    def _addReasonToHideTopScrollPocket_(self, r): self.calls.append(("hide", r))
+    def _removeReasonToHideTopScrollPocket_(self, r): self.calls.append(("show", r))
+    def _addReasonToPreferSolidColorHardPocket_(self, r): self.calls.append(("solid", r))
+    def _overrideTopScrollEdgeEffectColor(self): return None
+
+
+macui._POCKET_LOG.clear(); logged.clear()
+w = WV27(); macui._no_pocket(w)
+ok(w.calls == [("hide", 1)], f"№1450 (macOS 27): своя причина спрятать карман — и только она: {w.calls}")
+ok(logged and "_addReasonToHideTopScrollPocket_(1)" in logged[0], f"в журнале — что сработало: {logged}")
+msrc = (ROOT / "ui/macui.py").read_text(encoding="utf-8")
+ok("_setOverrideTopScrollEdgeEffectColor_(col)" in msrc.split("def _paint_under", 1)[1].split("\ndef ", 1)[0],
+   "край под светофором (если WebKit даёт) — цвета страницы, вместе с подложкой")
 macui._no_pocket(object())
 ok(True, "у старого WebKit кармана нет — не падает")
 src = (ROOT / "ui/macui.py").read_text(encoding="utf-8")

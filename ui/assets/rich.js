@@ -149,7 +149,8 @@
   }
   /* Картинка на весь экран — тот же просмотр, что у схем (владелец 08.12: «в Личке сделанное изображение не увеличивается
      в полный просмотр кликом»). Одно место для всех картинок студии: чат, «Близкие», группы, нарисованное Лирой.
-     opts: {title, open: () => …} — «В папке» (открыть файл в программе компьютера), только если передано. */
+     opts: {title, open: () => …, save: () => …} — «В папке» (открыть файл в программе компьютера) и «Скачать» (12.12,
+     владелец про Пульт: «хотел просмотреть в полный экран — никак, скачать — тоже никак»), только если переданы. */
   function picture(src, opts) {
     if (!src) return;
     opts = opts || {};
@@ -158,7 +159,7 @@
     im.onload = () => {
       const W = im.naturalWidth || 800, H = im.naturalHeight || 600;
       im.width = W; im.height = H;
-      stageOpen(im, W, H, { dark: true, label: opts.title || "Картинка", open: opts.open, fitMax: 1, title: opts.title });
+      stageOpen(im, W, H, { dark: true, label: opts.title || "Картинка", open: opts.open, save: opts.save, fitMax: 1, title: opts.title });
     };
     im.onerror = () => { if (opts.fallback && im.src !== opts.fallback) im.src = opts.fallback; };
     im.src = src;
@@ -170,6 +171,7 @@
     ov.innerHTML = '<div class="dw-stage"></div><div class="dw-vbar"><button type="button" data-z="-" aria-label="Мельче">−</button>'
       + '<button type="button" data-z="fit">По размеру</button><button type="button" data-z="+" aria-label="Крупнее">+</button>'
       + (o.open ? '<button type="button" data-z="open" title="Открыть файл в программе компьютера">В папке</button>' : '')
+      + (o.save ? '<button type="button" data-z="save" title="Сохранить картинку на компьютер">Скачать</button>' : '')
       + '<button type="button" data-z="x" aria-label="Закрыть">✕</button></div>'
       + (o.title ? '<div class="dw-vt"></div>' : '');
     if (o.title) ov.querySelector(".dw-vt").textContent = o.title;
@@ -195,7 +197,7 @@
     document.addEventListener("keydown", key, true);
     ov.querySelector(".dw-vbar").onclick = (e) => {
       const z = e.target.closest("button"); if (!z) return;
-      if (z.dataset.z === "x") close(); else if (z.dataset.z === "fit") fit(); else if (z.dataset.z === "open") o.open();
+      if (z.dataset.z === "x") close(); else if (z.dataset.z === "fit") fit(); else if (z.dataset.z === "open") o.open(); else if (z.dataset.z === "save") o.save();
       else zoom(z.dataset.z === "+" ? 1.25 : 0.8);
     };
     ov.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.0016), e.clientX, e.clientY); }, { passive: false });

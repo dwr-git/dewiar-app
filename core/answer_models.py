@@ -97,7 +97,7 @@ class ModelsMixin:
         """Ошибка, которую облако Dewiar объяснило само («заряд закончился», «лимит на сегодня») -> True.
         Такую ошибку говорим как есть и не повторяем запрос без инструментов. Тексты — от сервера облака (cloud.php)."""
         from cloud import is_cloud
-        return is_cloud(prof) and bool(re.match(r"(Заряд|Ключ) Dewiar|Талер|На счёте dewiar\.pro|На сегодня лимит|Слишком много|Сейчас у Dewiar много людей", str(e)))
+        return is_cloud(prof) and bool(re.match(r"(Заряд|Ключ) Dewiar|Талер|На счёте dewiar\.pro|На сегодня лимит|Слишком много|Сейчас у Dewiar много людей|В пробном разговоре|Пробовать Dewiar сейчас", str(e)))
 
     def _cloud_fallback(self, prof, e):
         """Запасной мозг для облака: «Мозг» → карточка облака → «Если облако не отвечает» -> профиль или None

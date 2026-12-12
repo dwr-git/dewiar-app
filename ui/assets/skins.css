@@ -51,6 +51,18 @@
              linear-gradient(180deg, #0c2f40 0%, #082233 45%, #05141f 100%);
 }
 
+/* стекло: окно непрозрачное, поэтому «запотевшее стекло» — размытые цветные поля, светлая дымка и мелкое зерно
+   (№1450: вернули 12.12) */
+html body.skin-frost > #card, html body.skin-frost #scene, .lk-prev.skin-frost {
+  background: url("skins/grain.webp") 0 0 / 160px 160px repeat,
+              linear-gradient(rgba(255,255,255,.12), rgba(255,255,255,.07)),
+              radial-gradient(65% 48% at 18% 20%, rgba(130,175,255,.75) 0%, transparent 72%),
+              radial-gradient(60% 48% at 88% 70%, rgba(255,150,195,.55) 0%, transparent 72%),
+              radial-gradient(55% 42% at 78% 10%, rgba(140,245,215,.42) 0%, transparent 72%),
+              linear-gradient(165deg, #2b3448 0%, #252b3d 55%, #1d2232 100%);
+}
+.skin-frost { --skin-bg: radial-gradient(65% 48% at 18% 20%, rgba(130,175,255,.45) 0%, transparent 72%), radial-gradient(60% 48% at 88% 70%, rgba(255,150,195,.32) 0%, transparent 72%), linear-gradient(165deg, #2b3448 0%, #252b3d 55%, #1d2232 100%);
+  --glass: rgb(255 255 255 / 11%); --glass-shadow: 0 0 20px rgba(0,0,0,.2); --muted: rgba(255,255,255,.78); }
 .skin-dusk {
   --skin-bg: radial-gradient(70% 55% at 12% 12%, rgba(110,150,255,.7) 0%, transparent 70%),
              radial-gradient(65% 55% at 92% 38%, rgba(255,165,140,.42) 0%, transparent 70%),
@@ -73,6 +85,15 @@
   --ink: #1d2230; --muted: rgba(29,34,48,.72);
 }
 /* неоморфизм: фон и блоки — один материал, форма — от двух теней (светлой сверху-слева и тёмной снизу-справа) */
+.skin-neu {                                      /* №1450: вернули (12.12) */
+  --skin-bg: #e4e9f0; --glass: #e4e9f0; --neu-dark: #c2c9d4; --neu-light: #ffffff;
+  --glass-shadow: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
+  --ink: #2a3140; --muted: rgba(42,49,64,.73);
+}
+.skin-neudark {                                  /* №1450: вернули (12.12) */
+  --skin-bg: #262a31; --glass: #262a31; --neu-dark: #191c21; --neu-light: #333943;
+  --glass-shadow: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
+}
 .skin-neunavy {                                  /* №1399: вернули (09.12) */
   --skin-bg: #1e2638; --glass: #1e2638; --neu-dark: #141a27; --neu-light: #2a344b;
   --glass-shadow: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);

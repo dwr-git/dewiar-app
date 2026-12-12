@@ -131,6 +131,8 @@
   #aim button:hover, #aim button:focus-visible { background: var(--chip2); outline: none; }
   #aim button:hover svg, #aim button:focus-visible svg { stroke: var(--ink); }
   #aim .airow { display: flex; gap: 2px; } #aim .airow button { flex: 1; }
+  #aim .aiclip button { flex-direction: column; gap: 4px; padding: 7px 4px 6px; text-align: center; font-size: 12px; color: var(--muted); }
+  #aim .aiclip button:hover, #aim .aiclip button:focus-visible { color: var(--ink); }
   #aim .aig { padding: 6px 10px 3px; font-size: 11.5px; font-weight: 700; color: var(--faint); }
   #aim .aisep { display: block; height: 1px; margin: 4px 8px; background: var(--line); }
   #aim .aifoot { padding: 6px 10px 2px; font-size: 11px; color: var(--faint); }
@@ -234,10 +236,28 @@
      образцу): у каждого уровня заголовка свой цвет, жирное в пунктах и в нумерации — свои, ссылки и код — свои */
   #ed[data-cs="editor"], #cs [data-cs="editor"] { --h1c: #0070d2; --h2c: #e0094a; --h3c: #00876a; --h4c: #8a00d6; --warm: #1f8486; --sul: #138a0a; --sol: #e0115f; --emc: var(--ink); --lnk: #5a6ff0; --mk: #e0094a; --cdc: #8a00d6; }
   body:not(.light) #ed[data-cs="editor"], body:not(.light) #cs [data-cs="editor"] { --h1c: #9ec8ff; --h2c: #ffd700; --h3c: #3ee07a; --h4c: #c77dff; --warm: #60d8da; --sul: #f9bd70; --sol: #ff4f8f; --emc: #ffffff; --lnk: #8fa0ff; --mk: #ffd700; --cdc: #f9bd70; }
-  #ed[data-cs="monokai"], #cs [data-cs="monokai"] { --h1c: #137fa3; --h2c: #5a7f00; --h3c: #b85f00; --h4c: #7146d1; --warm: #c8104f; --sul: #7a6b00; --sol: #7146d1; --emc: color-mix(in srgb, var(--ink) 80%, #b85f00); --lnk: #137fa3; --mk: #c8104f; --cdc: #7a6b00; }
-  body:not(.light) #ed[data-cs="monokai"], body:not(.light) #cs [data-cs="monokai"] { --h1c: #66d9ef; --h2c: #a6e22e; --h3c: #fd971f; --h4c: #ae81ff; --warm: #f92672; --sul: #e6db74; --sol: #ae81ff; --emc: #f8f8f2; --lnk: #66d9ef; --mk: #f92672; --cdc: #e6db74; }
   #ed[data-cs="carnival"], #cs [data-cs="carnival"] { --h1c: #c2185b; --h2c: #1565c0; --h3c: #00796b; --h4c: #6a1b9a; --warm: #2e7d32; --sul: #ad1457; --sol: #00838f; --emc: color-mix(in srgb, var(--ink) 80%, #c2185b); --lnk: #1565c0; --mk: #c2185b; --cdc: #6a1b9a; }
   body:not(.light) #ed[data-cs="carnival"], body:not(.light) #cs [data-cs="carnival"] { --h1c: #ff8fb1; --h2c: #8ecbff; --h3c: #7be8d4; --h4c: #c3a6ff; --warm: #b8f28b; --sul: #ffb3e6; --sol: #7bdff2; --emc: #fff3e0; --lnk: #8ecbff; --mk: #ffd166; --cdc: #ffb3e6; }
+  /* «Витраж» (12.12, владелец: «темы скучноватые… чтобы различные элементы и разные виды вложенности раскрашивались
+     органично в разнообразные цвета, симпатично, удобно, красиво» — по его образцам из чатов): заменила «Монокай»
+     (повторяла «Редактор»). Свой цвет у каждого уровня заголовка, у жирного в пунктах и в нумерации, у маркеров по глубине
+     (--mk2, --mk3), у вложенного жирного (--s2); таблица — шапка в цвет и «зебра», галочка задачи и цитата — свои. */
+  #ed[data-cs="vivid"], #cs [data-cs="vivid"] { --h1c: #08875e; --h2c: #ad5a00; --h3c: #7a2ed6; --h4c: #0a6fa3; --warm: #0d7c88; --sul: #c2410c; --sol: #c80f56; --s2: #7a2ed6;
+    --emc: color-mix(in srgb, var(--ink) 74%, #7a2ed6); --lnk: #0a6ac0; --mk: #c27c00; --mk2: #0d8b99; --mk3: #c80f56; --cdc: #9126b8;
+    --thb: color-mix(in srgb, #08875e 13%, transparent); --zeb: color-mix(in srgb, #7a2ed6 6%, transparent); --chk: #08875e; --qb: #0d7c88; }
+  body:not(.light) #ed[data-cs="vivid"], body:not(.light) #cs [data-cs="vivid"] { --h1c: #3ee68a; --h2c: #ffd44f; --h3c: #c79bff; --h4c: #6fd3ff; --warm: #5ee2e2; --sul: #ffb366; --sol: #ff6fa5; --s2: #c79bff;
+    --emc: #f3eaff; --lnk: #7cc4ff; --mk: #ffd44f; --mk2: #5ee2e2; --mk3: #ff8fbf; --cdc: #e3abff;
+    --thb: color-mix(in srgb, #3ee68a 16%, transparent); --zeb: rgba(255,255,255,.045); --chk: #22b866; --qb: #5ee2e2; }
+  #ed[data-cs="vivid"] li li strong { color: var(--s2); }
+  #ed[data-cs="vivid"] li li::marker { color: var(--mk2); } #ed[data-cs="vivid"] li li li::marker { color: var(--mk3); }
+  #ed[data-cs="vivid"] table { border-collapse: separate; border-spacing: 0; border-radius: 10px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+  #ed[data-cs="vivid"] th { background: var(--thb); color: var(--h1c); }
+  #ed[data-cs="vivid"] tr:nth-child(even) td { background: var(--zeb); }
+  #ed[data-cs="vivid"] li.task::before { box-shadow: inset 0 0 0 1.6px color-mix(in srgb, var(--chk) 70%, var(--faint)); }
+  #ed[data-cs="vivid"] li.task[data-done="1"]::before { background-color: var(--chk); box-shadow: none; }
+  #ed[data-cs="vivid"] blockquote { box-shadow: inset 3px 0 0 var(--qb); background: linear-gradient(90deg, color-mix(in srgb, var(--qb) 13%, transparent), transparent 75%); }
+  #ed[data-cs="vivid"] mark { background: color-mix(in srgb, var(--h2c) 32%, transparent); }
+  #ed[data-cs="vivid"] hr { background: linear-gradient(90deg, transparent, var(--h1c), var(--h3c), transparent); }
   #ed h1 { color: var(--h1c); }
   #ed h2 { color: var(--h2c); } #ed h3 { color: var(--h3c, var(--h2c)); } #ed h4, #ed h5, #ed h6 { color: var(--h4c, var(--h2c)); }
   #ed ul li strong { color: var(--sul, var(--warm)); } #ed ol li strong { color: var(--sol, var(--warm)); }
@@ -268,10 +288,12 @@
   #cs .dots i { width: 9px; height: 9px; border-radius: 50%; }
   #ed img { max-width: 100%; border-radius: 12px; display: block; margin: 6px 0; min-height: 24px; background: var(--chip); }
   #ed img.sel, #ed .dw-diagram.sel { outline: 2px solid var(--acc); }
-  #imgx { position: absolute; z-index: 5; width: 30px; height: 30px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center;
+  #imgx, #imgz { position: absolute; z-index: 5; width: 30px; height: 30px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center;
           background: rgba(20,22,30,.72); color: #fff; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.25); transition: background .15s; }
-  #imgx[hidden] { display: none; } #imgx:hover, #imgx:focus-visible { background: #e5484d; outline: none; }
-  #imgx svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+  #imgx[hidden], #imgz[hidden] { display: none; } #imgx:hover, #imgx:focus-visible { background: #e5484d; outline: none; }
+  #imgz:hover, #imgz:focus-visible { background: var(--acc); outline: none; }
+  #ed img { cursor: zoom-in; }
+  #imgx svg, #imgz svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
   #ed table { border-collapse: collapse; width: 100%; font-size: .93em; }
   #ed th, #ed td { padding: 6px 9px; text-align: left; box-shadow: inset 0 -1px 0 var(--line); vertical-align: top; }
   #ed th { font-weight: 700; color: var(--muted); font-size: .92em; }
@@ -718,7 +740,7 @@
     <div id="cs" role="menu" aria-label="Цвета текста"></div>
   </div>
   <div id="play"><div id="shelf" role="list" aria-label="Игры"></div><iframe id="game" title="Игра" allow="autoplay; gamepad"></iframe></div>
-  <div id="sheet"><div id="ed" contenteditable="true" spellcheck="true" data-ph="Пишите прямо здесь — сохранится само.&#10;- пробел — список, [] пробел — задача, # пробел — заголовок.&#10;Ссылки, таблицы и картинки — просто вставьте (Ctrl+V)."></div><button id="imgx" hidden title="Убрать картинку (Delete)" aria-label="Убрать картинку"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div id="sheet"><div id="ed" contenteditable="true" spellcheck="true" data-ph="Пишите прямо здесь — сохранится само.&#10;- пробел — список, [] пробел — задача, # пробел — заголовок.&#10;Ссылки, таблицы и картинки — просто вставьте (Ctrl+V)."></div><button id="imgz" hidden title="Открыть крупно (двойной щелчок)" aria-label="Открыть картинку крупно"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button><button id="imgx" hidden title="Убрать картинку (Delete)" aria-label="Убрать картинку"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div id="foot"><i class="dot"></i><span id="st">Открываю…</span><em id="hint"></em></div>
   <div id="grip" title="Потяните — размер блокнота. Двойной щелчок — как было"></div>
   <div id="toast" role="status" aria-live="polite"><i><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17l9-10"/></svg></i><span id="toast-t"></span><button id="toast-b" hidden>Поставить</button></div>

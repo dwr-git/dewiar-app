@@ -217,6 +217,19 @@ class Sync(E2EMixin, SnapMixin, ApplyMixin, FilesMixin, SafeMixin, PluginsMixin,
                 changes.append({"kind": kind, "id": iid, "data": data, "updated": upd, "_h": h})
                 if kind in ("vault", "note") and st and st.get("u") is not None and not st.get("del"):
                     changes[-1]["prev"] = st["u"]       # от какой версии облака правили (облако отклонит правку поверх устаревшей)
+                elif kind == "note" and not st and key not in self.state.setdefault("first", {}):
+                    # заметка ещё не бывала в обмене (новый компьютер, вход в синхронизацию): id по пути — тот же, что у
+                    # одноимённой заметки других устройств. «Первая» (prev 0): есть в облаке с другого устройства — облако
+                    # не примет (lost), придёт их версия, а здешняя, если текст другой, ляжет рядом копией (ревью 1.1.80,
+                    # владелец 12.12: «Главное» на Mac затёрла «Главное» на Ubuntu)
+                    changes[-1]["prev"] = 0
+                    # один раз: если «их» версия так и не пришла (в облаке её удаление, ушедшее до нас), второй раз шлём
+                    # без prev — как раньше (иначе такую заметку облако не приняло бы никогда, см. №1343)
+                    fs = self.state["first"]
+                    fs[key] = now
+                    if len(fs) > 5000:
+                        for k_ in sorted(fs, key=fs.get)[:1000]:
+                            fs.pop(k_, None)
             present = set(keys)
             for key, st in list(idx.items()):
                 if key not in present and not st.get("del") and not st.get("skip") and self._really_gone(key):
@@ -329,7 +342,9 @@ class Sync(E2EMixin, SnapMixin, ApplyMixin, FilesMixin, SafeMixin, PluginsMixin,
                         if self._apply(it) is False:
                             # метка шифрования: у нас она та же — отпечаток сразу, иначе два компьютера с шифрованием
                             # пересылали бы её друг другу каждый обмен
-                            idx[key] = {"h": _h({"on": True}) if key == E2E_MARK else None, "u": it.get("updated"), "skip": True}
+                            # порядок Пульта удалила прежняя версия (она его не знает): своё не пересылаем каждый обмен
+                            own = _h(snap[key]) if key in ("mind:padorder",) and it.get("deleted") and snap.get(key) else None
+                            idx[key] = {"h": _h({"on": True}) if key == E2E_MARK else own, "u": it.get("updated"), "skip": True}
                             continue
                     except Exception as e:  # noqa: BLE001
                         log.warning("Синхронизация: %s %s не применилось: %s", it.get("kind"), it.get("id"), e)

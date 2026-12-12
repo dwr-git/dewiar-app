@@ -136,6 +136,11 @@ class SnapMixin:
                     continue
                 if st.st_size > NOTE_MAX:
                     continue
+                if not st.st_size and rel not in by_path:
+                    # 12.12 (владелец, Mac + Ubuntu): пустая заготовка, ещё не бывшая в обмене (новый компьютер завёл пустую
+                    # «Главное»), — не новость: у неё тот же id по пути, что у настоящей «Главное» на других устройствах,
+                    # и она, новее, затирала её. Пустую, которую уже обменивали (очистили сами), шлём как обычно
+                    continue
                 sid = by_path.get(rel) or "f" + hashlib.sha1(rel.encode("utf-8")).hexdigest()[:12]
                 self.state["map"][sid] = rel
                 seen_paths.add(rel)
@@ -244,6 +249,14 @@ class SnapMixin:
         if diary is not None and "mind" in ok and (diary.data.get("insights") or {}).get("lines"):
             ins = diary.data["insights"]
             out["mind:insights"] = {"day": ins.get("day", ""), "title": ins.get("title", ""), "lines": list(ins.get("lines") or [])}
+        if "mind" in ok and getattr(h, "s", None) is not None:   # порядок вкладок Пульта — общий для своих компьютеров
+            try:                                                   # (владелец 12.12: «сортировка вкладок другая — двигал руками»)
+                pu = h.s.get("ui", "pad") or {}
+                if pu.get("order") and pu.get("order_at"):
+                    out["mind:padorder"] = {"order": [str(x) for x in pu["order"]][:200], "at": float(pu["order_at"])}
+                    out["mind:padorder#t"] = int(float(pu["order_at"]) * 1000)   # облако судит по времени перестановки
+            except Exception:  # noqa: BLE001
+                pass
         if "mind" in ok and getattr(h, "s", None) is not None:   # настройка Радара — та же на всех компьютерах (17.11)
             try:
                 from engine_insight import radar as _radar

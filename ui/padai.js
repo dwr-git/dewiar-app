@@ -30,6 +30,10 @@
     copy: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     cut: '<circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M8.5 16 18 4.5M15.5 16 6 4.5"/>',
     more: '<path d="m9 6 6 6-6 6"/>',
+    paste: '<rect x="5" y="4.5" width="14" height="16" rx="2.5"/><path d="M9 4.5V3.8c0-.7.6-1.3 1.3-1.3h3.4c.7 0 1.3.6 1.3 1.3v.7M9 10h6M9 13.5h6M9 17h3.5"/>',
+    all: '<rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2.4"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/>',
+    zoom: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>', save: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
+    del: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12.5h8L17 7"/>',
   };
   const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k] || ""}</svg>`;
   const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -60,6 +64,24 @@
   function item(act, icon, label, extra) {
     return `<button role="menuitem" data-act="${act}"${extra || ""}>${svg(icon)}<span>${esc(label)}</span>${act === "tr" || act === "trdoc" ? svg("more") : ""}</button>`;
   }
+  /* Обычные «Вырезать / Копировать / Вставить» — первой строкой (12.12, владелец на Mac: «в правой клавише нет вставки
+     из буфера обмена — только ИИ-функции»); ИИ — ниже. Картинка — своё меню: крупно, скачать, убрать. */
+  const clipRow = (hasSel) => `<div class="airow aiclip">${hasSel ? item("cut", "cut", "Вырезать") + item("copy", "copy", "Копировать") : ""}`
+    + item("paste", "paste", "Вставить") + (hasSel ? "" : item("all", "all", "Выделить всё")) + `</div><i class="aisep"></i>`;
+  function openImgMenu(x, y, img) {
+    AI.img = img; AI.range = null;
+    menu.innerHTML = `<div class="aig">Картинка</div>` + item("imgview", "zoom", "Открыть крупно") + item("imgsave", "save", "Скачать")
+      + `<i class="aisep"></i>` + item("imgdel", "del", "Убрать картинку") + `<small class="aifoot">Shift + правая кнопка — обычное меню</small>`;
+    place(x, y);
+  }
+  function place(x, y) {
+    menu.hidden = false;
+    const w = menu.offsetWidth, hh = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y, innerHeight - hh - 8)) + "px";
+    AI.open = true;
+    const b = menu.querySelector("[data-act]"); if (b) b.focus({ preventScroll: true });
+  }
   function openMenu(x, y, fromButton) {
     const r = selRange();
     const hasSel = !!(r && !r.collapsed && r.toString().trim());
@@ -67,14 +89,14 @@
     const first = r && cyr(rangeMd(r) || docMd()) ? "en" : "ru";
     const langs = [...LANGS].sort((a, b) => (b[0] === first) - (a[0] === first));
     let h;
+    h = fromButton ? "" : clipRow(hasSel);
     if (hasSel) {
-      h = `<div class="aig">Выделенное</div>` + item("rephrase", "pen", "Переформулировать") + item("simplify", "simp", "Упростить")
+      h += `<div class="aig">Выделенное</div>` + item("rephrase", "pen", "Переформулировать") + item("simplify", "simp", "Упростить")
         + `<div class="airow">${item("shorter", "short", "Короче")}${item("longer", "long", "Подробнее")}</div>`
         + item("fix", "fix", "Исправить ошибки") + item("tr", "tr", "Перевести") + item("retell", "retell", "Пересказать своими словами")
-        + item("diagram", "dia", "Схема по выделенному") + item("ask", "ask", "Своя просьба…")
-        + `<i class="aisep"></i>` + item("copy", "copy", "Копировать") + item("cut", "cut", "Вырезать");
+        + item("diagram", "dia", "Схема по выделенному") + item("ask", "ask", "Своя просьба…");
     } else {
-      h = `<div class="aig">Вся вкладка</div>` + item("structure", "struct", "Структурировать") + item("beautify", "beauty", "Красиво оформить")
+      h += `<div class="aig">Вся вкладка</div>` + item("structure", "struct", "Структурировать") + item("beautify", "beauty", "Красиво оформить")
         + item("summary", "sum", "Краткое содержание") + item("fixdoc", "fix", "Проверить орфографию") + item("diagram", "dia", "Схема (Mermaid)")
         + item("trdoc", "tr", "Перевести вкладку") + `<i class="aisep"></i><div class="aig">Где курсор</div>`
         + item("write", "write", "Написать текст на тему…") + item("continue", "cont", "Продолжить текст");
@@ -82,12 +104,7 @@
     h += `<div class="aisub" hidden>${langs.map(([k, n]) => `<button role="menuitem" data-lang="${k}">${esc(n[0].toUpperCase() + n.slice(1))}</button>`).join("")}<button role="menuitem" data-lang="?">Другой язык…</button></div>`;
     h += `<small class="aifoot">${fromButton ? "Выделите текст — будут действия над ним" : "Shift + правая кнопка — обычное меню"}</small>`;
     menu.innerHTML = h;
-    menu.hidden = false;
-    const w = menu.offsetWidth, hh = menu.offsetHeight;
-    menu.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px";
-    menu.style.top = Math.max(8, Math.min(y, innerHeight - hh - 8)) + "px";
-    AI.open = true;
-    const b = menu.querySelector("[data-act]"); if (b) b.focus({ preventScroll: true });
+    place(x, y);
   }
   function closeMenu() { menu.hidden = true; AI.open = false; }
 
@@ -111,6 +128,13 @@
     }
     closeMenu();
     if (act === "copy" || act === "cut") { restore(); document.execCommand(act); return; }
+    if (act === "paste") { restore(); if (window.PadClip) window.PadClip.paste(); return; }
+    if (act === "all") { ED.focus({ preventScroll: true }); const s = getSelection(); s.selectAllChildren(ED); return; }
+    if (act === "imgview" || act === "imgsave" || act === "imgdel") {
+      const im = AI.img; AI.img = null; if (!im || !window.PadImg) return;
+      if (act === "imgview") PadImg.view(im); else if (act === "imgsave") PadImg.save(im); else PadImg.remove(im);
+      return;
+    }
     if (act === "ask") { const q = await askText("Что сделать с выделенным?", "", { ok: "Сделать", ph: "например: сделай официальнее, добавь пример" }); if (q && q.trim()) run("ask", { ask: q.trim() }); return; }
     if (act === "write") { const q = await askText("О чём написать?", "", { ok: "Написать", ph: "например: письмо коллегам о переносе встречи" }); if (q && q.trim()) run("write", { ask: q.trim(), scope: "cursor" }); return; }
     if (act === "continue") { run("continue", { scope: "cursor" }); return; }
@@ -133,8 +157,10 @@
   document.addEventListener("selectionchange", () => { const r = selRange(); if (r && !r.collapsed && r.toString().trim()) lastSel = r; });
   const inRange = (r, x, y) => [...r.getClientRects()].some(q => x >= q.left - 2 && x <= q.right + 2 && y >= q.top - 2 && y <= q.bottom + 2);
   ED.addEventListener("contextmenu", (e) => {
-    if (e.shiftKey || e.target.closest("a[href]") || e.target.closest("img")) return;    // обычное меню, ссылки и картинки — как было
+    if (e.shiftKey || e.target.closest("a[href]")) return;    // обычное меню и ссылки — как было
     e.preventDefault();
+    const im = e.target.closest("img");
+    if (im) { if (window.PadImg) PadImg.select(im); openImgMenu(e.clientX, e.clientY, im); return; }
     const cur = selRange();
     if ((!cur || cur.collapsed) && lastSel && ED.contains(lastSel.commonAncestorContainer) && inRange(lastSel, e.clientX, e.clientY)) {
       const s = getSelection(); s.removeAllRanges(); s.addRange(lastSel);

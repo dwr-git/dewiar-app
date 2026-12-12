@@ -379,6 +379,23 @@ ED.addEventListener("paste", (e) => {
   const html = dt.getData("text/html"), text = dt.getData("text/plain");
   e.preventDefault();
   if (!text && (!(html && html.trim()) || /^\s*(?:<meta[^>]*>\s*)?<img[^>]*>\s*$/i.test(html))) { clipImage(); return; }   // ни текста — значит, картинка
+  pasteText(html, text);
+});
+/* «Вставить» в меню правой кнопки (12.12, владелец на Mac: «скопировал текст, хотел вставить — в правой клавише нет
+   вставки, там только ИИ-функции»): буфер читает окно (Api.clip_read — Windows, Linux, Mac), без окна — браузер;
+   дальше — тот же путь, что у Ctrl+V: Markdown и ссылки — в наш вид, нет текста — картинка из буфера. */
+async function pasteClip() {
+  const a = api();
+  let t = null;
+  if (a && a.clip_read) { try { t = await a.clip_read(); } catch (e) { t = null; } }
+  // окно читает буфер само — к navigator не идём (WebView2 спросил бы разрешение, №1363): нет текста — картинка из буфера
+  else { try { t = await navigator.clipboard.readText(); } catch (e) { t = null; } }
+  ED.focus({ preventScroll: true });
+  if (t) { pasteText("", t); return true; }
+  return clipImage();
+}
+window.PadClip = { paste: pasteClip };
+function pasteText(html, text) {
   const after = (h) => /<\/(table|pre|ul|ol|blockquote)>$/.test(h) ? h + "<p><br></p>" : h;   // после таблицы и списка — дальше обычной строкой
   if (html && !/^\s*$/.test(html)) { insertHtml(after(PadMD.md2html(PadMD.html2md(html)))); }      // сайт, Word, таблица — в наш вид, лишнее прочь
   else if (/^\s*https?:\/\/\S+\s*$/.test(text)) {
@@ -387,7 +404,7 @@ ED.addEventListener("paste", (e) => {
   } else if (/(^|\n)\s*([-*+] |\d+[.)] |#{1,3} |\|.*\||```|> )/.test(text) || /\[[^\]]+\]\(|\*\*/.test(text)) insertHtml(after(PadMD.md2html(text)));
   else document.execCommand("insertText", false, text);
   changed();
-});
+}
 ED.addEventListener("drop", (e) => { const f = [...(e.dataTransfer?.files || [])].filter(x => /^image\//.test(x.type)); if (f.length) { e.preventDefault(); addImages(f); } });
 
 /* ---------- клавиши и Markdown на лету ---------- */
@@ -533,13 +550,48 @@ function imgSel(img) {
   imgBtn();
 }
 function imgBtn() {
-  const b = $("#imgx"), img = selImg();
+  const b = $("#imgx"), z = $("#imgz"), img = selImg();
+  z.hidden = !img || img.tagName !== "IMG";                             // у схемы «крупно» — своя кнопка (rich.js)
   if (!img) { b.hidden = true; return; }
   const sh = $("#sheet"), r = img.getBoundingClientRect(), s = sh.getBoundingClientRect();
   const off = img.classList.contains("dw-diagram") ? 76 : 38;          // у схемы справа — своя кнопка «крупно»
   b.style.top = (r.top - s.top + sh.scrollTop + 8) + "px"; b.style.left = (Math.max(r.left + 8, r.right - off) - s.left + sh.scrollLeft) + "px"; b.hidden = false;
   b.title = img.classList.contains("dw-diagram") ? "Убрать схему" : "Убрать картинку";
+  if (!z.hidden) {                                                      // «⤢» — слева от «×»; узкая картинка у края — справа
+    const zl = parseFloat(b.style.left) - 36; z.style.top = b.style.top;
+    z.style.left = (zl >= r.left - s.left + sh.scrollLeft + 4 ? zl : parseFloat(b.style.left) + 36) + "px";
+  }
 }
+/* Картинка крупно и «Скачать» (12.12, владелец: «вставил изображение, захотел просмотреть в полный экран — никак; пытался
+   скачать — тоже никак, есть только кнопка удаления»): двойной щелчок, «⤢» рядом с «×» или правая кнопка → «Открыть
+   крупно» — тот же просмотр, что у схем и картинок студии (DewiarRich.picture), в нём «Скачать». */
+const imgName = (img) => {
+  let n = ""; try { n = decodeURIComponent(img.getAttribute("data-src") || "").split(/[?#]/)[0].split("/").pop(); } catch (e) { }
+  return /\.\w{2,5}$/.test(n) ? n : "Картинка.png";
+};
+async function imgSave(img) {
+  if (!img || !img.src) return;
+  const a = api();
+  if (/^https?:/i.test(img.src) && a && a.open_url) { a.open_url(img.src); status("Картинка из интернета — открыла её в браузере: сохраните оттуда", ""); return; }
+  if (!a || !a.save_file_b64) { const l = document.createElement("a"); l.href = img.src; l.download = imgName(img); l.click(); return; }
+  try {
+    let b64 = img.src.startsWith("data:") ? img.src.slice(img.src.indexOf(",") + 1) : "";
+    if (!b64) {
+      const bl = await (await fetch(img.src)).blob();
+      b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = no; r.readAsDataURL(bl); });
+    }
+    const path = await a.save_file_b64(b64, imgName(img));
+    if (path) status("Картинка сохранена: " + path, "");
+  } catch (e) { status("Картинка не сохранилась: " + (e.message || e), "bad"); }
+}
+function imgView(img) {
+  if (!img || !img.src || !window.DewiarRich) return;
+  DewiarRich.picture(img.src, { title: imgName(img).replace(/\.\w+$/, ""), save: () => imgSave(img) });
+}
+window.PadImg = { view: imgView, save: imgSave, remove: (img) => imgRemove(img), select: (img) => imgSel(img) };
+$("#imgz").addEventListener("mousedown", (e) => e.preventDefault());
+$("#imgz").onclick = () => imgView(selImg());
+ED.addEventListener("dblclick", (e) => { if (e.target.tagName === "IMG") { e.preventDefault(); imgView(e.target); } });
 function imgRemove(img) {
   if (!img || !ED.contains(img)) return false;
   const p = img.closest("p, div:not(#ed), li, td, th");
@@ -649,10 +701,12 @@ function textSize(v, quiet) {
 /* ---------- цвета текста (25.10, владелец: «выбор темы схемы цветовой… разные схемы под настроение»): палитра рядом с
    размером текста; схема — атрибут data-cs листа, оттенки — в pad.html; хранится в ui.pad_colors ---------- */
 const CS = [["ink", "Чернила", "спокойная, по умолчанию"], ["forest", "Лес", "зелёная"], ["sea", "Море", "бирюзовая"],
-            ["dusk", "Вечер", "сливовая"], ["editor", "Редактор", "яркая, как в редакторе кода"], ["monokai", "Монокай", "сочная, как Monokai"],
+            ["dusk", "Вечер", "сливовая"], ["editor", "Редактор", "яркая, как в редакторе кода"], ["vivid", "Витраж", "много цветов, по уровням"],
             ["carnival", "Карнавал", "разноцветная"], ["theme", "Как тема", "цвет оформления"], ["plain", "Без цвета", "только чёрное"]];
 let CSV = "ink";
+const CS_OLD = { monokai: "vivid" };          // 12.12: «Монокай» повторяла «Редактор» — её место заняла «Витраж»
 function colorScheme(id, quiet) {
+  id = CS_OLD[id] || id;
   const v = CS.some(c => c[0] === id) ? id : "ink";
   if (quiet && v === CSV) return;
   CSV = v; if (v === "ink") ED.removeAttribute("data-cs"); else ED.dataset.cs = v;

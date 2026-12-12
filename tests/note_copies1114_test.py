@@ -50,8 +50,11 @@ root = sy._notes_root()
 mine = "---\nlocked: true\n---\n\n# Главное\n\nComms — скриншоты\n"
 (root / "Главное.md").write_text(mine, encoding="utf-8")
 sy.state["map"]["g"] = "Главное.md"
+from sync_base import _h  # noqa: E402
+sy.state["idx"] = {"note:g": {"h": _h({"title": "Главное", "text": mine, "folder": ""}), "u": 1}}   # уже бывала в обмене
 theirs_locked = "---\nlocked: true\n---\n\n# Главное\n\nComms — скриншоты\nУроки универ\n"
 sy._apply_note("g", {"title": "Главное", "folder": "", "text": theirs_locked}, False, upd=int(time.time() * 1000))
+sy.state["idx"]["note:g"] = {"h": None, "u": 2}              # как обмен после применения (sync.py)
 copies = [x.name for x in root.glob("Главное (*.md")]
 ok(not copies and "Уроки универ" in (root / "Главное.md").read_text(encoding="utf-8"),
    f"пришла тоже запертая с другим текстом — их правка принята, копии нет: {copies}")

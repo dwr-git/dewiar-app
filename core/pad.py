@@ -6,7 +6,8 @@
 (одна папка на все вкладки — переименование вкладки ссылок не ломает) и уходят своим устройствам шифрованным конвертом
 (Close.natt_share, у каждого файла — его путь rel: другой компьютер кладёт его туда же).
 
-Порядок вкладок и открытая — свои у каждого компьютера (настройки ui.pad); сами вкладки — общие.
+Открытая вкладка — своя у каждого компьютера (настройки ui.pad); сами вкладки и их порядок (переставили руками —
+ui.pad.order_at, синхронизация «mind:padorder», 12.12) — общие.
 
 Замок (владелец 05.11): «locked: true» в шапке файла вкладки, как у заметок (workspace.LOCKED_MSG). Лист шапку не
 показывает — read отдаёт текст без неё и флаг locked, write возвращает шапку на место. Запертую вкладку нельзя изменить,
@@ -109,6 +110,8 @@ class Pad:
         root = self.root()
         files = {p.stem: p for p in root.glob("*.md") if p.is_file() and not p.name.startswith(".")}
         if not files:
+            # пустая «Главное»: в синхронизацию пустая, ещё не бывшая в обмене, не уходит (sync_snap, 12.12 — новый компьютер
+            # затирал ею настоящую «Главное»), а пришедшая настоящая ложится в неё (sync_apply)
             p = root / f"{FIRST}.md"
             p.write_text("", encoding="utf-8")
             files = {FIRST: p}
@@ -198,7 +201,8 @@ class Pad:
             raise PadError("вкладка с таким названием уже есть")
         p.rename(q)
         ui = self._ui()
-        self._set_ui(order=[to if n == p.stem else n for n in ui.get("order") or []], active=to if ui.get("active") == p.stem else ui.get("active"))
+        self._set_ui(order=[to if n == p.stem else n for n in ui.get("order") or []], active=to if ui.get("active") == p.stem else ui.get("active"),
+                     **({"order_at": round(time.time(), 3)} if ui.get("order_at") else {}))   # новое имя — на своём месте и там
         return self.tabs()
 
     def delete(self, name):
@@ -215,7 +219,8 @@ class Pad:
         return self.tabs()
 
     def order(self, names):
-        self._set_ui(order=[_name(n) for n in names or []][:200])
+        # время перестановки — порядок уходит своим компьютерам (sync «mind:padorder»), встречные сходятся к последней
+        self._set_ui(order=[_name(n) for n in names or []][:200], order_at=round(time.time(), 3))
         return True
 
     # ---------- картинки ----------

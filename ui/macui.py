@@ -268,8 +268,11 @@ def match_page_bg(win):
     js = ("(() => { const r = getComputedStyle(document.documentElement), k = r.getPropertyValue('--sk-base').trim(); if (k) return k; "
           "const b = getComputedStyle(document.body).backgroundColor; "
           "return b && !/rgba\\(0, 0, 0, 0\\)|transparent/.test(b) ? b : r.backgroundColor; })()")
-    last = None
+    last, tick = None, 0
     while True:
+        tick += 1
+        if tick % 10 == 0:                                     # раз в 30 с — снова «спрятать карман» (см. _pocket_again)
+            _pocket_again(win)
         try:
             css = win.evaluate_js(js)
         except Exception as e:  # noqa: BLE001 — окно закрыто
@@ -301,9 +304,41 @@ def _paint_under(win, rgb, css):
             for wv in _webviews(win, nw.contentView() if nw is not None else None):
                 if hasattr(wv, "setUnderPageBackgroundColor_"):
                     wv.setUnderPageBackgroundColor_(col); n += 1
+                _hide_pocket(wv)
+                if hasattr(wv, "_setOverrideTopScrollEdgeEffectColor_"):   # №1450: край под светофором — цвета страницы
+                    try:
+                        wv._setOverrideTopScrollEdgeEffectColor_(col)
+                    except Exception:  # noqa: BLE001
+                        pass
             log(f"строка заголовка студии: подложка в цвет страницы {css} (WebView: {n})")
         except Exception as e:  # noqa: BLE001
             log(f"цвет студии для строки заголовка: {e}")
+    _main(run)
+
+
+def _hide_pocket(wv):
+    """№1450 (временно — закрытое API WebKit, macOS 27): своя причина спрятать «карман» под строкой заголовка. Бит 1 у WebKit —
+    его же «во весь экран», и выход из полноэкранного режима (окна или видео) снимает её — поэтому повторяем при перекраске и
+    раз в 30 с (вызов дешёвый и идемпотентный). -> True, если вызвали."""
+    if not hasattr(wv, "_addReasonToHideTopScrollPocket_"):
+        return False
+    try:
+        wv._addReasonToHideTopScrollPocket_(1)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _pocket_again(win):
+    def run():
+        try:
+            nw = getattr(win, "native", None)
+            if nw is not None and not hasattr(nw, "contentView"):
+                nw = getattr(nw, "window", None) or getattr(nw, "native", None)
+            for wv in _webviews(win, nw.contentView() if nw is not None else None):
+                _hide_pocket(wv)
+        except Exception:  # noqa: BLE001
+            pass
     _main(run)
 
 
@@ -458,7 +493,17 @@ def _no_pocket(wv):
         names = [n for n in dir(wv) if _re.search(r"pocket|edgeeffect", n, _re.I)]
     except Exception:  # noqa: BLE001
         names = []
+    # №1450 (12.12, macOS 27.2, «девятая попытка»): в журнале нашлись _addReasonToHideTopScrollPocket_ и
+    # _addReasonToPreferSolidColorHardPocket_ — WebKit сам прячет «карман» с причиной (во весь экран, прокрутка в начале);
+    # добавляем свою причину (первый бит — «во весь экран»), и сплошная тёмная полоса под светофором не рисуется
     for n in names:
+        if n == "_addReasonToHideTopScrollPocket_":
+            try:
+                getattr(wv, n)(1)
+                did.append(f"{n}(1)")
+            except Exception as e:  # noqa: BLE001
+                found.append(f"{n}: {e}")
+            continue
         if not n.endswith("_") or not n.startswith(("set", "_set")):
             found.append(n)
             continue
@@ -474,7 +519,7 @@ def _no_pocket(wv):
     if not _POCKET_LOG:                                         # в журнал — один раз за запуск
         _POCKET_LOG.append(1)
         log("строка заголовка студии: карман WebView — " + (", ".join(did) if did else "прятать нечем")
-            + ("; ещё: " + ", ".join(found[:12]) if found else ""))
+            + ("; ещё: " + ", ".join(found[:40]) if found else ""))
 
 
 def _no_insets(win, root, bg=None):
@@ -586,7 +631,8 @@ class MacWindows:
         return False
 
     def move_to(self, mode, x, y):
-        if mode == "card" and getattr(self, "_pad_on", False):
+        # лист прицеплен к виджету (дочернее окно) — AppKit двигает его сам; иначе — второй сдвиг на тот же шаг (ревью 1.1.80)
+        if mode == "card" and getattr(self, "_pad_on", False) and getattr(self, "_pad_full", False):
             self._pad_follow_at(x, y)
         win = self.wins.get(mode)
         if win is not None:
@@ -650,6 +696,8 @@ class MacWindows:
         if mode == self.mode:
             return self.save_pos(mode)
         src = self.mode
+        if src == "card" and getattr(self, "_pad_on", False):
+            self.pad_hide()                            # виджет свернулся — лист не висит у спрятанной карточки (ревью 1.1.80)
         x, y = self.get_pos(src)
         dx, dy = self._offset(src)
         p = self._place(mode, x - dx, y - dy)
@@ -719,6 +767,16 @@ class MacWindows:
         except Exception as e:  # noqa: BLE001
             log(f"буфер обмена: {e}")
             return False
+
+    def clip_read(self):
+        """Текст из буфера для своего «Вставить» (меню правой кнопки Пульта и полей, 12.12: «на Mac скопировал текст —
+        вставить не смог»): WKWebView странице буфер без жеста не отдаёт. -> строка ("" — текста нет) или None."""
+        try:
+            import AppKit
+            return AppKit.NSPasteboard.generalPasteboard().stringForType_(AppKit.NSPasteboardTypeString) or ""
+        except Exception as e:  # noqa: BLE001
+            log(f"буфер обмена: {e}")
+            return None
 
     def clip_secret(self, text, sec=30):
         """Пароль из сейфа: в буфер с пометкой «скрытое» (менеджеры буфера её уважают) и через sec секунд стереть, если
@@ -886,6 +944,34 @@ class MacWindows:
                 self._pad_js(self._pad_cfg_js(g))
         except Exception as e:  # noqa: BLE001
             log(f"размер блокнота: {e}")
+        if getattr(self, "_pad_on", False) and not getattr(self, "_pad_full", False):
+            self._pad_child(True)
+
+    def _pad_child(self, on):
+        """Пульт — дочернее окно виджета (владелец 12.12, Mac: «тяну за виджет — он открепляется от редактора, и редактор
+        налегает на виджет»). Виджет на Mac таскает сама система — программа о перемещении не узнаёт, и лист оставался на
+        месте. Дочернее окно AppKit ездит вместе с родителем само и плавно; NSWindowBelow — лист под виджетом, а не поверх.
+        Скрыть, на весь экран — отцепить."""
+        pad, card = getattr(self, "_pad", None), self.wins.get("card")
+
+        def run():
+            try:
+                pn, cn = getattr(pad, "native", None), getattr(card, "native", None)
+                if pn is None or cn is None:
+                    return
+                par = pn.parentWindow()
+                if on:
+                    if par is not cn:
+                        if par is not None:
+                            par.removeChildWindow_(pn)
+                        pn.setLevel_(cn.level())
+                        pn.setCollectionBehavior_(cn.collectionBehavior())   # на всех рабочих столах — как виджет
+                        cn.addChildWindow_ordered_(pn, -1)          # NSWindowBelow
+                elif par is not None:
+                    par.removeChildWindow_(pn)
+            except Exception as e:  # noqa: BLE001
+                log(f"Пульт у виджета: {e}")
+        _main(run)
 
     def pad_open(self, mode="notes"):
         win = getattr(self, "_pad", None)
@@ -906,6 +992,7 @@ class MacWindows:
 
     def _pad_hide_now(self):
         win = getattr(self, "_pad", None)
+        self._pad_child(False)
         if win is not None:
             try:
                 win.hide()
@@ -917,6 +1004,7 @@ class MacWindows:
         if getattr(self, "_pad_full", False):
             self.pad_full(False)
         self._pad_on = False
+        self._pad_child(False)
         win = getattr(self, "_pad", None)
         if win is not None:
             try:
@@ -934,6 +1022,7 @@ class MacWindows:
         win = getattr(self, "_pad", None)
         try:
             if on and win is not None:
+                self._pad_child(False)                    # на весь экран — сам по себе, не за виджетом
                 x, y, w, h = work_area(*self.get_pos("card"))
                 win.resize(w, h)
                 win.move(x, y)

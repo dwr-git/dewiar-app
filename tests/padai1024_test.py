@@ -137,7 +137,7 @@ with sync_playwright() as p:
     bx = pg.evaluate("(() => { const r = getSelection().getRangeAt(0).getClientRects()[0]; return [r.left + 20, r.top + 5]; })()")
     pg.mouse.click(bx[0], bx[1], button="right"); pg.wait_for_timeout(150)
     items = pg.evaluate("[...document.querySelectorAll('#aim [data-act]')].map(b => b.dataset.act)")
-    ok(pg.is_visible("#aim") and items[:3] == ["rephrase", "simplify", "shorter"] and "tr" in items and "fix" in items and "ask" in items,
+    ok(pg.is_visible("#aim") and items[:6] == ["cut", "copy", "paste", "rephrase", "simplify", "shorter"] and "tr" in items and "fix" in items and "ask" in items,
        f"правая кнопка на выделенном — меню действий над ним: {items}")
     if os.environ.get("DEWIAR_SHOTS"):
         pg.screenshot(path=os.environ["DEWIAR_SHOTS"] + "/padai-menu.png")

@@ -1177,11 +1177,17 @@ class Api:
     def clip_read(self):
         """«Вставить» в своём меню правой кнопки (№1363, 07.12: «после каждого перезапуска при вставке через правую кнопку —
         запрос разрешения на доступ к буферу обмена; Ctrl+V — без запроса»): WebView2 спрашивает про navigator.clipboard
-        каждый запуск, а программе разрешение не нужно. Windows — сам буфер; иначе None (страница прочитает сама)."""
-        if not WIN:
-            return None
+        каждый запуск, а программе разрешение не нужно. Windows — сам буфер; Linux — буфер GTK (12.12: «Вставить» в меню
+        Пульта — WebKitGTK странице буфер не отдаёт); Mac — macui; не вышло — None (страница прочитает сама)."""
         try:
-            return _win_clip_get()
+            if WIN:
+                return _win_clip_get()
+
+            def get():
+                from gi.repository import Gdk, Gtk
+                return Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text() or ""
+            t = self._gtk(get, timeout=3)
+            return t if isinstance(t, str) else None
         except Exception as e:  # noqa: BLE001
             print(f"буфер обмена: {e}", file=sys.stderr)
             return None
@@ -3735,6 +3741,8 @@ class Api:
             time.monotonic() - getattr(self, "_pad_born", 0) > self.PAD_WAIT
 
     def _pad_reset(self, why=""):
+        if MAC and hasattr(self, "_pad_child"):
+            self._pad_child(False)                     # отцепить от виджета до закрытия окна
         win, self._pad, self._pad_on = getattr(self, "_pad", None), None, False
         print(f"Окно блокнота: страница не поднялась ({why}) — убираю окно", file=sys.stderr)
         _ui_log(f"блокнот: страница не поднялась ({why})")
@@ -3886,6 +3894,8 @@ class Api:
                         return True
                     if not self._gtk(run, timeout=5):
                         win.show()
+                if MAC and hasattr(self, "_pad_child"):
+                    self._pad_child(True)                    # Mac: лист — дочернее окно виджета, ездит с ним (12.12)
                 self._js("window.padMark && padMark(true, '" + mode + "')")
             except Exception as e:  # noqa: BLE001 — не скруглилось: покажем как есть
                 print(f"Окно блокнота: {e}", file=sys.stderr)

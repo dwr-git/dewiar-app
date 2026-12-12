@@ -44,9 +44,12 @@ for raw, want in (({"skin": "brand"}, ("neusky", True)), ({"skin": "brand", "ski
     ok(ns["ui_skin"]() == want, f"ui_skin {raw} → {want}")
 
 sk = (ROOT / "ui/assets/skins.js").read_text(encoding="utf-8"); css = (ROOT / "ui/assets/skins.css").read_text(encoding="utf-8")
-GONE = ("neu", "neudusk", "neumint", "neudark", "platinum", "frost", "fog")      # «Ночной» вернули (№1399)
+GONE = ("neudusk", "neumint", "platinum", "fog")      # «Ночной» вернули (№1399), «Жемчужный», «Графитовый», «Матовое стекло» — №1450
 ok(not any(f'id: "{g}"' in sk or f".skin-{g} " in css or f".skin-{g}," in css for g in GONE) and all(f'{g}: "' in sk for g in GONE),
    "1.1.50 (владелец 07.12): неудачные темы убраны из списка и стилей, у выбравших — ближайшая из оставшихся")
+ok(all(f'id: "{i}", name: "{n}"' in sk and (f".skin-{i} {{" in css or f"body.skin-{i} >" in css) and f'{i}: "' not in sk
+       for i, n in (("neu", "Жемчужный"), ("neudark", "Графитовый"), ("frost", "Матовое стекло"))),
+   "№1450 (Mac, 12.12): «Жемчужный», «Графитовый» и «Матовое стекло» снова в списке тем, со своими стилями")
 ok('id: "neunavy", name: "Ночной"' in sk and ".skin-neunavy {" in css and 'neunavy: "' not in sk, "№1399: «Ночной» снова в списке тем, со своими стилями")
 hud = (ROOT / "ui/hud.html").read_text(encoding="utf-8")
 ok("html.tw body.light:not(.mini) #card { inset" not in hud and "body.light:not(.mini) #card { box-shadow: inset 0 0 0 1px rgba(20,32,60,.075)" in hud

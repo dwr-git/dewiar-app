@@ -1212,8 +1212,11 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
                         time.sleep(0.2)
                     yield from stream_events(dict(p, _busy=True), system, messages, cancel, tools, _retry)
                     return
-                # «много запросов» — подождать (денег нет — не ждать; свой лимит дня или месяца облака Dewiar — тоже: до завтра)
-                if r.status_code == 429 and n < len(RATE_WAIT) and not NO_MONEY_RX.search(err) and not re.search(r'"(?:user_limit|day_limit)"', err):
+                # «много запросов» — подождать (денег нет — не ждать; свой лимит дня или месяца облака Dewiar — тоже: до завтра;
+                # лимит пробного разговора — на час: №1451, 12.12 — «тупой» ждал ответа 245 с, четыре круга по 15+30+60 с,
+                # а каждый повтор ещё и съедал пробные ответы)
+                if r.status_code == 429 and n < len(RATE_WAIT) and not NO_MONEY_RX.search(err) \
+                        and not re.search(r'"(?:user_limit|day_limit|trial_limit|trial_busy)"', err):
                     try:
                         wait = min(90.0, float(r.headers.get("retry-after") or RATE_WAIT[n]))
                     except ValueError:

@@ -26,8 +26,11 @@ one() {   # выполнить проверку в своей папке -> вы
   # вывод — в файл, не в трубу: проверка, убитая по времени, оставляла живым ядро с её stdout — труба не закрывалась,
   # и весь прогон висел (03.11, kids1027). После — добиваем всё, что запущено с её TMPDIR
   # запись «какие файлы трогает проверка» (DEWIAR_TRACE_DIR, 15.11) — для выбора проверок по изменению: tools/test_impact.py
-  local tenv=() s; if [ -n "$DEWIAR_TRACE_DIR" ]; then for s in "$@"; do case "$s" in "$T"/*) tenv=(DEWIAR_TRACE_FILE="$DEWIAR_TRACE_DIR/${s##*/}.txt" DEWIAR_TRACE_ROOT="$ROOT" PYTHONPATH="$T/trace${PYTHONPATH:+:$PYTHONPATH}");; esac; done; fi
+  local tenv=() s k=""; if [ -n "$DEWIAR_TRACE_DIR" ]; then for s in "$@"; do case "$s" in "$T"/*) k=${s##*/}; tenv=(DEWIAR_TRACE_FILE="$DEWIAR_TRACE_DIR/${s##*/}.txt" DEWIAR_TRACE_ROOT="$ROOT" PYTHONPATH="$T/trace${PYTHONPATH:+:$PYTHONPATH}");; esac; done; fi
+  local t0=$SECONDS
   env "${tenv[@]}" DEWIAR_WORKSPACE_DIR=$ws TMPDIR=$ws/tmp timeout "${T_OUT:-300}" "$@" > "$ws/out.txt" 2>&1; local rc=$?
+  # сколько шла проверка (12.12, владелец: «в основном жду») — в карту: быстрый круг перед выпуском, тяжёлые — после
+  [ -n "$k" ] && printf '%s' $((SECONDS - t0)) > "$DEWIAR_TRACE_DIR/$k.sec"
   tr -d "\r" < "$ws/out.txt"; echo "RC=$rc"; reap "$ws"; rm -rf "$ws"; }
 reap() { local p; for p in /proc/[0-9]*; do grep -qzxF "TMPDIR=$1/tmp" "$p/environ" 2>/dev/null && kill -9 "${p#/proc/}" 2>/dev/null; done; return 0; }
 # Несколько проверок сразу (28.10, владелец: «жаль, что так долго»): DEWIAR_JOBS=3 tests/run_quick.sh — проверки идут
@@ -627,6 +630,10 @@ run "План «Стабильно», шаг 4 на телефоне: «Дела
 run "Вычитание (1.1.78): «Совет ИИ» — по прямой просьбе, «Платежи» — своей пачкой; «куда вопрос» — сначала разборы слоёв" $PY "$T/subtract1212_test.py"
 run "№1445: меняющееся состояние (память, погода, почта, дела…) в истории — со временем и «узнай заново», а не «не ищи заново»" $PY "$T/live_facts1445_test.py"
 run "№1449: граф памяти не вращается — физика после раскладки выключена, анимация — огоньки" $PY "$T/mem_graph1449_test.py"
+run "Пульт: пустая заготовка нового компьютера не затирает настоящую «Главное», порядок вкладок — общий (владелец 12.12)" $PY "$T/pad_first_sync1212_test.py"
+run "Mac: Пульт — дочернее окно виджета, ездит с ним (владелец 12.12)" $PY "$T/mac_pad_child1212_test.py"
+run "Пульт: картинка крупно и «Скачать», «Вставить» в правой кнопке, схема «Витраж» (владелец 12.12)" $PY "$T/pad_img_paste1212_test.py"
+run "№1451: лимит пробного разговора — сразу словами сайта, без ожидания 245 с и повторов" $PY "$T/trial_limit1451_test.py"
 run "№1423: в списке дел видно, что дело по расписанию, а что напоминание (1.1.73)" $PY "$T/remind_kind1423_test.py"
 run "№1332: «запиши мои расходы 11 руб 80 коп …» на телефоне — трата сразу, без модели (телефон 1.0.22)" $PY "$T/money_quick1332_test.py"
 run "№1294, №1296, №1297: траты живыми фразами — «запиши 8,19 за столовую», «8 руб 19 коп»; телефон честно, если не записал (1.1.38)" $PY "$T/money_phrases1203_test.py"
