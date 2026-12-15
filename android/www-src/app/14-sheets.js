@@ -822,6 +822,8 @@ function doneParse(text) {
   t = t.replace(/^([а-я]+),\s*(?=\S)/, (m0, w) => findPersona(w, true) ? "" : m0);
   if (!t || /\?$/.test(t) || t.length > 160) return null;
   if (/^(?:отметь|отмечай|поставь)/.test(t) && /(?:^|[^а-я])(?:не|ошибк|сним)|календар|карт[еуа]|заметк|будильник|напоминани/.test(t)) return null;
+  // №1493: «отметь все входящие письма прочитанными» — отметка почты и её состояния, не дело (как dayplan.MARK_NOT_DONE)
+  if (/^(?:ты\s+|пожалуйста\s+)*(?:отметь|отмечай|пометь|помечай|поставь)/.test(t) && /письм|почт|сообщени|входящ|переписк|чат(?:[аеу])?(?![а-яё])|прочитан|прочтен|непрочитан|важн|спам|избранн|прослушан|просмотрен/.test(t)) return null;
   let explicit = false, x = null;
   for (const rx of DONE_EXPLICIT) { const m = t.match(rx); if (m && m[1].trim()) { explicit = true; x = m[1]; break; } }
   if (x === null) {

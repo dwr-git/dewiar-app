@@ -58,13 +58,15 @@ with sync_playwright() as p:
       $('nav button[data-p="notes"]').click(); }""", [notes, KEEP, LONG, (w.safe("Заметки") / "Linux.md").read_text(encoding="utf-8")])
     pg.wait_for_timeout(700)
     r = pg.evaluate("""() => [document.querySelector('.nt-h').textContent, document.querySelector('.nt-body').innerText,
-      getComputedStyle(document.querySelector('#nt-list .nt-row'), '::before').backgroundColor]""")
+      getComputedStyle(document.querySelector('#nt-list .nt-row .nt-ico')).getPropertyValue('--nc').trim()]""")
     ok(r[0] == "Эйнштейн" and "source" not in r[1] and "id:" not in r[1] and not r[1].strip().startswith("Эйнштейн"),
        f"заметка из Keep: название один раз, шапки не видно: {r[1][:60]!r}")
-    ok(r[2] == "rgb(167, 123, 90)", f"цвет из Keep — полоской у заметки в списке: {r[2]}")
+    # 1.1.89 «Заметки»: цвет — значком вида в строке списка (полосок и плиток больше нет)
+    ok(r[2] != "", f"цвет из Keep — цветом значка у заметки в списке: {r[2]}")
     pg.click('#nt-list .nt-row[data-p="Заметки/Linux.md"]'); pg.wait_for_timeout(400)
-    ok(pg.evaluate("[...document.querySelectorAll('#nt-view .nt-top .nt-tag')].map(x => x.textContent)") == ["#linux", "#hardware"]
-       and pg.evaluate("[...document.querySelectorAll('#nt-list .nt-row[data-p=\"Заметки/Linux.md\"] .nt-tag')].length") == 2, "метки — чипами и в списке, и в заметке")
+    ok(pg.evaluate("[...document.querySelectorAll('#nt-view .nt-when .nt-tag')].map(x => x.textContent)") == ["#linux", "#hardware"]
+       and pg.evaluate("[...document.querySelectorAll('#nt-side .nt-stags .nt-tag')].map(x => x.textContent)") == ["#hardware", "#linux"],
+       "метки — чипами в заметке и разделами слева (строка списка — короткая, без чипов: 1.1.89)")
     pg.click('#nt-list .nt-row[data-p="Заметки/Google Keep/Эйнштейн.md"]'); pg.wait_for_timeout(400)
     pg.click("#nt-edit"); pg.wait_for_timeout(300)
     ok("source" not in pg.input_value("#nt-text"), "в правке шапки тоже нет — только текст")

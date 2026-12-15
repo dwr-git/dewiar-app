@@ -137,53 +137,63 @@ function ntPlain(t) {
 }
 const ntCs = () => { try { return ((S && S.ui) || {}).pad_colors || ""; } catch (e) { return ""; } };
 
-/* «Заметки как Keep, только умнее» (0.58; 28.10, пользователь: «теги слева, цвет, закреплять вверху, поиск — визуально
-   легко ориентироваться»; владелец: «полностью поддерживаю»). Над списком — фильтр: «Все», «Закреплённые», метки по
-   числу заметок, «Архив». Закреплённые — сверху; архив — только в «Архиве». Вид — списком (с заметкой справа) или
-   плитками (как Keep, цвет — фоном; заметка открывается поверх). Метки, цвет, «закрепить», «в архив» — в шапку заметки
-   (core/workspace.py note_meta), так что их видит и Obsidian. */
+/* «Заметки» 1.1.89 (владелец 15.12: «никогда в заметки не захожу… всё в кучу смешано, все однородные, скучные»): три
+   зоны, как в Obsidian. Слева — разделы: все заметки, закреплённые, папки, метки; отдельно — Блокнот Пульта (вкладки
+   блокнота — «Заметки/Блокнот») и «Разобрать» (что Лира записала, но не поняла: core/notekind.py inbox_of — трата, дело,
+   пустая заготовка; одно нажатие — записать тратой, поставить делом, оставить, удалить). Посередине — короткий список:
+   значок вида (список, ссылка, команды, фото), название, одна строка, время. Справа — лист заметки. Плиток больше нет
+   (ломали раскладку: окно поверх списка и кнопок). Метки, цвет, «закрепить», «в архив» — в шапке заметки (note_meta). */
 NT.f = ""; NT.sort = (() => { try { return ["az", "color"].includes(localStorage.getItem("nt_sort")) ? localStorage.getItem("nt_sort") : "new"; } catch (e) { return "new"; } })();
-NT.grid = (() => { try { return localStorage.getItem("nt_grid") === "1"; } catch (e) { return false; } })(); NT.allTags = false;
-function ntFilters(all) {
-  const box = $("#nt-filt"); if (!box) return;
-  const live = all.filter(n => !n.archived), cnt = {};
-  live.forEach(n => (n.tags || []).forEach(t => { cnt[t] = (cnt[t] || 0) + 1; }));
-  const tags = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x] || x.localeCompare(y, "ru"));
-  const pins = live.filter(n => n.pinned).length, arch = all.length - live.length, shown = NT.allTags ? tags : tags.slice(0, 14);
-  const chip = (f, label, n, cls = "") => `<button type="button" class="nt-fc ${cls}${NT.f === f ? " on" : ""}" data-f="${escH(f)}">${label}${n != null ? `<small>${n}</small>` : ""}</button>`;
-  box.innerHTML = chip("", "Все", live.length) + (pins ? chip("@pin", "Закреплённые", pins, "pin") : "")
-    + shown.map(t => chip("#" + t, "#" + escH(t), cnt[t], "tag")).join("")
-    + (tags.length > 14 ? `<button type="button" class="nt-fc more" data-more>${NT.allTags ? "свернуть" : "ещё " + (tags.length - 14)}</button>` : "")
-    + (arch ? chip("@arch", "Архив", arch, "arch") : "");
-  box.hidden = !all.length;
-  $$("#nt-filt [data-f]").forEach(b => b.onclick = () => { NT.f = NT.f === b.dataset.f ? "" : b.dataset.f; ntLoad(); });
-  const m = $("#nt-filt [data-more]"); if (m) m.onclick = () => { NT.allTags = !NT.allTags; ntFilters(all); };
+const NT_PAD = "Блокнот";
+const ntPad = (n) => n.folder === NT_PAD || String(n.folder || "").startsWith(NT_PAD + "/");
+const ntTop = (n) => String(n.folder || "").split("/")[0];
+const NT_KIND = {      // значок вида в списке (core/notekind.py kind_of): у каждого вида — свой цвет, как в макете
+  list: ['<path d="m4 7 2 2 3-3M4 14l2 2 3-3M12 8h8M12 15h8"/>', "Список"],
+  link: ['<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', "Ссылка"],
+  code: ['<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>', "Команды"],
+  photo: ['<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m21 15-5-4-9 8"/>', "С фото"],
+  text: ['<path d="M6 3.5h9l3 3V20.5H6z"/><path d="M9 11h6M9 15h6"/>', "Заметка"] };
+const ntIco = (n) => { const k = NT_KIND[n.kind] ? n.kind : "text";
+  return `<i class="nt-ico k-${k}" title="${NT_KIND[k][1]}"${ntColor(n.color) ? ` style="--nc:${ntColor(n.color)}"` : ""}><svg viewBox="0 0 24 24">${NT_KIND[k][0]}</svg></i>`; };
+function ntSide(all) {
+  const box = $("#nt-side"); if (!box) return;
+  const live = all.filter(n => !n.archived), mine = live.filter(n => !ntPad(n) && !ntAway(n)), cnt = {}, dirs = {};
+  mine.forEach(n => { (n.tags || []).forEach(t => { cnt[t] = (cnt[t] || 0) + 1; }); const d = ntTop(n); if (d) dirs[d] = (dirs[d] || 0) + 1; });
+  const tags = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x] || x.localeCompare(y, "ru")).slice(0, 12);
+  const pins = mine.filter(n => n.pinned).length, pad = live.filter(ntPad).length, inbox = live.filter(n => n.inbox && !ntPad(n)).length, arch = all.length - live.length;
+  const it = (f, label, n, cls = "") => `<button type="button" class="nt-sec${cls ? " " + cls : ""}${NT.f === f ? " on" : ""}" data-f="${escH(f)}"${NT.f === f ? ' aria-current="true"' : ""}><span>${label}</span>${n != null ? `<small>${n}</small>` : ""}</button>`;
+  const h = (t) => `<p class="nt-sh">${t}</p>`;
+  box.innerHTML = it("", "Все заметки", mine.length) + (pins ? it("@pin", "Закреплённые", pins) : "")
+    + (Object.keys(dirs).length ? h("Папки") + Object.keys(dirs).sort((x, y) => x.localeCompare(y, "ru")).map(d => it("/" + d, escH(d), dirs[d])).join("") : "")
+    + ((pad || inbox || arch) ? h("Отдельно") : "") + (pad ? it("@pad", "Блокнот Пульта", pad) : "")
+    + (inbox ? it("@inbox", "Разобрать", null, "inbox").replace("</button>", `<b class="nt-badge">${inbox}</b></button>`) : "")
+    + (arch ? it("@arch", "Архив", arch) : "")
+    + (tags.length ? h("Метки") + `<div class="nt-stags">${tags.map(t => `<button type="button" class="nt-chip nt-tag${NT.f === "#" + t ? " on" : ""}" data-f="#${escH(t)}">#${escH(t)}</button>`).join("")}</div>` : "")
+    + `<button type="button" class="nt-keep" id="nt-keep" title="Перенести заметки из Google Keep — архив Google Takeout">Перенести из Google Keep</button>`;
+  $$("#nt-side [data-f]").forEach(b => b.onclick = () => { NT.f = b.dataset.f === NT.f && b.dataset.f.startsWith("#") ? "" : b.dataset.f; NT.cur = ""; NT.doc = null; ntLoad(); });
+  $("#nt-keep").onclick = ntKeep;
 }
 async function ntLoad() {
   const q = $("#nt-q").value.trim(); let all = [];
   try { all = await core.call("notes_list", { q }); } catch (e) { $("#nt-list").innerHTML = `<p class="hint">${escH(e.message)}</p>`; return; }
   if (!Array.isArray(all)) all = [];
-  NT.all = all; ntFilters(all);
-  const f = NT.f, l = all.filter(n => f === "@arch" ? n.archived : !n.archived && (!f || (f === "@pin" ? n.pinned : (n.tags || []).includes(f.slice(1)))));
+  if (!q) NT.all = all;
+  ntSide(NT.all || all);
+  const f = NT.f;
+  const l = all.filter(n => f === "@arch" ? n.archived : !n.archived && (f === "@pad" ? ntPad(n) : f === "@inbox" ? n.inbox && !ntPad(n)
+    : f === "@pin" ? n.pinned && !ntPad(n) && !ntAway(n) : f.startsWith("/") ? ntTop(n) === f.slice(1) && !ntAway(n)
+    : f.startsWith("#") ? (n.tags || []).includes(f.slice(1)) : q ? true : !ntPad(n) && !ntAway(n)));   // поиск — по всем, кроме архива
   NT.list = l;
-  const nw = (k) => `${k} ${typeof plural === "function" ? plural(k, "заметка", "заметки", "заметок") : "заметок"}`;
-  $("#nt-count").textContent = q || f ? `Найдено: ${l.length}` : l.length ? nw(l.length) : "";
-  $(".nt-cols").classList.toggle("grid", NT.grid);
   $$("#nt-sort [data-s]").forEach(b => { const on = b.dataset.s === NT.sort; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-  $$("#nt-vw [data-v]").forEach(b => { const on = (b.dataset.v === "grid") === NT.grid; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-  const tg = (n, k) => (n.tags || []).slice(0, k).map(t => `<i class="nt-chip nt-tag">#${escH(t)}</i>`).join("");
+  const cols = $(".nt-cols"); cols.classList.toggle("inbox", f === "@inbox" && !q);
+  if (f === "@inbox" && !q) { ntInbox(l); return; }
   const lk = (n) => n.locked ? '<i class="nt-lock" title="Заперта: не изменить и не удалить, пока не откроете замок"></i>' : "";
-  const col = (n) => ntColor(n.color) ? ` style="--nc:${ntColor(n.color)}"` : "";
-  // 28.10, владелец: «важнейший раздел… дизайн лучше»: список по дням («Сегодня», «Вчера», «На этой неделе», «Раньше»)
-  const row = (n) => `<button class="nt-row ${n.path === NT.cur ? "cur" : ""}" data-p="${escH(n.path)}"${col(n)}>
-      <span class="nt-rt"><b>${n.pinned ? '<i class="nt-pin" title="Закреплено"></i>' : ""}${ntMark(n.title, q)}${lk(n)}</b><small>${ntDate(n.mtime)}${n.folder ? `<i class="nt-chip">${escH(n.folder)}</i>` : ""}${tg(n, 3)}${n.att ? `<i class="nt-chip">📎 ${n.att}</i>` : ""}</small>
-      <em>${ntMark(ntPlain(n.snippet), q) || "без текста"}</em></span>${n.img ? `<i class="nt-th" data-img="${escH(n.img)}"></i>` : ""}</button>`;
-  const tile = (n) => `<button class="nt-tile ${n.path === NT.cur ? "cur" : ""}" data-p="${escH(n.path)}"${col(n)}>
-      ${n.img ? `<i class="nt-ti" data-img="${escH(n.img)}"></i>` : ""}<b>${n.pinned ? '<i class="nt-pin" title="Закреплено"></i>' : ""}${ntMark(n.title, q)}${lk(n)}</b>
-      <em>${ntMark(ntPlain(n.snippet), q) || "без текста"}</em>${(n.tags || []).length ? `<small>${tg(n, 4)}</small>` : ""}</button>`;
+  const row = (n) => `<button type="button" class="nt-row ${n.path === NT.cur ? "cur" : ""}" data-p="${escH(n.path)}">${ntIco(n)}
+      <span class="nt-rt"><span class="nt-r1"><b>${n.pinned ? '<i class="nt-pin" title="Закреплено"></i>' : ""}${ntMark(n.title, q)}${lk(n)}</b><small>${ntWhen(n.mtime)}</small></span>
+      <em>${ntMark(ntPlain(n.snippet), q) || (n.att ? "вложения: " + n.att : "без текста")}</em></span></button>`;
   const day0 = new Date(); day0.setHours(0, 0, 0, 0); const t0 = day0.getTime() / 1000;
   /* Порядок (29.10, владелец: «сортировка заметок или раскидывание по разделам»): «Новые» — по дням, «А–Я» — по названию,
-     «По цвету» — цвет становится разделом. Закреплённые — всегда сверху; разделы по смыслу — метки в фильтре над списком. */
+     «По цвету» — цвет становится разделом. Закреплённые — всегда сверху. */
   const ci = (n) => { const i = NT_CORDER.indexOf(ntCkey(n.color)); return i < 0 ? 99 : i; };
   if (NT.sort === "az") l.sort((a, b) => (b.pinned - a.pinned) || a.title.localeCompare(b.title, "ru", { numeric: true, sensitivity: "base" }));
   else if (NT.sort === "color") l.sort((a, b) => (b.pinned - a.pinned) || ci(a) - ci(b) || (b.mtime || 0) - (a.mtime || 0));
@@ -192,36 +202,108 @@ async function ntLoad() {
   const bucket = NT.sort === "az" ? (n) => pinH(n) || (l.some(x => x.pinned) && f !== "@pin" ? "Остальные" : "")
     : NT.sort === "color" ? (n) => pinH(n) || (ntCkey(n.color) ? NT_CNAME2[ntCkey(n.color)] : "Без цвета")
     : (n) => pinH(n) || (m => m >= t0 ? "Сегодня" : m >= t0 - 86400 ? "Вчера" : m >= t0 - 6 * 86400 ? "На этой неделе" : "Раньше")(n.mtime || 0);
-  const gh = (b, n) => `<div class="nt-gh"${NT.sort === "color" && !n.pinned && ntColor(n.color) ? ` style="--gc:${ntColor(n.color)}" data-c="1"` : ""}>${b}</div>`;
   let html = "", last = "";
-  l.forEach(n => { const b = q ? "" : bucket(n); if (b && b !== last) { html += gh(b, n); last = b; } html += NT.grid ? tile(n) : row(n); });
-  if (NT.grid) {                                   // плитки — колонками по группам: «Закреплённые» отдельно от остальных
-    html = html.split(/(?=<div class="nt-gh")/).map(g => g.replace(/^(<div class="nt-gh"[^>]*>[^<]*<\/div>)?([\s\S]*)$/, (m0, h, rest) => (h || "") + `<div class="nt-masonry">${rest}</div>`)).join("");
-  }
-  $("#nt-list").innerHTML = l.length ? html
-    : `<div class="nt-none">${q || f ? "Ничего не нашлось — попробуйте другое слово или «Все»." : "Заметок пока нет. Скажите помощнице: «запиши в заметки…» — или нажмите «Новая заметка». Есть заметки в Google Keep — «Перенести из Keep»."}</div>`;
-  $$("#nt-list .nt-row, #nt-list .nt-tile").forEach(b => b.onclick = () => ntOpen(b.dataset.p));
-  $$("#nt-list .nt-th, #nt-list .nt-ti").forEach(ntThumb);
-  if (NT.grid) { ntMasonry(); return; }
+  l.forEach(n => { const b = q ? "" : bucket(n); if (b && b !== last) { html += `<div class="nt-gh">${b}</div>`; last = b; } html += row(n); });
+  $("#nt-list").innerHTML = l.length ? (q ? `<div class="nt-gh">Найдено: ${l.length}</div>` : "") + html
+    : `<div class="nt-none">${q || f ? "Ничего не нашлось — попробуйте другое слово или «Все заметки»." : "Заметок пока нет. Скажите помощнице: «запиши в заметки…» — или нажмите «Новая заметка»."}</div>`;
+  $$("#nt-list .nt-row").forEach(b => b.onclick = () => ntOpen(b.dataset.p));
   if (!NT.cur && l.length) ntOpen(l[0].path);
   else if (!l.length && !NT.cur) $("#nt-view").innerHTML = "";
 }
-/* Плитки по колонкам: столько колонок, сколько влезает по 250 px; каждая плитка — в самую короткую колонку (по
-   настоящей высоте), порядок чтения — слева направо, сверху вниз, как в Keep. Ширина окна изменилась — заново. */
-function ntMasonry(force) {
-  $$("#nt-list .nt-masonry").forEach(box => {
-    const tiles = [...box.querySelectorAll(".nt-tile")].sort((a, b) => (+a.dataset.i || 0) - (+b.dataset.i || 0));
-    tiles.forEach((t, i) => { if (t.dataset.i == null) t.dataset.i = i; });
-    const w = box.clientWidth || Math.max(280, innerWidth - 640);          // раздел ещё скрыт — по ширине окна
-    const n = Math.max(1, Math.floor((w + 14) / (250 + 14)));             // столько же колонок и в маленькой группе — плитки одной ширины
-    if (!force && box.dataset.n === String(n) && box.querySelector(".nt-mcol")) return;
-    box.dataset.n = n; box.innerHTML = "";
-    const cols = Array.from({ length: n }, () => box.appendChild(Object.assign(document.createElement("div"), { className: "nt-mcol" })));
-    tiles.forEach(t => cols.reduce((a, c) => (c.offsetHeight < a.offsetHeight ? c : a)).appendChild(t));
+/* время в списке — коротко: «19:29» сегодня, «вчера», день недели на этой неделе, дальше — дата */
+function ntWhen(s) {
+  const d = new Date((s || 0) * 1000), now = new Date(), day0 = new Date(now), lc = document.documentElement.lang || "ru"; day0.setHours(0, 0, 0, 0);
+  if (d >= day0) return d.toLocaleTimeString(lc, { hour: "2-digit", minute: "2-digit" });
+  const days = Math.ceil((day0 - d) / 86400000);
+  if (days <= 1) return "вчера";
+  if (days < 7) return d.toLocaleDateString(lc, { weekday: "short" });
+  return d.toLocaleDateString(lc, { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+}
+/* Ревью 1.1.89: из общего списка уходит только то, что записала Лира (n.lira — core/workspace.py lira_notes) и не поняла;
+   свои заметки человека остаются на месте, а в «Разобрать» — лишь подсказкой */
+function ntAway(n) { return !!(n.inbox && n.lira); }
+/* «Разобрать»: карточка на запись — что Лира в ней узнала и одно нажатие, что с ней сделать (note_inbox) */
+const NT_INBOX_ACTS = { money: [["money", "Записать тратой"], ["delete", "Удалить"], ["keep", "Оставить заметкой"]],
+  money_ask: [["delete", "Удалить"], ["keep", "Оставить заметкой"]], dela: [["dela", "Поставить делом"], ["keep", "Оставить заметкой"], ["delete", "Удалить"]],
+  empty: [["delete", "Удалить"], ["keep", "Оставить"]] };
+function ntInbox(l) {
+  NT.cur = ""; NT.doc = null; $("#nt-view").innerHTML = "";
+  const card = (n) => `<div class="nt-ib" data-p="${escH(n.path)}"><div class="nt-ibt"><b>«${escH(n.inbox.text || n.title)}»</b>
+      <small>${escH(n.inbox.say)} · ${escH(ntWhen(n.mtime))}${n.folder ? " · " + escH(n.folder) : ""}</small></div>
+      <span class="nt-iba">${(NT_INBOX_ACTS[n.inbox.what] || NT_INBOX_ACTS.empty).map(([a, t], i) => `<button type="button" class="btn${i ? "" : " primary"}" data-a="${a}">${t}</button>`).join("")}</span></div>`;
+  $("#nt-list").innerHTML = `<p class="nt-iblead">Похоже на траты и дела — решите одним нажатием. Что записала Лира, лежит только здесь; ваши заметки остаются и в общем списке.</p>`
+    + (l.length ? l.map(card).join("") : `<div class="nt-none">Разбирать нечего — всё на своих местах.</div>`);
+  $$("#nt-list .nt-ib [data-a]").forEach(b => b.onclick = async () => {
+    const c = b.closest(".nt-ib"), p = c.dataset.p; c.querySelectorAll("button").forEach(x => { x.disabled = true; });   // вся карточка — одно действие
+    try { const r = await core.call("note_inbox", { path: p, act: b.dataset.a }); toast(r.say, 2600); }
+    catch (e) { toast(e.message, 4000); }
+    ntLoad();
   });
 }
-let ntRz = 0;
-window.addEventListener("resize", () => { clearTimeout(ntRz); ntRz = setTimeout(() => { if (NT.grid && $("#nt-list")) ntMasonry(); }, 120); });
+/* Ctrl+K — открыть любую заметку по паре букв (как в Obsidian): названия — сразу, по тексту — поиском ядра */
+const NTK = { hits: [], sel: 0, t: 0, seq: 0 };
+function ntKOpen() {
+  const d = $("#nt-k"); if (!d || d.open) return;
+  $("#nt-kq").value = ""; NTK.hits = []; NTK.sel = 0; ntKShow(); d.showModal(); setTimeout(() => $("#nt-kq").focus(), 20);
+}
+function ntKRank(q) {
+  const w = q.toLowerCase().replace(/ё/g, "\u0435").split(/\s+/).filter(Boolean), nm = (t) => String(t || "").toLowerCase().replace(/ё/g, "\u0435");
+  return (NT.all || []).filter(n => !n.archived).map(n => { const t = nm(n.title), s = nm(n.snippet);
+    const sc = w.every(x => t.includes(x)) ? (t.startsWith(w[0]) ? 3 : 2) : w.every(x => (t + " " + s).includes(x)) ? 1 : 0; return [sc, n]; })
+    .filter(x => x[0]).sort((a, b) => b[0] - a[0] || (b[1].mtime || 0) - (a[1].mtime || 0)).slice(0, 8).map(x => x[1]);
+}
+function ntKShow() {
+  const q = $("#nt-kq").value.trim(), box = $("#nt-kres");
+  const where = (n) => ntPad(n) ? "Блокнот Пульта" : ntAway(n) ? "Разобрать" : n.folder || "";
+  box.innerHTML = NTK.hits.map((n, i) => `<button type="button" role="option" class="nt-kh${i === NTK.sel ? " on" : ""}" data-i="${i}" aria-selected="${i === NTK.sel}">${ntIco(n)}<span><b>${ntMark(n.title, q)}</b>${where(n) ? `<small>${escH(where(n))}</small>` : ""}</span></button>`).join("")
+    + (q ? `<button type="button" class="nt-kh nt-knew${NTK.sel === NTK.hits.length ? " on" : ""}" data-i="${NTK.hits.length}"><i class="nt-ico"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i><span><b>Создать заметку «${escH(q)}»</b></span></button>`
+      : NTK.hits.length ? "" : `<p class="nt-khint">Начните набирать название или слово из заметки</p>`);
+  $$("#nt-kres .nt-kh").forEach(b => b.onclick = () => ntKGo(+b.dataset.i));
+}
+async function ntKGo(i) {
+  const n = NTK.hits[i], q = $("#nt-kq").value.trim(); $("#nt-k").close();
+  if (!n) { if (q) ntNew(q); return; }
+  NT.f = ntPad(n) ? "@pad" : ntAway(n) ? "@inbox" : ""; $("#nt-q").value = "";
+  if (NT.f === "@inbox") { ntLoad(); return; }
+  await ntOpen(n.path); ntLoad();
+}
+$("#nt-kq").addEventListener("input", () => {
+  const q = $("#nt-kq").value.trim(), seq = ++NTK.seq;   // ревью: и пустой ввод сбрасывает запоздавший ответ
+  NTK.sel = 0; NTK.hits = q ? ntKRank(q) : []; ntKShow();
+  clearTimeout(NTK.t); if (NTK.done) NTK.done(); NTK.wait = null; if (!q) return;
+  NTK.wait = new Promise(res => { NTK.done = res; });
+  NTK.t = setTimeout(async () => {                // по тексту заметок — ядро ищет во всём тексте, не только в строке-превью
+    let more = []; try { more = await core.call("notes_list", { q }); } catch (e) { more = []; }
+    if (seq === NTK.seq) {
+      const have = new Set(NTK.hits.map(n => n.path));
+      NTK.hits = NTK.hits.concat((more || []).filter(n => !n.archived && !have.has(n.path))).slice(0, 8); ntKShow();
+      NTK.wait = null;
+    }
+    if (NTK.done) NTK.done();
+  }, 160);
+});
+$("#nt-kq").addEventListener("keydown", (e) => {
+  const n = NTK.hits.length + ($("#nt-kq").value.trim() ? 1 : 0);
+  if (e.key === "ArrowDown") { e.preventDefault(); if (n) { NTK.sel = (NTK.sel + 1) % n; ntKShow(); } }
+  else if (e.key === "ArrowUp") { e.preventDefault(); if (n) { NTK.sel = (NTK.sel - 1 + n) % n; ntKShow(); } }
+  else if (e.key === "Enter") {                   // ревью: Enter раньше поиска по тексту — дождаться его, а не создать двойника
+    e.preventDefault();
+    if (NTK.wait && !NTK.hits.length) { const w = NTK.wait; w.then(() => { if ($("#nt-k").open) ntKGo(NTK.hits.length ? 0 : NTK.sel); }); return; }
+    ntKGo(NTK.sel);
+  }
+});
+$("#nt-k").addEventListener("click", (e) => { if (e.target === $("#nt-k")) $("#nt-k").close(); });   // щелчок мимо окна — закрыть
+document.addEventListener("keydown", (e) => {
+  const on = $("#p-notes") && $("#p-notes").classList.contains("cur");
+  if (!on || $("#nt-k").open || document.querySelector("dialog[open]")) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && ((e.key || "").toLowerCase() === "k" || e.code === "KeyK")) { e.preventDefault(); e.stopImmediatePropagation(); ntKOpen(); return; }
+  /* стрелки — по списку, когда фокус в списке (как в Obsidian); щёлкнули по листу — стрелки листают заметку (ревью 1.1.89) */
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !NT.edit && e.target.closest && e.target.closest("#nt-list")) {
+    const rows = $$("#nt-list .nt-row"); if (!rows.length) return;
+    const i = rows.findIndex(r => r.dataset.p === NT.cur), j = Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
+    if (j !== i) { e.preventDefault(); ntOpen(rows[j].dataset.p); rows[j].scrollIntoView({ block: "nearest" }); rows[j].focus(); }
+  }
+}, true);
 /* Под названием — «закрепить», цвет, метки и «в архив» (как в Keep); всё — в шапку заметки (note_meta) */
 const NT_CNAMES = { RED: "Красный", ORANGE: "Оранжевый", YELLOW: "Жёлтый", GREEN: "Зелёный", TEAL: "Бирюзовый", BLUE: "Синий", DARK_BLUE: "Тёмно-синий",
   PURPLE: "Фиолетовый", PINK: "Розовый", BROWN: "Коричневый", GRAY: "Серый" };
@@ -280,7 +362,9 @@ function ntMetaBind(d) {
   ti.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } else if (e.key === "Escape") { e.preventDefault(); tOff(); tb.focus(); } };
   ti.onchange = () => { if ([...$("#nt-tlist").options].some(o => o.value === ti.value)) add(); };
 }
-document.addEventListener("click", (e) => { const p = $("#nt-pal"); if (p && !p.hidden && !e.target.closest(".nt-colw")) p.hidden = true; });
+document.addEventListener("click", (e) => { const p = $("#nt-pal"); if (p && !p.hidden && !e.target.closest(".nt-colw")) p.hidden = true;
+  const m = $("#nt-menu"); if (m && !m.hidden && !e.target.closest(".nt-morew")) { m.hidden = true; const b = $("#nt-more"); if (b) b.setAttribute("aria-expanded", "false"); } });
+document.addEventListener("keydown", (e) => { const m = $("#nt-menu"); if (e.key === "Escape" && m && !m.hidden) { m.hidden = true; const b = $("#nt-more"); if (b) { b.setAttribute("aria-expanded", "false"); b.focus(); } } });
 
 /* Ссылка отдельной строкой — карточкой: картинка, название, сайт (ядро: link_meta, с кэшем). YouTube — с обложкой. */
 function ntCards() {
@@ -299,29 +383,12 @@ function ntCards() {
     }).catch(() => { });
   });
 }
-function ntCloseTile() { $(".nt-cols").classList.remove("open"); NT.cur = ""; NT.doc = null; $("#nt-view").innerHTML = ""; $$("#nt-list .cur").forEach(x => x.classList.remove("cur")); }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && NT.grid && $(".nt-cols.open") && !NT.edit && !document.querySelector("dialog[open]")) ntCloseTile(); });
+function ntCloseTile() { NT.cur = ""; NT.doc = null; $("#nt-view").innerHTML = ""; $$("#nt-list .cur").forEach(x => x.classList.remove("cur")); }
 
 async function ntImg(path) {
   if (!NT.imgs[path]) NT.imgs[path] = core.call("note_file", { path }).then(r => r.url).catch(() => "");
   return NT.imgs[path];
 }
-/* Картинка заметки (29.10, владелец: «если прикреплена картинка — красиво в плитке или списком»): в плитке — во всю
-   ширину в своих пропорциях (от 4:5 до 2:1, как в Keep), в списке — крупной миниатюрой. Картинки подгрузились —
-   колонки плиток раскладываются заново по настоящей высоте. */
-let ntReflow = 0;
-async function ntThumb(el) {
-  const tile = el.classList.contains("nt-ti"), done = (cls) => { el.classList.add(cls);
-    if (tile) { clearTimeout(ntReflow); ntReflow = setTimeout(() => { if (NT.grid) ntMasonry(true); }, 60); } };
-  const u = await ntImg(el.dataset.img); if (!u) { done("none"); return; }
-  el.style.backgroundImage = `url("${u}")`;
-  if (!tile) return;
-  const im = new Image();
-  im.onload = () => { if (im.naturalWidth) el.style.aspectRatio = String(Math.min(2, Math.max(0.8, im.naturalWidth / im.naturalHeight))); done("on"); };
-  im.onerror = () => done("none");
-  im.src = u;
-}
-
 async function ntOpen(path, edit) {
   await ntFlush();
   let d; try { d = await core.call("ws_read", { path }); }
@@ -329,8 +396,7 @@ async function ntOpen(path, edit) {
     if (/файла нет|не найден/i.test(e.message || "")) { if (NT.cur === path) NT.cur = ""; toast("Этой заметки уже нет — список обновлён", 3000); ntLoad().catch(() => { }); return; }
     toast(e.message); return; }
   NT.cur = path; NT.edit = !!edit; NT.doc = Object.assign(ntParse(path, d.text), { mtime: d.mtime });
-  $$("#nt-list .nt-row, #nt-list .nt-tile").forEach(b => b.classList.toggle("cur", b.dataset.p === path));
-  $(".nt-cols").classList.toggle("open", NT.grid);                       // плитками — заметка открывается поверх
+  $$("#nt-list .nt-row").forEach(b => b.classList.toggle("cur", b.dataset.p === path));
   ntShow();
 }
 function ntShow() {
@@ -340,14 +406,18 @@ function ntShow() {
     ${files.length ? `<div class="nt-files">${files.map(a => `<span class="nt-f" data-i="${d.att.indexOf(a)}"><svg viewBox="0 0 24 24"><path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5"/></svg>${escH(a.name)}${edit ? `<button class="nt-x" title="Убрать">×</button>` : ""}</span>`).join("")}</div>` : ""}`;
   if (!NT.edit) {
     const lkd = !!(d.meta || {}).locked;
-    v.innerHTML = `<div class="nt-top"><div><div class="nt-htl"><h2 class="nt-h">${escH(d.title)}</h2><button type="button" class="nt-lockh${lkd ? " on" : ""}" id="nt-lockh" aria-pressed="${lkd}" aria-label="${lkd ? "Открыть замок" : "Запереть заметку"}" title="${lkd ? "Заперта — нажмите, чтобы открыть замок" : "Запереть: не изменить и не удалить случайно"}">${lkd ? "🔒" : "🔓"}</button></div><small>${ntDate(d.mtime)}${ntDir(path) !== "Заметки" ? `<i class="nt-chip">${escH(ntDir(path).replace(/^Заметки\//, ""))}</i>` : ""}${ntChips((d.meta || {}).tags, (d.meta || {}).source && (d.meta || {}).source !== ntDir(path).replace(/^Заметки\//, "") ? d.meta.source : "")}</small></div>
-        <span class="nt-act"><button class="btn primary${lkd ? " nt-locked" : ""}" id="nt-edit"${lkd ? ' title="Заметка заперта — сначала откройте замок"' : ""}>${lkd ? '<i class="nt-lock"></i>' : ""}Изменить</button><button class="btn" id="nt-open" title="Открыть файл заметки в своей программе">В программе</button><button class="btn danger${(d.meta || {}).locked ? " nt-locked" : ""}" id="nt-del"${(d.meta || {}).locked ? ' title="Заметка заперта — сначала откройте замок"' : ""}>${(d.meta || {}).locked ? '<i class="nt-lock"></i>' : ""}Удалить</button>${NT.grid ? '<button class="nt-close" type="button" id="nt-close" aria-label="Закрыть">×</button>' : ""}</span></div>
-      ${ntMetaHtml(d)}
+    v.innerHTML = `<div class="nt-top nt-read"><small class="nt-when">${ntDate(d.mtime)}${ntDir(path) !== "Заметки" ? `<i class="nt-chip">${escH(ntDir(path).replace(/^Заметки\//, ""))}</i>` : ""}${ntChips((d.meta || {}).tags, (d.meta || {}).source && (d.meta || {}).source !== ntDir(path).replace(/^Заметки\//, "") ? d.meta.source : "")}</small>
+        <div class="nt-htl"><h2 class="nt-h">${escH(d.title)}</h2><button type="button" class="nt-lockh${lkd ? " on" : ""}" id="nt-lockh" aria-pressed="${lkd}" aria-label="${lkd ? "Открыть замок" : "Запереть заметку"}" title="${lkd ? "Заперта — нажмите, чтобы открыть замок" : "Запереть: не изменить и не удалить случайно"}">${lkd ? "🔒" : "🔓"}</button></div>
+        <span class="nt-act"><button class="btn primary${lkd ? " nt-locked" : ""}" id="nt-edit"${lkd ? ' title="Заметка заперта — сначала откройте замок"' : ""}>${lkd ? '<i class="nt-lock"></i>' : ""}Изменить</button>
+          <span class="nt-morew"><button type="button" class="btn nt-more" id="nt-more" aria-haspopup="true" aria-expanded="false" aria-label="Ещё: закрепить, цвет, метка, замок, архив, удалить" title="Ещё"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>
+          <span class="nt-menu" id="nt-menu" hidden>${ntMetaHtml(d)}<span class="nt-mrow"><button class="btn" id="nt-open" title="Открыть файл заметки в своей программе">В программе</button><button class="btn danger${(d.meta || {}).locked ? " nt-locked" : ""}" id="nt-del"${(d.meta || {}).locked ? ' title="Заметка заперта — сначала откройте замок"' : ""}>${(d.meta || {}).locked ? '<i class="nt-lock"></i>' : ""}Удалить</button></span></span></span></span></div>
       <div class="nt-body"${ntCs() ? ` data-cs="${escH(ntCs())}"` : ""}>${ntRender(d.body) || `<p class="hint">Пустая заметка — нажмите «Изменить».</p>`}</div>${attHtml(false)}`;
     if (window.DewiarRich) DewiarRich.diagrams($("#nt-view .nt-body")).catch(() => { });   // ```mermaid — схемой
     $("#nt-edit").onclick = () => { if (lkd) return ntLockedNudge(); NT.edit = true; ntShow(); setTimeout(() => $("#nt-text") && $("#nt-text").focus(), 50); };
+    /* 1.1.89: закрепить, цвет, метки, замок, архив, «в программе», «удалить» — под «⋯», чтобы лист был для чтения (макет) */
+    const mb = $("#nt-more"), mn = $("#nt-menu");
+    mb.onclick = (e) => { e.stopPropagation(); mn.hidden = !mn.hidden; mb.setAttribute("aria-expanded", !mn.hidden); };
     ntMetaBind(d); ntCards();
-    if ($("#nt-close")) $("#nt-close").onclick = ntCloseTile;
     $("#nt-open").onclick = () => core.call("ws_open", { path }).catch(e => toast(e.message));
     $("#nt-del").onclick = ntDelete;
     $$("#nt-view a[data-ext]").forEach(a => a.onclick = (e) => { e.preventDefault(); openExt(a.dataset.ext); });
@@ -411,12 +481,14 @@ async function ntDelete() {
   if (!d || !await ask(`Удалить заметку «${d.title}»${d.att.length ? " вместе с вложениями" : ""}? Она уйдёт в корзину — оттуда её можно вернуть.`)) return;
   try { await core.call("ws_delete", { path: NT.cur }); ntCloseTile(); ntLoad(); } catch (e) { toast(e.message); }   // №1269: плитками — закрыть и окно поверх, а не оставить пустым
 }
-async function ntNew() {
+async function ntNew(title) {
   await ntFlush();
-  try { const r = await core.call("ws_new_note", { title: "Новая заметка", folder: "Заметки", text: "" }); $("#nt-q").value = "";
+  const named = typeof title === "string" && title.trim();
+  if (NT.f.startsWith("@")) NT.f = "";                    // новая — в «Все заметки» (не в Блокнот и не в «Разобрать»)
+  try { const r = await core.call("ws_new_note", { title: named || "Новая заметка", folder: NT.f.startsWith("/") ? "Заметки" + "/" + NT.f.slice(1) : "Заметки", text: "" }); $("#nt-q").value = "";
     if (NT.f.startsWith("#")) await core.call("note_meta", { path: r.path, patch: { tags: [NT.f.slice(1)] } }).catch(() => { });   // открыта метка — новая заметка сразу с ней
     await ntOpen(r.path, true); ntLoad();
-    setTimeout(() => { const t = $("#nt-title"); if (t) { t.focus(); t.select(); } }, 80); } catch (e) { toast(e.message); }
+    setTimeout(() => { const t = named ? $("#nt-text") : $("#nt-title"); if (t) { t.focus(); if (!named) t.select(); } }, 80); } catch (e) { toast(e.message); }
 }
 function loadNotesPage() { ntLoad(); setTimeout(() => $("#nt-q").focus(), 60); }
 /* открыть конкретную заметку (окно напоминания с картинками → ui/app.py open_note, или адрес ?note=…) */
@@ -427,12 +499,10 @@ async function ntGoto(path) {
 }
 window.ntGoto = ntGoto;
 $("#nt-q").oninput = () => { clearTimeout(NT.t); NT.t = setTimeout(ntLoad, 180); };
-$("#nt-add").onclick = ntNew;
+$("#nt-add").onclick = () => ntNew();
 $$("#nt-sort [data-s]").forEach(b => b.onclick = () => { NT.sort = b.dataset.s; try { localStorage.setItem("nt_sort", NT.sort); } catch (e) { } ntLoad(); });
-$$("#nt-vw [data-v]").forEach(b => b.onclick = () => { NT.grid = b.dataset.v === "grid"; try { localStorage.setItem("nt_grid", NT.grid ? "1" : "0"); } catch (e) { }
-  if (!NT.grid) $(".nt-cols").classList.remove("open"); else ntCloseTile(); ntLoad(); });
 /* Перенос из Google Keep: архив Google Takeout (zip) или распакованная папка — core/keep_import.py */
-$("#nt-keep").onclick = async () => {
+async function ntKeep() {
   const a = window.pywebview && window.pywebview.api; let path = "";
   if (a && a.pick_file) path = await a.pick_file("Архив Google Takeout (*.zip)");
   if (!path && !(a && a.pick_file)) path = await askText("Путь к архиву Google Takeout (.zip) или к распакованной папке:") || "";
@@ -441,7 +511,7 @@ $("#nt-keep").onclick = async () => {
   try { const r = await core.call("notes_import_keep", { path }); NT.f = ""; await ntLoad();
     toast(r.added ? `Перенесено заметок: ${r.added}${r.skipped ? `, уже были: ${r.skipped}` : ""} — с метками, цветом и закреплёнными` : r.skipped ? `Все заметки уже перенесены (${r.skipped})` : "Заметок в архиве не нашлось", 6000); }
   catch (e) { toast(e.message, 6000); }
-};
+}
 core.on("keep_import", (e) => toast(`Переношу из Keep: ${e.i} из ${e.n}…`, 2500));
 document.addEventListener("paste", (e) => {                 // снимок из буфера — к открытой на правку заметке
   if (!NT.edit || !$("#p-notes").classList.contains("cur")) return;

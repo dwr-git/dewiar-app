@@ -3586,22 +3586,14 @@ dialog.md-dlg[open] { animation: md-in .32s cubic-bezier(.2,.8,.2,1); }
 .nt-vw button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 .nt-vw button.on { background: var(--panel2, #fff); color: var(--ink); box-shadow: 0 2px 8px -4px rgba(0,0,0,.35); }
 .nt-vw button:focus-visible { outline: 2px solid var(--accent); }
-.nt-filt { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 18px; max-width: 1500px; }
-.nt-fc { border: 0; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); padding: 7px 13px; border-radius: 999px; background: var(--soft);
-  display: inline-flex; align-items: center; gap: 7px; }
-.nt-fc small { font-size: 11.5px; font-weight: 700; color: var(--muted); }
-.nt-fc:hover { background: var(--soft2); } .nt-fc:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.nt-fc.tag { color: var(--accent); }
-.nt-fc.on { background: var(--accent); color: #fff; } .nt-fc.on small { color: rgba(255,255,255,.8); }
-.nt-fc.more, .nt-fc.arch { background: color-mix(in srgb, var(--soft) 55%, transparent); color: var(--muted); }   /* без обводок (28.10) */
 .nt-pin { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; flex: none;
   background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15 3l6 6-3 1-4 4 .5 4.5L13 20l-4-4-5 5-1-1 5-5-4-4 1.5-1.5L10 10l4-4z'/%3E%3C/svg%3E") center/contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15 3l6 6-3 1-4 4 .5 4.5L13 20l-4-4-5 5-1-1 5-5-4-4 1.5-1.5L10 10l4-4z'/%3E%3C/svg%3E") center/contain no-repeat; }
-.nt-row b .nt-pin, .nt-tile b .nt-pin { color: var(--accent); }
+.nt-row b .nt-pin { color: var(--accent); }
 /* замок (29.10): заметка не удаляется, пока его не снять — core/workspace.py _locked */
 .nt-lock { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; flex: none; background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.5a5 5 0 0 0-5 5V10h-.5A2.5 2.5 0 0 0 4 12.5v7A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5v-7a2.5 2.5 0 0 0-2.5-2.5H17V7.5a5 5 0 0 0-5-5zm-3 5a3 3 0 0 1 6 0V10H9zm3 6.5a1.6 1.6 0 0 1 .8 3v1.5h-1.6V17a1.6 1.6 0 0 1 .8-3z'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.5a5 5 0 0 0-5 5V10h-.5A2.5 2.5 0 0 0 4 12.5v7A2.5 2.5 0 0 0 6.5 22h11a2.5 2.5 0 0 0 2.5-2.5v-7a2.5 2.5 0 0 0-2.5-2.5H17V7.5a5 5 0 0 0-5-5zm-3 5a3 3 0 0 1 6 0V10H9zm3 6.5a1.6 1.6 0 0 1 .8 3v1.5h-1.6V17a1.6 1.6 0 0 1 .8-3z'/%3E%3C/svg%3E") center/contain no-repeat; }
-.nt-row b .nt-lock, .nt-tile b .nt-lock { margin: 0 0 0 7px; color: var(--muted); }
+.nt-row b .nt-lock { margin: 0 0 0 7px; color: var(--muted); }
 .nt-msp { flex: 1; min-width: 0; }
 .btn.danger.nt-locked { background: var(--soft); color: var(--muted); }
 .btn.danger.nt-locked .nt-lock { margin-right: 7px; }
@@ -3656,31 +3648,7 @@ dialog.md-dlg[open] { animation: md-in .32s cubic-bezier(.2,.8,.2,1); }
 .nt-card span { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 12px 16px; min-width: 0; }
 .nt-card b { color: var(--ink); font-size: 14.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .nt-card small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* плитками: колонки как в Keep, цвет заметки — мягким фоном; заметка открывается справа поверх */
-.nt-cols.grid { display: block; }
-.nt-cols.grid > .nt-list { position: static; max-height: none; overflow: visible; padding: 0; display: block; }
-/* плитки — колонками (ntMasonry в notes.js раскладывает в самую короткую), а не CSS-колонками: в окне Ubuntu (WebKitGTK)
-   плитки резались на границе колонок и оставляли пустые обрывки (28.10, снимок владельца) */
-.nt-masonry { display: flex; align-items: flex-start; gap: 14px; margin: 8px 0 22px; }
-.nt-mcol { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
-.nt-tile { width: 100%; display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 14px 16px 16px; border: 0; border-radius: 18px;
-  text-align: left; cursor: pointer; font: inherit; color: var(--ink); background: var(--glass); box-shadow: var(--raise-s, 0 6px 18px -12px rgba(0,0,0,.5)); transition: transform .15s; }
-.nt-tile[style*="--nc"] { background: color-mix(in srgb, var(--nc) 22%, var(--glass2, #fff)); }
-.nt-tile:hover { transform: translateY(-2px); } .nt-tile.cur { box-shadow: 0 16px 34px -18px color-mix(in srgb, var(--accent) 80%, transparent); }
-.nt-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.nt-tile b { font-size: 15px; line-height: 1.3; }
-.nt-tile em { font-style: normal; font-size: 13.5px; line-height: 1.5; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
-.nt-tile small { display: flex; flex-wrap: wrap; gap: 5px; }
-.nt-ti { display: block; flex: none; aspect-ratio: 16 / 10; margin: -14px -16px 2px; border-radius: 18px 18px 0 0; background: rgba(127,127,160,.12) center/cover no-repeat; }
-.nt-ti.none { display: none; }
-.nt-cols.grid > .nt-view { display: none; }
-.nt-cols.grid.open > .nt-view { display: block; position: fixed; z-index: 40; top: 12px; right: 12px; bottom: 12px; width: min(760px, calc(100vw - 24px)); overflow: auto;
-  box-shadow: 0 30px 80px -20px rgba(0,0,0,.55); animation: nt-in .22s cubic-bezier(.2,.8,.2,1); }
-@keyframes nt-in { from { opacity: 0; transform: translateX(24px); } }
-.nt-close { width: 38px; height: 38px; border: 0; border-radius: 50%; cursor: pointer; font-size: 22px; line-height: 1; color: var(--muted); background: var(--soft); }
-.nt-close:hover { color: var(--ink); background: var(--soft2); }
 @media (max-width: 900px) { .nt-bar { flex-wrap: wrap; } .nt-search { flex-basis: 100%; } }
-@media (prefers-reduced-motion: reduce) { .nt-cols.grid.open > .nt-view { animation: none; } }
 
 /* «Дозор» (0.58): большой глаз — то, что запоминается; всё остальное тихое */
 .wt-hero { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 28px; align-items: center; margin-bottom: 24px; max-width: 1180px; }
@@ -5729,3 +5697,115 @@ html.st-light .sp-top { --trk: rgba(40,50,90,.08); --seg: #fff; --seg-sh: 0 1px 
 .sp-ppl li em { font-style: normal; font-weight: 750; font-variant-numeric: tabular-nums; } .sp-ppl li small { color: var(--dim); font-size: 12px; }
 .sp-ppl li.sp-lim { margin-left: auto; } .sp-ppl li.sp-lim.over em { color: var(--py-bad); } .sp-ppl li.sp-lim.over small { color: var(--py-bad); }
 
+
+/* «Заметки» 1.1.89 (владелец 15.12: «всё в кучу… однородные, скучные; блок сливается с фоном»; макет «Небесный»): три зоны
+   без обводок — разделы, короткий список, непрозрачный лист. Шрифт — три размера на весь раздел: --nt-t1 заголовок
+   заметки, --nt-t2 текст (и названия в списке), --nt-t3 подписи (дата, превью, разделы списка). */
+/* лист — сплошной цвет (--sk-base у части тем — целый фон с градиентами, в color-mix он не годится): тёмные темы — графит с
+   оттенком акцента, светлые — почти белый, неоморфизм — материал темы */
+#p-notes { --nt-t1: 26px; --nt-t2: 15px; --nt-t3: 12.5px;
+  --nt-sheet: color-mix(in srgb, var(--accent) 7%, #17141f); }
+html.st-light #p-notes { --nt-sheet: color-mix(in srgb, #fff 72%, var(--pop-solid, #eef1f8)); }
+html.st-neu #p-notes { --nt-sheet: var(--sk-glass); }
+#p-notes .nt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 0 0 22px; max-width: 1600px; }
+#p-notes .nt-bar h1 { margin: 0; flex: none; }
+#p-notes .nt-bar { flex-wrap: nowrap; }
+#p-notes .nt-search { flex: 1 1 260px; max-width: 460px; min-width: 180px; height: 46px; border-radius: 16px; padding: 0 16px; gap: 12px; }
+#p-notes .nt-sort, #p-notes #nt-add { flex: none; }
+#p-notes .nt-search input { font-size: var(--nt-t2); }
+.nt-kbd { flex: none; font: 600 var(--nt-t3) "Manrope", sans-serif; color: var(--muted); padding: 2px 8px; border-radius: 8px; background: var(--soft); }
+#p-notes #nt-add { height: 46px; margin-left: auto; border-radius: 16px; }
+#p-notes .nt-sort button { width: auto; padding: 0 12px; font: 600 var(--nt-t3) "Manrope", sans-serif; height: 34px; }
+#p-notes .nt-cols { grid-template-columns: 196px minmax(260px, 340px) minmax(0, 1fr); gap: 26px; max-width: 1600px; }
+#p-notes .nt-cols.inbox { grid-template-columns: 196px minmax(0, 880px); }
+#p-notes .nt-cols.inbox > .nt-view { display: none; }
+.nt-side { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 2px; max-height: calc(100vh - 130px); overflow: auto; scrollbar-width: thin; }
+.nt-sec { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border: 0; border-radius: 12px; background: none;
+  color: var(--ink); font: 500 var(--nt-t2)/1.4 "Manrope", sans-serif; text-align: left; cursor: pointer; }
+.nt-sec span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-sec small { flex: none; font-size: var(--nt-t3); font-weight: 600; color: var(--muted); }
+.nt-sec:hover { background: var(--soft); }
+.nt-sec:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.nt-sec.on { background: color-mix(in srgb, var(--accent) 15%, transparent); font-weight: 700; }
+html.st-neu .nt-sec.on { background: var(--sk-glass); box-shadow: var(--press); color: var(--accent); }
+.nt-badge { flex: none; font: 700 11.5px/1.6 "Manrope", sans-serif; padding: 0 8px; border-radius: 99px; background: #e07a2e; color: #fff; }
+.nt-sh { margin: 14px 12px 4px; font: 700 var(--nt-t3) "Manrope", sans-serif; color: var(--muted); }
+.nt-stags { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 10px; }
+.nt-stags .nt-chip { border: 0; cursor: pointer; font-size: var(--nt-t3); padding: 2px 9px; }
+.nt-stags .nt-chip.on { background: var(--accent); color: #fff; }
+.nt-keep { align-self: flex-start; margin: 20px 12px 6px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--muted); font: 600 var(--nt-t3) "Manrope", sans-serif; }
+.nt-keep:hover { color: var(--accent); }
+/* список — одна спокойная панель, строки без своих карточек */
+#p-notes .nt-cols > .nt-list { gap: 2px; padding: 10px; border-radius: 22px; background: var(--glass); box-shadow: var(--raise-s, 0 14px 34px -24px rgba(0,0,0,.6));
+  max-height: calc(100vh - 130px); }
+html.st-neu #p-notes .nt-cols > .nt-list { background: var(--sk-glass); box-shadow: var(--raise); }
+#p-notes .nt-row { gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; background: transparent; box-shadow: none; transition: background .15s; }
+#p-notes .nt-row:hover { transform: none; background: var(--soft); }
+#p-notes .nt-row.cur { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: none; }
+html.st-neu #p-notes .nt-row.cur { background: var(--sk-glass); box-shadow: var(--press); }
+#p-notes .nt-row.cur::before, #p-notes .nt-row::before { display: none; }
+.nt-r1 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-width: 0; }
+#p-notes .nt-row b { font-size: var(--nt-t2); font-weight: 600; }
+#p-notes .nt-row.cur b { color: var(--accent); }
+#p-notes .nt-row .nt-r1 small { display: inline; flex: none; margin: 0; font-size: var(--nt-t3); }
+#p-notes .nt-row em { -webkit-line-clamp: 1; margin-top: 2px; font-size: var(--nt-t3); }
+#p-notes .nt-gh { margin: 12px 12px 4px; font-size: var(--nt-t3); }
+#p-notes .nt-gh:first-child { margin-top: 2px; }
+.nt-ico { position: relative; flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--muted); }
+.nt-ico svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nt-ico.k-list { color: #3fb27f; } .nt-ico.k-link { color: #4f8cf0; } .nt-ico.k-photo { color: #e0893a; } .nt-ico.k-text { color: #9b8cf7; }
+.nt-ico[style*="--nc"]::after { content: ""; position: absolute; right: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--nc); }
+/* лист заметки — непрозрачный: не сливается с фоном и со списком */
+#p-notes .nt-view { background: var(--nt-sheet); box-shadow: 0 24px 60px -34px rgba(0,0,0,.6); border-radius: 24px; padding: 32px 48px 40px; min-height: calc(100vh - 150px); }
+html.st-neu #p-notes .nt-view { box-shadow: var(--raise); }
+#p-notes .nt-top { border-bottom: 0; padding-bottom: 0; margin-bottom: 14px; }
+#p-notes .nt-h { font-family: "Unbounded", "Ubuntu", sans-serif; font-size: var(--nt-t1); line-height: 1.25; }
+#p-notes .nt-top small, #p-notes .nt-meta { font-size: var(--nt-t3); }
+#p-notes .nt-body { font-size: var(--nt-t2); line-height: 1.75; max-width: 72ch; }
+#p-notes .nt-body h1 { font-size: 20px; } #p-notes .nt-body h2 { font-size: 17px; } #p-notes .nt-body h3 { font-size: var(--nt-t2); }
+/* «Разобрать» — карточка на запись: что Лира узнала и одно нажатие */
+.nt-cols.inbox > .nt-list { background: none; box-shadow: none; padding: 0; max-height: none; position: static; }
+html.st-neu #p-notes .nt-cols.inbox > .nt-list { background: none; box-shadow: none; }
+.nt-iblead { margin: 2px 4px 16px; max-width: 64ch; font-size: var(--nt-t2); color: var(--muted); }
+.nt-ib { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-bottom: 14px; padding: 18px 22px; border-radius: 20px;
+  background: var(--nt-sheet); box-shadow: 0 18px 40px -30px rgba(0,0,0,.6); }
+html.st-neu .nt-ib { box-shadow: var(--raise); }
+.nt-ibt { flex: 1 1 320px; min-width: 0; }
+.nt-ibt b { display: block; font-size: var(--nt-t2); font-weight: 700; overflow-wrap: anywhere; }
+.nt-ibt small { font-size: var(--nt-t3); color: var(--muted); }
+.nt-iba { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Ctrl+K — открыть любую заметку */
+.nt-k { width: min(560px, calc(100vw - 32px)); margin: 12vh auto auto; padding: 0; border: 0; border-radius: 20px; color: var(--ink);
+  background: var(--nt-sheet); box-shadow: 0 40px 90px -24px rgba(0,0,0,.6); }
+.nt-k::backdrop { background: rgba(8,8,18,.38); }
+.nt-kq { display: flex; align-items: center; gap: 12px; padding: 16px 18px 10px; }
+.nt-kq svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+#p-notes .nt-kq input, #p-notes .nt-kq input:focus { flex: 1; min-width: 0; height: 32px; padding: 0; border: 0; background: transparent; box-shadow: none; outline: none;
+  font-size: 17px; color: var(--ink); }
+.nt-kres { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow: auto; padding: 4px 8px 4px; }
+.nt-kh { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nt-kh.on, .nt-kh:hover { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.nt-kh b { font-size: var(--nt-t2); font-weight: 600; } .nt-kh small { margin-left: 8px; font-size: var(--nt-t3); color: var(--muted); }
+.nt-knew b { color: var(--accent); }
+.nt-khint { margin: 0; padding: 8px 18px 14px; font-size: var(--nt-t3); color: var(--muted); }
+@media (max-width: 1180px) { #p-notes .nt-cols { grid-template-columns: 180px minmax(0, 1fr); } #p-notes .nt-cols > .nt-view { grid-column: 1 / -1; } }
+@media (max-width: 760px) { #p-notes .nt-cols, #p-notes .nt-cols.inbox { grid-template-columns: minmax(0, 1fr); } .nt-side { position: static; flex-direction: row; flex-wrap: wrap; max-height: none; }
+  .nt-sh, .nt-stags, .nt-keep { display: none; } #p-notes .nt-view { padding: 24px 22px 28px; } }
+/* «⋯» у листа: метки, цвет, замок, архив, «в программе», «удалить» — во всплывающей панели (1.1.89) */
+#p-notes .nt-act { align-items: center; flex: none; }
+/* лист: сверху — дата и папка слева, «Изменить» и «⋯» справа; ниже — название во всю ширину (как в макете) */
+#p-notes .nt-top.nt-read { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "when act" "title title"; align-items: center; gap: 10px 14px; }
+#p-notes .nt-read .nt-when { grid-area: when; margin: 0; }
+#p-notes .nt-read .nt-act { grid-area: act; }
+#p-notes .nt-read .nt-htl { grid-area: title; margin-top: 6px; }
+.nt-morew { position: relative; display: inline-flex; }
+#p-notes .nt-more { width: 42px; padding: 0; display: grid; place-items: center; }
+.nt-more svg { width: 18px; height: 18px; fill: currentColor; }
+.nt-menu { position: absolute; z-index: 30; top: calc(100% + 8px); right: 0; width: 340px; padding: 14px; border-radius: 18px; display: flex; flex-direction: column; gap: 12px;
+  background: var(--nt-sheet); box-shadow: 0 24px 60px -20px rgba(0,0,0,.55); }
+html.st-neu .nt-menu { box-shadow: var(--raise); }
+.nt-menu[hidden] { display: none; }
+#p-notes .nt-menu .nt-meta { margin: 0; flex-wrap: wrap; gap: 8px; }
+#p-notes .nt-menu .nt-msp { display: none; }
+.nt-mrow { display: flex; gap: 8px; }
+@media (max-width: 1100px) { #p-notes .nt-bar { flex-wrap: wrap; } }

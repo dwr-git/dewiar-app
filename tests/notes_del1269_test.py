@@ -1,6 +1,6 @@
 """№1269 (02.12): «Мои файлы» → «Заметки»: «при удалении заметки остаётся пустое поле и его никак не закрыть».
-Плитками заметка открывается окном поверх списка (.nt-cols.open); удаление очищало окно, но не закрывало его — пустая
-панель без «×». Теперь удаление закрывает окно (ntCloseTile) и плитками, и списком."""
+Плитками заметка открывалась окном поверх списка; удаление очищало окно, но не закрывало его — пустая панель без «×».
+С 1.1.89 плиток нет; «Удалить» — под «⋯» у листа: после удаления справа — следующая заметка, а не пустое поле."""
 import os, sys, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -30,17 +30,13 @@ with sync_playwright() as p:
         return Promise.resolve({}); };
       $('nav button[data-p="notes"]').click(); }""", NOTES)
     pg.wait_for_timeout(600)
-    for mode in ("grid", "list"):
-        pg.click(f'#nt-vw [data-v="{mode}"]'); pg.wait_for_timeout(400)
+    for _ in range(2):
         pg.locator("#nt-list [data-p]").first.click(); pg.wait_for_timeout(500)
         opened = pg.evaluate("!!document.querySelector('#nt-view #nt-del')")
+        pg.click("#nt-more"); pg.wait_for_timeout(150)
         pg.click("#nt-del"); pg.wait_for_timeout(500)
-        st = pg.evaluate("""() => ({ open: document.querySelector('.nt-cols').classList.contains('open'), view: document.querySelector('#nt-view').innerHTML.trim(),
-                                    left: document.querySelectorAll('#nt-list [data-p]').length })""")
-        if mode == "grid":
-            ok(opened and not st["open"] and not st["view"], f"плитками: после «Удалить» окно поверх закрыто, пустого поля нет: {st['open']}, {st['left']}")
-        else:
-            ok(opened and not st["open"] and ("Идея" in st["view"] or not st["view"]), f"списком: справа — следующая заметка, не пустое поле: {st['view'][:80]!r}")
+        st = pg.evaluate("() => ({ view: document.querySelector('#nt-view').innerHTML.trim(), left: document.querySelectorAll('#nt-list [data-p]').length })")
+        ok(opened and ("Идея" in st["view"] or not st["view"]), f"после «Удалить» справа — следующая заметка, не пустое поле: {st['view'][:80]!r}")
     ok(pg.evaluate("document.querySelectorAll('#nt-list [data-p]').length") == 1, "две заметки удалены, третья на месте")
     b.close()
 ok(not errs, f"без ошибок на странице: {errs[:3]}")

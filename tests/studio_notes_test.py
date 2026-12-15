@@ -63,9 +63,9 @@ with sync_playwright() as p:
     ok(nav.index("notes") == nav.index("reminders") + 1 and nav.index("pay") == nav.index("notes") + 1 and nav.index("vault") == nav.index("pay") + 1 and nav.index("music") == nav.index("vault") + 1,
        "«Заметки» — в меню после «Напоминаний», дальше «Платежи», «Сейф паролей» и «Музыка» (группа «Для себя», 28.10)")
     ok(not pg.evaluate("!!document.querySelector('#cal-tabs [data-ct=\"notes\"]')"), "в «Календаре» вкладки «Заметки» больше нет — всё в одном разделе")
-    r = pg.evaluate("() => [[...document.querySelectorAll('#nt-list .nt-row b')].map(x => x.textContent), !!document.querySelector('#nt-list .nt-th'), !!document.querySelector('.nt-h')]")
+    r = pg.evaluate("() => [[...document.querySelectorAll('#nt-list .nt-row b')].map(x => x.textContent), !!document.querySelector('#nt-list .nt-ico'), !!document.querySelector('.nt-h')]")
     ok(r[0][:3] == ["Ёлка", "Покупки", "Умный дом"] or sorted(r[0]) == sorted([x["title"] for x in NOTES]), f"список заметок, новые сверху: {r}")
-    ok(r[1] and r[2], f"у заметки с фото — миниатюра; первая заметка открыта для чтения: {r}")
+    ok(r[1] and r[2], f"у строки — значок вида (1.1.89: вместо миниатюры); первая заметка открыта для чтения: {r}")
     pg.fill("#nt-q", "умный"); pg.wait_for_timeout(500)
     r = pg.evaluate("() => [[...document.querySelectorAll('#nt-list .nt-row b')].map(x => x.textContent), document.querySelectorAll('#nt-list mark').length]")
     ok(r[0] == ["Умный дом"] and r[1] >= 1, f"поиск на лету с подсветкой: {r}")

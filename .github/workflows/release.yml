@@ -197,3 +197,21 @@ jobs:
           say gh release edit "v$V" --notes-file notes.md
           say gh release edit "v$V" --draft=false --latest || say gh release edit "v$V" --draft=false   # теперь выпуск виден всем — целиком
           gh release view "v$V" --json assets --jq '.assets[] | "\(.name)  \(.size / 1048576 | floor) МБ"'
+
+      # 15.12 (владелец: «по 20 минут скачивается с GitHub»): у части серверов путь к файлам выпусков ≈20 КБ/с, а архив ветки
+      # (codeload.github.com) — мегабайты в секунду. Сборки этой версии (без полного установщика: GitHub не берёт файлы
+      # больше 100 МБ) — ещё и в ветку dist одним коммитом; сервер сайта берёт их архивом и сверяет с sha256 выпуска.
+      - name: Быстрый путь для сервера сайта (ветка dist)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' core/version.py)
+          M="$RUNNER_TEMP/dist-mirror"; rm -rf "$M"; mkdir -p "$M"
+          shopt -s nullglob
+          for f in dist/*"$V"*.deb dist/*"$V"*-online.exe dist/Dewiar-[0-9]*.apk dist/dewiar-notes-*.txt dist/Dewiar-latest.json; do
+            [ "$(stat -c%s "$f")" -lt 95000000 ] && cp "$f" "$M/"
+          done
+          cd "$M" && sha256sum * > SHA256SUMS
+          git init -q -b dist && git add -A
+          git -c user.name=Dewiar -c user.email=dev@dewiar.pro commit -qm "Dewiar $V — сборки для быстрой загрузки"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git" dist || echo "::warning::ветка dist не обновилась — сервер возьмёт файлы выпуска"

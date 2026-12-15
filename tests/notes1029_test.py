@@ -108,28 +108,20 @@ with sync_playwright() as p:
     pg.click('#nt-sort [data-s="color"]'); pg.wait_for_timeout(300)
     ok(rows() == ["Ключи", "Арбуз", "Бег", "Яблоки", "Вода"] and heads() == ["Закреплённые", "Красный", "Зелёный", "Без цвета"], f"«По цвету» — цвет разделом: {rows()} {heads()}")
     ok(pg.evaluate("localStorage.getItem('nt_sort')") == "color", "порядок запоминается")
-    pg.click('#nt-vw [data-v="grid"]'); pg.wait_for_timeout(400)
-    ok(pg.evaluate("document.querySelectorAll('#nt-list .nt-masonry').length") == 4, "плитками — те же разделы по цвету")
-    pg.wait_for_timeout(300)
-    r = pg.evaluate("() => { const i = document.querySelector('#nt-list .nt-tile .nt-ti'), t = i.closest('.nt-tile'); return [i.offsetHeight, i.offsetWidth, t.offsetWidth, i.classList.contains('on')]; }")
-    ok(r[0] > r[1] * 1.15 and r[1] >= r[2] - 2 and r[3], f"картинка в плитке — во всю ширину, в своих пропорциях (портретная — выше), не полоской: {r}")
-    if SHOTS: pg.screenshot(path=str(Path(SHOTS) / "studio-notes-sort-color.png"))
-    pg.click('#nt-vw [data-v="list"]'); pg.click('#nt-sort [data-s="new"]'); pg.wait_for_timeout(400)
-    r = pg.evaluate("() => { const i = document.querySelector('#nt-list .nt-row .nt-th'); return [i.offsetWidth, i.offsetHeight, getComputedStyle(i).backgroundImage.startsWith('url')]; }")
-    ok(r[0] >= 70 and r[1] >= 70 and r[2], f"в списке — крупная миниатюра картинки: {r}")
+    pg.click('#nt-sort [data-s="new"]'); pg.wait_for_timeout(400)     # 1.1.89: плиток и миниатюр больше нет — значок вида
     # замок: «Удалить» не спрашивает и не удаляет — подсказывает
     pg.click('#nt-list .nt-row[data-p="Заметки/Ключи.md"]'); pg.wait_for_timeout(500)
     ok(pg.evaluate("document.querySelector('#nt-lockb').classList.contains('on') && document.querySelector('#nt-lockb').textContent.includes('Заперта')"), "кнопка замка — «Заперта» (05.11)")
     pg.evaluate("() => { window._asked = 0; window.ask = () => { _asked++; return Promise.resolve(true); }; }")
-    pg.click("#nt-del"); pg.wait_for_timeout(300)
+    pg.click("#nt-more"); pg.click("#nt-del"); pg.wait_for_timeout(300)
     ok(not any(c[0] == "ws_delete" for c in pg.evaluate("_calls")) and pg.evaluate("_asked") == 0 and any("заперта" in t for t in pg.evaluate("_toasts")),
        "защищённую «Удалить» не удаляет — подсказка, где снять")
-    pg.click("#nt-lockb"); pg.wait_for_timeout(400)
+    pg.evaluate("() => { const m = document.querySelector('#nt-menu'); if (m && m.hidden) document.querySelector('#nt-more').click(); }"); pg.click("#nt-lockb"); pg.wait_for_timeout(400)
     ok(["note_meta", {"path": "Заметки/Ключи.md", "patch": {"locked": False}}] in pg.evaluate("_calls"), "«Защищено» → снять замок")
-    pg.click("#nt-lockb"); pg.wait_for_timeout(400)
+    pg.evaluate("() => { const m = document.querySelector('#nt-menu'); if (m && m.hidden) document.querySelector('#nt-more').click(); }"); pg.click("#nt-lockb"); pg.wait_for_timeout(400)
     ok(["note_meta", {"path": "Заметки/Ключи.md", "patch": {"locked": True}}] in pg.evaluate("_calls"), "«Защитить» → замок")
     # новая заметка при открытой метке — сразу с ней; в правке — название одной строкой и «Цвет», «Метка», замок
-    pg.click('#nt-filt [data-f="#дача"]'); pg.wait_for_timeout(300)
+    pg.click('#nt-side [data-f="#дача"]'); pg.wait_for_timeout(300)
     pg.click("#nt-add"); pg.wait_for_timeout(700)
     ok(["note_meta", {"path": "Заметки/Новая заметка.md", "patch": {"tags": ["дача"]}}] in pg.evaluate("_calls"), "открыта метка «дача» — новая заметка сразу с ней")
     r = pg.evaluate("""() => { const t = document.querySelector('#nt-title'), cs = getComputedStyle(t);

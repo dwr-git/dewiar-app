@@ -262,7 +262,7 @@ def note_tags(meta, body):
 
 
 _FRONT_KEYS = {"tags": ("tags", "tag", "labels", "метки"), "color": ("color", "цвет"), "pinned": ("pinned",), "archived": ("archived",),
-               "locked": ("locked",)}
+               "locked": ("locked",), "inbox_ok": ("inbox_ok",)}
 
 
 def note_front_set(text, patch):
@@ -291,7 +291,7 @@ def note_front_set(text, patch):
             out.append("tags: [" + ", ".join(tags) + "]")
     if patch.get("color"):
         out.append("color: " + re.sub(r"[^A-Za-z_]", "", str(patch["color"])).upper())
-    for k in ("pinned", "archived", "locked"):
+    for k in ("pinned", "archived", "locked", "inbox_ok"):
         if patch.get(k):
             out.append(f"{k}: true")
     if not out:
@@ -582,7 +582,7 @@ class Workspace:
         st = p.stat()
         return {"path": rel, "size": st.st_size, "mtime": st.st_mtime}
 
-    def notes(self, q="", limit=400):
+    def notes(self, q="", limit=400, rich=False, currency="BYN", only=""):
         """Все заметки (Заметки/**/*.md, и с телефона тоже) — новые сверху; q — слова через пробел, все должны найтись в
         названии или тексте (без учёта регистра и «ё»). -> [{path, title, folder, mtime, size, snippet}] для студии."""
         base = self.safe("Заметки")
@@ -591,7 +591,13 @@ class Workspace:
         norm = lambda t: str(t or "").lower().replace("ё", "е")
         words = [w for w in norm(q).split() if w]
         out = []
-        for f in base.rglob("*.md"):
+        import notekind
+        # rich — для списка студии: вид и «Разобрать» (разбор трат и дат — не на каждый ответ модели); only — одна заметка
+        lira = self.lira_notes() if rich else set()
+        files = [self.safe(only)] if only else base.rglob("*.md")
+        for f in files:
+            if not f.is_file():
+                continue
             try:
                 st = f.stat()
                 text = f.read_text(encoding="utf-8", errors="replace")[:200_000]
@@ -626,7 +632,10 @@ class Workspace:
                         "folder": folder, "snippet": re.sub(r"\s+", " ", snip).strip(), "att": len(atts), "img": img,
                         "tags": note_tags(meta, body), "color": meta.get("color", ""), "source": meta.get("source", ""),
                         "pinned": bool(meta.get("pinned")), "archived": bool(meta.get("archived")),
-                        "locked": bool(meta.get("locked"))})
+                        "locked": bool(meta.get("locked")),
+                        # 1.1.89: вид — значок в списке; «Разобрать» — что Лира записала, но не поняла (core/notekind.py)
+                        **({"kind": notekind.kind_of(body, img), "inbox": notekind.inbox_of(f.stem, body, meta, folder, currency, st.st_mtime),
+                            "lira": f.relative_to(self.root).as_posix() in lira} if rich else {})})
         out.sort(key=lambda x: (not x["pinned"], -x["mtime"]))          # закреплённые — сверху
         return out[:limit]
 
@@ -639,7 +648,7 @@ class Workspace:
             raise WorkspaceError("заметки нет")
         meta, _ = note_front(p.read_text(encoding="utf-8", errors="replace"))
         full = {"tags": meta.get("tags") or [], "color": meta.get("color", ""), "pinned": meta.get("pinned"), "archived": meta.get("archived"),
-                "locked": meta.get("locked")}
+                "locked": meta.get("locked"), "inbox_ok": meta.get("inbox_ok")}   # inbox_ok — «Оставить заметкой» (1.1.89)
         full.update({k: v for k, v in (patch or {}).items() if k in full})
         text = note_front_set(p.read_text(encoding="utf-8", errors="replace"), full)
         st = p.stat()
@@ -773,6 +782,33 @@ class Workspace:
 
     # ---------- для ассистента ----------
 
+    # Ревью 1.1.89: «Разобрать» прячет из общего списка только то, что записала Лира (save_note), — свои заметки человека
+    # (студия, Obsidian, телефон руками) остаются на месте. Шапку в файл не пишем (Obsidian, синхронизация, старые проверки):
+    # список путей — в состоянии программы, последние 1000; переименовали — уже своя
+    def _lira_file(self):
+        from settings import STATE_DIR
+        return Path(STATE_DIR) / "lira_notes.json"
+
+    def lira_notes(self):
+        try:
+            import json
+            return set(json.loads(self._lira_file().read_text(encoding="utf-8")))
+        except Exception:  # noqa: BLE001 — нет файла или испорчен: никого не прячем
+            return set()
+
+    def _lira_mark(self, rel):
+        try:
+            import json
+            f = self._lira_file()
+            old = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else []
+            new = [x for x in old if x != rel][-999:] + [rel]
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_name(f.name + ".tmp")
+            tmp.write_text(json.dumps(new, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, f)
+        except Exception:  # noqa: BLE001 — отметка не должна мешать записи заметки
+            log.debug("lira_notes: не записал", exc_info=True)
+
     def save_note(self, title, text, folder="", append=False, same_ok=True):
         """Заметка от ассистента — всегда в «Заметках» (подпапка — по последней части folder). Существующую
         не затирает: append дописывает, иначе создаётся «… (2)». -> путь от корня."""
@@ -806,6 +842,7 @@ class Workspace:
                     n += 1
                 p = base / f"{title} ({n}).md"
             p.write_text(f"# {title}\n\n*{_human_date()}*\n\n{text}\n", encoding="utf-8")
+            self._lira_mark(p.relative_to(self.root).as_posix())
         return p.relative_to(self.root).as_posix()
 
     # №516/№517 (пакет 04.11): «сделай краткое описание статьи из заметки и сохрани в мою же заметку» — save_note с

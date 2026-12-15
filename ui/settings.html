@@ -280,17 +280,16 @@
   </section>
 
   <section id="p-notes" class="wide">
-    <h1>Заметки</h1>
-    <p class="lead">Всё, что вы записали голосом, с телефона или здесь. Помощница знает эти заметки и отвечает по ним:
-      «что я записывал про ремонт?»</p>
-    <div class="nt-bar"><label class="nt-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
-      <input id="nt-q" type="search" placeholder="Найти: слово или несколько слов" autocomplete="off"></label><span class="nt-count" id="nt-count"></span>
+    <!-- 1.1.89 (владелец 15.12: «никогда в заметки не захожу… всё в кучу»): три зоны, как в Obsidian — разделы, короткий
+         список, лист заметки; «Разобрать» — что Лира записала, но не поняла; Ctrl+K — открыть любую заметку -->
+    <div class="nt-bar"><h1>Заметки</h1><label class="nt-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+      <input id="nt-q" type="search" placeholder="Найти в заметках" autocomplete="off"><kbd class="nt-kbd" title="Открыть любую заметку по паре букв">Ctrl K</kbd></label>
       <span class="nt-vw nt-sort" id="nt-sort" role="group" aria-label="Порядок"><button type="button" data-s="new" title="Сначала новые — по дням">Новые</button><button type="button" data-s="az" title="По названию, от А до Я">А–Я</button><button type="button" data-s="color" title="По цвету — заметки одного цвета вместе">По цвету</button></span>
-      <span class="nt-vw" id="nt-vw" role="group" aria-label="Вид"><button type="button" data-v="list" title="Списком, заметка справа"><svg viewBox="0 0 24 24"><path d="M4 6h4M4 12h4M4 18h4M11 6h9M11 12h9M11 18h9"/></svg></button><button type="button" data-v="grid" title="Плитками, как в Keep"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="4" y="15" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/></svg></button></span>
-      <button class="btn" id="nt-keep" title="Перенести заметки из Google Keep — архив Google Takeout">Перенести из Keep</button>
       <button class="btn primary" id="nt-add">Новая заметка</button></div>
-    <div class="nt-filt" id="nt-filt" hidden></div>
-    <div class="nt-cols"><div id="nt-list" class="nt-list"></div><div id="nt-view" class="nt-view"></div></div>
+    <div class="nt-cols"><aside class="nt-side" id="nt-side" aria-label="Разделы заметок"></aside><div id="nt-list" class="nt-list"></div><div id="nt-view" class="nt-view"></div></div>
+    <dialog class="nt-k" id="nt-k" aria-label="Открыть заметку"><label class="nt-kq"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+      <input id="nt-kq" placeholder="Название или слово из заметки" autocomplete="off"><kbd class="nt-kbd">Esc</kbd></label><div class="nt-kres" id="nt-kres" role="listbox"></div>
+      <p class="nt-khint">↑ ↓ — выбрать · Enter — открыть</p></dialog>
   </section>
   <section id="p-council" class="wide">
     <h1>Совет ИИ</h1>

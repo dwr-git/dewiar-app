@@ -28,7 +28,11 @@ hud = (ROOT / "ui/hud.html").read_text(encoding="utf-8")
 m = re.search(r"#b-pad\.on, #b-play\.on \{([^}]*)\}", hud)
 ok(m and "var(--accent" not in m.group(1) and "var(--ink" in m.group(1), "открытый блокнот — цветом значков, не акцентом")
 th = (ROOT / "ui/studio/theme.css").read_text(encoding="utf-8")
-ok(':not(.st-vivid) .nt-fc.on { color: #1f2640; }' in th, "студия на тёмных темах: «Все» в заметках читается")
+# 1.1.89 «Заметки»: светлых кнопок-фильтров («Все») больше нет — выбранный раздел слева подсвечен акцентом поверх фона темы
+# (текст — цветом темы), а не светлой плашкой, на которой тёмным темам нужен был свой цвет текста
+scss = (ROOT / "ui/studio/studio.css").read_text(encoding="utf-8")
+ok("nt-fc" not in (ROOT / "ui/studio/notes.js").read_text(encoding="utf-8") and ".nt-sec.on { background: color-mix(in srgb, var(--accent) 15%, transparent)" in scss,
+   "студия на тёмных темах: выбранный раздел заметок читается (подсветка акцентом, текст — цветом темы)")
 # владелец 30.11: «первым рядом — 5 дизайнов: Небесный, Полночь, Фирменная, Туманность, Сияние — они самые главные»
 sk = (ROOT / "ui/assets/skins.js").read_text(encoding="utf-8")
 first = re.findall(r'\{ id: "(\w+)", name: "[^"]+", group: "([^"]+)"', sk)

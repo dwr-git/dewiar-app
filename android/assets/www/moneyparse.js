@@ -73,6 +73,10 @@
   const FOR_RX = new RegExp("^(?:(?:а|и|ну|так|слушай)\\s+)*(?:запиши|занеси|внеси)\\s+(?:мне\\s+)?"
     + "(\\d[\\d\\s]*(?:[.,]\\d{1,2})?\\s*(?:рубл[а-яё]*|руб[а-яё]*|р\\.|byn|\\$|€|₽)?\\s+за\\s+"
     + "(?!(?:неделю|месяц|день|год|час|минут[а-яё]*|сутки|раз|это|то|что|сегодня|вчера)(?![а-яё]))[а-яa-z].*)$");
+  // 1.1.89: «8,19 за столовую» — сумма и «за что» без глагола, не длиннее шести слов — трата (как BARE_FOR_RX в core/money.py)
+  // ревью 1.1.89: только с валютой или узнанной категорией (bareFor), дата — модели — как _bare_for в core/money.py
+  const BARE_FOR_RX = new RegExp("^(\\d[\\d\\s]*(?:[.,]\\d{1,2})?\\s*(рубл[а-яё]*|руб[а-яё]*|р\\.|byn|\\$|€|₽|долл[а-яё]*|евро)?\\s+за\\s+"
+    + "((?!(?:неделю|месяц|день|год|час|минут[а-яё]*|сутки|раз|это|то|что|сегодня|вчера|всё|все)(?![а-яё]))[а-яa-z][^\\d]*))$");
   const EAT_RX = /(?:^|[^а-яё])(?:покушал|поел|пообедал|поужинал|позавтракал|перекусил)[аи]?(?![а-яё])/;
   const MORE_RX = /^(?:и\s+|а\s+)?(?:ещ[её]|еще|плюс)\s+(.+)$/;
 
@@ -132,6 +136,10 @@
       if (r.test(t)) return code;
     }
     return def;
+  }
+  function bareFor(t) {
+    const m = t.split(/\s+/).length <= 6 ? BARE_FOR_RX.exec(t) : null;
+    return m && (m[2] || category(m[3], "expense") !== "Другое") ? m : null;
   }
   function category(text, kind) {
     const t = String(text || "").toLowerCase().replace(/ё/g, "е");
@@ -303,11 +311,11 @@
     t = t.replace(KOP_RX, (m, r, k) => `${r},${String(+k).padStart(2, "0")} руб`);
     t = spoken(t);
     if (ASK_RX.test(t.replace(/,/g, " ").split(/\s+/).filter(Boolean).join(" "))) return { op: "ask" };
-    if (OTHER_DAY_RX.test(t) && (LOG_RX.test(t) || INC_LOG_RX.test(t) || EXP_RX.test(t) || INC_RX.test(t) || FOR_RX.test(t) || EAT_RX.test(t))) return null;   // день — модели (№1314)
+    if (OTHER_DAY_RX.test(t) && (LOG_RX.test(t) || INC_LOG_RX.test(t) || EXP_RX.test(t) || INC_RX.test(t) || FOR_RX.test(t) || EAT_RX.test(t) || bareFor(t))) return null;   // день — модели (№1314)
     let m = INC_LOG_RX.exec(t);
     // сумма — с валютой или одно число; «добавь доходы за 3 месяца» — не доход 3
     if (m && amountOf(m[1]) && (new RegExp(AMT_TOK).test(thousands(m[1])) || /^[\s—-]*\d[\d\s.,]*$/.test(m[1]))) return addOf("income", "", m[1], t, def);
-    m = LOG_RX.exec(t) || FOR_RX.exec(t);
+    m = LOG_RX.exec(t) || FOR_RX.exec(t) || bareFor(t);
     if (m) {
       // «запиши в расходы чек / покупки» — суммы нет: спросить; «запиши расходы на свадьбу: зал, кольца» — список, не трата
       if (!amountOf(m[1])) return m[1].split(/\s+/).filter(Boolean).length <= 3 && !/:/.test(m[1]) ? { op: "ask" } : null;

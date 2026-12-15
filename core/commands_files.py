@@ -20,7 +20,9 @@ class FilesCommands:
         if cmd == "ocr_install":                                # «Поставить распознавание текста»
             return {"text": self.ocr_install_start()}
         if cmd == "notes_list":                                 # «Заметки»: все заметки и поиск
-            return self.workspace.notes(a.get("q", ""))
+            return self.workspace.notes(a.get("q", ""), rich=True, currency=self._note_currency())
+        if cmd == "note_inbox":                                 # 1.1.89 «Разобрать»: записать тратой, поставить делом, оставить, удалить
+            return self._note_inbox(a.get("path", ""), a.get("act", ""))
         if cmd == "note_meta":                                  # метки, цвет, «закрепить», «в архив» — в шапку заметки (0.58)
             return self.workspace.note_meta(a.get("path", ""), a.get("patch") or {})
         if cmd == "notes_import_keep":                          # перенос из Google Keep (архив Takeout или папка)
@@ -238,6 +240,55 @@ class FilesCommands:
             self.updater.check(wait=False)
             return self.updater.public()
         return NotImplemented
+
+    def _note_inbox(self, rel, act):
+        """«Разобрать» (1.1.89): то, что Лира записала заметкой, но не поняла. money — записать тратой, dela — поставить делом,
+        keep — оставить заметкой (больше не предлагать), delete — удалить. Трата и дело — по тем же разборам, что быстрые
+        команды; записали — заметка удаляется. -> {"say", "left"} (сколько ещё разобрать)."""
+        from workspace import WorkspaceError
+        if not str(rel).startswith("Заметки/") or not str(rel).endswith(".md"):
+            raise ValueError("это не заметка")
+        n = (self.workspace.notes(only=rel, rich=True, currency=self._note_currency()) or [None])[0]   # одна заметка, не все
+        ib = (n or {}).get("inbox")
+        if not ib:
+            raise ValueError("эта заметка уже разобрана")
+        try:
+            if act == "keep":
+                self.workspace.note_meta(rel, {"inbox_ok": True})
+                say = "Оставлено заметкой"
+            elif act == "money" and ib["what"] == "money":
+                self.money.add("expense", ib["amount"], ib["currency"], ib.get("category") or "", ib.get("note") or "", ib.get("date"),
+                               said=ib.get("text") or "")
+                self.workspace.remove(rel)
+                say = f"Записано тратой: {ib['say'].split(': ', 1)[-1]}"
+            elif act == "dela" and ib["what"] == "dela":
+                from when import parse
+                r = parse("напомни " + ib["text"])
+                if not r:
+                    raise ValueError("не понял, когда — поставьте дело в «Делах»")
+                self.reminders.add(r["at"], r["text"], r["repeat"], r["kind"])
+                self.workspace.remove(rel)
+                say = f"Поставлено делом: {ib['when']}"
+            elif act == "delete":
+                self.workspace.remove(rel)
+                say = "Удалено"
+            else:
+                raise ValueError("так эту запись не разобрать")
+        except WorkspaceError as e:
+            raise ValueError(str(e)) from e
+        try:
+            self.recall.invalidate()
+        except Exception:  # noqa: BLE001
+            pass
+        return {"say": say}
+
+    def _note_currency(self):
+        """Валюта для «Разобрать» — та же, что у быстрых команд трат (настройка «Деньги», иначе та, в которой человек ведёт деньги)."""
+        try:
+            return self._default_currency()
+        except Exception:  # noqa: BLE001
+            import money
+            return money.region_currency("BYN")
 
     def ocr_vision(self, b64):
         """Модель со зрением распознаёт текст на картинке (JPEG base64) -> ответ модели. LLMError — модели нет или она
