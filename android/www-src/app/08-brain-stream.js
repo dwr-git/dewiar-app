@@ -15,6 +15,7 @@ function wellFormed(o) {
   return o;
 }
 let NO_GZ = "";                         // адрес облака Dewiar, не принявший сжатый запрос (сайт старше 1.0.67)
+let NO_FORCE = "";                      // 1.1.88: сервер, не принявший tool_choice=required (до перезапуска, как _no_force в llm.py)
 /* «Голос без пауз», 1.0.94 (как core/llm.py _pre_pack): правила и описания действий — 90 % запроса, одинаковые от хода к
    ходу; облаку, которое это умеет (X-Dewiar-Pre-On), — один раз (dewiar_pre_put), дальше — отпечаток (dewiar_pre) и новое.
    Сайт забыл — 409 pre_unknown, тогда целиком. Отпечаток — не криптография: хранится под ключом этого человека. */
@@ -50,7 +51,10 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     const inPrompt = tools && tools.length && S.llm.tools_prompt === llmBase() && S.llm.tp_mark === toolsMark();
     body = { model, stream: true, messages: inPrompt ? promptToolMessages(messages, tools) : messages, max_tokens: limit, temperature: llmTemp() };
     if (!S.llm.no_kwargs && !/openai\.com|openrouter|deepseek|anthropic|googleapis/.test(url)) body.chat_template_kwargs = { enable_thinking: think };
-    if (tools && tools.length && !inPrompt) { body.tools = tools.map(t => ({ type: "function", function: t })); body.tool_choice = "auto"; }
+    if (tools && tools.length && !inPrompt) { body.tools = tools.map(t => ({ type: "function", function: t }));
+      // 1.1.88 «первый шаг — действием» (как llm.py _force_call): просьба о деле — модель обязана вызвать действие; сервер не
+      // принял (ошибка о tool_choice) — до перезапуска без принуждения (NO_FORCE)
+      body.tool_choice = opt.force && NO_FORCE !== llmBase() ? "required" : "auto"; }
     // «Голос без пауз»: сколько токенов в подсказке и сколько сервер взял из кэша — только там, где поле точно понимают
     if (S.llm.no_usage !== llmBase() && (["dewiar", "local", "server"].includes(brainKind()) || /openai\.com|openrouter|deepseek\.com/.test(url))) body.stream_options = { include_usage: true };
   }
@@ -230,6 +234,12 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     // в запросе фото, а модель без зрения: отказ — из-за фото (дальше его заменит пояснение), а не из-за полей запроса.
     // №529: «Посмотри, пожалуйста» со скриншотом — 400, и телефон навсегда перешёл на действия текстом
     if (messages.some(m => Array.isArray(m.content) && m.content.some(x => x && x.type === "image_url"))) return null;
+    // «первый шаг — действием» сервер не понял (ошибка называет tool_choice / required / grammar) — без принуждения, до
+    // перезапуска; другой отказ (400 по иной причине) принуждение не выключает (ревью 1.1.88)
+    if (body.tool_choice === "required" && /tool_choice|required|grammar/i.test(String(why || ""))) {
+      NO_FORCE = llmBase(); plog("info", "🎯 server rejected tool_choice=required — continuing without it");
+      return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { force: false }));
+    }
     if (body.chat_template_kwargs) { S.llm.no_kwargs = true; saveS(); return llmStream(messages, tools, onText, signal, opt); }
     if (body.tools) {
       S.llm.tools_prompt = llmBase(); S.llm.tp_mark = toolsMark(); saveS();

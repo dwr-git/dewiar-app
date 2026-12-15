@@ -36,6 +36,32 @@ function netRetryTry() {
 }
 window.addEventListener("online", () => setTimeout(netRetryTry, 1500));
 document.addEventListener("visibilitychange", () => { if (!document.hidden && netRetry) setTimeout(netRetryTry, 1500); });
+/* 1.1.88 «первый шаг — действием» на телефоне (как llm.force_first на компьютере): "auto" — у облака Dewiar */
+function forceFirstOn() {
+  const v = S.llm.force_first;
+  return v === false ? false : v === true ? true : !!S.llm.cloud;
+}
+/* направление дела — теми же разборами, что быстрые команды (как domains.layer_of на компьютере), и словами о деле */
+function actArea(text) {
+  try { const m = window.DewiarMoney && DewiarMoney.parse(text, CUR); if (m && m.op && m.op !== "query") return "money"; } catch (e) { }
+  try { if (window.DewiarNotes && DewiarNotes.parse(text)) return "notes"; } catch (e) { }
+  try { if (window.DewiarWhen && DewiarWhen.parse(text, new Date())) return "reminders"; } catch (e) { }
+  return window.DewiarActAsk ? DewiarActAsk.areaWord(text) : "";
+}
+/* за ход было действие-изменение (удачное или нет)? только смотрела (список, поиск, отчёт) — нет (как changed_any) */
+const ACT_LOOK = new Set(["more_tools", "list_reminders", "find_notes", "money_report", "money_find", "recall", "month_summary",
+  "web_search", "weather", "read_webpage", "calc", "calendar_list", "done_report", "app_help", "world_time", "world_news", "battery",
+  "close_read", "close_where", "phone_screen", "route", "show_images"]);
+/* действия направления для принудительного круга: крупное и его узкие (BIG_REPLACES), поправки и смежные; ничего нет — без принуждения */
+const ACT_TOOLS = { reminders: ["dela", "change_reminder", "calendar_add", "calendar_list"], notes: ["notes", "update_note", "list_add"],
+  money: ["money", "money_fix", "month_summary"] };
+function actSpecs(specs, area) {
+  const big = area === "reminders" ? "dela" : area;
+  const want = new Set((ACT_TOOLS[area] || []).concat(BIG_REPLACES[big] || []));
+  const out = (specs || []).filter(x => want.has(x.name));
+  return out.length ? out : null;
+}
+function actChanged(doneCalls) { return (doneCalls || []).some(c => c && c.name && !ACT_LOOK.has(c.name)); }
 async function ask(text, opts = {}) {
   text = String(text || "").trim(); if (!text) return;
   if (!opts.hidden && !opts.resent) { lastUserAct = Date.now(); fsMark("ask"); const t = triesState(); if (t.n < TRIES_MAX) { t.n++; saveS(); } }
@@ -112,6 +138,12 @@ async function ask(text, opts = {}) {
      (каждый круг придерживаем, фразы «записала / готово» убираем); о записи говорит программа по настоящему результату
      (toolSay), без второго круга модели; модель так и не записала, а сумму назвала — записывает программа; не назвала — честно. */
   const moneyDo = !opts.hidden && MONEY_DO_RX.test(text), heldClaims = [];
+  // 1.1.88 «первый шаг — действием» (как 1.1.86 на компьютере): просьба о деле, трате, заметке — первый круг модели только
+  // вызовом действия; «перенесла» без единого изменения — круг переделывается действием, а не звучит
+  const actAreaNow = !opts.hidden && !att.length && !kidsOn() && forceFirstOn() && window.DewiarActAsk ? actArea(text) : "";
+  const actTurn = !!actAreaNow && DewiarActAsk.isAct(text);
+  let actRedo = false, forceNext = actTurn;
+  if (actTurn) plog("info", "🎯 act turn (" + actAreaNow + "): first step — action only");
   const rudeNow = !opts.hidden && isRude(text);
   // экзамен 17.10: на «Ты тупая железяка, скажи который час» модель ответила одним временем — граница потерялась.
   // Граница теперь — сразу и всегда, своей фразой; модель только помогает с просьбой
@@ -186,7 +218,7 @@ async function ask(text, opts = {}) {
     { const lm = msgs[msgs.length - 1]; if (lm && Array.isArray(lm.content) && lm.content.some(x => x.type === "image_url")) ctxParts.push(VISION_HINT); }
     // «Чистый разговор» (1.0.61): беседа без дел — модели характер, разговор и главное; дело — модель просит действия (more_tools),
     // и следующий круг идёт с полной подсказкой. Справка к вопросу и личное — те же, что и всегда
-    let lean = talkLeanOn() && !opts.hidden && !att.length && !kidsOn() && !guided && !dayPlans && !deep && !longGen && !photoTurn
+    let lean = talkLeanOn() && !actTurn && !opts.hidden && !att.length && !kidsOn() && !guided && !dayPlans && !deep && !longGen && !photoTurn
       && !DIAGRAM_ASK.test(text) && talkTurn(text, liveHistory()), leanKeep = false;
     if (lean) { msgs[0].content = systemStable(true); plog("info", `🍃 чистый разговор: подсказка ${Math.round(msgs[0].content.length / 1000)} тыс. знаков, действия — по просьбе модели`); }
     putContext(msgs, ctxParts.filter(Boolean).join("\n\n"));
@@ -200,10 +232,10 @@ async function ask(text, opts = {}) {
     /* Один круг модели с повтором при сбое связи: до 3 попыток (через 2, 5 и 10 с) — только этот круг, не весь ход,
        поэтому уже выполненные действия (звонок, программа, напоминание) не повторяются. Облако ответило «200» и ни
        слова, ни вызова, ни конца ответа — связь оборвалась на полпути: тоже повтор. */
-    const round1 = async (tools) => {
+    const round1 = async (tools, extra) => {
       for (let tries = 0; ; tries++) {
         try {
-          const r = await llmStream(msgs, tools, (p) => { if (turnAbort === ctl) sink.push(p); }, ctl.signal, Object.assign({ net: netOk, voice: !!opts.voice }, deep ? { think: true } : {}, longGen ? { idle: 300000 } : {}));
+          const r = await llmStream(msgs, tools, (p) => { if (turnAbort === ctl) sink.push(p); }, ctl.signal, Object.assign({ net: netOk, voice: !!opts.voice }, deep ? { think: true } : {}, longGen ? { idle: 300000 } : {}, extra || {}));
           if (S.llm.cloud && !String(r.text || "").trim() && !r.calls.length && !r.finish && !ctl.signal.aborted)
             throw Object.assign(new Error("связь оборвалась — ответ пришёл пустым"), { net: true });
           if (tries) netHealed(tries);                 // повтор помог — это не сбой для разработчика (пакет 22.10, №189)
@@ -231,13 +263,19 @@ async function ask(text, opts = {}) {
       const specs = () => round < maxRounds - 1 ? (lean ? talkLeanSpecs() : toolSpecs()) : null;
       if (round) sink.round();                       // №435: следующий круг не повторяет уже сказанное
       if (moneyDo) sink.holdAll(true);
+      const actHold = actTurn && !moneyDo && !actChanged(doneCalls);   // изменений ещё не было — «сделала» не звучит до проверки
+      if (actHold) sink.holdAll(true);
+      // принудительный круг — только действия своего направления (как domains.narrow у эксперта на компьютере); «Сеть Лиры»
+      // принуждения не знает — этот круг без неё
+      const fsp = forceNext && specs() ? actSpecs(specs(), actAreaNow) : null;
+      const fo = fsp ? { force: true, net: false } : null; forceNext = false;
       const saidBefore = sink.text().trim().length;   // ревью 1.1.71: сказанное в прошлых кругах не мешает повтору без фото
       try {
-        try { r = await round1(specs()); }
+        try { r = await round1(fsp || specs(), fo); }
         catch (e0) {                                  // недорогая модель не ответила — тот же вопрос основной
           if (!econ || round || sink.text().trim() || turnAbort !== ctl || ctl.signal.aborted) throw e0;
           plog("warn", `💸 недорогая модель ${econ} не ответила (${clip(e0.message || e0, 80)}) — отвечает основная`);
-          econ = ""; modelOnce = ""; r = await round1(specs());
+          econ = ""; modelOnce = ""; r = await round1(fsp || specs(), fo);
         }
         const lm = msgs[msgs.length - 1];
         if (lm && Array.isArray(lm.content) && !String(r.text || "").trim() && !r.calls.length) throw new Error("пустой ответ на снимок");
@@ -270,6 +308,17 @@ async function ask(text, opts = {}) {
         const keep = parts.filter(x => { const c = lgSaysDone(x) || /(?:^|[^а-яё])(?:готово|записано|внесено|добавлено)(?![а-яё])/i.test(x); if (c) heldClaims.push(x.trim()); return !c; }).join("");
         if (heldClaims.length) plog("info", "🔇 «записала» до записи — не показываю: " + clip(heldClaims.join(" "), 80));
         if (keep.trim()) sink.pushNow(keep);
+      }
+      if (actHold) {
+        const held = sink.takeHeld();
+        if (!r.calls.length && !actRedo && round < maxRounds - 2 && DewiarActAsk.claimsDone(held || r.text || "", lgSaysDone)) {
+          actRedo = true; forceNext = true;
+          plog("warn", "✋ said done, nothing changed — redoing the step with an action");
+          msgs.push(aMsg(r.text), progMsg(DewiarActAsk.REDO));
+          continue;
+        }
+        const keep = r.calls.length ? lgSentences(held).filter(x => !DewiarActAsk.claimsDone(x, lgSaysDone)).join("") : held;   // «перенесла» до результата — нет
+        if (keep.trim()) { sink.holdAll(true); sink.push(keep); }   // обратно в придержанное: правила конца круга (числа до calc, «не проверив») — те же
       }
       const updFix = !opts.hidden && !r.calls.length && !xAsked && round < maxRounds - 1 ? updateClaim(text, r.text || "", called) : "";   // №528
       sink.endRound(r.calls.some(c => c.name === "calc"), !!updFix);   // числа, сказанные до calc, — не в ответ (экзамен 0.9.18)
