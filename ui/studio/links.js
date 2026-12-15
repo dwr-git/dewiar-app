@@ -44,7 +44,7 @@ function renderKnFolders(list) {
   const box = $("#kn-folders"); box.innerHTML = ""; clearTimeout(knFT); DC.folders = list; dcStat(); mfEmpty();
   list.forEach(f => {
     const st = !f.exists ? "папки нет" : f.error ? f.error : f.busy ? `читаю: ${f.indexed || 0} из ${f.files || "…"}` : f.files == null ? "ждёт очереди"
-      : `${dcPl(f.files, "файл", "файла", "файлов")}${f.skipped ? " (дальше — не берём)" : ""}`;
+      : `${dcPl(f.files, "файл", "файла", "файлов")}${f.skipped ? ` (в одной папке — не больше ${Number(f.limit || f.files).toLocaleString("ru-RU")}, дальше не берём)` : ""}`;
     const row = mfRow("folder", f.name || String(f.path).split(/[\\/]/).filter(Boolean).pop() || f.path, `${st} · ${f.path}`, "папка", "", !!(f.error || !f.exists));
     row.title = f.path;
     const del = document.createElement("button"); del.className = "btn small"; del.type = "button"; del.textContent = "Убрать";

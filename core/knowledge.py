@@ -173,7 +173,9 @@ def chunks(text):
 # служебные и скрытые папки пропускаются. Поиск — тот же, по всем сразу; у результата есть key, им открывают файл.
 SKIP_DIRS = {"node_modules", "__pycache__", "venv", "site-packages", "AppData", "Library", "$RECYCLE.BIN",
              "System Volume Information", "Windows", "Program Files", "Program Files (x86)", "snap", "go", "target"}
-FOLDER_FILES, EXTRA_MAX, EXTRA_CHUNKS = 4000, 30 * 1024 * 1024, 80000
+# 15.12 (письмо человека: «ограничение 4000 файлов на папку — приходится дробить папки»): предел на папку ничего не берёг —
+# раздробленная папка обходила его, а настоящий предел — всего текста (EXTRA_CHUNKS). На папку — 20 000 (от обхода всего диска)
+FOLDER_FILES, EXTRA_MAX, EXTRA_CHUNKS = 20000, 30 * 1024 * 1024, 80000
 
 
 class Knowledge:
@@ -307,7 +309,7 @@ class Knowledge:
             except OSError as e:
                 st.update(busy=False, error=str(e)[:200])
                 continue
-            st.update(files=len(files), skipped=cut)
+            st.update(files=len(files), skipped=cut, limit=FOLDER_FILES)
             done = 0
             for p in files:
                 key = "@" + p.as_posix()

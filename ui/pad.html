@@ -310,6 +310,16 @@
         background: var(--paper); box-shadow: 0 10px 28px -10px rgba(0,0,0,.45), inset 0 0 0 1px var(--line); }
   #sz.on { display: flex; }
   #sz input { width: 120px; accent-color: var(--acc); }
+  /* 15.12 (Ubuntu, снимок): у WebKitGTK ползунок по умолчанию — тонкая еле видная полоса и огромный белый шарик. Свой:
+     дорожка 4 px с заливкой до значения (--p ставит pad.js), шарик 12 px цвета акцента */
+  #sz input[type=range] { -webkit-appearance: none; appearance: none; height: 16px; background: transparent; cursor: pointer; margin: 0 4px; }
+  #sz input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px;
+    background: linear-gradient(to right, var(--acc) var(--p, 22%), var(--faint) var(--p, 22%)); }
+  #sz input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin-top: -4px;
+    border-radius: 50%; background: var(--acc); border: 0; box-shadow: 0 0 0 2px rgba(0, 0, 0, .18); transition: transform .12s; }
+  #sz input[type=range]:hover::-webkit-slider-thumb, #sz input[type=range]:focus-visible::-webkit-slider-thumb { transform: scale(1.2); }
+  #sz input[type=range]:focus-visible { outline: none; }
+  #sz input[type=range]:focus-visible::-webkit-slider-runnable-track { box-shadow: 0 0 0 2px var(--acc); }
   #sz b { min-width: 42px; text-align: right; font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; cursor: pointer; }
   #sz .ib { width: 26px; height: 26px; font-weight: 800; }
   /* лист широкий (22.10, владелец: «здесь же я ожидал ползунок») — ползунок прямо на панели, справа; узкий — за «Aa» */

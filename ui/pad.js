@@ -773,6 +773,7 @@ function textSize(v, quiet) {
   if (quiet && n === PZ) return;
   PZ = n; document.documentElement.style.setProperty("--pz", n);
   $("#sz-r").value = Math.round(n * 100); $("#sz-v").textContent = Math.round(n * 100) + " %";
+  $("#sz-r").style.setProperty("--p", ((Math.round(n * 100) - 80) / 90 * 100) + "%");   // заливка дорожки до значения (80–170 %)
   if (!quiet) { clearTimeout(pzT); pzT = setTimeout(() => core.call("settings_save", { patch: { ui: { pad_text: n === 1 ? null : n } } }).catch(() => { }), 400); }
 }
 /* ---------- цвета текста (25.10, владелец: «выбор темы схемы цветовой… разные схемы под настроение»): палитра рядом с

@@ -90,5 +90,13 @@ with sync_playwright() as p:
     ok("| № | Что |" in md.replace("|№|", "| № |") or "|" in md, "в Markdown — таблица таблицей")
     ok(not errs, f"без ошибок на странице: {errs}")
     b.close()
+# 15.12 (Ubuntu, снимок): ползунок размера текста — еле видная полоса и огромный белый шарик. Свой: дорожка с заливкой, шарик 12 px
+import re as _re  # noqa: E402
+_pad = (ROOT / "ui/pad.html").read_text(encoding="utf-8")
+_th = _re.search(r"#sz input\[type=range\]::-webkit-slider-thumb \{([^}]*)\}", _pad)
+ok(_th is not None and "appearance: none" in _th.group(1) and "width: 12px" in _th.group(1) and "var(--acc)" in _th.group(1),
+   "ползунок размера: свой шарик 12 px цвета акцента (не системный гигантский)")
+ok("::-webkit-slider-runnable-track" in _pad and "var(--p, 22%)" in _pad
+   and '$("#sz-r").style.setProperty("--p"' in (ROOT / "ui/pad.js").read_text(encoding="utf-8"), "дорожка видна и залита до значения")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)
