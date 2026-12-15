@@ -154,6 +154,16 @@ class NightWatch:
         except Exception:  # noqa: BLE001
             pass
 
+        # 6) уборка памяти (1.1.85, memtidy): прошедшее — в «Было», повторы и противоречия — одним фактом, простые слова
+        try:
+            if h.s.get("night", "memory", default=True) is not False:
+                import memtidy
+                said = memtidy.say(h.workspace.memory_tidy() or {})
+                if said:
+                    repaired.append(said)
+        except Exception as e:  # noqa: BLE001
+            log.info("🌙 обход: уборка памяти: %s", e)
+
         note = self._note(problems, repaired, left)
         path = self._write(now, problems, repaired, left)
         self.data.update(last_day=now.date().isoformat(), last_ts=time.time(), morning_note=note,

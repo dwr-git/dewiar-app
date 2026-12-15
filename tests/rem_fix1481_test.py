@@ -45,6 +45,9 @@ def run(phrase, ats):
                               REM_DAY_CORR_RX=QM.REM_DAY_CORR_RX)
     q._rem_from_to = types.MethodType(QM._rem_from_to, q)
     q._rem_day_corr = types.MethodType(QM._rem_day_corr, q)
+    for _n in ("MOVE_VERB_RX", "MOVE_WHEN_RX", "MOVE_TIME_RX", "MOVE_GENERIC"):
+        setattr(q, _n, getattr(QM, _n))
+    q._rem_move_any = types.MethodType(QM._rem_move_any, q)
     done = QM._rem_move_cmd(q, phrase, None)
     y = next(x for x in r.items if x["id"] == first["id"])
     return done, datetime.fromisoformat(y["at"]), (said[0] if said else "")

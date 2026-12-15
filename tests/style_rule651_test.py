@@ -45,10 +45,11 @@ ok("Не рассказывай, что ты это записала" in line, "
 ok(not Q.style_rules_line(tmp / "нет.md"), "правил нет — строки нет")
 ok("Как со мной говорить: Говори короче" in Q.talk_lessons_block(p), "правило и в блоке уроков системной подсказки")
 
-src = srctext.text(ROOT, "core/engine_answer.py")
-ok("rule = Q.style_rule(text)" in src and "Q.add_style_rule(self.workspace.root / Q.TALK_LESSONS_FILE, rule)" in src
-   and 'called.add("remember")' in src, "ядро: правило пишет программа, «записала» — правда")
-ok("Q.style_rules_line(self.workspace.root / Q.TALK_LESSONS_FILE)" in src, "ядро: правило — к каждому вопросу (_turn_context)")
+src = srctext.text(ROOT, "core/engine_answer.py") + (ROOT / "core/answer_prompt.py").read_text(encoding="utf-8")
+# 1.1.85: правило — общим слоем memrules (компьютер и телефон), в «Обо мне»; прежние правила из «Уроков» тоже читаются
+ok("rule = memrules.rule_of(text)" in src and 'self.workspace.remember(memrules.mark(rule), who="", dates=False, mark_ok=True)' in src
+   and 'called.add("remember")' in src, "ядро: правило пишет программа (в «Обо мне»), «записала» — правда")
+ok("sty = self.rules_line()" in src and "Q.STYLE_PREFIX" in src, "ядро: правило — к каждому вопросу (_turn_context), и прежние из «Уроков»")
 ok("тот же «записала» второй раз — в тексте не повторяем" in src, "ядро: повтор «записала» после просьбы — не в тексте")
 i, j = src.find("style_saved = True"), src.find('("reminder", lambda: reminder_missing(')
 ok(0 < i < j, "правило записывается до проверки «записала без действия»")

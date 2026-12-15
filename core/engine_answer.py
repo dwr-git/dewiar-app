@@ -908,6 +908,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             from quality import DELIVERABLE, FAKE_NUDGE, REFUSAL_NUDGE, REMIND_NOT_SET, WATCH_ASK_RX, WATCH_NUDGE, action_claim, call_claim, mail_claim, mail_fresh_missing, CAN_ASK_RX, found_pics_claim, fake_call, bare_done, diagram_missing, reminder_missing, remind_claim, saved_claim, note_claim, money_claim, looks_like_promise, looks_like_refusal, number_mismatch, promise_nudge, task_claim
             called, nudged = set(), 0                    # какие действия уже были; сколько раз просили «сделай, а не обещай»
             called_n = set()                             # они же с узкими именами крупных («Дела» add → set_reminder; шаг 4 плана)
+            _ma = getattr(self, "_mem_att", None) or ()
+            if _ma and time.monotonic() - _ma[0] < 120:   # 1.1.85: «запомни это» с вложением — в память уже положила программа
+                called.add("remember")
+                called_n.add("remember")
+                self._mem_att = ()
             # 1.1.76: запуск задачи — и у крупного «Задачи» (tasks op start)
             deliver = bool(DELIVERABLE.search(text)) and "start_task" in __import__("domains").narrow_of_big(spec_names(specs or []))
             # отговорку «нет доступа к интернету» на шаге 0 (когда есть поиск) просим переделать (ниже) — значит, первую
@@ -1315,16 +1320,18 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                             turn.full += " "
                         self.set_state("thinking")
                         continue
-                if not calls and not turn.cancel.is_set() and not style_saved and "remember" not in called:
+                if not calls and not turn.cancel.is_set() and not style_saved:
                     style_saved = True
-                    rule = Q.style_rule(text)
-                    if rule:                                 # №651: «убери вопросы в конце» — правило пишет программа, не модель
-                        try:
-                            Q.add_style_rule(self.workspace.root / Q.TALK_LESSONS_FILE, rule)
+                    import memrules
+                    rule = memrules.rule_of(text)
+                    if rule:                                 # №651, 1.1.85: «говори короче», «всегда считай в долларах» — правило
+                        try:                                 # пишет программа, не модель: в «Обо мне» (видно, синхронизируется)
+                            self.workspace.remember(memrules.mark(rule), who="", dates=False, mark_ok=True)   # общая «Обо мне», с меткой
                             called.add("remember")             # «записала» теперь правда: проверки «сделала без действия» молчат
-                            log.info("💬 Правило, как говорить, — записала сама: «%s»", rule[:80])
+                            called_n.add("remember")           # и «просили запомнить — не записала» (remember_asked) тоже
+                            log.info("💬 Правило человека — записала сама: «%s»", rule[:80])
                         except Exception:  # noqa: BLE001
-                            log.debug("правило общения", exc_info=True)
+                            log.debug("правило человека", exc_info=True)
                 if not calls and not turn.cancel.is_set() and step < 5 and specs and not saved_checked and not gate_only and not info_q:
                     # 29.11: какая именно проверка сработала — в журнал, в пульс (chk_<имя>, только числа) и в журнал промахов:
                     # «Сказала „готово“» срабатывало и на «привет, что ты умеешь?» — без имени не найти, какая врёт

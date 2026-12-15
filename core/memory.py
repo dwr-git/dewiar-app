@@ -302,6 +302,13 @@ def core_text(text, limit=2500):
     facts = parse(text)
     if not facts:
         return (text or "").strip()[-limit:]
+    try:                                           # 1.1.85: правила человека идут к каждому вопросу (rules_line) — здесь не дублируем
+        import memrules
+        facts = [dict(f, i=n) for n, f in enumerate(f for f in facts if not memrules.is_rule(f["text"]))]
+    except Exception:  # noqa: BLE001
+        pass
+    if not facts:
+        return ""
     ids = core_ids(facts, limit)
     if len(ids) == len(facts):
         return "\n".join(_fmt(f) for f in facts)

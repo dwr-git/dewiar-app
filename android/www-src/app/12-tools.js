@@ -759,7 +759,7 @@ async function runTool(name, a) {
       if (!all.length) return "Заметок пока нет.";
       return (w.length ? "По этим словам в заметках ничего нет. " : "") + `Всего заметок: ${all.length}. Последние:\n\n` + show(all.slice(0, 10));
     }
-    case "remember": { const f = String(a.fact || a.text || a.content || "").trim();
+    case "remember": { const f = (window.DewiarMemRules ? DewiarMemRules.unmark(String(a.fact || a.text || a.content || "")) : String(a.fact || a.text || a.content || "")).trim();   // метка «Правило:» — только у программы
       if (!f) return "Ошибка: не пришло, что запомнить — вызови remember ещё раз с fact (сам факт одной фразой).";
       memAdd(f); return "Запомнил."; }
     case "money_add": {

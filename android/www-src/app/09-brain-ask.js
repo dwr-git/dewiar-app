@@ -399,6 +399,9 @@ async function ask(text, opts = {}) {
     }
     if (!opts.hidden && turnAbort === ctl && !tgTurn) {
       // владелец 05.12: «Запомни: я живу на …» — ход кончился без единой записи. Просили запомнить — кладёт программа
+      // 1.1.85: правило человека («всегда считай в долларах», «говори короче») — в память пишет программа (как core/memrules)
+      try { const rl = window.DewiarMemRules && DewiarMemRules.ruleOf(text);
+        if (rl && ruleAdd(rl)) { called.add("remember"); plog("info", "💬 правило человека — записала сама"); } } catch (e) { }
       const mf = rememberAsked(text, called);
       if (mf) {
         memAdd(mf); called.add("remember");

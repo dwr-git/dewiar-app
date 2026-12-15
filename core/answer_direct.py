@@ -4,6 +4,11 @@
 from engine_base import *  # noqa: F401,F403 — общие импорты и помощники движка
 from answer_rules import ATT_DEFAULT_Q, ATT_REF_RX, FIRST_OFF_RX, FIRST_ON_RX, LESSON_OFF_RX, REBUKE_RX, REF_RX, SPEED_RX, _thumb
 
+# 1.1.85 «Память», шаг 4: «запомни это», «сохрани в память», «запиши себе» с вложением — файл в память кладёт программа
+MEM_ATT_RX = re.compile(r"(?i)(?<![а-яё])(?:запомни(?:те)?|запиши\s+себе|(?:сохрани|положи|добавь|запиши|занеси)(?:\s+(?:это|его|её|ее|их|"
+                        r"этот\s+\w+|эти\s+\w+))?\s+(?:себе\s+)?в\s+(?:свою\s+|мою\s+)?памят\w*|remember\s+(?:this|it))(?![а-яё])")
+MEM_ATT_NOT = re.compile(r"(?i)(?<![а-яё])(?:не\s+запоминай|не\s+запоминать|не\s+сохраняй|забудь|не\s+надо\s+запоминать)(?![а-яё])")
+
 
 class DirectMixin:
     def _reminder_with_files(self, text, files, via=None):
@@ -70,6 +75,7 @@ class DirectMixin:
         inbox = self.workspace.ensure() / "Входящие"
         inbox.mkdir(exist_ok=True)
         parts, budget = [], 24000
+        texts = {}                                         # путь вложения → его текст (для «запомни это», 1.1.85)
         saved = []                                         # для «Чата» студии: что приложено (имя, путь, миниатюра картинки)
         blind, seen = [], 0                                # №1405: что прочитать не удалось / сколько прочитано
         for f in files[:10]:
@@ -122,6 +128,7 @@ class DirectMixin:
                 body = f"(скан: текст распознан, возможны опечатки)\n{body}"
             if body:
                 seen += 1
+                texts[rel] = body
                 cut = body[:max(2000, budget)]
                 budget -= len(cut)
                 parts.append(f"[Файл «{name}», сохранён в папке ассистента: {rel}]\n{cut}" +
@@ -140,6 +147,21 @@ class DirectMixin:
             log.info("📎 %s → %s", name, rel)
         self._att_blind = blind if blind and not seen else []
         self._chat_att = (time.monotonic(), saved)
+        self._mem_att = ()
+        if MEM_ATT_RX.search(text or "") and not MEM_ATT_NOT.search(text or ""):
+            # 1.1.85: «запомни это» с вложением — в память кладёт программа (а не обещание модели): файл и его текст
+            kept = []
+            for it in saved:
+                try:
+                    src = self.workspace.root / it["path"]
+                    kept.append(self.workspace.memory_attach(src, texts.get(it["path"], ""), it["name"]))
+                except Exception as e:  # noqa: BLE001
+                    log.info("📎 в память не сохранено (%s): %s", it.get("name"), e)
+            if kept:
+                self._mem_att = (time.monotonic(), kept)
+                parts.append("[Программа уже сохранила это в память: " + ", ".join(kept) + " — потом найдётся поиском по памяти "
+                             "по словам из документа. Скажи об этом коротко и сделай остальное, о чём просили]")
+                log.info("🧠 Вложения — в память: %s", ", ".join(kept))
         q = text.strip() or ATT_DEFAULT_Q
         return q + "\n\nВложения:\n" + "\n\n".join(parts)
 

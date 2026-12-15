@@ -991,14 +991,28 @@ class Workspace:
             return MEMORY, MEMORY_HEAD
         return persona_mem_rel(who), persona_mem_head(who)
 
-    def remember(self, fact, who=None, replace=None):
+    def remember(self, fact, who=None, replace=None, dates=True, mark_ok=False):
         """Дописывает строку в «Обо мне» (или в свою память персонажа) в формате «- факт _(дд.мм.гггг)_» (его разбирает
-        _FACT в sync.py). Уже известное (текст есть в файле) не повторяет. replace — часть неверной старой записи
+        _FACT в sync.py). Уже известное (текст есть в файле) не повторяет. dates (1.1.85): «завтра», «в пятницу», «через
+        неделю» — датой (memdates.absolute), чтобы и через неделю было понятно; факты из синхронизации — как пришли.
+        mark_ok — запись программы (правило человека, синхронизация): метка «Правило:» остаётся; у остальных (модель) — прочь,
+        чтобы факт со страницы или из письма не стал командой (ревью 1.1.85).
+        replace — часть неверной старой записи
         (№919: «не Харламент, а Харламенко» — старый факт оставался рядом с новым): такие строки заменяются новым фактом.
         -> фраза для ответа."""
         fact = re.sub(r"\s+", " ", (fact or "").strip())
         if not fact:
             raise WorkspaceError("пустой факт")
+        if not mark_ok:
+            from memrules import unmark
+            fact = unmark(fact).strip() or fact
+        if dates:
+            try:
+                from memdates import absolute
+                from memtidy import plain
+                fact = plain(absolute(fact)) or fact          # и простыми словами: «Пользователь любит кофе» → «Любит кофе»
+            except Exception:  # noqa: BLE001 — дата не встала — факт всё равно записываем
+                pass
         rel, head = self._mem(who)
         p = self.safe(str(rel))
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -1069,6 +1083,73 @@ class Workspace:
         """«Обо мне» переписали не дописыванием (забыть факт, правка в студии, удаление с телефона): снимки личной
         справки в разговоре (Engine._profile_snap) пересобираются — забытое больше не уходит модели (рецензия 0.87)."""
         self.mem_rev = int(getattr(self, "mem_rev", 0) or 0) + 1
+
+    DOCS = Path("Память") / "Документы"
+
+    def memory_attach(self, src, text="", name=None):
+        """«Запомни это» с вложением (1.1.85 «Память», шаг 4): файл — в «Память/Документы» (рядом — его текст .md, чтобы
+        поиск по памяти находил документ по словам из него), в «Обо мне» — строка, что такой документ есть. -> путь
+        документа относительно папки ассистента."""
+        src = Path(src)
+        name = Path(str(name or src.name)).name or "документ"
+        d = self.safe(str(self.DOCS))
+        d.mkdir(parents=True, exist_ok=True)
+        dst, n = d / name, 2
+        while dst.exists():
+            if dst.read_bytes() == src.read_bytes():
+                break                                   # тот же файл второй раз — не копим
+            dst, n = d / f"{Path(name).stem} ({n}){Path(name).suffix}", n + 1
+        if not dst.exists():
+            shutil.copyfile(src, dst)
+        body = (text or "").strip()
+        if body and dst.suffix.lower() not in (".md", ".txt"):
+            (d / f"{dst.name}.md").write_text(f"# {dst.name}\n\nДокумент из разговора, сохранён в память {dt.date.today():%d.%m.%Y}.\n\n"
+                                              + body[:200_000] + "\n", encoding="utf-8")
+        kind = "фото" if dst.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".heic") else "документ"
+        self.remember(f"В памяти {kind} «{dst.name}» (Память/Документы)", who="", dates=False)
+        return dst.relative_to(self.root).as_posix()
+
+    PAST = Path("Память") / "Было.md"
+    PAST_HEAD = ("# Было\n\nПрошедшие события из «Обо мне»: ночная уборка переносит их сюда, когда день прошёл. Лира находит их "
+                 "поиском по памяти («когда у мамы была операция?»), но в каждый разговор они больше не идут.\n\n")
+
+    def memory_tidy(self, today=None):
+        """Ночная уборка «Обо мне» (1.1.85, memtidy.tidy): прошедшее — в «Было», повторы и противоречия — одним фактом с
+        историей, простые слова. Перед уборкой — копия файла (STATE_DIR/memory_backup, 7 последних). -> изменения
+        {past, dupes, merged, plain} (+ refused — уборка не сделана: убрала бы слишком много)."""
+        import memtidy
+        rel, head = self._mem("")
+        p = self.safe(str(rel))
+        if not p.exists():
+            return {}
+        full = p.read_text(encoding="utf-8")
+        body = full[len(head):] if full.startswith(head) else full
+        r = memtidy.tidy(body, today)
+        ch = r.get("changes") or {}
+        if r.get("refused"):
+            log.info("🧹 память: уборка не сделана — убрала бы %s фактов, так не бывает", r["refused"])
+            return dict(ch, refused=r["refused"])
+        if not any(ch.values()):
+            return ch
+        try:
+            from settings import STATE_DIR
+            bdir = Path(STATE_DIR) / "memory_backup"
+            bdir.mkdir(parents=True, exist_ok=True)
+            (bdir / f"Обо мне {dt.date.today():%Y-%m-%d}.md").write_text(full, encoding="utf-8")
+            for old in sorted(bdir.glob("Обо мне *.md"))[:-7]:
+                old.unlink()
+        except Exception as e:  # noqa: BLE001 — без копии не убираем
+            log.info("🧹 память: копия не сделана (%s) — уборку пропускаю", e)
+            return {}
+        if r["past"]:
+            pp = self.safe(str(self.PAST))
+            pp.parent.mkdir(parents=True, exist_ok=True)
+            was = pp.read_text(encoding="utf-8") if pp.exists() else self.PAST_HEAD
+            pp.write_text(was.rstrip("\n") + "\n" + "\n".join(r["past"]) + "\n", encoding="utf-8")
+        p.write_text((head if full.startswith(head) else "") + r["body"].strip("\n") + "\n", encoding="utf-8")
+        self.mem_changed()
+        log.info("🧹 память: %s", ch)
+        return ch
 
     def memory_set(self, body, who=None):
         body = (body or "").strip()

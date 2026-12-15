@@ -778,26 +778,75 @@ class QuickMixin:
             return True
         if self.REM_FROM_TO_RX.fullmatch(t.lower().replace("ё", "е")):
             return False                     # «с 14:55 на 14:45», а какое — не ясно: решает модель, а не общее «на …» ниже
-        m = self.REM_MOVE_RX.fullmatch(t.lower().replace("ё", "е"))
-        if not m:
+        return self._rem_move_any(t, text, via)    # 15.12: «перенеси X на …» — частный случай общего переноса
+
+    # Владелец 15.12 (1.1.84, живой тест: «Там я оставлял напоминание про столик на 23 декабря, нужно перенести на 23 января» —
+    # модель «перенесла» словами, не вызвав действия). Перенос — один слой, а не фраза: глагол переноса где угодно и в любой
+    # форме («перенеси», «нужно перенести», «давай передвинем», «отложи»), новое время — после него («на 23 января»,
+    # «на пятницу в 10»), какое напоминание — по словам и по старой дате, если её назвали («про столик на 23 декабря»).
+    # Названа только дата — время прежнее. Класс фраз — tests/rem_move_any1215_test.py.
+    MOVE_VERB_RX = re.compile(r"(?<![а-я])(?:перенес(?:ти|и|ите|ем|ём)|переноси(?:ть)?|передвин(?:уть|ь|ьте|ем)|сдвин(?:уть|ь|ьте|ем)|"
+                              r"перемест(?:ить|и|ите)|отлож(?:ить|и|ите|им)|переставь|переставить|поменя(?:ть|й|йте)\s+(?:дату|день|время)|"
+                              r"измени(?:ть)?\s+(?:дату|день|время))(?![а-я])")
+    MOVE_WHEN_RX = re.compile(r"(?<![а-я])(?:на|в|во|к)\s+(?P<when>(?:\d|сегодня|завтра|послезавтра|понедельник|вторник|сред|четверг|пятниц|"
+                              r"суббот|воскресень|следующ|через)[^,;]*)")
+    MOVE_TIME_RX = re.compile(r"\d{1,2}[:.]\d{2}|(?<![а-я])в\s+\d{1,2}(?![\d.])|(?<![а-я])(?:утра|утром|вечера|вечером|дня|днём|днем|ночи|час\w*)(?![а-я])")
+    MOVE_GENERIC = {"напо", "оста", "ставил", "там", "нужн", "надо", "можн", "давай", "пожа", "пере", "это", "мне", "меня", "моё", "мое",
+                    "свое", "своё", "дату", "день", "врем", "дека", "янва", "февр", "март", "апре", "июня", "июля", "авгу", "сент",
+                    "октя", "нояб", "сего", "завт", "посл", "поне", "втор", "сред", "четв", "пятн", "суббо", "суб", "вос"}
+
+    def _rem_move_any(self, t, text, via):
+        """Перенос напоминания любой фразой (см. MOVE_VERB_RX): одно подходящее — переносим без модели, иначе False."""
+        import done as D
+        from when import human, parse
+        low = t.lower().replace("ё", "е")
+        mv = self.MOVE_VERB_RX.search(low)
+        if not mv:
             return False
-        w = D.stems(m.group("what"))
-        if not w:
+        after, before = low[mv.end():], low[:mv.start()]
+        mw = self.MOVE_WHEN_RX.search(after)
+        if not mw or re.search(r"(?<![а-я])(?:папк|файл|календар|встреч\w*\s+в\s+календар)", low):
             return False
-        sc = sorted(((D._hit_ok(x.get("text"), w), x) for x in self.reminders.items
-                     if x.get("kind") not in ("alarm", "timer", "job", "brief") and not x.get("paused")), key=lambda p: -p[0])
-        if not sc or sc[0][0] < 0.5 or (len(sc) > 1 and sc[1][0] == sc[0][0]):
+        r = parse("напомни " + mw.group("when") + " ж")
+        if not r or r.get("repeat") or r.get("kind") != "reminder" or not r.get("at"):
             return False
-        x = sc[0][1]
-        r = parse("напомни " + m.group("when") + " " + str(x.get("text") or ""))
-        if not r or r.get("repeat") or r.get("kind") != "reminder" or r["at"] <= datetime.now():
+        now = datetime.now()
+        old_day = None
+        mo = re.search(r"(?<![а-я])(?:на|в|во|с|со)\s+((?:\d{1,2}\s+[а-я]+|сегодня|завтра|послезавтра|понедельник|вторник|среду|четверг|"
+                       r"пятницу|субботу|воскресенье)(?:\s+\d{4})?)", before)
+        if mo:
+            d = _day_of_ask(mo.group(1), now)
+            old_day = d[0] if d else None
+        words = [w for w in D.stems(re.sub(r"\d+", " ", before + " " + after[:mw.start()])) if w not in self.MOVE_GENERIC and w[:3] not in ("напо",)]
+        sc = []
+        for x in self.reminders.items:
+            if x.get("kind") in ("alarm", "timer", "job", "brief") or x.get("paused") or x.get("repeat"):
+                continue
+            try:
+                at = datetime.fromisoformat(str(x.get("at")))
+            except (TypeError, ValueError):
+                continue
+            if at <= now:
+                continue
+            s = D._hit_ok(x.get("text"), words) if words else 0.0
+            if old_day is not None and at.date() == old_day:
+                s += 1.0
+            if s > 0:                                  # совпало хоть одно слово-предмет (_hit_ok) или старая дата
+                sc.append((s, at, x))
+        sc.sort(key=lambda p: -p[0])
+        if not sc or (len(sc) > 1 and sc[1][0] == sc[0][0]):
             return False
-        y = self.reminders.update(x["id"], {"at": r["at"].replace(microsecond=0).isoformat(timespec="seconds")})
+        _, at, x = sc[0]
+        new = r["at"] if self.MOVE_TIME_RX.search(mw.group("when")) else datetime.combine(r["at"].date(), at.time())
+        new = new.replace(microsecond=0)
+        if new <= now:
+            return False
+        y = self.reminders.update(x["id"], {"at": new.isoformat(timespec="seconds")})
         name = str((y or x).get("text") or "").strip()
-        self.emit("tool", name="change_reminder", title="Напоминание: изменить", status="done", args={"text": name, "when": m.group("when")},
-                  detail=name, result=human(r["at"]))
-        log.info("⏰ Напоминание перенесено (без модели): %s → %s", name, r["at"])
-        self._say_quick(f"Перенесла: «{name}» — {human(r['at'])}.", text, via, acts=["change_reminder"])
+        self.emit("tool", name="change_reminder", title="Напоминание: изменить", status="done", args={"text": name, "when": human(new)},
+                  detail=name, result=human(new))
+        log.info("⏰ Напоминание перенесено (без модели, любая фраза): %s %s → %s", name, at, new)
+        self._say_quick(f"Перенесла: «{name}» — {human(new)}.", text, via, acts=["change_reminder"])
         return True
 
     REM_FROM_TO_RX = re.compile(r"(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?\s+(?P<what>.*?)\s*"

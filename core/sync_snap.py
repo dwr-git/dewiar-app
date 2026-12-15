@@ -397,7 +397,7 @@ class SnapMixin:
         if not deleted:
             who, fact = str(d.get("who") or "").strip()[:40], re.sub(r"\s+", " ", str(d.get("text") or "").strip())
             if who and fact and _fact_id(fact) not in {_fact_id(x) for x in self._pfacts().get(who, [])}:
-                ws.remember(fact, who=who)
+                ws.remember(fact, who=who, dates=False, mark_ok=True)    # даты поставило устройство, где сказали (1.1.85)
             return None
         pre = iid.split("-", 1)[0]                        # удаление — без текста: файл по отпечатку имени, строку по id факта
         fid = iid.split("-", 1)[1] if "-" in iid else ""

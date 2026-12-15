@@ -670,9 +670,8 @@ class PromptMixin:
                         "пишет или не говорит на другом языке.")
         except Exception:  # noqa: BLE001
             log.debug("язык программы", exc_info=True)
-        try:                                           # №651: «убери вопросы в конце» — к каждому вопросу, важнее характера
-            import quality as Q
-            sty = Q.style_rules_line(self.workspace.root / Q.TALK_LESSONS_FILE)
+        try:                                           # №651, 1.1.85: правила человека — к каждому вопросу, важнее характера
+            sty = self.rules_line()
         except Exception:  # noqa: BLE001
             sty = ""
         if sty:
@@ -848,6 +847,16 @@ class PromptMixin:
 
     def memory(self):
         return self.memory_core()
+
+    def rules_line(self):
+        """Правила человека (memrules): записи-правила из «Обо мне» и прежние «Как со мной говорить» из «Уроков» -> строка к
+        каждому вопросу или ""."""
+        import memory as MEM
+        import memrules
+        import quality as Q
+        old = [x for x in Q.read_lessons(self.workspace.root / Q.TALK_LESSONS_FILE) if x.startswith(Q.STYLE_PREFIX)]
+        mine = [f["text"] for f in MEM.parse(self.workspace.memory_get("")) if memrules.is_rule(f["text"])]
+        return memrules.line(old + mine)
 
     def memory_core(self, limit=2500):
         """«Обо мне» для подсказки (Память 2.0, memory.core_text): целиком, если влезает, иначе главное — о самом

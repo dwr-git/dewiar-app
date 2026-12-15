@@ -77,7 +77,19 @@ function memArr() {
   S.pmem = Object.assign({ own: [], at: 0, facts: {} }, S.pmem || {}); S.pmem.facts = S.pmem.facts || {};
   return S.pmem.facts[n] || (S.pmem.facts[n] = []);
 }
-function memAdd(f) { const m = memArr(); if (m.includes(f)) return false; m.push(f); if (m.length > 300) m.splice(0, m.length - 300); saveS(); syncSoon(); return true; }
+/* Правило человека (1.1.85, как core/memrules): в общую память S.memory (а не свою память персонажа — как на компьютере, правило
+   для всех), с меткой программы «Правило: …». Только так запись становится правилом: метку из записей модели снимает tool remember. */
+function ruleAdd(rule) {
+  const f = window.DewiarMemRules ? DewiarMemRules.mark(rule) : ""; if (!f) return false;
+  const m = S.memory || (S.memory = []); if (m.includes(f)) return false;
+  m.push(f); if (m.length > 300) m.splice(0, m.length - 300); saveS(); syncSoon(); return true;
+}
+function rulesNow() {
+  if (!window.DewiarMemRules) return [];
+  const all = (S.memory || []).concat(memArr() === S.memory ? [] : memArr());
+  return all.filter(f => DewiarMemRules.isRule(f));
+}
+function memAdd(f) { try { if (window.DewiarMemDates) f = window.DewiarMemDates.absolute(f); } catch (e) { } const m = memArr(); if (m.includes(f)) return false; m.push(f); if (m.length > 300) m.splice(0, m.length - 300); saveS(); syncSoon(); return true; }
 const pmemId = (name, t) => "m" + sha1hex(String(name).trim().toLowerCase()).slice(0, 8) + "-" + (t ? factId(t) : "");
 function memPick(text, limit = 8) {
   const mem = memArr();
@@ -130,6 +142,7 @@ function turnContext(text) {
   else if (isEnglish(text)) t += " " + window.t("talk.lang.en");   // спросили по-английски — ответ по-английски (второй язык)
   try { const pc = payContext(text); if (pc) t += " " + pc; } catch (e) { }   // №891: «Платежи» с компьютера — Лира на телефоне знает
   let mp = []; try { mp = memPick(text); } catch (e) { }
+  try { const rl = window.DewiarMemRules ? DewiarMemRules.line(rulesNow()) : ""; if (rl) t += " " + rl; } catch (e) { }   // 1.1.85: правила человека — к каждому вопросу
   return (rp ? rp.trim() + "\n\n" : "") + t + (n ? " " + n : "")
     + (mp.length ? "\n\nИз памяти о пользователе (подобрано к этому вопросу — используй, если к месту):\n- " + mp.join("\n- ") : "");
 }

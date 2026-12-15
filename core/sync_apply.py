@@ -659,7 +659,7 @@ class ApplyMixin:
             if not fact:
                 return
             if _fact_id(fact) not in {_fact_id(x) for x in self._facts()}:
-                ws.remember(fact, who="")                 # общая «Обо мне», а не своя память того, кто сейчас отвечает
+                ws.remember(fact, who="", dates=False, mark_ok=True)    # общая «Обо мне»; даты уже поставило устройство, где сказали (1.1.85)
             return
         p = ws.ensure() / MEMORY
         try:
