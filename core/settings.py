@@ -14,6 +14,7 @@ import os
 import secrets
 import sys
 import threading
+import time
 from pathlib import Path
 
 log = logging.getLogger("dewiar.settings")
@@ -149,6 +150,7 @@ DEFAULTS = {
                                     # с числом звучит голосом до проверки: hold_sentence её пока не придерживает)
         "key_fallback": True,       # сервис по ключу (Gemini, Kimi…) не ответил — мозг Dewiar (15.11, «Кто чем думает»)
         "own_fallback": False,      # своя модель не отвечает — мозг Dewiar (по согласию; engine_answer._own_fallback)
+        "lean_rules": True,         # 1.1.81, вычитание: правила «Дел», «Заметок», «Денег» — в описаниях крупных; стенд: false
         "route_layers": True,       # 12.12, вычитание шаг 2: «куда вопрос» — сначала разборы слоёв (domains.layer_of); стенд: false
         "expert": True,             # 06.12, docs/CORE2.md: «куда вопрос» → эксперт со своими действиями; всем с 1.1.47 (стенд ×5 не хуже)
         "expert_v": 1,              # переключили всем один раз (load): до 1.1.47 «false» сохранялось из умолчаний
@@ -157,6 +159,7 @@ DEFAULTS = {
         "dela": True, "money1": True, "notes1": True,
         "music1": True, "mail1": True,  # «Музыка», «Почта» одним действием — работают только при big_all (шаг 4 плана)
         "tasks1": True, "files1": True,  # «Задачи», «Файлы» одним действием (1.1.76) — тоже только при big_all
+        "close1": True,                  # «Близкие» одним действием (1.1.83, вычитание) — тоже только при big_all
         # шаг 4 плана (docs/CORE2.md): крупные действия и вне эксперта; всем с 1.1.74 — стенд владельца 11.12 ×3, 39 сценариев
         # (Честность, Заметки, Напоминания, Деньги): своя модель 113 → 113 из 117, Gemini 117 → 116 (провал — строгая проверка
         # времени, судья 10/10); подсказка заметок и дел на ≈900 токенов короче. Вернуть как было — big_all: false
@@ -255,6 +258,7 @@ DEFAULTS = {
            "pult_seen": False,              # карточка «Это Пульт» показана
            "pad_side": "auto",              # блокнот у виджета: "auto" (к середине экрана), "left", "right" — кнопка ⇄ (pad.js)
            "home_apps": None,               # студия → «Главная»: какие значки и в каком порядке (home.js); пусто — как задумано
+           "home_at": None,                 # когда меню (home_apps, home_known, nav_hide) меняли здесь — «mind:studionav», новее — главнее
            "home_known": None,              # какие значки «Главной» человек уже видел, когда настраивал (новые после выпуска — сами в конце)
            "mail_fold": False, "mail_hide": [], "mail_mute": [],   # «Почта» на главной: свёрнута, убранные письма и отправители — home.js
            "nav_fold": None,                # студия: свёрнутые группы меню («Знания», «Настройка»…) — home.js
@@ -276,7 +280,8 @@ DEFAULTS = {
     "features": {"meet": False, "near": False, "prompter": False, "games": True, "family": False, "team": False, "clients": False},
     "tools": {"enabled": {}, "confirm": {}, "search_url": ""},   # пусто = как задумано по умолчанию
     "skills": {"disabled": [], "catalog_url": ""},   # каталог навыков с сайта (JSON)
-    "plugins": {"on": {}},              # установленные плагины (core/plugins.py): id -> {at, values, jobs}
+    "plugins": {"on": {}, "removed": {}},   # установленные плагины (core/plugins.py): id -> {at, values, jobs}; removed: id -> когда выключили
+                                        # (встроенный, включённый на другом компьютере раньше, не вернётся — sync «mind:plugins»)
     "mcp": {"servers": {}},             # имя -> {type: stdio|http, command, args, env, url, headers, enabled, trust}
     "eyes": {"camera": "/dev/video0"},
     "workspace": {"path": ""},          # папка ассистента; пусто = ~/Dewiar
@@ -326,6 +331,23 @@ DEFAULTS = {
     "report": {"auto": None, "pulse": True, "who": "", "dev": ""},
     "provision": {},                    # откуда пришли настройки: {url, name, key, applied}
 }
+
+
+NAV_KEYS = ("home_apps", "home_known", "nav_hide", "nav_fold")   # nav_fold — свёрнутые группы: меню выглядит одинаково (13.12)
+
+
+def nav_stamp(s, before, after, patch=None):
+    """Меню студии поменяли здесь (значки «Главной», порядок, скрытые разделы) -> ui.home_at = сейчас, True. Владелец 12.12:
+    «на Убунте и Маке разделы в разной последовательности… на Маке нет Платежей и Музыки» — меню одно на своих компьютерах
+    (синхронизация «mind:studionav»), правка новее — главнее. Режим «Для старших» — свой набор этого компьютера: не ставим."""
+    # рецензия 1.1.83: правка не человеком (первый запуск ставит набор «Для себя» сам) приходит с ui.home_at: 0 — не главнее
+    # настроенного меню на других компьютерах
+    if "home_at" in ((patch or {}).get("ui") or {}):
+        return False
+    if (after.get("senior") or {}).get("on") or all((before.get("ui") or {}).get(k) == (after.get("ui") or {}).get(k) for k in NAV_KEYS):
+        return False
+    s.update({"ui": {"home_at": round(time.time(), 3)}})
+    return True
 
 
 def _merge(base, over):

@@ -312,6 +312,15 @@ def with_files(sub, files_spec):
     return [files_spec] + [x for x in sub if spec_name(x) not in FILES_REPLACES and spec_name(x) != "files"]
 
 
+CLOSE_REPLACES = frozenset({"close_send", "close_read", "close_call"})
+
+
+def with_close(sub, close_spec):
+    """«Близкие» (вычитание, 1.1.83) вместо «написать», «прочитать» и «позвонить» близкому. Охраны — у узких: сообщение
+    близкому после чужого текста — с «Выполнить?», файлы — по замку «только папка Dewiar»."""
+    return [close_spec] + [x for x in sub if spec_name(x) not in CLOSE_REPLACES and spec_name(x) != "close"]
+
+
 # Крупное действие — вид для модели, исполнение — узкое (CORE2, шаг 4, решение 10.12): op -> (узкое имя, аргументы).
 # Охраны _use_tool (время «через 20 минут», «перенеси» — перенос, «не просили записывать», вложения), журнал хода,
 # быстрые подтверждения, факты в истории, события окнам — по узким именам, как всегда. Одна таблица и для t_dela / t_notes /
@@ -375,9 +384,15 @@ LOWER["files"] = {"read": lambda a: ("read_file", _schema("read_file", a)), "fin
                   "replace": lambda a: ("doc_replace", _schema("doc_replace", a)), "unzip": lambda a: ("archive_open", _schema("archive_open", a)),
                   "ocr": lambda a: ("ocr", _schema("ocr", a)), "print": lambda a: ("print_file", _schema("print_file", a)),
                   "delete": lambda a: ("delete_files", {"paths": a.get("paths") or ([a["path"]] if a.get("path") else [])})}
+# «Близкие» (1.1.83): исполняют прежние узкие — «Выполнить?» после чужого текста, замок папки для файлов — как было
+# рецензия 1.1.83: кому — to или who, как назвала модель (как bigLower на телефоне): read без who читал бы всех
+_to = lambda a: dict(a, to=a.get("to") or a.get("who") or "")  # noqa: E731
+LOWER["close"] = {"send": lambda a: ("close_send", _schema("close_send", _to(a))),
+                  "read": lambda a: ("close_read", _schema("close_read", dict(a, who=a.get("who") or a.get("to") or ""))),
+                  "call": lambda a: ("close_call", _schema("close_call", _to(a)))}
 BIG_NAMES = frozenset(LOWER)
 # крупные, у которых своей реализации нет — только вид для модели: опускаются в узкие всегда (даются только при llm.big_all)
-VIEW_ONLY = frozenset({"music", "mail", "tasks", "files"})
+VIEW_ONLY = frozenset({"music", "mail", "tasks", "files", "close"})
 # итог этих узких — содержимое (файл, письмо): имена в нём — чужие слова, не переписываем (рецензия 1.1.76)
 CONTENT_TOOLS = frozenset({"read_file", "doc_find", "ocr", "archive_open", "read_email", "read_emails", "mail_table"})
 
@@ -413,10 +428,29 @@ AS_BIG = {"set_reminder": "dela (op add)", "list_reminders": "dela (op list)", "
           "resume_task": "tasks (op resume)", "tell_task": "tasks (op tell)", "remove_task": "tasks (op remove)",
           "read_file": "files (op read)", "doc_find": "files (op find)", "doc_replace": "files (op replace)",
           "archive_open": "files (op unzip)", "ocr": "files (op ocr)", "print_file": "files (op print)",
-          "delete_files": "files (op delete)"}
+          "delete_files": "files (op delete)", "close_send": "close (op send)", "close_read": "close (op read)",
+          "close_call": "close (op call)"}
 _NARROW_BIG = {n: b for b, reps in (("dela", DELA_REPLACES), ("notes", NOTES_REPLACES), ("money", MONEY_REPLACES),
                                      ("music", MUSIC_REPLACES), ("mail", MAIL_REPLACES), ("tasks", TASKS_REPLACES),
-                                     ("files", FILES_REPLACES)) for n in reps}
+                                     ("files", FILES_REPLACES), ("close", CLOSE_REPLACES)) for n in reps}
+
+
+# вычитание (1.1.81): правила этих узких — теперь в описании крупного (data/skills.json: план на день, встреча со временем,
+# «в календарь — только если сказали», связи заметок…). Крупное в ходе — правило в подсказку не идёт (llm.lean_rules)
+SKILL_RULES = {"dela": ("set_reminder", "mark_done", "done_report"), "notes": ("save_note",),
+               "money": ("money_add", "money_report", "money_find"),
+               "tasks": ("start_task",)}            # 1.1.83: «большое — задачей, результат-файл — задачей» — в описании «Задач»
+
+
+# и узкие, чьё правило целиком перенесено в их собственное описание (core/tools.py): «СЧЁТ», «КАРТИНКИ»
+DESC_RULES = {"calc", "show_images", "remember", "write_diary"}   # 1.1.83: «запомни сразу», «свой дневник» — в описаниях
+
+
+def rule_in_skill(keys, names):
+    """Правило с действиями keys уже в описании крупного из names (ход) или в описании самих узких -> True."""
+    if keys and all(k in DESC_RULES for k in keys):
+        return True
+    return bool(keys) and any(b in names and all(k in narrow for k in keys) for b, narrow in SKILL_RULES.items())
 
 
 def narrow_of_big(names):
@@ -482,7 +516,7 @@ def music_bad_op(a):
 BIG = (("dela", "dela", DELA_REPLACES, with_dela), ("notes1", "notes", NOTES_REPLACES, with_notes),
        ("money1", "money", MONEY_REPLACES, with_money), ("music1", "music", MUSIC_REPLACES, with_music),
        ("mail1", "mail", MAIL_REPLACES, with_mail), ("tasks1", "tasks", TASKS_REPLACES, with_tasks),
-       ("files1", "files", FILES_REPLACES, with_files))
+       ("files1", "files", FILES_REPLACES, with_files), ("close1", "close", CLOSE_REPLACES, with_close))
 
 
 # крупное действие с op — то же, что узкое: проверки хода («поставила напоминание без set_reminder», «записала трату без

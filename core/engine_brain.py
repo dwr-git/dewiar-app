@@ -936,13 +936,29 @@ class BrainMixin:
         процентах» — на компьютере остался прежний ключ, и кнопка «по этому входу» подключала снова его): ключ этого
         компьютера уступает аккаунту, баланс — в талерах, как на других устройствах. -> cloud.status() + profile."""
         from cloud import CloudError, PROFILE_ID, key_gone
+        switched = False
         if account and self.s.get("cloud", "key") and not self.s.get("cloud", "account"):
             if not self.account.logged_in():
                 raise CloudError("войдите в аккаунт dewiar.pro (раздел «Dewiar.pro»)")
-            log.info("☁ Модели Dewiar — по входу аккаунтом вместо ключа …%s (выбрал человек)", (self.s.get("cloud", "key") or "")[-4:])
-            self.s.update({"cloud": {"key": "", "account": False}})
+            old = self.s.get("cloud", "key") or ""
+            log.info("☁ Модели Dewiar — по входу аккаунтом вместо ключа …%s (выбрал человек)", old[-4:])
+            # рецензия 1.1.83: ключ уступает аккаунту, только когда вход правда подключился; прежний — в prev_key (его
+            # остаток на сайте не пропадает — вернуть или перенести можно им), не вышло — ключ на месте, как был
+            self.s.update({"cloud": {"key": "", "account": False, "prev_key": old}})
+            try:
+                self._account_cloud(force_active=True, quiet=True, strict=True)
+            except Exception:
+                self.s.update({"cloud": {"key": old, "account": False}})
+                try:
+                    self.cloud.connect(old, self.cloud.url)
+                except Exception:  # noqa: BLE001 — ключ в настройках, облако догонит при следующей проверке
+                    pass
+                raise
+            switched = True
         key, acc = self.s.get("cloud", "key") or "", bool(self.s.get("cloud", "account"))
-        if key and not acc:
+        if switched:
+            pass
+        elif key and not acc:
             try:
                 self.cloud.connect(key, self.cloud.url)
             except CloudError as e:
@@ -950,7 +966,7 @@ class BrainMixin:
                     raise
                 self.s.update({"cloud": {"key": "", "account": False}})       # свой ключ удалён на сайте — дальше по аккаунту
                 key = ""
-        if not key or acc:
+        if not switched and (not key or acc):
             if not self.account.logged_in():
                 raise CloudError("войдите в аккаунт dewiar.pro (раздел «Dewiar.pro») или вставьте ключ Dewiar")
             self._account_cloud(force_active=True, quiet=True, strict=True)

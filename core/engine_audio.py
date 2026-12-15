@@ -208,6 +208,9 @@ class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
             # №182/№183: «пропадает, не дослушав вопрос»: 15-секундный вопрос после имени принимался за разговор рядом)
             invited = time.monotonic() < getattr(self, "_invited_until", 0.0)
             self._invited_until = 0.0
+            if long_ and not invited and awaits_long(getattr(self, "history", None)):
+                invited = True                       # №1480: спросила или человек объявил список — длинный ответ мне
+                log.info("Продолжение разговора: длинная фраза (%.1f с, %d слов) — ответ на мой вопрос или объявленный список", dur or 0.0, len(ws))
             if long_ and not named and not invited and not addressed(text):
                 # без имени, долго и много слов — это разговор людей рядом, а не продолжение со мной (отчёт 11.10:
                 # «как только кто-то рядом — она сама вклинивается в беседу»). Слушаю дальше только по имени.

@@ -126,6 +126,7 @@ try:
         pg = b.new_page(viewport={"width": 1400, "height": 1000}); pg.on("pageerror", lambda e: serr.append(str(e)))
         pg.goto((ROOT / "ui/settings.html").as_uri() + f"?token={(cfg / 'token').read_text().strip()}&port={PORT}"); time.sleep(3)
         pg.click('nav button[data-p="brain"]'); time.sleep(0.5)
+        pg.click("#br-models > summary"); time.sleep(0.3)     # 1.1.83: «Подключённые модели» — свёрнуты, открываются нажатием
         ok("экономно" in pg.inner_text("#profiles .prof .head"), "студия: у профиля метка «экономно»")
         pg.click("#profiles .prof .head .btn"); time.sleep(0.4)
         pg.fill('#profiles [data-f="economy"]', ""); pg.dispatch_event('#profiles [data-f="economy"]', "change"); time.sleep(1)

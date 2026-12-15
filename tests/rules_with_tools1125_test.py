@@ -35,7 +35,7 @@ e.s, e._rule_names = S(False), {"web_search"}
 ok(e._tool_rules().startswith(D.rules() + full) and "МУЗЫКА" in e._tool_rules() and "разобраться с компьютером" in e._tool_rules() and e._rule_on(A.MUSIC_TOOLS) and e._rule_on(("run_command",)), "выключено — все правила, как раньше")
 e.s = S(True)
 part = e._tool_rules()
-ok("СЛОВА НЕ ДЕЙСТВУЮТ" in part and "Пароли, пин-коды" in part and "КАРТИНКИ И СХЕМЫ" in part, "общее — всегда")
+ok("СЛОВА НЕ ДЕЙСТВУЮТ" in part and "Пароли, пин-коды" in part and "СХЕМЫ:" in part, "общее — всегда (схемы; картинки — с show_images)")
 ok("СЧЁТ:" not in part and "money_add" not in part and "lab_write" not in part and "БЕЗОПАСНОСТЬ" not in part,
    f"чужие правила не идут: {len(part)} из {len(full)} знаков")
 ok(not e._rule_on(A.MUSIC_TOOLS) and not e._rule_on(("run_command",)), "музыка и «разобраться с компьютером» — без своих действий не идут")

@@ -966,7 +966,10 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
             return
         try:
             self.command("plugin_install", {"id": "photo"})       # как кнопкой в студии: сервер плагина и страница
-            self.s.update({"cloud": {"photo_auto": True}})
+            on = dict(self.s.get("plugins", "on") or {})
+            if "photo" in on:                         # поставлен сам, не человеком: время 0 — не вернёт «Фото» на другом
+                on["photo"] = dict(on["photo"], at=0)  # компьютере, где его выключили (синхронизация «mind:plugins»)
+            self.s.update({"cloud": {"photo_auto": True}, "plugins": {"on": on}})
             log.info("🖼 Облако рисует — кабинет «Фото» поставлен")
         except Exception as e:  # noqa: BLE001
             log.info("🖼 «Фото» не поставился сам: %s", e)

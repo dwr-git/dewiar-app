@@ -195,7 +195,21 @@ async function receiptQuick(text, urls) {
   plog("info", `🧾 чек → ${rc.amount} ${rc.currency}, ${clip(rc.note, 40)}`);
   return { say: "По чеку: " + say.charAt(0).toLowerCase() + say.slice(1) };
 }
+// №1474 (как engine_base.pasted_input): вставленная переписка («Копировать», «Прослушать», «21:08 Лира») или мои же слова из
+// недавних ответов (50 знаков подряд) — не команда: быстрые пути пропускаем, отвечает модель (она видит разговор)
+function pastedInput(text) {
+  const t = String(text || ""); if (t.length < 40) return false;
+  // без «взгляда назад» (?<!…): старый Safari его не знает, и весь app.js не запустился бы (web_safari)
+  if ((t.match(/(?:^|[^а-яёА-ЯЁ])(?:копировать|прослушать|рентген|изменить|скопировать)(?![а-яё])/gi) || []).length >= 2
+      || /(?:^|[^\d:])\d{1,2}:\d{2}\s+(?:лира|патрик|ева|лера|джарвис|вы|я)(?![а-яё])/i.test(t)) return true;
+  const flat = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}_]+/gu, " ").trim();
+  const ft = flat(t); if (ft.length < 50) return false;
+  const mine = (typeof history !== "undefined" ? history : []).slice(-12).filter(m => m.role === "assistant").map(m => flat(m.content)).filter(m => m.length >= 50);
+  for (let i = 0; i + 50 <= ft.length; i += 25) { const w = ft.slice(i, i + 50); if (mine.some(m => m.includes(w))) return true; }
+  return false;
+}
 async function quick(text) {
+  if (pastedInput(text)) return null;
   { const mw = myWordsQuick(text); if (mw) return mw; }
   { const bq = await bugQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (bq) return bq; }
   // «Лира, позвони…», «Лира открой сканер» — имя персонажа в начале не мешает быстрым ответам

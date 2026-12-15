@@ -118,13 +118,17 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return
         if via:
             quiet = False
+        # №1474: вставленная переписка и мои же слова — без быстрых путей (не завести дело из текста Лиры); решает модель
+        fast = not raw and not pasted_input(text, getattr(self, "history", None))
+        if not raw and not fast:
+            log.info("📋 Похоже на вставленную переписку или мои слова — без быстрых путей, отвечает модель")
         if not quiet and not raw and hasattr(type(self), "first_asked"):
             type(self).first_asked(self, text)             # первый вопрос новичка — подсказки в виджете больше не нужны
         # 24.10 (владелец: «попросил обновиться — нет; „а теперь“ — она что-то не связанное»): короткое «а теперь?»,
         # «ещё раз», «проверь ещё раз» сразу после быстрой команды без модели — та же команда ещё раз
         lq = getattr(self, "_last_quick", None)
         la = getattr(self, "_last_answer", None)
-        if not raw and not quiet and not images and la and time.monotonic() - la[1] < 600 and SAY_AGAIN_RX.match(text) \
+        if fast and not quiet and not images and la and time.monotonic() - la[1] < 600 and SAY_AGAIN_RX.match(text) \
                 and (not lq or lq[1] < la[1]):
             # «Базовый разговор» (02.12): «повтори», «что ты сказала?» после ответа модели — тот же ответ сразу, без модели
             # (после быстрой команды «повтори» — та же команда, ниже)
@@ -132,11 +136,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             self._say_quick(la[0], text, via)
             self._last_answer = (la[0], time.monotonic())   # «повтори» ещё раз — снова то же, а не «повтори» модели
             return
-        if not raw and not quiet and not images and lq and time.monotonic() - lq[1] < 600 and REPEAT_RX.match(text) \
+        if fast and not quiet and not images and lq and time.monotonic() - lq[1] < 600 and REPEAT_RX.match(text) \
                 and not __import__("conversation").is_new_conversation(lq[0]):   # «ещё раз» не стирает разговор второй раз
             log.info("🔁 «%s» — повторяю «%s»", text, lq[0])
             text = lq[0]
-        if not raw and not quiet and not images and "\n\nВложения:" not in text:    # «Мои слова» (№1217, core/mywords.py)
+        if fast and not quiet and not images and "\n\nВложения:" not in text:    # «Мои слова» (№1217, core/mywords.py)
             import mywords
             mw = self.s.get("my_words") or []
             tw, fw = mywords.teach(text), mywords.forget(text)
@@ -152,7 +156,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             if do:
                 log.info("🗝 «%s» — мои слова: «%s»", text, do)
                 text = do
-        if not raw and not quiet and not images and self.alarm and not via and self._alarm_voice(text):
+        if fast and not quiet and not images and self.alarm and not via and self._alarm_voice(text):
             return
         # Детский режим (kids.py): время и «спать» — до всего; вопрос — в отчёт родителю; вне правил — ещё и сигнал.
         # K — режим включён: опасные быстрые пути (компьютер, сейф, деньги, платежи, дом, звонки, YouTube, выход,
@@ -174,66 +178,66 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             if not images and sen.scam(body_s):
                 self._senior_scam(body_s, text, via)
                 return
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and self._bug_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and self._bug_cmd(text, via):
             return                                       # «сообщи об ошибке: …» — жалоба разработчику (core/health.py)
-        if not raw and not quiet and not images and not K and getattr(self, "course", None) is not None:
+        if fast and not quiet and not images and not K and getattr(self, "course", None) is not None:
             try:                                         # курс «Неделя с Лирой»: сказали фразу урока — шаг засчитан. №1188 (30.11):
                 self.course.heard(text)                  # до быстрых путей — «Давай поиграем» открывала игры (_window_cmd),
             except Exception:  # noqa: BLE001           # и возвращалась раньше, шаг урока так и не засчитывался
                 log.debug("курс", exc_info=True)
-        if not raw and not quiet and not via and not images and not K and re.match(
+        if fast and not quiet and not via and not images and not K and re.match(
                 r"^(?:\w+,\s*)?(?:включи|запусти|открой|начни|позови)\s+(?:режим\s+)?суфл[её]р\w*|^(?:\w+,\s*)?режим\s+суфл[её]ра", text.strip(), re.I):
             self.emit("prompter", kind="open")             # суфлёр — окно ui/prompter.html (core/prompter.py)
             self._say_quick("Открываю суфлёр. На встрече я молчу и подсказываю на экране.", text)
             return
-        if not raw and not quiet and not via and not images and not K and self._rest_voice(text):
+        if fast and not quiet and not via and not images and not K and self._rest_voice(text):
             return                                       # «Лира, отдохни час» — не слушает и не говорит (engine_rest.py, №540)
-        if not raw and not quiet and not via and not images and getattr(self, "resting", lambda: False)():
+        if fast and not quiet and not via and not images and getattr(self, "resting", lambda: False)():
             self.rest_end("вопрос")                      # написали сами во время отдыха — вернулась
-        if not raw and not quiet and not via and not images and self._game_voice(text):
+        if fast and not quiet and not via and not images and self._game_voice(text):
             return                                       # «Морской бой» открыт: «бэ пять» — ход в игре (engine_commands)
-        if not raw and not quiet and not via and not images and not K and self._window_cmd(text):
+        if fast and not quiet and not via and not images and not K and self._window_cmd(text):
             return
-        if not raw and not quiet and not images and not K and getattr(self, "course", None) is not None:
+        if fast and not quiet and not images and not K and getattr(self, "course", None) is not None:
             if not via and COURSE_RX.match(text.lower().strip(" .!?")) and self._course_say(text):
                 return
-        if not raw and not quiet and not via and not images and not K and self._pc_cmd(text):
+        if fast and not quiet and not via and not images and not K and self._pc_cmd(text):
             return
-        if not raw and not quiet and not images and not K and self._speed_cmd(text, via):
+        if fast and not quiet and not images and not K and self._speed_cmd(text, via):
             return
-        if not raw and not quiet and not images and not K and self._first_word_cmd(text, via):
+        if fast and not quiet and not images and not K and self._first_word_cmd(text, via):
             return                                       # №1282: «не начинай разговор первой» — настройка, а не обещание модели
-        if not raw and not quiet and not images and not K and self._disk_cmd(text, via):
+        if fast and not quiet and not images and not K and self._disk_cmd(text, via):
             return
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._vault_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._vault_cmd(text, via):
             return
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._home_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._home_cmd(text, via):
             return
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and self._weather_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and self._weather_cmd(text, via):
             return                                       # «какая погода?» — настоящие числа сразу (weatherq.py, №373)
-        if not raw and not quiet and not images and not K and MORNING_RX.match(text) and hasattr(self, "_job_prompt"):
+        if fast and not quiet and not images and not K and MORNING_RX.match(text) and hasattr(self, "_job_prompt"):
             log.info("🌅 «%s» — утренняя сводка по данным «Утра»", text)
             self.ask(self._job_prompt({"brief": True}), via=via, raw=True, shown=text)
             return
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._pay_voice(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._pay_voice(text, via):
             return                                       # «оплатил газ 47,84, показания 28135», «что не оплачено?» — «Платежи»
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._money_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._money_cmd(text, via):
             return
-        if not raw and not quiet and images and not K and self._receipt_cmd(text, images, via):
+        if fast and not quiet and images and not K and self._receipt_cmd(text, images, via):
             return                                       # фото чека + «запиши в расходы» — чек читает программа (1.1.65)
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._job_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._job_cmd(text, via):
             return
-        if not raw and not quiet and not images and "\n\nВложения:" not in text:
+        if fast and not quiet and not images and "\n\nВложения:" not in text:
             from quickmath import parse as parse_math      # «сколько будет 17% от 2350» — точно и сразу (tools.calc_eval)
             qm = parse_math(text)
             if qm:
                 self._say_quick(qm["say"], text, via, note=qm.get("how"))
                 return
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._draft_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._draft_cmd(text, via):
             return                                       # «запиши в книгу: …» — дословно в черновик автора
-        if not raw and not quiet and not images and not K and self._mail_table_cmd(text, via):
+        if fast and not quiet and not images and not K and self._mail_table_cmd(text, via):
             return                                       # №541: «Excel по почте» — таблица сразу, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text:
+        if fast and not quiet and not images and "\n\nВложения:" not in text:
             ma = APPT_RX.match(text.strip())
             if ma and APPT_TIME_RX.search(ma.group("rest")):
                 from when import parse as parse_when
@@ -242,52 +246,52 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     r["said"] = text
                     self._set_reminder_fast(r, via)        # дело в «Делах» со временем (как «напомни …»)
                     return
-        if not raw and not quiet and not images and "\n\nВложения:" not in text:
+        if fast and not quiet and not images and "\n\nВложения:" not in text:
             from capture import parse as parse_capture
             c = parse_capture(text)
             if c and self._capture(c, text, via):
                 return
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and self._clock_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and self._clock_cmd(text, via):
             return                                       # «сколько времени?», «какое сегодня число?» — по часам, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._open_link_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._open_link_cmd(text, via):
             return                                       # «открой в браузере» сразу после ответа с одной ссылкой — её и открываем
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._youtube_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._youtube_cmd(text, via):
             return                                       # «включи смешное видео на YouTube» — сразу, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._send_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._send_cmd(text, via):
             return                                       # «напиши Андрею: привет» — человеку из «Близких» сразу, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._call_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._call_cmd(text, via):
             return                                       # «позвони Людмиле по видео» — человеку из «Близких» сразу, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._plan_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._plan_cmd(text, via):
             return                                       # «запланируй на сегодня: в 13 …, в 16 …» — дела дня, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._task_del_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._task_del_cmd(text, via):
             return                                       # «удали задачу „Исследование“» — сразу, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and self._playing_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and self._playing_cmd(text, via):
             return                                       # «что сейчас играет?» — по плееру, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._notes_show_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._notes_show_cmd(text, via):
             return                                       # «что у меня в заметках?» — сколько и последние, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._list_del_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._list_del_cmd(text, via):
             return                                       # «вычеркни молоко из списка покупок» — сразу, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._list_read_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._list_read_cmd(text, via):
             return                                       # «что в списке покупок?» — пункты сразу, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._task_stop_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._task_stop_cmd(text, via):
             return                                       # №1410: «завершим» при идущей задаче — остановлена, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._rem_move_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._rem_move_cmd(text, via):
             return                                       # «перенеси напоминание забрать ребёнка на 19:00» — без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._rem_del_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._rem_del_cmd(text, via):
             return                                       # «удали напоминание позвонить врачу» — снято, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not K and self._mark_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._mark_cmd(text, via):
             return                                       # «я позвонил в банк», «готово, купил хлеб» — отметка, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and self._timer_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and self._timer_cmd(text, via):
             return                                       # «сколько осталось?», «добавь минуту», «отмени таймер»
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and self._undo_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and self._undo_cmd(text, via):
             return                                       # «отмени» сразу после «поставь таймер» — снят
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and self._alarm_ask_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and self._alarm_ask_cmd(text, via):
             return                                       # «поставь будильник» — «на какое время?» — «на 7:30»
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and self._alarm_off_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and self._alarm_off_cmd(text, via):
             return                                       # «отмени будильник» — снят сразу, без модели
-        if not raw and not quiet and not images and "\n\nВложения:" not in text and not self.alarm and self._alarm_list_cmd(text, via):
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not self.alarm and self._alarm_list_cmd(text, via):
             return                                       # «какие у меня будильники?», «покажи напоминания» — по списку
-        if not raw and not quiet and not images:
+        if fast and not quiet and not images:
             from when import parse as parse_when
             r = parse_when(text)
             if r and REF_RX.match(r.get("text") or ""):
@@ -299,32 +303,32 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 r["said"] = text
                 self._set_reminder_fast(r, via)
                 return
-        if not raw and not quiet and not via and not images and thanks_phrase(text):
+        if fast and not quiet and not via and not images and thanks_phrase(text):
             self._thanks(text)
             return
-        if not raw and not quiet and not via and not images and is_sleep_phrase(text):
+        if fast and not quiet and not via and not images and is_sleep_phrase(text):
             self.emit("heard", text=text)
             self.go_sleep(text)
             return
-        if not raw and not quiet and not images and "\n\nВложения:" not in text:
+        if fast and not quiet and not images and "\n\nВложения:" not in text:
             from conversation import is_new_conversation
             if is_new_conversation(text):
                 self.new_conversation()
                 self._say_quick("Хорошо, начинаем с чистого листа.", text, via)
                 return
-        if not raw and not quiet and not via and not images and not K and self._direct_call(text):
+        if fast and not quiet and not via and not images and not K and self._direct_call(text):
             return
-        if not raw and not quiet and not images and not K and self._direct_update(text, via):
+        if fast and not quiet and not images and not K and self._direct_update(text, via):
             return
-        if not raw and not quiet and not images and not K and self._direct_look(text, via):
+        if fast and not quiet and not images and not K and self._direct_look(text, via):
             return
-        if not raw and not quiet and not via and not images and self.radio.paused and RESUME_RX.match(re.sub(r"[^\w ]", "", text.lower()).strip()):
+        if fast and not quiet and not via and not images and self.radio.paused and RESUME_RX.match(re.sub(r"[^\w ]", "", text.lower()).strip()):
             st = self.radio.resume()
             self.emit("heard", text=text)
             self.emit("answer", text=f"Снова играет «{st['name']}».", done=True)
             self.set_state("idle")
             return
-        if not raw and not quiet and not via and not images and (not K or "music" in (kids.conf().get("allow") or [])) and self._music_cmd(text):
+        if fast and not quiet and not via and not images and (not K or "music" in (kids.conf().get("allow") or [])) and self._music_cmd(text):
             return
         with self._turn_lock:
             self._cancel_locked()      # прежний ход — до выбора специалиста: перебитый специалист возвращает слово главному, и вопрос распределяет уже он

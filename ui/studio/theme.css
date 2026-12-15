@@ -63,7 +63,7 @@ html.st-light {
 html.st-light .card .role { color: color-mix(in srgb, var(--c) 42%, var(--ink)); background: color-mix(in srgb, var(--c) 22%, transparent); }
 html.st-light body { background-color: transparent; }
 html.st-light nav { box-shadow: 10px 0 34px -12px rgba(20,30,60,.16); }
-html.st-light :is(.dwc, .card, .jcard, .tidea, .wtile, .cloudc, .prof, .opt, .ritem, .lk, .mstat, .ftree, .fview, .ddays, .calgrid, .calside, .mocard, .mopanel, .wpanel, .ph-q, .rempty, .pr-it, .dpage, .wst) {
+html.st-light :is(.dwc, .card, .jcard, .tidea, .wtile, .cloudc, .br-now, .prof, .opt, .ritem, .lk, .mstat, .ftree, .fview, .ddays, .calgrid, .calside, .mocard, .mopanel, .wpanel, .ph-q, .rempty, .pr-it, .dpage, .wst) {
   box-shadow: var(--sk-shadow);
 }
 html.st-light :is(#m-notes, #m-side, #cal-feed .cit, #wlc .box, #upd .box) {
@@ -193,7 +193,7 @@ html.st-neu {
 }
 html.st-neu body { background: var(--sk-glass); }
 html.st-neu nav { background: var(--sk-glass); box-shadow: 8px 0 18px -6px var(--nd); }
-html.st-neu :is(.dwc, .card, .jcard, .tidea, .wtile, .cloudc, .prof, .opt, .ritem, .lk, .mstat, .ftree, .fview, .ddays, .calgrid, .calside, .mocard, .mopanel, .wpanel, .ph-q, .rempty, .pr-it, .dpage, .wst, .fxgrid button, .styles button) {
+html.st-neu :is(.dwc, .card, .jcard, .tidea, .wtile, .cloudc, .br-now, .prof, .opt, .ritem, .lk, .mstat, .ftree, .fview, .ddays, .calgrid, .calside, .mocard, .mopanel, .wpanel, .ph-q, .rempty, .pr-it, .dpage, .wst, .fxgrid button, .styles button) {
   background: var(--sk-glass); box-shadow: var(--raise);
 }
 html.st-neu :is(#m-notes, #m-side, #cal-feed .cit, #wlc .box, #upd .box) {

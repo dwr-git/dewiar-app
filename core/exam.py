@@ -222,7 +222,10 @@ class Core:
         import websockets
         for _ in range(80):
             try:
-                self.ws = await websockets.connect(f"ws://127.0.0.1:{self.port}", max_size=None)
+                try:                                       # своё ядро — мимо системного прокси (№1477)
+                    self.ws = await websockets.connect(f"ws://127.0.0.1:{self.port}", max_size=None, proxy=None)
+                except TypeError:
+                    self.ws = await websockets.connect(f"ws://127.0.0.1:{self.port}", max_size=None)
                 break
             except OSError:
                 await asyncio.sleep(0.25)

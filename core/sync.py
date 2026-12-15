@@ -343,7 +343,7 @@ class Sync(E2EMixin, SnapMixin, ApplyMixin, FilesMixin, SafeMixin, PluginsMixin,
                             # метка шифрования: у нас она та же — отпечаток сразу, иначе два компьютера с шифрованием
                             # пересылали бы её друг другу каждый обмен
                             # порядок Пульта удалила прежняя версия (она его не знает): своё не пересылаем каждый обмен
-                            own = _h(snap[key]) if key in ("mind:padorder",) and it.get("deleted") and snap.get(key) else None
+                            own = _h(snap[key]) if key in ("mind:padorder", "mind:studionav", "mind:plugins") and it.get("deleted") and snap.get(key) else None
                             idx[key] = {"h": _h({"on": True}) if key == E2E_MARK else own, "u": it.get("updated"), "skip": True}
                             continue
                     except Exception as e:  # noqa: BLE001

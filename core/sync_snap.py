@@ -257,6 +257,28 @@ class SnapMixin:
                     out["mind:padorder#t"] = int(float(pu["order_at"]) * 1000)   # облако судит по времени перестановки
             except Exception:  # noqa: BLE001
                 pass
+        if "mind" in ok and getattr(h, "s", None) is not None:   # меню студии и встроенные плагины — одни на своих компьютерах
+            try:                                                   # (владелец 12.12: «разделы в разной последовательности»)
+                ui = h.s.get("ui") or {}
+                sen = h.s.get("senior") or {}
+                # «Для старших» здесь — свой набор значков; уходит прежний (senior.prev): пропусти мы запись — обмен
+                # счёл бы её удалённой, и меню пропало бы из облака у всех (рецензия 1.1.83, studio_sync1212)
+                mine = dict(ui, **{k: (sen.get("prev") or {}).get(k) for k in ("home_apps", "home_known")}) if sen.get("on") else ui
+                if ui.get("home_at") and isinstance(mine.get("home_apps"), list):
+                    out["mind:studionav"] = {"apps": [str(x) for x in mine["home_apps"]][:80],
+                                             "known": [str(x) for x in mine.get("home_known") or []][:80],
+                                             "hide": [str(x) for x in ui.get("nav_hide") or []][:80],
+                                             "fold": [str(x) for x in ui.get("nav_fold") or []][:40], "at": float(ui["home_at"])}
+                    out["mind:studionav#t"] = int(float(ui["home_at"]) * 1000)
+                P = getattr(h, "plugins", None)
+                if P is not None:
+                    on = h.s.get("plugins", "on") or {}
+                    mine = {pid: int((on.get(pid) or {}).get("at") or 0) for pid in sorted(on)
+                            if (P.items.get(pid) or {}).get("builtin")}
+                    if mine:
+                        out["mind:plugins"] = {"on": mine}
+            except Exception:  # noqa: BLE001
+                pass
         if "mind" in ok and getattr(h, "s", None) is not None:   # настройка Радара — та же на всех компьютерах (17.11)
             try:
                 from engine_insight import radar as _radar

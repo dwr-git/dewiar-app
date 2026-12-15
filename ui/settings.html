@@ -2147,7 +2147,15 @@
 
   <section id="p-brain">
     <h1>Мозг</h1>
-    <p class="lead">Языковая модель, которая думает и отвечает за всех персонажей. Выберите, где она будет работать — дальше всё по шагам, в конце проверим, что она отвечает.</p>
+    <p class="lead">Языковая модель, которая думает и отвечает за всех персонажей.</p>
+    <!-- 1.1.83 (владелец 12.12: «в разделе мозг ничего не понятно… не вывалено всё сразу, по нажатию нужное открывалось»):
+         сверху — что думает сейчас и одна главная беда с кнопкой; способы подключения, расход, модели и тонкие настройки —
+         по нажатию. Все прежние поля на месте (проверка brain_tidy1212) -->
+    <div class="br-now" id="br-now">
+      <div class="bn-main"><i class="bn-dot" id="bn-dot" aria-hidden="true"></i><div class="bn-t"><small>Сейчас думает</small><b id="bn-name">—</b><span id="bn-sub"></span></div>
+        <div class="bn-act"><button class="btn small" id="bn-test" type="button">Проверить</button><button class="btn small" id="bn-change" type="button" aria-expanded="false" aria-controls="br-change">Сменить мозг</button></div></div>
+      <div class="bn-warn" id="bn-warn" hidden><span id="bn-warn-t"></span><button class="btn small primary" id="bn-fix" type="button"></button><button class="btn small" id="bn-keep" type="button" hidden>Оставить ключ</button></div>
+    </div>
     <div class="cloudc" id="cloud-card" style="display:none">
       <div class="cc-h"><div><b>ИИ-баланс · модели Dewiar</b><span id="cc-sub"></span></div><div class="cc-pct" id="cc-pct"></div></div>
       <div class="cc-bar"><i id="cc-fill"></i></div>
@@ -2202,6 +2210,7 @@
         </div>
         <div id="cp-list"></div>
       </div>
+      <details class="cc-more" id="cc-more"><summary>Расход, лимиты и запасной мозг</summary>
       <div class="cc-use" id="cc-usage"></div>
       <div class="cc-opts">
         <label class="f" id="cc-model-w" style="display:none">Модель облака<select id="cc-model"></select></label>
@@ -2218,7 +2227,10 @@
         <div class="switch" id="cc-stt-w" style="display:none;border:0;padding:4px 0 0"><div>Распознавать речь в облаке<span>Для слабого компьютера: голос в текст превращает сервер Dewiar (немного расходует заряд).</span></div>
           <label class="tg"><input type="checkbox" id="cc-stt"><i></i></label></div>
       </div>
+      </details>
     </div>
+    <div class="br-change" id="br-change">
+    <h2 class="bc-h">Где будет думать ассистент</h2>
     <div class="wz" id="wz">
       <button class="wtile easy" data-w="dwkey"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><b>Подключить мозг Dewiar</b><span>Проще всего: модели Dewiar без регистрации, на старте подарок — или аккаунт dewiar.pro, ключ, код с телефона</span></button>
       <button class="wtile" data-w="local"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg><b>На этом компьютере</b><span>Ollama или LM Studio — бесплатно и без интернета</span></button>
@@ -2305,16 +2317,20 @@
     <div class="wdone" id="w-done" style="display:none"></div>
     <p class="hint wadmin">Администратор прислал файл <b>.dewiar</b>? Это готовые настройки — откройте его двойным щелчком или в разделе
       <a href="#" id="w-toconnect">«Подключение»</a>, и всё настроится само.</p>
+    </div>
 
-    <h2>Подключённые модели</h2>
-    <div id="profiles"></div>
+    <!-- своя модель — главная: подстраховка на виду, не в свёртке (у остальных её нет) -->
     <div class="switch" id="own-fb-w" style="display:none"><div>Если своя модель не отвечает — отвечать через Dewiar<span>LM Studio или Ollama выключены —
       ответит мозг Dewiar, а не тишина. В такие минуты вопрос уходит на сервер Dewiar; своя модель остаётся главной.</span>
       <span class="res" id="own-fb-res"></span></div>
       <label class="tg"><input type="checkbox" id="own-fb"><i></i></label></div>
+    <details class="br-fold" id="br-models"><summary>Подключённые модели <em id="br-models-n"></em></summary>
+    <div id="profiles"></div>
     <details style="margin:4px 0 8px"><summary class="hint" style="cursor:pointer">Добавить вручную (для опытных)</summary>
       <div class="chips" id="presets" style="margin-top:10px"></div>
     </details>
+    </details>
+    <details class="br-fold" id="br-more"><summary>Для опытных: размышления, инструкция, память разговора</summary>
     <div class="switch"><div>Думать над сложными просьбами<span>Стихи, расчёты, анализ, планы, код — модель сначала обдумывает ответ: дольше, зато лучше. Простые вопросы — как раньше, сразу.</span></div><label class="tg"><input type="checkbox" data-k="llm.think_auto"><i></i></label></div>
     <div class="switch"><div>Короткая инструкция для модели — проба<span>Описания навыков (около четверти инструкции) идут не к каждому вопросу, а только к подходящему. Своей модели на компьютере — меньше читать перед каждым ответом. Включите, прогоните экзамен и сравните оценки и время с выключенным.</span></div><label class="tg"><input type="checkbox" data-k="llm.lean_prompt"><i></i></label></div>
     <h2>Память разговора</h2>
@@ -2322,6 +2338,7 @@
       <label class="f">Последних реплик — дословно (раньше — кратко)<input type="number" min="0" max="50" data-k="llm.history_turns"></label>
       <label class="f">Новый разговор после тишины, сек<input type="number" min="30" max="604800" data-k="llm.history_reset_seconds"></label>
     </div>
+    </details>
   </section>
 
   <section id="p-ears">

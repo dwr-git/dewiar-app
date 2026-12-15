@@ -209,6 +209,10 @@ class ApplyMixin:
                         pass
         elif kind == "mind" and iid == "padorder":
             self._apply_padorder(d)
+        elif kind == "mind" and iid == "studionav":
+            self._apply_studionav(d)
+        elif kind == "mind" and iid == "plugins":
+            self._apply_plugins_on(d)
         elif kind == "mind" and iid == "radar":
             try:
                 from engine_insight import radar as _radar
@@ -540,6 +544,78 @@ class ApplyMixin:
         log.info("📁 Заметка перенесена с телефона: %s → %s", rel, new)
         self._pad_event(rel, True)                     # вкладку блокнота унесли в другую папку — блокнот её уберёт
         return new
+
+    def _apply_studionav(self, d):
+        """Меню студии с другого компьютера (владелец 12.12: «на Убунте и Маке разделы в разной последовательности, на Маке
+        нет Платежей и Музыки»): какие разделы видны и в каком порядке — значки «Главной» (home_apps, home_known) и скрытые
+        разделы (nav_hide). Новее здешней правки — берём; режим «Для старших» здесь — свой набор значков: новое ляжет в
+        senior.prev и вернётся с выходом из режима."""
+        h = self.host
+        s_ = getattr(h, "s", None)
+        if s_ is None or not isinstance(d, dict):
+            return
+        try:
+            at = float(d.get("at") or 0)
+            apps = [str(x)[:40] for x in d.get("apps") or [] if str(x).strip()][:80]
+            known = [str(x)[:40] for x in d.get("known") or [] if str(x).strip()][:80]
+            hide = [str(x)[:40] for x in d.get("hide") or [] if str(x).strip()][:80]
+            # свёрнутые группы (владелец 13.12: на Mac «Для себя» была свёрнута — «нет Платежей и Музыки»); прежняя версия их не шлёт
+            fold = [str(x)[:60] for x in d.get("fold") or [] if str(x).strip()][:40] if "fold" in d else None
+        except (TypeError, ValueError, AttributeError):
+            return
+        if not apps or at <= float(s_.get("ui", "home_at") or 0):
+            return
+        sen = s_.get("senior") or {}
+        if sen.get("on"):                                       # «Для старших» здесь: новое меню — к прежнему, вернётся с выходом
+            s_.update({"senior": {"prev": dict(sen.get("prev") or {}, home_apps=apps, home_known=known)},
+                       "ui": dict({"nav_hide": hide, "home_at": at}, **({"nav_fold": fold} if fold is not None else {}))})
+            log.info("🔄 Меню студии — с другого компьютера (вернётся после режима «Для старших»)")
+            return
+        s_.update({"ui": dict({"home_apps": apps, "home_known": known, "nav_hide": hide, "home_at": at},
+                              **({"nav_fold": fold} if fold is not None else {}))})
+        log.info("🔄 Меню студии — с другого компьютера")
+        try:
+            h.emit("settings", settings=s_.snapshot())          # открытая студия перестроит меню
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _apply_plugins_on(self, d):
+        """Встроенные плагины, включённые на другом своём компьютере, — включаются и здесь (владелец 12.12: «на маке нет
+        плагинов»). Только из набора Dewiar (свой код плагина здесь уже есть) и без настроек (ключи — у каждого компьютера
+        свои). Только добавляем: выключили здесь позже, чем включили там (plugins.removed), — не возвращаем. MCP-сервер
+        плагина запускается, как при «Включить»; что включено и откуда — в журнале."""
+        h = self.host
+        P, s_ = getattr(h, "plugins", None), getattr(h, "s", None)
+        if P is None or s_ is None or not isinstance(d, dict) or not isinstance(d.get("on"), dict):
+            return
+        here = s_.get("plugins", "on") or {}
+        gone = s_.get("plugins", "removed") or {}
+        got = 0
+        for pid, at in list(d["on"].items())[:60]:
+            try:
+                at = int(at or 0)
+            except (TypeError, ValueError):
+                continue
+            if pid in here or not (P.items.get(pid) or {}).get("builtin") or at <= int(gone.get(pid) or 0):
+                continue
+            try:
+                if callable(getattr(h, "command", None)):
+                    h.command("plugin_install", {"id": pid})       # как кнопкой в студии: навыки, сервер плагина, страница
+                else:
+                    P.install(pid)
+                on = dict(s_.get("plugins", "on") or {})
+                if pid in on:                                   # время — того компьютера, где включил человек: здешнее
+                    on[pid] = dict(on[pid], at=at)              # «сейчас» вернуло бы его туда, где его выключили позже
+                    s_.update({"plugins": {"on": on}})
+                got += 1
+                log.info("🔄 Плагин «%s» — включён на другом компьютере, включён и здесь", P.items[pid].get("name") or pid)
+            except Exception as e:  # noqa: BLE001
+                log.warning("🔄 Плагин %s с другого компьютера не включился: %s", pid, e)
+        if got:
+            try:
+                h.emit("settings", settings=s_.snapshot())          # меню «Плагины» в студии догонит
+            except Exception:  # noqa: BLE001
+                pass
 
     def _apply_padorder(self, d):
         """Порядок вкладок Пульта с другого компьютера (12.12): новее здешнего (at) — берём его; вкладки, которых там нет,

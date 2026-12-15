@@ -128,8 +128,72 @@ function renderProfiles() {
     $('[data-a="del"]', el).onclick = () => { delete S.llm.profiles[id]; const patch = { llm: { profiles: S.llm.profiles } }; if (S.llm.active === id) patch.llm.active = Object.keys(S.llm.profiles)[0] || ""; save(patch).then(renderProfiles); };
     box.appendChild(el);
   });
-  ownFbRender();
+  ownFbRender(); brNow();
+  if (openProf && profs[openProf] && $("#br-models")) $("#br-models").open = true;   // новую или настраиваемую модель — видно (1.1.83)
 }
+/* «Мозг» сверху (1.1.83, владелец 12.12: «ничего не понятно… не вывалено всё сразу, по нажатию нужное открывалось»):
+   что думает сейчас, одна главная беда с кнопкой, «Проверить» и «Сменить мозг». Способы подключения — под «Сменить мозг»
+   (открыты сами, пока мозга нет), расход и лимиты, подключённые модели и тонкие настройки — свёрнуты. Беда — по порядку
+   важности: нет мозга → доступ приостановлен → талеры кончились → вошли аккаунтом, а модели по ключу (№1459) → облако не
+   ответило → заряд на исходе → своя модель не ответила на «Проверить». */
+const BN = { open: false, test: null };
+function bnHost(u) { return String(u || "").replace(/^\w+:\/\//, "").split("/")[0]; }
+function brNow() {
+  const box = $("#br-now"); if (!box || !S || !S.llm) return;
+  const profs = S.llm.profiles || {}, id = S.llm.active, p = profs[id], n = Object.keys(profs).length;
+  const c = (typeof DW !== "undefined" && DW.cloud) || {}, a = (typeof DW !== "undefined" && DW.acc) || {};
+  const on = !!(p && p.cloud && c.connected), byKey = on && !c.account && !c.site && c.tail;
+  let name, sub, warn = "", fix = "", act = null, cls = "ok";
+  if (!p) { name = "Не подключён"; sub = "Без мозга персонажи не ответят."; cls = "bad"; }
+  else if (p.cloud) {
+    name = "Модели Dewiar" + (p.title ? " · " + p.title : "");
+    sub = !c.connected ? "" : (c.site ? "счёт dewiar.pro" : c.account ? "по аккаунту dewiar.pro" : "по ключу …" + c.tail)
+      + (c.balance_text || c.balance != null ? " · " + (c.site || c.account ? (c.balance_text || String(c.balance).replace(".", ",") + " тал.") : (c.percent ?? 0) + "%") : "");
+  } else { name = p.name || p.model || "Своя модель"; sub = [p.model, bnHost(p.base_url)].filter(Boolean).join(" · "); }
+  const top = () => { const t = $("#cc-top"); if (t && $("#cc-pay").style.display === "none") t.click(); $("#cloud-card").scrollIntoView({ behavior: "smooth", block: "start" }); };
+  if (!p) { warn = "Выберите ниже, где он будет думать. Проще всего — модели Dewiar, без регистрации."; fix = "Подключить"; act = () => { BN.open = true; brNowShow(); const t = $('#wz [data-w="dwkey"]'); if (t && !t.classList.contains("cur")) t.click(); }; }
+  else if (on && c.frozen) { warn = "Доступ к моделям Dewiar приостановлен — напишите администратору."; cls = "bad"; }
+  else if (on && c.empty) { warn = "Талеры закончились — персонажи не ответят, пока не пополните."; fix = "Пополнить"; act = top; cls = "bad"; }
+  else if (byKey && a.logged_in && !(S.cloud && S.cloud.keep_key)) {   // «Оставить ключ» — свой купленный ключ, не напоминать
+    warn = `Вы вошли в аккаунт dewiar.pro, а модели работают по ключу …${c.tail} этого компьютера — поэтому заряд в процентах, а не талеры.`;
+    fix = "Перейти на аккаунт"; cls = "warn";
+    act = async (ev) => { ev.target.disabled = true; try { await cloudUse("account"); toast("Модели Dewiar — по аккаунту, баланс в талерах"); } catch (e) { toast(e.message); } ev.target.disabled = false; };
+  } else if (on && c.error && c.percent === undefined) { warn = "Облако сейчас не отвечает: " + c.error; fix = "Проверить"; act = () => $("#bn-test").click(); cls = "warn"; }
+  else if (on && c.low) { warn = "Заряд скоро кончится."; fix = "Пополнить"; act = top; cls = "warn"; }
+  else if (BN.test && BN.test.id === id && !BN.test.ok) { warn = "Модель не ответила: " + BN.test.text; fix = "Сменить мозг"; act = () => { BN.open = true; brNowShow(); }; cls = "bad"; }
+  if (BN.test && BN.test.id === id && BN.test.ok) sub = (sub ? sub + " · " : "") + BN.test.text;
+  box.className = "br-now " + cls;
+  $("#bn-name").textContent = name; $("#bn-sub").textContent = sub || "";
+  $("#bn-warn").hidden = !warn; $("#bn-warn-t").textContent = warn;
+  $("#bn-fix").hidden = !fix; $("#bn-fix").textContent = fix; $("#bn-fix").onclick = act;
+  $("#bn-test").hidden = !p;
+  $("#bn-keep").hidden = !(byKey && a.logged_in && warn && cls === "warn" && fix === "Перейти на аккаунт");
+  $("#br-models-n").textContent = n ? "· " + n : "";
+  brNowShow();
+}
+function brNowShow() {
+  const has = !!(S && S.llm && (S.llm.profiles || {})[S.llm.active]), open = !has || BN.open || !!$(".wtile.cur");
+  $("#br-change").hidden = !open;
+  const b = $("#bn-change"); b.hidden = !has; b.textContent = open ? "Свернуть" : "Сменить мозг"; b.setAttribute("aria-expanded", String(open));
+}
+if ($("#bn-change")) {
+  $("#bn-change").onclick = () => {
+    BN.open = !$("#br-change").hidden ? false : true;
+    if (!BN.open) { $$(".wtile").forEach(x => x.classList.remove("cur")); $$(".wpanel").forEach(x => x.classList.remove("on")); }
+    brNowShow(); if (BN.open) $("#br-change").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  $("#bn-test").onclick = async (ev) => {
+    const id = S.llm.active, p = (S.llm.profiles || {})[id]; if (!p) return;
+    ev.target.disabled = true; $("#bn-sub").textContent = "проверяю…";
+    try { const r = await core.call("llm_test", { profile: p });
+      BN.test = { id, ok: !!r.ok, text: r.ok ? `ответила за ${(r.total_ms / 1000).toFixed(1).replace(".", ",")} с` : (r.error || "неизвестная ошибка") }; }
+    catch (e) { BN.test = { id, ok: false, text: e.message }; }
+    ev.target.disabled = false; brNow();
+  };
+  $("#bn-keep").onclick = async () => { try { await save({ cloud: { keep_key: true } }, true); S.cloud = Object.assign({}, S.cloud, { keep_key: true }); brNow(); toast("Модели Dewiar — по ключу этого компьютера, как сейчас"); } catch (e) { toast(e.message); } };
+  core.on("hello", () => setTimeout(brNow, 0)).on("settings", () => setTimeout(brNow, 0)).on("cloud", () => setTimeout(brNow, 0));
+}
+
 /* «Если своя модель не отвечает — отвечать через Dewiar» (29.10): виден, когда главная — своя модель (этот компьютер или
    сервер в своей сети); включили, а бесплатного мозга нет — ядро подключит его запасным (своя модель остаётся главной). */
 function ownFbRender() {

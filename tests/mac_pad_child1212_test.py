@@ -83,5 +83,12 @@ ok("setCollectionBehavior_(cn.collectionBehavior())" in src, "лист — на 
 app = (ROOT / "ui/app.py").read_text(encoding="utf-8")
 ok("self._pad_child(False)" in app[app.index("def _pad_reset"):app.index("def _pad_reset") + 400], "окно листа закрывается — сначала отцепить")
 ok('if MAC and hasattr(self, "_pad_child"):' in app, "и при первом показе листа")
+# владелец 12.12 (Mac): «защёлки закругляются, под закруглением видна прозрачность» — окно листа заходит под виджет на
+# PAD_OVER_MAC, защёлки уходят под карточку; за виджетом лист едет с тем же заходом
+app_src = (ROOT / "ui/app.py").read_text(encoding="utf-8")
+geo = app_src[app_src.index("    def _pad_geom(self):"):app_src.index("    def _pad_pref_side(self):")]
+ok("if MAC:" in geo and "gap += over" in geo and 'x -= over' in geo and '"over": over' in geo, "Mac: окно листа заходит под виджет (защёлки — под карточку)")
+fol = app_src[app_src.index("    def _pad_follow_at(self, x, y):"):app_src.index("    def _pad_js(self, code):")]
+ok('x - (g["gap"] - ov) - g["w"]' in fol and 'x + SIZES["card"][0] - ov' in fol, "за виджетом — с тем же заходом под него, а не в сторону на его ширину")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

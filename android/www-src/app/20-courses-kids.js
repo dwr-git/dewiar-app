@@ -419,6 +419,13 @@ function kidsRender() {
   if ($("#kd-off")) $("#kd-off").onclick = () => { kidsSetOn(false); closeSheets(); toast("Детский режим выключен", 2500); };
 }
 /* лист «Близкие» */
+// №1469 (13.12, телефон): «в переписке не хватает даты» — плашка дня перед первым сообщением дня, как на компьютере (close.js)
+const clDayName = (ts) => { const d = new Date(ts), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return "Сегодня";
+  if (d.toDateString() === y.toDateString()) return "Вчера";
+  return d.getDate() + " " + MON[d.getMonth()] + (d.getFullYear() === now.getFullYear() ? "" : " " + d.getFullYear()); };
+const clDaySep = (h, i) => { const m = h[i], p = h[i - 1]; return m && m.ts && (!p || !p.ts || new Date(p.ts).toDateString() !== new Date(m.ts).toDateString())
+  ? `<div class="clday" role="separator"><span>${clDayName(m.ts)}</span></div>` : ""; };
 const clTime = (ts) => { const d = new Date(ts), now = new Date(), hm = pad(d.getHours()) + ":" + pad(d.getMinutes()); return d.toDateString() === now.toDateString() ? hm : d.getDate() + " " + MON[d.getMonth()].slice(0, 3) + ", " + hm; };
 const CL_COL = ["#9BD4FF", "#FFB547", "#3DF5C8", "#FF7AB6", "#B78CFF", "#9BE15D", "#7C8CFF", "#FF6B5A"];
 const clCol = (pid) => CL_COL[[...String(pid)].reduce((a, c) => a + c.charCodeAt(0), 0) % CL_COL.length];
@@ -704,7 +711,7 @@ function clRender() {
         <button class="ib soft" id="cl-album" title="Фото и файлы" aria-label="Фото и файлы">${AL_IC.album}</button>
 </div>${((famLoad().members || {})[p.pid] || {}).st === "asked" ? `<div class="card famask"><b>👪 ${esc(p.name)} зовёт вести общий бюджет</b><small>Траты и общие платежи — у вас обоих, в «Близкие» → «Семья».</small>
         <div class="row2"><button class="btn p" id="fam-yes">Принять</button><button class="btn" id="fam-open">Посмотреть</button></div></div>` : ""}
-      <div class="clmsgs" id="cl-msgs">${h.map((m, i) => `<div class="clm ${m.out ? "out" : ""}${m.rx && (m.rx.me || m.rx.them) ? " rx" : ""}${clEmoOnly(m.t) ? " emo" : ""}" data-i="${i}">${m.t ? `<div>${clEmo(esc(m.t))}</div>` : ""}${(m.f || []).map((f, j) => clFileHtml(f, i, j)).join("")}<time>${clTime(m.ts)}${clTick(m, p.pid)}</time>${m.rx && (m.rx.me || m.rx.them) ? `<span class="clrx">${clEmo(esc([m.rx.them, m.rx.me].filter(Boolean).join("")))}</span>` : ""}</div>`).join("")
+      <div class="clmsgs" id="cl-msgs">${h.map((m, i) => `${clDaySep(h, i)}<div class="clm ${m.out ? "out" : ""}${m.rx && (m.rx.me || m.rx.them) ? " rx" : ""}${clEmoOnly(m.t) ? " emo" : ""}" data-i="${i}">${m.t ? `<div>${clEmo(esc(m.t))}</div>` : ""}${(m.f || []).map((f, j) => clFileHtml(f, i, j)).join("")}<time>${clTime(m.ts)}${clTick(m, p.pid)}</time>${m.rx && (m.rx.me || m.rx.them) ? `<span class="clrx">${clEmo(esc([m.rx.them, m.rx.me].filter(Boolean).join("")))}</span>` : ""}</div>`).join("")
         || `<p class="hint" style="text-align:center;margin:24px 8px">Напишите первое сообщение — или скажите: «Напиши ${esc(p.name)}, …»</p>`}</div>
       <div class="clatts" id="cl-atts">${clFiles.map((f, i) => `<span>${esc(f.name)} <button data-i="${i}">✕</button></span>`).join("")}</div>
       <div class="clemo" id="cl-emo" hidden>${clEmoHtml()}</div>

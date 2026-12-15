@@ -28,8 +28,16 @@ class DayMixin:
         return c or self._auto_currency()
 
     def _auto_currency(self):
-        """Догадка по системе (регион Windows, язык и формат, часовой пояс; №422: на Windows раньше всегда выходили рубли
-        — пояс искался только как на Linux). Считается раз за запуск."""
+        """«Как в системе»: сначала валюта, в которой человек сам ведёт деньги (Money.usual_currency — записи общие для его
+        устройств, 12.12: на Mac с другим поясом выходили российские рубли), потом догадка по системе (регион Windows, язык
+        и формат, часовой пояс; №422) — она считается раз за запуск."""
+        m = getattr(self, "money", None)
+        try:
+            own = m.usual_currency() if m is not None else ""
+        except Exception:  # noqa: BLE001
+            own = ""
+        if own:
+            return own
         if getattr(self, "_auto_cur", None) is None:
             from money import region_currency
             self._auto_cur = region_currency("RUB")

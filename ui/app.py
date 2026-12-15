@@ -462,6 +462,7 @@ PAD_TITLE = "Dewiar — блокнот"
 PAD_W, PAD_MIN_H, PAD_GAP, PAD_RADIUS = 440, 520, 14, 22   # блокнот у виджета (pad.html): ширина, высота не меньше, зазор
 PAD_W_MIN, PAD_W_MAX, PAD_H_MIN = 320, 1100, 300   # пределы своего размера листа (растягивают за нижний уголок), px при 100 %
 PAD_CLIP = 16                           # «крепления» блокнота к виджету (просьба 20.10: «соединить условными крепежами»): высота
+PAD_OVER_MAC = 12                       # Mac: окно листа заходит под виджет — защёлки уходят под карточку (12.12)
 
 
 def pad_rects(side, w, h, gap, clips, radius):
@@ -584,7 +585,7 @@ def ensure_core():
 
 def _core_call(token, cmd, timeout=4):
     """Одна команда ядру по WebSocket (Linux; на Windows — winshell.core_call): hello с токеном, затем {id, cmd}."""
-    from websockets.sync.client import connect
+    from wslocal import connect   # №1477: без системного прокси
     with connect(f"ws://127.0.0.1:{WS_PORT}", open_timeout=timeout, close_timeout=1, max_size=None) as ws:   # ответ на hello — все настройки, бывает > 1 МБ (№908, Mac: 5 МБ)
         ws.send(json.dumps({"cmd": "hello", "token": token}))
         ws.recv(timeout=timeout)
@@ -597,7 +598,7 @@ def core_version(token, timeout=3):
     прежней версии: на Mac ядро живёт в своей сессии и переживает закрытие окон и замену Dewiar.app (№889, 19.11:
     «в „Программах“ 1.0.34, а запускается 1.0.32»)."""
     try:
-        from websockets.sync.client import connect
+        from wslocal import connect   # №1477: без системного прокси
         with connect(f"ws://127.0.0.1:{WS_PORT}", open_timeout=timeout, close_timeout=1, max_size=None) as ws:
             ws.send(json.dumps({"cmd": "hello", "token": token}))
             d = json.loads(ws.recv(timeout=timeout))
@@ -2413,12 +2414,22 @@ class Api:
             self._studio = None
         if self._studio is not None and not query:
             try:
+                # №1472 (13.12, Windows): студия прилеплена к левому краю на всю высоту — «открыть в Радаре» из Пульта
+                # вызывало restore(), и Windows возвращала окно к прежнему размеру в центре. Видимое окно — не трогаем:
+                # только поднять и перейти на раздел; размер — лишь когда окно было свёрнуто или скрыто
+                folded = bool(getattr(self, "_studio_minimized", False))
                 self._studio.show()
                 self._raise_studio()
-                if ui_settings().get("studio_max", True):
-                    self._studio.maximize()             # как оставили в прошлый раз (по умолчанию — во весь экран)
-                else:
-                    self._studio.restore()
+                if folded:
+                    if ui_settings().get("studio_max", True):
+                        self._studio.maximize()         # как оставили в прошлый раз (по умолчанию — во весь экран)
+                    else:
+                        self._studio.restore()
+                elif WIN:
+                    try:
+                        winshell.front(int(self._studio.native.Handle.ToInt64()))   # вперёд, как есть
+                    except Exception:  # noqa: BLE001
+                        pass
                 if page:
                     self._studio.evaluate_js(studio_go_js(page))          # «topup» (0.82.1) — «Мозг» с раскрытой оплатой
                 return
@@ -3603,7 +3614,17 @@ class Api:
         lo, hi = max(0, top) + 6, min(h, top + ch) - clip - 6
         clips = [(min(hi, max(lo, top + int(ch * k) - clip // 2)), clip) for k in (0.2, 0.8)] if hi > lo else []
         clips = [c for i, c in enumerate(clips) if not i or c[0] - clips[i - 1][0] >= 2 * clip]
-        return {"x": int(x), "y": int(y), "w": w, "h": h, "side": side, "gap": gap, "clips": clips, "dy": dy}
+        if MAC:
+            # владелец 12.12 (Mac): «защёлки закругляются, и под закруглением видна прозрачность» — на Linux окно виджета
+            # шире карточки (поле вокруг), и защёлка заходит на неё; на Mac карточка — во всё окно, и защёлка обрывалась
+            # у самого края. Окно листа заходит под виджет (лист — дочернее окно, ниже виджета) — защёлка уходит под него
+            over = int(round(PAD_OVER_MAC * z))
+            gap += over
+            if side == "right":
+                x -= over
+        else:
+            over = 0
+        return {"x": int(x), "y": int(y), "w": w, "h": h, "side": side, "gap": gap, "clips": clips, "dy": dy, "over": over}
 
     def _pad_pref_side(self):
         """Сторона блокнота, выбранная кнопкой ⇄ на его панели (ui.pad_side: "left" | "right"), или "auto" — к середине
@@ -4035,7 +4056,8 @@ class Api:
         if not g or getattr(self, "_pad_full", False):        # игра на весь экран — лист не ездит за виджетом
             return
         try:
-            px = x - g["gap"] - g["w"] if g["side"] == "left" else x + SIZES["card"][0]
+            ov = g.get("over", 0)                                 # Mac: окно листа заходит под виджет на ov
+            px = x - (g["gap"] - ov) - g["w"] if g["side"] == "left" else x + SIZES["card"][0] - ov
             self._pad_place(int(px), int(y) + g["dy"])
         except Exception:  # noqa: BLE001
             pass
@@ -4615,7 +4637,7 @@ def _present(gw):
 
 def _core_save_ui(token, patch):
     """Сохранить ui.* в настройках ядра (Linux: тот же WebSocket, что у страниц)."""
-    from websockets.sync.client import connect
+    from wslocal import connect   # №1477: без системного прокси
     with connect(f"ws://127.0.0.1:{WS_PORT}", open_timeout=3, close_timeout=1, max_size=None) as ws:   # ответ на hello — все настройки, бывает > 1 МБ (№908, Mac: 5 МБ)
         ws.send(json.dumps({"cmd": "hello", "token": token}))
         ws.recv(timeout=3)

@@ -330,10 +330,14 @@ class Plugins:
         q = self._stems(text)
         if not q and not full:
             return None
+        toks = re.findall(r"[a-zа-яё0-9]+", text.lower().replace("ё", "е"))
         best, top = None, 0
         for p in self.installed():
             sc = 3 if full & self._stems(p["name"]) else 0
-            if not sc and any((st := self._stems(w)) and st <= q for w in p.get("words") or []):   # все слова признака
+            # слово признака — как в match_off: каждое его слово — началом слова просьбы без последней буквы. №1478 (14.12):
+            # по пяти буквам «открыть ssh… порт» = «открытку» — «Это просьба к плагину «Художник»», и твёрдое «вызови
+            # действие плагина» человек принял за чужую команду (инъекцию)
+            if not sc and any(self._word_hit(w, toks) for w in p.get("words") or []):   # все слова признака
                 sc = 2
             for ph in p["phrases"]:
                 s = self._stems(ph)
@@ -523,6 +527,8 @@ class Plugins:
         on = self._on()
         st = on.pop(pid, None) or {}
         servers = {n: c for n, c in (self.s.get("mcp", "servers") or {}).items() if c.get("plugin") != pid}
+        # выключили здесь — включение с другого компьютера (sync «mind:plugins») старше этого не вернёт его
+        self.s.update({"plugins": {"removed": {pid: int(time.time())}}})
         # mcp.servers и plugins.on заменяем целиком (как студия): _merge не умеет удалять ключи
         self.s.update({"plugins": {"on": None}, "mcp": {"servers": None}})
         self.s.update({"plugins": {"on": on}, "mcp": {"servers": servers}})

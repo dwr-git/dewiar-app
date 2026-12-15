@@ -45,6 +45,8 @@ def run(phrase, at, extra=()):
 now = datetime.now()
 if now.hour >= 4:                                    # ночью «завтра» — наступающий день (№1253): проверяем днём
     base = (now + timedelta(days=1, hours=1)).replace(second=0, microsecond=0)        # больше суток вперёд
+    if base.date() != (now + timedelta(days=1)).date():   # прогон около полуночи: +25 ч — уже послезавтра, а фраза — «завтра»
+        base = base.replace(year=(now + timedelta(days=1)).year, month=(now + timedelta(days=1)).month, day=(now + timedelta(days=1)).day, hour=23, minute=59)
     a, b = base.strftime("%H:%M"), (base - timedelta(minutes=10)).strftime("%H:%M")
     for ph in (f"Перенеси выход на автобус завтра с {a} на {b}",
                f"Лира, перенеси выход на автобус завтра с {a} на {b}",

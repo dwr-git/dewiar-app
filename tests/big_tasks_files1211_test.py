@@ -74,7 +74,7 @@ ok(D.narrow_of_big({"tasks"}) >= D.TASKS_REPLACES and "start_task" in D.call_nam
 
 # студия: «Задачи» и «Файлы» — не отдельные переключатели; узкие — в каталоге
 src = (ROOT / "core/tools.py").read_text(encoding="utf-8")
-ok('if n in ("music", "mail", "tasks", "files"):' in src and '"notes", "music", "mail", "tasks", "files") and self.policy(n)[0]]' in src,
+ok('if n in ("music", "mail", "tasks", "files", "close"):' in src and '"notes", "music", "mail", "tasks", "files", "close") and self.policy(n)[0]]' in src,
    "в каталоге студии и в общем наборе — только узкие (крупные ставит big_swap)")
 
 # слой «модель видит свои имена» — только в разговоре, по всему, что пишет программа

@@ -55,7 +55,7 @@ with sync_playwright() as p:
     c = pg.evaluate("(() => { const c = claimedAction('Помахала Мише 👋', new Set(), 'Помаши Мише'); return c && c.tool; })()")
     ok(c == "close_wave", f"«Помахала Мише 👋» без действия — обещание без дела (close_wave): {c}")
     r = run("Помаши Мише", "Помахала Мише 👋", "close_wave", {"to": "Мише"}, "Помахала — Миша увидит.")
-    ok("close_wave" in r["calls"] and any("close_wave" in a for a in r["asks"][1:2]), f"переспросила — и правда помахала (close_wave): {r['calls']} {r['asks'][1:2]}")
+    ok("close_wave" in r["calls"] and any("close_wave" in a or "close (op wave)" in a for a in r["asks"][1:2]), f"переспросила — и правда помахала (close_wave): {r['calls']} {r['asks'][1:2]}")
 
     # 2. «…Отметь как исполненное» — теперь отмечается сразу, без модели; и «Отметила! 🎉» без mark_done — обещание
     d = pg.evaluate("doneParse('Лира, я позвонила Игорю и сделала тренировку. Отметь как исполненное')")

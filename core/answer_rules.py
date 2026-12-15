@@ -686,7 +686,8 @@ def turn_hints(text, specs):
                    "добавится само, страница откроется в браузере. HTML в ответе не пиши, скрипты для этого не пиши; "
                    "после — одна фраза, что открыла.")
     from quality import COUNCIL_ASK, COUNCIL_NOTE, WEATHER_ASK, WRITING_ASK, WRITING_NOTE, _READ_ASK, ask_url
-    names_ = {x.get("name") for x in specs or []}
+    # с крупными («Близкие» вместо close_call) — и их узкие: правило «просят позвонить» знает, что звонить есть чем
+    names_ = __import__("domains").narrow_of_big({x.get("name") for x in specs or []})
     if COUNCIL_ASK.search(ask0) and "council" in names_:
         sys_ += COUNCIL_NOTE                    # экзамен ПК 0.81.1: «собери совет» — call_persona вместо council
     if WRITING_ASK.search(ask0) and "writing_today" in names_:

@@ -123,6 +123,14 @@ m8 = datetime.now().replace(hour=8, minute=0, second=0, microsecond=0) if dateti
 E._on_reminder({"id": "j2", "kind": "job", "text": "Утренняя сводка", "brief": True, "preset": "brief", "at": m8.isoformat(), "late": True, "late_s": 3300})
 time.sleep(0.2)
 ok(E.ran == ["Утренняя сводка"], "сводка, опоздавшая меньше чем на 2 часа, — выполняется")
+# №1479/№1474: компьютер включили к обеду — сегодняшняя сводка «каждый день в 9» выполняется с опозданием, вчерашняя — нет
+now_ = datetime.now()
+if now_.hour >= 3:
+    t9 = now_.replace(hour=0, minute=30, second=0, microsecond=0)        # сегодня, давно (больше 2 ч назад)
+    E._on_reminder({"id": "j3", "kind": "job", "text": "Собирай сводку по моим темам и сохраняй в папку Сводки", "at": t9.isoformat(),
+                    "late": True, "late_s": int((now_ - t9).total_seconds())})
+    time.sleep(0.2)
+    ok(E.ran[-1:] == ["Собирай сводку по моим темам и сохраняй в папку Сводки"], f"сегодняшнее дело, опоздавшее на {int((now_ - t9).total_seconds()) // 3600} ч, — выполняется: {E.ran}")
 lg = E._reminder_log()
 ok(lg[0].get("skipped") and lg[0]["title"] == "Итог дня" and lg[0]["due"].startswith(y21.date().isoformat()), f"журнал: пропущено, с назначенным временем: {lg[0]}")
 E.reminders.items = [{"id": "j1", "kind": "job", "text": EVE, "preset": "evening", "at": (y21 + timedelta(days=1)).isoformat(), "repeat": {"kind": "daily", "time": "21:00"}, "deliver": "voice"}]

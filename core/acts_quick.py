@@ -743,6 +743,13 @@ class QuickMixin:
     REM_FROM_TO_RX = re.compile(r"(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?\s+(?P<what>.*?)\s*"
                                 r"с\s+(?P<a>\d{1,2})[:.](?P<am>\d{2})\s+на\s+(?P<b>\d{1,2})[:.](?P<bm>\d{2})")
 
+    # №1481 (владелец 14.12): «напомни не в 18 часов, а лучше в 22», «не на 18, а на 22», «давай не в 7 а в 8:30» — поправка
+    # времени только что поставленного: то же, что «перенеси с 18:00 на 22:00» (класс фраз — tests/rem_fix1481)
+    REM_CORR_RX = re.compile(r"(?:(?:напомни|поставь)(?:те)?\s+)?(?:мне\s+)?(?:давай(?:те)?\s+)?(?P<what>.*?)\s*(?:(?<=\s)|^)не\s+(?:в|во|на|к)\s+"
+                             r"(?P<a>\d{1,2})(?:[:.](?P<am>\d{2}))?(?:\s*час\w*)?(?:\s+(?:вечера|дня|утра))?\s*,?\s*а\s+"
+                             r"(?:лучше\s+|давай(?:те)?\s+|можно\s+|надо\s+)?(?:в|во|на|к)\s+(?P<b>\d{1,2})(?:[:.](?P<bm>\d{2}))?"
+                             r"(?:\s*час\w*)?(?:\s+(?P<bs>вечера|дня|утра))?")
+
     def _rem_from_to(self, t, text, via):
         """Владелец 05.12: «перенеси время выхода на автобус сегодня с 14:55 на 14:45» — старое время само говорит, какое
         напоминание: ближайшее в 14:55 (за сутки вперёд). Одно такое (или одно из них подходит по словам) — переносим на 14:45
@@ -750,9 +757,12 @@ class QuickMixin:
         import done as D
         from when import human
         m = self.REM_FROM_TO_RX.fullmatch(t.lower().replace("ё", "е"))
+        corr = None
         if not m:
-            return False
-        a, b = (int(m.group("a")), int(m.group("am"))), (int(m.group("b")), int(m.group("bm")))
+            m = corr = self.REM_CORR_RX.fullmatch(t.lower().replace("ё", "е"))
+            if not m:
+                return False
+        a, b = (int(m.group("a")), int(m.group("am") or 0)), (int(m.group("b")), int(m.group("bm") or 0))
         if not (a[0] < 24 and a[1] < 60 and b[0] < 24 and b[1] < 60):
             return False
         now = datetime.now()
@@ -771,7 +781,9 @@ class QuickMixin:
                 at = datetime.fromisoformat(str(x.get("at")))
             except (TypeError, ValueError):
                 continue
-            if (at.hour, at.minute) == a and at >= now - timedelta(minutes=1) and \
+            # поправка «не в 7, а в 8» говорит часы без «утра/вечера»: 7 — это и 7:00, и 19:00
+            hit = (at.hour, at.minute) == a or (corr is not None and a[0] < 12 and (at.hour, at.minute) == (a[0] + 12, a[1]))
+            if hit and at >= now - timedelta(minutes=1) and \
                     (at.date() == dd[0] if dd else at <= now + timedelta(days=7)):
                 near.append((x, at))
         w = D.stems(what)
@@ -780,6 +792,8 @@ class QuickMixin:
         if len(near) != 1:
             return False
         x, at = near[0]
+        if corr is not None and b[0] < 12 and at.hour >= 12 and corr.group("bs") != "утра":   # «не в 18, а в 9» — 21:00, тот же вечер
+            b = (b[0] + 12, b[1])
         new = at.replace(hour=b[0], minute=b[1], second=0, microsecond=0)
         # через полночь («с 00:05 на 23:55» — на 10 минут раньше, а не почти на сутки позже): ближайший к старому времени
         new = min((new + timedelta(days=d) for d in (-1, 0, 1)), key=lambda c: abs((c - at).total_seconds()))

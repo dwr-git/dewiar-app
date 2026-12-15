@@ -63,7 +63,7 @@ function fdIndex() {
   navs.forEach(b => {
     const sec = $("#p-" + b.dataset.p); if (!sec) return;
     $$("h2, h3, summary, label", sec).forEach(el => {
-      if (el.closest("[hidden], dialog, .hm-apps, #hm-today, .dwq-back")) return;
+      if (el.closest("[hidden]:not(#br-change), dialog, .hm-apps, #hm-today, .dwq-back")) return;   // способы «Мозга» — свёрнуты, но ищутся (1.1.83)
       let t = el.tagName === "LABEL" ? ([...el.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()) || el.querySelector("span") || {}).textContent : el.textContent;
       t = String(t || "").replace(/\s+/g, " ").trim().replace(/[:：]$/, "");
       if (!t || t.length > 70 || /^[\d\s.,:—-]+$/.test(t)) return;
@@ -164,7 +164,11 @@ function fdOpen(h) {
   setTimeout(() => {
     let el = h.el || (h.sel && $(h.sel));
     if (!el) return;
-    const det = el.closest("details"); if (det && !det.open) det.open = true;
+    for (let d = el.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;   // и вложенные (1.1.83)
+    if (el.closest("#br-change") && typeof brNowShow === "function") {   // «Мозг»: способы подключения и панель своего способа
+      BN.open = true; brNowShow();
+      const wp = el.closest(".wpanel"), t = wp && !wp.classList.contains("on") && $(`#wz [data-w="${wp.id.slice(2)}"]`); if (t) t.click();
+    }
     if (el.tagName === "SUMMARY" && el.parentElement) el.parentElement.open = true;
     const box = el.closest(".prof, .card, .hm-mail, .sn-wrap, details, .f, label") || el;
     box.scrollIntoView({ block: "center", behavior: "smooth" });

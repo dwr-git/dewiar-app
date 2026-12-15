@@ -11,6 +11,9 @@ class BrainCommands:
             before = self.s.snapshot()
             self.s.update(a["patch"])
             after = self.s.snapshot()
+            from settings import nav_stamp
+            if nav_stamp(self.s, before, after, a["patch"]):                 # меню студии — одно на своих компьютерах (sync «mind:studionav»)
+                after = self.s.snapshot()
             if "audio" in a["patch"] and hasattr(self, "_end_frames"):
                 self._pause_apply()                              # пауза конца фразы — сразу, без перезапуска слуха
             if before["llm"].get("active") != after["llm"].get("active") or \

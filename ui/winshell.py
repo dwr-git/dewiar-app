@@ -43,6 +43,8 @@ user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
 user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
 user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
 user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.BringWindowToTop.argtypes = [wintypes.HWND]
+user32.SetForegroundWindow.argtypes = [wintypes.HWND]
 user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.SetWindowRgn.argtypes = [wintypes.HWND, wintypes.HRGN, wintypes.BOOL]
 user32.MonitorFromPoint.restype = wintypes.HMONITOR
@@ -112,6 +114,12 @@ def cursor(h=None):
 def raise_top(h):
     """Окно — наверх среди окон «поверх всех», без кражи фокуса (окно напоминания над виджетом и блокнотом, 25.10)."""
     user32.SetWindowPos(h, wintypes.HWND(-1), 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE)    # HWND_TOPMOST
+
+
+def front(h):
+    """Окно — вперёд, с фокусом, не трогая размер и место (№1472: прилепленная к краю студия не съезжает в центр)."""
+    user32.BringWindowToTop(h)
+    user32.SetForegroundWindow(h)
 
 
 def move(h, x, y):
@@ -616,7 +624,7 @@ def core_call(port, token, cmd, args=None, timeout=4):
     """Одна команда ядру через WebSocket по тому же протоколу, что у страниц (assets/dewiar.js): hello с токеном,
     затем {id, cmd, args} -> data из ответа или None. Ошибки связи и таймауты — исключением."""
     import json
-    from websockets.sync.client import connect
+    from wslocal import connect   # №1477: без системного прокси
     with connect(f"ws://127.0.0.1:{port}", open_timeout=timeout, close_timeout=1, max_size=None) as ws:   # ответ на hello — все настройки, бывает > 1 МБ (№908, Mac: 5 МБ)
         ws.send(json.dumps({"cmd": "hello", "token": token}))
         ws.recv(timeout=timeout)

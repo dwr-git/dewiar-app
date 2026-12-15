@@ -260,7 +260,7 @@ function toolSpecsBase() {
     { name: "set_reminder", description: skill("set_reminder"),
       parameters: O({ text: STR, when: STR, at: STR, in_minutes: NUM, kind: { type: "string", enum: ["reminder", "alarm", "timer"] }, repeat: { type: "string", enum: ["", "daily", "weekdays", "weekly"] } }, ["text"]) },
     { name: "list_reminders", description: skill("list_reminders"), parameters: O({}) },
-    { name: "calc", description: "Посчитать точно: любые вычисления (проценты, суммы, скидки, деление) и даты. Считай ВСЕГДА этим инструментом, не в уме. Выражение: 2350 * 17 / 100, (1200 - 15%) * 3; даты ГГГГ-ММ-ДД: days_until(\"2027-01-01\") — сколько дней до даты (таймер «на столько же минут» — in_minutes равно этому числу), days_between(\"2026-10-01\", \"2026-12-31\"), weekday(\"2026-10-14\").",
+    { name: "calc", description: "Посчитать точно: любые вычисления (проценты, суммы, скидки, деление) и даты. Считай ВСЕГДА этим инструментом, не в уме. Выражение: 2350 * 17 / 100, (1200 - 15%) * 3; даты ГГГГ-ММ-ДД: days_until(\"2027-01-01\") — сколько дней до даты (таймер «на столько же минут» — in_minutes равно этому числу), days_between(\"2026-10-01\", \"2026-12-31\"), weekday(\"2026-10-14\"). Числа говори после результата, не до; просят объяснить — покажи сам расчёт с числами («2 350 × 17 / 100 = 399,5»), а не «посчитала калькулятором».",
       parameters: O({ expression: STR }, ["expression"]) },
     { name: "cancel_reminder", description: skill("cancel_reminder"), parameters: O({ id: STR }, ["id"]) },
     { name: "mark_done", description: skill("mark_done"),
@@ -283,7 +283,7 @@ function toolSpecsBase() {
     { name: "media_control", description: skill("media_control"),
       parameters: O({ action: { type: "string", enum: ["next", "prev", "pause", "play"] } }, ["action"]) },
     { name: "web_search", description: "Найти в интернете свежие сведения. Не выдумывай результаты.", parameters: O({ query: STR }, ["query"]) },
-    { name: "show_images", description: "Показать картинки к тому, о чём рассказываешь (руны и орнаменты, животные, растения, картины, здания, места) — появятся на экране под ответом. Вызывай, когда это лучше увидеть или просят «покажи». query — 2–5 ключевых слов, лучше по-английски; count — 1–6 (обычно 3–4). Не говори «вот изображение», не вызвав инструмент. Это найденные в интернете картинки: «нарисуй» — не это (photo), а если photo нет — скажи честно, что нашла, а не нарисовала.",
+    { name: "show_images", description: "Показать картинки к тому, о чём рассказываешь (руны и орнаменты, животные, растения, картины, здания, места) — появятся на экране под ответом. Вызывай, когда это лучше увидеть или просят «покажи». query — 2–5 ключевых слов, лучше по-английски; count — 1–6 (обычно 3–4). Показала — говори о них как о показанных; не говори «вот изображение», не вызвав инструмент. Это найденные в интернете картинки: «нарисуй» — не это (photo), а если photo нет — скажи честно, что нашла, а не нарисовала.",
       parameters: O({ query: STR, count: NUM, caption: STR }, ["query"]) },
     { name: "read_webpage", description: "Прочитать страницу по ссылке (текст). Длинная — начало и места со словами find (или вопроса).",
       parameters: O({ url: STR, find: { type: "string", description: "что ищешь на длинной странице: «Доллар США», «15 октября»" } }, ["url"]) },
@@ -361,10 +361,12 @@ function toolSpecsBase() {
    (одно описание — data/skills.json). Модель видит крупное, исполняет прежнее узкое (bigLower) со всеми его проверками —
    суммы из слов человека, «чужое из письма», подтверждения. S.llm.big_all === false (как на компьютере; стенд «до/после» переносит llm.*) и детский режим — как было. */
 const BIG_REPLACES = { dela: ["set_reminder", "list_reminders", "cancel_reminder", "mark_done", "done_report"],
-  notes: ["save_note", "find_notes"], money: ["money_add", "money_find", "money_report"] };
+  notes: ["save_note", "find_notes"], money: ["money_add", "money_find", "money_report"],
+  close: ["close_send", "close_read", "close_call", "close_where", "close_wave"] };   // «Близкие» (вычитание, 1.1.83)
 const BIG_AS = { set_reminder: "dela (op add)", list_reminders: "dela (op list)", cancel_reminder: "dela (op cancel)",
   mark_done: "dela (op done)", done_report: "dela (op list, when «что сделано»)", save_note: "notes (op new)", find_notes: "notes (op find)",
-  money_add: "money (op add)", money_find: "money (op find)", money_report: "money (op report)" };
+  money_add: "money (op add)", money_find: "money (op find)", money_report: "money (op report)",
+  close_send: "close (op send)", close_read: "close (op read)", close_call: "close (op call)", close_where: "close (op where)", close_wave: "close (op wave)" };
 function bigOn() { return (S.llm || {}).big_all !== false && !kidsOn(); }
 /* узкие имена тоже «наши»: вызов старым именем текстом или голым JSON исполняется, а не уходит человеку (проверяющий 1.0.50) */
 function knownNames(tools) {
@@ -384,7 +386,9 @@ function bigSpecs() {
     { name: "notes", description: skill("notes"), parameters: O({ op: { type: "string", enum: ["new", "find"] }, title: STR, text: STR, folder: STR, query: STR }, ["op"]) },
     { name: "money", description: skill("money"), parameters: O({ op: { type: "string", enum: ["add", "find", "report"] }, kind: { type: "string", enum: ["expense", "income"] },
       amount: NUM, currency: STR, category: STR, note: STR, date: STR, from: STR, to: STR, text: STR,
-      period: { type: "string", enum: ["today", "week", "month", "year"] } }, ["op"]) }];
+      period: { type: "string", enum: ["today", "week", "month", "year"] } }, ["op"]) },
+    { name: "close", description: skill("close"), parameters: O({ op: { type: "string", enum: ["send", "read", "call", "where", "wave"] }, to: STR, text: STR,
+      remind_when: STR, who: STR, video: { type: "boolean" } }, ["op"]) }];
 }
 /* текст программы модели — именами крупных («поставь set_reminder» → «dela (op add)»); путь, ссылка, имя файла — как есть
    (без lookbehind — старые WebView) */
@@ -424,6 +428,13 @@ function bigLower(name, a) {
     if (op === "add") { const o = pick("money_add"); if (!o.kind) o.kind = "expense"; if (!o.note && a.text) o.note = a.text; r = ["money_add", o]; }
     else if (op === "find") r = ["money_find", pick("money_find")];
     else if (op === "report") r = ["money_report", { period: a.period || "month" }];
+  } else if (name === "close") {                       // «Близкие»: кому — to или who, как назвала модель
+    const who = a.to || a.who || "";
+    if (op === "send") r = ["close_send", Object.assign(pick("close_send"), { to: who })];
+    else if (op === "read") r = ["close_read", { who: a.who || a.to || "" }];
+    else if (op === "call") r = ["close_call", Object.assign({ to: who }, a.video ? { video: true } : {})];
+    else if (op === "where") r = ["close_where", { who }];
+    else if (op === "wave") r = ["close_wave", { to: who }];
   }
   return r ? { name: r[0], args: r[1], as: name } : null;
 }

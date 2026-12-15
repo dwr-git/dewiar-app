@@ -33,6 +33,9 @@ _TZ_COUNTRY = (("Minsk", "BY"), ("Kiev", "UA"), ("Kyiv", "UA"), ("Zaporozh", "UA
                ("Astana", "KZ"), ("Qostanay", "KZ"), ("Aqtau", "KZ"), ("Aqtobe", "KZ"), ("Atyrau", "KZ"), ("Oral", "KZ"),
                ("Qyzylorda", "KZ"), ("Tashkent", "UZ"), ("Samarkand", "UZ"), ("Bishkek", "KG"), ("Yerevan", "AM"),
                ("Tbilisi", "GE"), ("Baku", "AZ"), ("Chisinau", "MD"), ("Warsaw", "PL"),
+               # владелец 13.12: Mac с поясом Израиля и русским языком считался Россией (язык — не страна)
+               ("Jerusalem", "IL"), ("Tel_Aviv", "IL"), ("Israel Standard Time", "IL"), ("Prague", "CZ"), ("Istanbul", "TR"),
+               ("London", "GB"), ("Shanghai", "CN"),
                # Windows: имя пояса из реестра
                ("Belarus Standard Time", "BY"), ("Russian Standard Time", "RU"), ("Russia Time Zone", "RU"),
                ("Ekaterinburg Standard", "RU"), ("Volgograd Standard", "RU"), ("Kaliningrad Standard", "RU"),
@@ -746,6 +749,23 @@ class Money:
 
     def currency(self):
         return (self.currency_fn() or "BYN").upper()
+
+    def usual_currency(self, last=60):
+        """В какой валюте человек сам ведёт деньги -> код или "" (записей меньше трёх или ни одна валюта не набрала половины).
+        Владелец 12.12 (Mac): всё записано в белорусских рублях и долларах, а «Как в системе» на Mac — российский рубль
+        (пояс и язык системы — не страна человека): итоги в ₽, и новая «купил хлеб на 5» ушла бы в рубли России. Своё
+        прежде системы — так «Как в системе» одинаково на всех его компьютерах (записи у них общие)."""
+        with self._lock:
+            its = sorted(self.items, key=lambda x: (str(x.get("date") or ""), x.get("created") or 0))[-last:]
+        cnt = {}
+        for x in its:
+            c = str(x.get("currency") or "").upper()
+            if c:
+                cnt[c] = cnt.get(c, 0) + 1
+        if sum(cnt.values()) < 3:
+            return ""
+        c, n = max(cnt.items(), key=lambda kv: kv[1])
+        return c if n * 2 >= sum(cnt.values()) else ""
 
     def add(self, kind, amount, currency=None, category="", note="", date=None, said=""):
         if kind not in ("expense", "income"):

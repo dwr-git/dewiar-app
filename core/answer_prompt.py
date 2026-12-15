@@ -59,10 +59,12 @@ TOOL_RULES = (
      'сделай только подходящее действие. '),
     (('set_reminder',),
      'Таймер на N минут — set_reminder с «через N минут». '),
-    (None,
-     'КАРТИНКИ И СХЕМЫ: рассказываешь о том, что лучше увидеть (руны и орнаменты, животные, растения, '
+    (('show_images',),
+     'КАРТИНКИ: рассказываешь о том, что лучше увидеть (руны и орнаменты, животные, растения, '
      'картины, здания, места), или просят «покажи» — покажи картинки инструментом show_images и говори о них '
-     'как о показанных; не пиши «вот изображение», не вызвав его. Процесс, связи, устройство, план, иерархию '
+     'как о показанных; не пиши «вот изображение», не вызвав его. '),
+    (None,
+     'СХЕМЫ: процесс, связи, устройство, план, иерархию '
      'понятнее показать схемой — нарисуй её блоком ```mermaid (flowchart, mindmap, sequenceDiagram, '
      'timeline): схема появится на экране, вслух её не читают — словами скажи главное. Нет блока ```mermaid — '
      'нет и схемы: не говори «схема на экране», не нарисовав её.'),
@@ -419,10 +421,19 @@ class PromptMixin:
         """Опыт 2 (llm.rules_with_tools): идёт ли правило с действиями keys в подсказку этого хода. Выключено, не задано или
         набор действий хода неизвестен (_rule_names — None) — все правила, как раньше."""
         names = getattr(self, "_rule_names", None)
+        dm = __import__("domains")
+        if (keys and names is not None and self.s.get("llm", "big_all") is True and self.s.get("llm", "lean_rules") is not False
+                and (all(k in dm.DESC_RULES for k in keys)
+                     or (not any(k in names for k in keys) and dm.rule_in_skill(keys, set(names) | dm.big_on(self.s.get))))):
+            # вычитание (1.1.81): правило — в описании самого действия или крупного (skills.json), у любого мозга. Решает
+            # набор включённых крупных, а не действия хода — иначе подсказка меняется от хода к ходу и кэш начала запроса
+            # у сервера модели пропадает (prefix_cache1104). Узкое в ходе само (детский режим, дело по расписанию) — правило
+            # остаётся: в его описании его нет
+            return False
         if keys is None or names is None or not PromptMixin._llm_switch(self, "rules_with_tools"):
             return True
         if self.s.get("llm", "big_all") is True:       # шаг 4: правила узких нужны и крупному, что их заменил
-            names = __import__("domains").narrow_of_big(names)
+            names = dm.narrow_of_big(names)
         return any(k in names for k in keys)
 
     def _tool_rules(self):
@@ -517,7 +528,9 @@ class PromptMixin:
         if with_tools:
             base += self.toolbox.off_note()            # выключенные человеком умения — «выключено», а не «не умею»
             try:
-                base += self.close.prompt()            # «Близкие»: кому можно написать (close.py)
+                # «Близкие»: кому можно написать (close.py); с крупным «Близкие» и llm.lean_rules — только имена (вычитание 1.1.83)
+                _dm = __import__("domains")
+                base += self.close.prompt(lean="close" in _dm.big_on(self.s.get) and self.s.get("llm", "lean_rules") is not False)
             except Exception:  # noqa: BLE001
                 log.debug("близкие: подсказка", exc_info=True)
             try:

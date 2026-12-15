@@ -775,8 +775,11 @@ function planParse(text, now = new Date()) {
       items.push({ text: capFirst(restoreCase(what, raw)), at, moved, untimed: true });
     }
   }
+  // №1481 (как dayplan.py): дело плана из одних служебных слов («не в 18, а лучше в 22» → «не», «а лучше») — это поправка, не план
+  if (items.some(x => !(x.text.toLowerCase().match(/[а-яёa-z]+/g) || []).some(w => !PLAN_FILLER.has(w)))) return null;
   return { items, day: base, today };
 }
+const PLAN_FILLER = new Set("не а лучше давай давайте или но и же то тогда наверное может можно нет да все всё так вот уже ещё еще пусть часов часа час ч мне нам".split(" "));
 function planSay(p, now = new Date()) {
   const loose = p.items.filter(x => x.untimed), items = p.items.filter(x => !x.untimed).sort((a, b) => a.at - b.at);
   const low = (x) => /^.[А-ЯЁA-Z]/.test(x.text) ? x.text : x.text[0].toLowerCase() + x.text.slice(1);

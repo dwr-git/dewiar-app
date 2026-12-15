@@ -23,7 +23,9 @@ s = Settings(tmp / "s.json")
 size = lambda sp: sum(len(json.dumps(x, ensure_ascii=False)) for x in sp)  # noqa: E731
 names = lambda sp: {x["name"] for x in sp}  # noqa: E731
 chat = tools.Toolbox(s, None).specs("Привет, как дела?")
-ok(size(chat) <= 12500, f"простой разговор — описаний действий до 12,5 тыс. знаков (было ~19 тыс.): {size(chat)}")
+# 1.1.83 (вычитание): правила «запомни сразу» и «свой дневник» (≈540 знаков) переехали из подсказки в описания remember и
+# write_diary — подсказка короче на столько же, предел описаний — на 300 больше
+ok(size(chat) <= 12800, f"простой разговор — описаний действий до 12,8 тыс. знаков (было ~19 тыс.): {size(chat)}")
 ok(not names(chat) & {"start_task", "play_radio", "yandex_music", "media_control", "show_page", "show_images", "save_link", "suggest_idea", "writing_today"},
    "в простом разговоре — без задач, музыки, плеера, страниц, идей")
 ok({"set_reminder", "web_search", "weather", "calc", "save_note", "find_notes", "app_help", "more_tools"} <= names(chat), "главное — на месте")

@@ -25,7 +25,7 @@ ns = {}
 src = app[app.index("    def _pad_geom(self):"):app.index("    def pad_size(self):")]
 consts = re.search(r"^PAD_W, PAD_MIN_H.*$", app, re.M).group(0) + "\n" + re.search(r"^PAD_W_MIN.*$", app, re.M).group(0) + "\n" + \
     re.search(r"^PAD_CLIP = .*$", app, re.M).group(0)
-code = "import textwrap\nWIN = True\n" + consts + "\nclass winshell:\n    @staticmethod\n    def work_area(h=None):\n        return (0, 0, 1920, 1040) if h == 7 else (0, 0, 0, 0)\n" \
+code = "import textwrap\nWIN = True\nMAC = False\n" + consts + "\nclass winshell:\n    @staticmethod\n    def work_area(h=None):\n        return (0, 0, 1920, 1040) if h == 7 else (0, 0, 0, 0)\n" \
     "    @staticmethod\n    def rect(h):\n        return (1500, 300, 340, REAL[0])\n    @staticmethod\n    def scale(h):\n        return 1.0\n" \
     "REAL = [420]\nZOOM = [1.0]\nSIZES = {'card': (340, 420)}\nclass A:\n" + src + "\n    def get_pos(self, m):\n        return (1500, 300)\n    def _hwnd(self, m):\n        return 7\n"
 exec(code, ns)

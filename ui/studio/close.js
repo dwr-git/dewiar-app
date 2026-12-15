@@ -7,6 +7,14 @@ const CL_COLORS = ["#9BD4FF", "#FFB547", "#3DF5C8", "#FF7AB6", "#B78CFF", "#9BE1
 const clColor = (pid) => CL_COLORS[[...String(pid)].reduce((a, c) => a + c.charCodeAt(0), 0) % CL_COLORS.length];
 const clTime = (ts) => { const d = new Date(ts), now = new Date(); const hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
   return d.toDateString() === now.toDateString() ? hm : d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }) + ", " + hm; };
+// №1469 (13.12): «в переписке не хватает даты — тяжело найти день беседы»: перед первым сообщением дня — плашка «Сегодня»,
+// «Вчера», «12 декабря» (как в мессенджерах); то же на телефоне (clDaySep в 20-courses-kids.js)
+const clDayName = (ts) => { const d = new Date(ts), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return "Сегодня";
+  if (d.toDateString() === y.toDateString()) return "Вчера";
+  return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) + (d.getFullYear() === now.getFullYear() ? "" : " " + d.getFullYear()); };
+const clDaySep = (h, i) => { const m = h[i], p = h[i - 1]; return m && m.ts && (!p || !p.ts || new Date(p.ts).toDateString() !== new Date(m.ts).toDateString())
+  ? `<div class="cl-day" role="separator"><span>${clDayName(m.ts)}</span></div>` : ""; };
 const clSize = (n) => n > 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " МБ" : Math.max(1, Math.round(n / 1024)) + " КБ";
 
 function clDot(st) {
@@ -168,7 +176,7 @@ const clIsImg = (f) => !!f && (/\.(jpe?g|png|webp|gif)$/i.test(f.path || "") || 
 const clIsVid = (f) => !!f && (/\.(mp4|m4v|mov|webm|mkv|3gp|avi)$/i.test(f.path || f.name || "") || /^video\//i.test(f.type || ""));
 function clMsgs() {
   const box = $("#cl-msgs");
-  box.innerHTML = CL.hist.map((m, i) => `<div class="cl-m ${m.out ? "out" : ""}${clRxList(m).length ? " rx" : ""}${clEmoOnly(m.t) ? " emo" : ""}" data-i="${i}">${m.who && !m.out ? `<b class="cl-gwho" style="color:${clColor(m.from || m.who)}">${clEsc(String(m.who).split(/\s+/)[0])}</b>` : ""}${m.t ? `<div class="tx">${clEmo(clEsc(m.t))}</div>` : ""}
+  box.innerHTML = CL.hist.map((m, i) => `${clDaySep(CL.hist, i)}<div class="cl-m ${m.out ? "out" : ""}${clRxList(m).length ? " rx" : ""}${clEmoOnly(m.t) ? " emo" : ""}" data-i="${i}">${m.who && !m.out ? `<b class="cl-gwho" style="color:${clColor(m.from || m.who)}">${clEsc(String(m.who).split(/\s+/)[0])}</b>` : ""}${m.t ? `<div class="tx">${clEmo(clEsc(m.t))}</div>` : ""}
       ${(m.f || []).map(f => clIsImg(f) && f.path ? `<button class="cl-ph" data-path="${clEsc(f.path)}" title="${clEsc(f.name)} — открыть"><img data-thumb="${clEsc(f.path)}" alt="${clEsc(f.name)}"></button>`
         : clIsVid(f) && f.path ? `<button class="cl-ph vid" data-path="${clEsc(f.path)}" title="${clEsc(f.name)} — открыть"><img data-thumb="${clEsc(f.path)}" alt="${clEsc(f.name)}"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 7.2v9.6l7.6-4.8z"/></svg></i><small>${clEsc(f.name)} · ${clSize(f.size || 0)}</small></button>`
         : `<button class="cl-f" data-path="${clEsc(f.path || "")}" ${f.path ? "" : "disabled"}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14 3.5V8h5"/></svg><span>${clEsc(f.name)}</span><small>${f.error ? "не скачался" : f.path || m.out ? clSize(f.size || 0) : "скачиваю…"}</small></button>`).join("")}

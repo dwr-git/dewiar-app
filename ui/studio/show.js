@@ -92,7 +92,7 @@ function shCurSet() {
 
 /** Сохранить: hidden — какие разделы скрыть (из тех, что здесь есть); feats — что включить в «Возможностях»; play —
     значок «Досуг» на «Главной» (true/false; undefined — как есть) */
-async function shSave(hidden, feats, play, first) {
+async function shSave(hidden, feats, play, first, auto) {
   if (SH.busy) return;
   let apps = hmApps().slice();
   const nav = [];
@@ -108,6 +108,7 @@ async function shSave(hidden, feats, play, first) {
   if (play === true && !apps.includes("play")) apps.push("play");
   if (!apps.length) { toast("Хотя бы один раздел со значком на «Главной» оставьте"); shRender(); return; }
   const ui = { home_apps: apps, home_known: hmAll().map(x => x.id), nav_hide: nav };
+  if (auto) ui.home_at = 0;                 // набор поставлен сам (первый запуск) — не правка человека: меню других компьютеров главнее
   const patch = { ui };
   if (feats && Object.keys(feats).length) patch.features = feats;
   SH.busy = true;
@@ -204,7 +205,7 @@ function shFirstPreset() {
   const ui = (S && S.ui) || {};
   if (ui.preset !== "self" || SH.busy || !$("nav button[data-p]")) return;
   S.ui = Object.assign({}, ui, { preset: "done" });
-  if (ui.nav_hide == null && ui.home_apps == null) shSave(new Set(shHideable().filter(p => SH_SETS[1].hide(p))));
+  if (ui.nav_hide == null && ui.home_apps == null) shSave(new Set(shHideable().filter(p => SH_SETS[1].hide(p))), null, undefined, null, true);
   save({ ui: { preset: "done" } }, true).catch(() => {});
 }
 window.shFirstPreset = shFirstPreset;

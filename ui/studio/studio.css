@@ -382,6 +382,38 @@ html .wtile.easy svg, html.st-light .wtile.easy svg, html.st-neu .wtile.easy svg
 .scit.bad i { background: rgba(255,107,138,.18); color: var(--bad); } .scit.warn i { background: rgba(255,184,107,.18); color: #FFB86B; }
 .scit b { font-weight: 600; } .scit span { display: block; color: var(--muted); font-size: 12.5px; }
 .scit em { display: block; font-style: normal; font-size: 12.5px; color: var(--ink); margin-top: 3px; }
+/* «Мозг» (1.1.83): сверху — что думает сейчас и одна главная беда с кнопкой; остальное — по нажатию */
+.br-now { background: var(--glass); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-radius: 20px; padding: 16px 20px; margin-bottom: 14px; }
+.bn-main { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.bn-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--muted); }
+.br-now.ok .bn-dot { background: var(--good, #4BE3A1); box-shadow: 0 0 12px -1px var(--good, #4BE3A1); }
+.br-now.warn .bn-dot { background: #FFC978; } .br-now.bad .bn-dot { background: #FF6B8A; }
+.bn-t { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bn-t small { color: var(--muted); font-size: 12px; }
+.bn-t b { font: 600 17px/1.25 "Unbounded", "Manrope", sans-serif; overflow-wrap: anywhere; }
+.bn-t span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.bn-t span.ok { color: var(--good); } .bn-t span.bad { color: var(--bad); }
+.bn-act { display: flex; gap: 6px; flex-wrap: wrap; }
+.bn-warn { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; padding: 11px 14px; border-radius: 14px;
+  background: rgba(255,201,120,.10); border: 1px solid rgba(255,201,120,.30); font-size: 13.5px; line-height: 1.45; }
+.bn-warn[hidden] { display: none; }
+.bn-warn span { flex: 1 1 260px; }
+.br-change[hidden] { display: none; }
+.br-change .bc-h { margin-top: 4px; }
+.br-fold, .cc-more { margin: 10px 0 0; }
+.br-fold > summary, .cc-more > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+  border-radius: 16px; background: rgba(255,255,255,.04); font-weight: 600; font-size: 14px; }
+.cc-more > summary { padding: 9px 12px; font-size: 13px; color: var(--dim); background: rgba(255,255,255,.03); }
+.br-fold > summary::-webkit-details-marker, .cc-more > summary::-webkit-details-marker { display: none; }
+.br-fold > summary::before, .cc-more > summary::before { content: "›"; display: inline-block; width: 1em; text-align: center; transition: transform .2s; opacity: .7; }
+.br-fold[open] > summary::before, .cc-more[open] > summary::before { transform: rotate(90deg); }
+.br-fold > summary:hover, .cc-more > summary:hover { background: rgba(255,255,255,.07); }
+.br-fold > summary:focus-visible, .cc-more > summary:focus-visible { outline: 2px solid rgba(139,140,247,.8); outline-offset: 2px; }
+.br-fold > summary em { font-style: normal; color: var(--muted); font-weight: 400; }
+.br-fold[open] > summary { margin-bottom: 12px; } .cc-more[open] > summary { margin-bottom: 10px; }
+html.st-light .br-fold > summary, html.st-light .cc-more > summary { background: rgba(0,0,0,.04); }
+html.st-light .br-fold > summary:hover, html.st-light .cc-more > summary:hover { background: rgba(0,0,0,.07); }
+@media (prefers-reduced-motion: reduce) { .br-fold > summary::before, .cc-more > summary::before { transition: none; } }
 .cloudc { background: var(--glass); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-radius: 20px; padding: 18px 20px 16px; margin-bottom: 18px; }
 .cc-h { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .cc-h b { font: 600 16px/1.2 "Unbounded", "Manrope", sans-serif; display: block; } .cc-h span { color: var(--muted); font-size: 12.5px; }
@@ -1206,6 +1238,8 @@ html.framed:not(.max) #fedge { display: block; position: fixed; inset: 0; border
 .cl-msgs { flex: 1; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; }
 /* 20.11 (владелец: «кверху примыкает грубовато»): сообщения у верхнего края ленты мягко растворяются, а не обрезаются */
 #ch-msgs { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px); mask-image: linear-gradient(to bottom, transparent 0, #000 22px); }
+.cl-day { align-self: center; margin: 6px 0 2px; } .cl-day span { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12px; color: var(--dim); background: rgba(255,255,255,.06); }
+html.st-light .cl-day span { background: rgba(0,0,0,.05); }
 .cl-m { align-self: flex-start; max-width: min(74%, 560px); padding: 9px 13px 6px; border-radius: 18px 18px 18px 6px; background: rgba(255,255,255,.08); display: flex; flex-direction: column; gap: 6px; }
 .cl-m.out { align-self: flex-end; border-radius: 18px 18px 6px 18px; background: linear-gradient(135deg, rgba(102,126,234,.42), rgba(118,75,162,.42)); }
 .cl-m .tx { white-space: pre-wrap; overflow-wrap: anywhere; font-size: calc(14px * var(--dw-text, 1)); line-height: 1.5; }

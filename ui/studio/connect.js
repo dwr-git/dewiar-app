@@ -236,8 +236,9 @@ const IS_WIN = /Win/.test(navigator.platform || navigator.userAgent);   // по�
 $$(".wtile").forEach(b => b.onclick = () => {
   const on = !b.classList.contains("cur");
   $$(".wtile").forEach(x => x.classList.remove("cur")); $$(".wpanel").forEach(x => x.classList.remove("on"));
-  if (on) { b.classList.add("cur"); $("#w-" + b.dataset.w).classList.add("on"); if (b.dataset.w === "dwkey") dkAccFill(); const f = $("#w-" + b.dataset.w + " input"); if (f && !(b.dataset.w === "dwkey" && DW.acc && DW.acc.logged_in)) f.focus(); }
+  if (on) { b.classList.add("cur"); $("#w-" + b.dataset.w).classList.add("on"); if (typeof BN !== "undefined") BN.open = true; if (b.dataset.w === "dwkey") dkAccFill(); const f = $("#w-" + b.dataset.w + " input"); if (f && !(b.dataset.w === "dwkey" && DW.acc && DW.acc.logged_in)) f.focus(); }
   $("#w-done").style.display = "none";
+  if (typeof brNowShow === "function") brNowShow();          // «Мозг» (1.1.83): способы — под «Сменить мозг»; нажали плитку — открыто
 });
 if (IS_WIN) { $$(".tts-sys").forEach(x => x.textContent = "Голос Windows"); $$(".tts-sys-d").forEach(x => x.textContent = "Встроенный голос системы («Ирина», «Павел»). Без скачивания — на крайний случай."); }
 $("#lc-steps").innerHTML = IS_WIN

@@ -98,12 +98,20 @@ class AlarmMixin:
         text = item["text"]
         if hasattr(self, "_rest_hold") and self._rest_hold("reminder", item=dict(item)):
             return                                       # «Отдых» (№540): напоминание подождёт конца отдыха
-        if item.get("kind") == "job" and int(item.get("late_s") or 0) > self.JOB_LATE_MAX:
-            # 28.10 (владелец): компьютер был выключен — утром выполнился вчерашний «Итог дня» в 8:56. Дело, опоздавшее больше
-            # чем на JOB_LATE_MAX, не выполняем: в календаре оно на своём месте с пометкой «пропущено»
+        try:
+            same_day = datetime.fromisoformat(str(item.get("at"))).date() == datetime.now().date()
+        except (TypeError, ValueError):
+            same_day = False
+        if item.get("kind") == "job" and int(item.get("late_s") or 0) > self.JOB_LATE_MAX and not same_day:
+            # 28.10 (владелец): компьютер был выключен — утром выполнился вчерашний «Итог дня» в 8:56. Дело прошлого дня,
+            # опоздавшее больше чем на JOB_LATE_MAX, не выполняем: в календаре оно на своём месте с пометкой «пропущено».
+            # №1479/№1474 (14.12): «напоминания не работают», «где результат?» — компьютер включают к обеду, и утренняя
+            # сводка «каждый день в 9» не выполнялась ни разу. Дело сегодняшнего дня выполняем и с опозданием
             log.info("🗓 Пропущено (компьютер был выключен, опоздание %d мин): %s", int(item["late_s"]) // 60, text)
             self._log_reminder(item, skipped=True)
             return
+        if item.get("kind") == "job" and int(item.get("late_s") or 0) > self.JOB_LATE_MAX:
+            log.info("🗓 С опозданием %d мин (компьютер был выключен), но сегодня — выполняю: %s", int(item["late_s"]) // 60, text)
         if item.get("kind") == "job":
             from tools import Reminders as _R
             sig, now_m = _R.job_sig(item), time.monotonic()
