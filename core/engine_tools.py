@@ -222,6 +222,9 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
             # дальше за ход — коротко; команда «только посмотреть» — можно ответить «всегда»: такие на этом сервере
             # дальше без вопроса (тот же выбор, что в студии → «Серверы» → «спрашивать только изменения»).
             ro = name == "server_run" and not force and self.toolbox.server_readonly(args)
+            # №1465, №1466, №1453: терминал этого компьютера — команда «только посмотреть» тоже может стать «всегда»
+            loc = (name == "run_command" and not force and not ro and not why and not warn_q and not br_strict
+                   and getattr(self.toolbox, "local_readonly", lambda a: False)(args))
             # №1213 (30.11, «Домашний кинотеатр»: «каждый раз просит разрешение на плагин… как включить один раз»): действие
             # плагина — тоже «всегда»: это действие этого плагина дальше без вопроса (studio → «Безопасность» — вернуть вопрос)
             plug = not force and not ro and bool(getattr(self, "mcp", None)) and self.mcp.has(name) and not why and not warn_q
@@ -234,11 +237,17 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
                 ok = True
             else:
                 turn.asking = title or name                 # №625–628: что ждёт разрешения (если перебьют на вопросе)
-                ok = self._confirm(turn, question, sentences, always="plugin" if plug else ro, again=n_conf)
+                ok = self._confirm(turn, question, sentences, always="plugin" if plug else "local" if loc else ro, again=n_conf)
+                # №1466: «не спрашивай подтверждения» сразу после — о каком действии речь (acts_quick._no_ask_cmd)
+                self._last_ask = {"name": name, "title": title or name, "loc": bool(loc), "plug": bool(plug), "ro": bool(ro),
+                                  "server": str(args.get("server") or "") if ro else "", "t": time.monotonic(), "ok": bool(ok)}
                 turn.asking = ""
             if ok == "always" and plug:
                 self.s.update({"tools": {"confirm": {name: False}}})
                 log.info("🧩 «%s» — дальше без вопроса (ответили «всегда»)", title or name)
+            elif ok == "always" and loc:
+                self.s.update({"tools": {"run_ask": "changes"}})
+                log.info("💻 Команды «только посмотреть» на этом компьютере — дальше без вопроса (ответили «всегда»)")
             elif ok == "always":
                 try:
                     srv = self.toolbox.hooks["servers"]

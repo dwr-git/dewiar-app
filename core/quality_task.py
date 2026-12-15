@@ -687,8 +687,32 @@ def parse_look(raw):
     return []
 
 
+# только про обрыв самого файла или кода (ревью 1.1.84: «раздел «Выводы» не закончен», «data.json incomplete: нет цен за март» —
+# это замечания о содержании, их не трогаем)
+_CUT_RX = re.compile(r"обрыва\w*|оборва\w*|обрезан\w*|обрывок|посередине\s+(?:функци|класс|строк|код|файл)|на\s+середине\s+"
+                     r"(?:функци|класс|строк|код)|truncat\w*|cut\s+off", re.I)
+
+
+def drop_false_cuts(problems, whole):
+    """Пакет 15.12 («проверка итога не согласилась 3 раза — в выдержке файла `outputs/security_agent.py` код обрывается
+    посередине функции»): проверяющий видел обрезанную выдержку и считал файл оборванным, хотя код проверен целиком (синтаксис
+    и конец файла). Замечание «файл оборван» о файле из whole — ложное: отбрасываем. -> (замечания, [отброшенные])."""
+    text = (problems or "").strip()
+    if not text or not whole:
+        return text, []
+    names = [(w, Path(w).name) for w in whole]
+    parts = [x for x in re.split(r"\n+|(?<=[.;])\s+(?=(?:\d+[.)]|[-•])\s)|;\s+(?=\d+[.)]\s)", text) if x.strip()]
+    keep, dropped = [], []
+    for part in parts:
+        if _CUT_RX.search(part) and any(w in part or n in part for w, n in names):
+            dropped.append(part.strip()[:160])
+        else:
+            keep.append(part.strip())
+    return "\n".join(keep), dropped
+
+
 def verify_task(ask, goal, summary, files, facts="", diff="", criteria="", excerpts="", sources="", findings="", short=False,
-                look=None, looks=0):
+                look=None, looks=0, whole=()):
     """Проверяющий с чистым контекстом (вместо critic): вызов перед finish (и по просьбе задачи — verify). ask(system,
     messages) -> текст. look(items) -> текст (выпуск 6): проверяющий может до looks раз попросить дочитать файлы и источники
     ({"verdict":"look","read":[…]}) — получает куски и решает. -> ("ok" | "revise" | "unclear", замечания). unclear — ответ не
@@ -701,6 +725,8 @@ def verify_task(ask, goal, summary, files, facts="", diff="", criteria="", excer
            + (f"\n\nВЫДЕРЖКИ ФАЙЛОВ:\n{excerpts}" if excerpts else "")
            + (f"\n\nПРОЧИТАННЫЕ ИСТОЧНИКИ (адрес — выдержка):\n{sources}" if sources else "")
            + (f"\n\nФАКТЫ ОТ СИСТЕМЫ (проверено кодом, это истина):\n{facts}" if facts else "")
+           + (f"\n\nФАЙЛЫ ЦЕЛЫ (проверено кодом: синтаксис и конец файла — не оборваны, обрезана только выдержка): "
+              + ", ".join(whole) if whole else "")
            + (f"\n\nЗАМЕЧАНИЯ МАШИННОЙ ПРОВЕРКИ:\n{findings}" if findings else "")
            + (f"\n\nИЗМЕНЕНИЯ В КОДЕ (diff):\n{cut(diff, int(12000 * k))}" if diff else ""))
     note, attempt, left = "", 0, (looks if look else 0)
@@ -715,6 +741,12 @@ def verify_task(ask, goal, summary, files, facts="", diff="", criteria="", excer
             attempt += 1
             continue
         v, p = parse_verdict(raw)
+        if v == "revise" and whole:
+            p, dropped = drop_false_cuts(p, whole)
+            if dropped:
+                log.info("Проверяющий: отброшены замечания «файл оборван» о файлах, целых по проверке кода: %s", dropped)
+            if not p:
+                return "unclear", ""                    # других замечаний нет — решают машинные проверки
         if v == "revise" and diff:
             p, dropped = drop_false_quotes(p, msg)
             if dropped:

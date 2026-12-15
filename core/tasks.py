@@ -976,6 +976,14 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
                     # пакет 03.12: «Задача: застрял…» — 70 раз у 20 устройств, а какое действие по кругу — не видно. Имя действия —
                     # в текст: пакет сгруппирует сбои по нему, и будет ясно, что чинить
                     act = f" ({lp})" if isinstance(lp, str) else ""
+                    # дирижёр (1.1.84, пакет 15.12: «застрял» — run_python ×4, file_glob ×2 за сутки): не голая ошибка, а честный
+                    # итог программы — «не выполнено», что успела и какие файлы готовы (как при других остановках, _stop_why)
+                    t.data.update(finish_checked=True, force_finish=True, force_why="loop", loop_act=lp if isinstance(lp, str) else "",
+                                  loop_stopped=True)
+                    self._problem(f"Задача: застрял: много раз повторил одно и то же действие{act} с тем же результатом")
+                    self._tool(t, "finish", {"summary": self._loop_summary(t)})
+                    if t.data.get("finished"):
+                        break
                     raise LLMError(f"застрял: много раз повторил одно и то же действие{act} с тем же результатом. Что уже удалось — "
                                    "в папке задачи; уточните задачу и запустите снова")
             if t.data.get("finished") and t.data.get("unfinished"):
@@ -986,7 +994,7 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
                     self.host.announce(f"Задача «{t.title}» не выполнена: {why.split(' (успела:')[0][:160]}. Что успела — в папке задачи.")
                     self._push(f"⛔ Не выполнено: {t.title}", why[:200], critical=True)
                 t.data.update(status="failed", activity="", error="не выполнено: " + why, fail_kind="unfinished", failed_at=_now())
-                self._trace(t, "unfinished")
+                self._trace(t, "loop_detected" if t.data.pop("loop_stopped", False) else "unfinished")
             elif t.data.get("finished"):
                 t.data.update(status="done", activity="")
                 t.journal("🏁 Готово.")

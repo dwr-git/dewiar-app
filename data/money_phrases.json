@@ -89,7 +89,19 @@
  {"say": "отлично, добавь в мои расходы", "want": {"op": "ask"}},
  {"say": "Э-э-э, купил кофе за 5", "want": {"op": "add", "amount": 5, "category": "Кафе и рестораны", "note": "кофе"}},
  {"say": "так, потратил 12 на такси", "want": {"op": "add", "amount": 12, "category": "Транспорт"}},
- {"say": "купил кофе за 12.10", "want": {"op": "add", "amount": 12.1}}
+ {"say": "купил кофе за 12.10", "want": {"op": "add", "amount": 12.1}},
+  {"say": "Вафлю сегодня покупал за 2 рубля, добавь в мои расходы", "want": {"op": "add", "amount": 2, "category": "Продукты", "note": "вафлю"}},
+  {"say": "кофе за 5, запиши в расходы", "want": {"op": "add", "amount": 5, "category": "Кафе и рестораны", "note": "кофе"}},
+  {"say": "не 20 рублей, а 20 долларов", "want": {"op": "fix", "act": "update", "find": "", "was": [20, "BYN"], "to": [20, "USD"]}},
+  {"say": "ой, не 20, а 25", "want": {"op": "fix", "act": "update", "was": [20, null], "to": [25, null]}},
+  {"say": "это были доллары", "want": {"op": "fix", "act": "update", "was": null, "to": [null, "USD"]}},
+  {"say": "исправь последнюю трату на 25", "want": {"op": "fix", "act": "update", "find": "", "to": [25, null]}},
+  {"say": "удали трату гугл", "want": {"op": "fix", "act": "delete", "find": "гугл"}},
+  {"say": "убери вафлю из расходов", "want": {"op": "fix", "act": "delete", "find": "вафлю"}},
+  {"say": "не купил хлеб, а молоко", "want": null},
+  {"say": "удали заметку про кофе", "want": null},
+  {"say": "отмени запись к парикмахеру", "want": null},
+  {"say": "удали запись в дневнике", "want": null}
  ],
  "more": [
   {"say": "и ещё 1250 на кафе", "last": {"kind": "expense", "currency": "BYN", "category": "Продукты"}, "want": {"op": "add", "amount": 1250, "category": "Кафе и рестораны"}},

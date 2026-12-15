@@ -85,6 +85,23 @@ class MusicMixin:
         self._say_quick(f"Хорошо: {names} — если нового нет, промолчу.", text, via)
         return True
 
+    WX_CITY_RX = re.compile(r"^\W*(?:[а-яё]+,\s*)?(?:смени|поменяй|измени|выбери|укажи|настрой|поправь|исправь)(?:те)?\s+(?:мне\s+)?(?:мой\s+|свой\s+)?"
+                            r"(?:город|место)(?:\s+(?:для|в)\s+(?:погод\w*|прогноз\w*))?\W*$|^\W*(?:ты\s+)?(?:показываешь|говоришь|берешь|берёшь)\s+"
+                            r"(?:погоду\s+)?(?:не\s+(?:тот|того|в\s+том)\s+(?:город|города|городе|регион|место))\W*$", re.I)
+
+    def _wx_city_cmd(self, text, via=None):
+        """15.12 (человек из Сибири: прогноз «как будто совсем не тот регион»): «смени город для погоды», «показываешь погоду не
+        того города» — открыть поиск города с областью и страной («Утро с Лирой» в студии), а не гадать словами."""
+        if not self.WX_CITY_RX.match(text or ""):
+            return False
+        if via:
+            self._say_quick("Свой город для погоды выберите в студии: «Главная» → «Утро с Лирой» — найдите город и выберите его из списка с "
+                            "областью.", text, via)
+            return True
+        self.emit("wxcity")
+        self._say_quick("Открыла поиск города: найдите свой и выберите из списка — дальше погода будет по нему.", text, via)
+        return True
+
     def _weather_cmd(self, text, via=None):
         """«Какая погода?», «погода в Минске завтра», «сколько градусов на улице» — сразу настоящие числа, без модели
         (№373: маленькая модель погоду не искала и выдумывала). Город: названный → «Утро» (morning.city) → память;
@@ -114,7 +131,7 @@ class MusicMixin:
             self._say_quick("В каком вы городе? Скажите, например: «погода в Минске» — я запомню и дальше буду говорить сразу.", text, via)
             return True
         try:
-            place = W.geocode(phrase, web)
+            place = W.place_for(phrase, self, web)       # выбранный человеком город — по его координатам, без поиска (15.12)
             if place is None:
                 if c["city"]:
                     return False                          # «погода в доме…» — не город: пусть ответит модель
@@ -129,6 +146,8 @@ class MusicMixin:
             self.s.update({"morning": {"city": W.stored(place)}})
             log.info("🌦 город для погоды и «Утра»: %s", W.stored(place))
         where = ("в " + phrase if pre else place["name"]) if not phrase.lower().startswith(("в ", "во ")) else phrase
+        if place.get("many") and not place.get("chosen") and place.get("admin1") and place["admin1"] != place["name"]:
+            where += f" ({place['admin1']})"              # тёзок несколько — какой взят, видно сразу (15.12: «не тот регион»)
         msg = W.say(where, f, c["day"], c.get("ask"))
         self._wx_at, self._wx_city = time.monotonic(), ("в " + phrase if pre and not phrase.lower().startswith(("в ", "во ")) else phrase)
         self.emit("tool", name="weather", title="Погода", status="done", args={"city": W.stored(place), "days": 3}, detail=msg,

@@ -22,7 +22,8 @@ const MN_ROW = {
 };
 const mnE = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const mnDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const mnTime = () => { const h = new Date().getHours(); return h >= 4 && h < 13; };
+// «смени город для погоды» голосом вне утра — карточку показываем ради поиска города (window.MN_FORCE, studioGo("wxcity"))
+const mnTime = () => { const h = new Date().getHours(); return window.MN_FORCE || (h >= 4 && h < 13); };
 const mnN = (n, one, few, many) => { const a = n % 10, b = n % 100; return `${n} ${a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many}`; };
 
 /* «с Лирой», «с Патриком», «с Эвой» — имя в творительном падеже */
@@ -70,18 +71,22 @@ function mnRows(d) {
 /* Идея №142 (05.11): «если не указано место — брать моё местоположение из Памяти». Города в «Утре» нет, а в памяти
    есть («живу в Балашове») — погода по нему (morning.py, city_mem) и под ней «из памяти · Запомнить»: нажали — это город
    «Утра» (morning_set), и спрашивать больше не будем. */
+const mnSg = (t) => (t > 0 ? "+" : "") + t;
 function mnWeather(d) {
   const w = d.weather, mem = !d.city && !!d.city_mem && !!w;
   if (!d.city && !mem) return `<div class="mn-w mn-city"><b>Погода</b><p>Скажите, где вы, — и утром я буду говорить погоду.</p>`
-    + `<div class="mn-cin"><input id="mn-city" type="text" placeholder="Ваш город" maxlength="60" aria-label="Город для погоды"><button class="btn small primary" id="mn-cgo">Готово</button></div></div>`;
+    + `<div class="mn-cin"><input id="mn-city" type="text" placeholder="Ваш город" maxlength="60" aria-label="Город для погоды" autocomplete="off"><button class="btn small primary" id="mn-cgo">Готово</button></div>`
+    + `<div class="mn-cres" id="mn-cres" role="listbox" aria-label="Найденные города"></div></div>`;
   if (!w) return `<div class="mn-w"><b class="mn-t">—</b><p>${mnE(d.city)}: прогноз сейчас не получить</p><button class="lnk" id="mn-cedit">Другой город</button></div>`;
   const sky = (MN_SKY.find(([rx]) => rx.test(w.sky_day || w.sky)) || [0, "cloud"])[1];
   return `<div class="mn-w sky-${sky}"><svg class="mn-sky" viewBox="0 0 24 24" aria-hidden="true">${MN_ICON[sky]}</svg>`
-    + `<b class="mn-t">${w.now > 0 ? "+" : ""}${w.now}°</b><p class="mn-sk">${mnE(w.sky)}</p>`
+    // 15.12: два сервиса погоды сильно расходятся — оба числа, а не одно «точное»
+    + (w.alt != null ? `<b class="mn-t mn-t2" title="Open-Meteo и MET Norway расходятся">${mnSg(Math.min(w.now, w.alt))}…${mnSg(Math.max(w.now, w.alt))}°</b><p class="mn-sk">${mnE(w.sky)} · сервисы расходятся</p>`
+      : `<b class="mn-t">${w.now > 0 ? "+" : ""}${w.now}°</b><p class="mn-sk">${mnE(w.sky)}</p>`)
     + (w.min != null ? `<p>днём ${w.min > 0 ? "+" : ""}${w.min}…${w.max > 0 ? "+" : ""}${w.max}°${w.rain != null && w.rain >= 30 ? `, осадки ${w.rain}%` : ""}</p>` : "")
     + (mem ? `<p class="mn-memrow"><button class="lnk mn-cname" id="mn-cedit" title="Другой город">${mnE(w.city)}</button><span>· из памяти</span></p>`
         + `<button class="mn-csave" id="mn-csave" title="Сделать «${mnE(w.city)}» городом для погоды и «Утра» — больше не спрашивать">Запомнить город</button>`
-      : `<button class="lnk mn-cname" id="mn-cedit" title="Сменить город">${mnE(w.city)}</button>`) + `</div>`;
+      : `<button class="lnk mn-cname" id="mn-cedit" title="${mnE(w.label || w.place || w.city)} — сменить город">${mnE(w.city)}</button>`) + `</div>`;
 }
 /* Куда ведёт строка «Утра». №467 (01.11, ПК 0.71): «на „Главной“ при нажатии на „Почта“ открывается страница
    настроек, а не список писем» — строка «Почта: N новых» вела в «Подключение». Теперь почта подключена — к письмам
@@ -127,7 +132,24 @@ function mnRender() {
     core.call("job_run", { task: "Утренняя сводка", brief: true, deliver: "voice" }).then(() => toast("Рассказываю…")).catch(e => toast(e.message)); };
   const cgo = $("#mn-cgo"); if (cgo) { const go = () => { const c = $("#mn-city").value.trim(); if (!c) return $("#mn-city").focus(); cgo.disabled = true;
     core.call("morning_set", { city: c }).then(r => { MN = r; mnRender(); if (!r.weather) toast(`«${c}» — прогноз не нашёлся, проверьте название`, 3500); }).catch(e => { cgo.disabled = false; toast(e.message); }); };
-    cgo.onclick = go; $("#mn-city").onkeydown = (e) => { if (e.key === "Enter") go(); }; }
+    cgo.onclick = go; $("#mn-city").onkeydown = (e) => { if (e.key === "Enter") go(); };
+    // 15.12 (человек из Сибири: прогноз «как будто совсем не тот регион»): город — из списка с областью и страной;
+    // выбран — прогноз по его координатам (morning.place), тёзки больше не путаются
+    let tmr = 0;
+    $("#mn-city").oninput = () => {
+      clearTimeout(tmr); const v = $("#mn-city").value.trim(), box = $("#mn-cres"); if (!box) return;
+      if (v.length < 2) { box.innerHTML = ""; return; }
+      tmr = setTimeout(() => core.call("weather_search", { q: v }).then(r => {
+        if ($("#mn-city").value.trim() !== v) return;
+        const items = r.items || [];
+        box.innerHTML = items.map((p, i) => `<button class="mn-cit" type="button" role="option" data-i="${i}">${mnE(p.label)}</button>`).join("")
+          || `<p class="hint">Такого города не нашлось — проверьте название.</p>`;
+        box.querySelectorAll(".mn-cit").forEach(b => b.onclick = () => {
+          const p = items[+b.dataset.i]; if (!p) return; box.innerHTML = "";
+          core.call("morning_set", { place: p }).then(x => { MN = x; mnRender(); toast(`Погода — для: ${p.label}`); }).catch(e => toast(e.message));
+        });
+      }).catch(() => { box.innerHTML = `<p class="hint">Поиск города сейчас не работает — проверьте интернет.</p>`; }), 350);
+    }; }
   const cs = $("#mn-csave"); if (cs) cs.onclick = () => { cs.disabled = true; const c = (d.weather && (d.weather.place || d.weather.city)) || d.city_mem;
     core.call("morning_set", { city: c }).then(r => { MN = r; mnRender(); toast(`Запомнила: ${d.weather.city} — для погоды и «Утра»`); }).catch(e => { cs.disabled = false; toast(e.message); }); };
   const ce = $("#mn-cedit"); if (ce) ce.onclick = () => { MN = Object.assign({}, MN, { city: "", city_mem: "", weather: null }); mnRender(); const i = $("#mn-city"); if (i) { i.value = (d.settings || {}).city || ""; i.focus(); } };

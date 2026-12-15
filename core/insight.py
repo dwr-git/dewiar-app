@@ -784,7 +784,9 @@ def trends(items, now=None, days=TREND_DAYS):
         for n, kind in names:
             key = n.lower()
             r = acc.setdefault(key, {"name": n, "kind": kind, "spark": [0] * days, "day": 0, "week": 0, "srcs": set(), "ids": []})
-            idx = days - 1 - min(days - 1, int((now - ts) // 86400))
+            # пакет 15.12 («insight_pulse: list index out of range»): у материала время из будущего (часовой пояс ленты) —
+            # (now - ts) // 86400 = -1, индекс выходил за конец; будущее — это «сегодня»
+            idx = days - 1 - min(days - 1, max(0, int((now - ts) // 86400)))
             r["spark"][idx] += 1
             if ts >= t0:
                 r["day"] += 1
@@ -813,7 +815,7 @@ def field(items, now=None, days=7):
         ts = x.get("ts") or x.get("seen") or 0
         if not a or ts < now - days * 86400:
             continue
-        out.append({"id": x["id"], "x": round(days - (now - ts) / 86400, 3), "s": a["signal"], "title": x["title"][:120],
+        out.append({"id": x["id"], "x": round(min(days, days - (now - ts) / 86400), 3), "s": a["signal"], "title": x["title"][:120],
                     "src": x.get("src_name", "")})
     return out
 

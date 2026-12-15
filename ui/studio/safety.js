@@ -43,10 +43,15 @@ function renderRights() {
   const chips = (list) => list.map(t => `<span class="sfchip" title="${escH(t.description)}">${escH(t.title)}</span>`).join("");
   const row = (cls, title, sub, list) => `<div class="sfr ${cls}"><div class="sfr-h"><i></i><b>${title}</b><span>${list.length}</span></div>`
     + (sub ? `<p class="sfr-sub">${sub}</p>` : "") + `<div class="sfchips">${chips(list)}</div></div>`;
+  // №1465, №1466: на «Выполнить?» для команды «только посмотреть» ответили «всегда» — видно здесь и возвращается одной кнопкой
+  const roFree = !!(S && S.tools && S.tools.run_ask === "changes");
   box.innerHTML = row("g", "Сам, без вопросов", "", self)
-    + row("a", "Только после вашего «да»", "Спросит «Выполнить?» голосом и кнопками в виджете. Удаление файлов и команды терминала спрашивают всегда, даже если это выключить.", ask)
+    + (roFree ? `<div class="sfr g sfr-ro"><p class="sfr-sub">Команды терминала, которые только смотрят (список файлов, чтение, поиск), — без вопроса: вы ответили «всегда». Меняющие что-то, ключи и пароли — по-прежнему с вашего «да».</p><button class="btn ghost sm" id="sfr-ro-back" type="button">Снова спрашивать</button></div>` : "")
+    + row("a", "Только после вашего «да»", "Спросит «Выполнить?» голосом и кнопками в виджете. Удаление файлов и команды терминала, которые что-то меняют, спрашивают всегда, даже если это выключить.", ask)
     + (off.length ? row("x", "Выключено вами", "Этого ассистент не делает и знает об этом — скажет, где включить.", off) : "")
     + (na.length ? `<p class="sfr-na">Ещё ${na.length} — появятся, когда подключите то, что им нужно (почту, умный дом, Telegram, сервер), или снимете замок.</p>` : "");
+  const back = $("#sfr-ro-back");
+  if (back) back.onclick = async () => { await save({ tools: { run_ask: "all" } }, true); renderRights(); $("#sfr-note").textContent = "Готово: каждую команду терминала снова спрошу."; };
   const notCore = sfTools.filter(t => !t.core && t.off_by !== "user").length;
   $("#sfr-safe").disabled = !notCore; $("#sfr-all").disabled = !off.length;
 }

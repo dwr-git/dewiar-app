@@ -3,6 +3,7 @@
 import datetime as dt
 import os
 import re
+import time
 from pathlib import Path
 
 import quality as Q
@@ -25,7 +26,23 @@ def _mb(n):
     return f"{int(n)} байт"
 
 
+class Found(list):
+    """Найденные файлы и почему обход не дошёл до конца (cut: "" — дошёл)."""
+
+    def __init__(self, items=(), cut=""):
+        super().__init__(items)
+        self.cut = cut
+        self.skipped = []                                # служебные папки, которые не обходили (AppData, .git…)
+
+
 class FilesMixin:
+    # пакет 15.12: «file_glob молчит 30 мин» (22 раза, 9 устройств) — обход всего профиля или диска; теперь с пределами
+    WALK_DIRS = 20000                                  # папок за один обход
+    WALK_SEC = 60                                      # секунд на один обход
+    GREP_SEC = 120                                     # секунд на чтение найденного (file_grep)
+    WALK_SKIP_DIRS = {"appdata", "node_modules", ".git", ".svn", "$recycle.bin", "system volume information", "windows",
+                      "program files", "program files (x86)", "programdata", "__pycache__", ".cache", ".venv", "venv",
+                      ".trash", ".local"}
     @staticmethod
     def _path(t, rel):
         """Безопасность: путь от модели -> абсолютный внутри папки задачи; «..», абсолютные пути и ссылки наружу — ValueError."""
@@ -260,19 +277,38 @@ class FilesMixin:
         return re.compile(out + r"\Z", re.I if os.name == "nt" else 0)
 
     def _walk(self, t, root, pattern="**/*"):
-        """Файлы под root по шаблону. Через os.walk с пределом WALK_MAX, без перехода по ссылкам на папки; файл-ссылка,
-        ведущая наружу root, пропускается (рецензия 0.83: symlink и «..» выводили из области задачи). Сортировка — потом."""
+        """Файлы под root по шаблону. Через os.walk с пределами WALK_MAX (файлов), WALK_DIRS (папок) и WALK_SEC (секунд),
+        без перехода по ссылкам на папки; файл-ссылка, ведущая наружу root, пропускается (рецензия 0.83: symlink и «..»
+        выводили из области задачи). Служебные тяжёлые папки (AppData, node_modules, .git, Корзина…) — только если root сам
+        в них. -> Found (список путей; .cut — почему обход не дошёл до конца: модель сузит path или шаблон)."""
         rx = self._glob_rx(pattern)
         root_r = Path(root).resolve()
         task_r = t.dir.resolve()
-        out, seen = [], 0
-        for dp, dns, fns in os.walk(root_r, followlinks=False):
+        out, seen, dirs, cut, skipped = [], 0, 0, "", set()
+        t0 = time.monotonic()
+        heavy_ok = {x.lower() for x in root_r.parts}          # root внутри AppData — его и обходим
+        for dp, dns, fns in os.walk(root_r, followlinks=False, onerror=lambda e: None):
             d = Path(dp)
+            dirs += 1
             if d == task_r:
                 dns[:] = [x for x in dns if not x.startswith(("рабочая копия", "_run", "_src", SNAP.DIR))]
+            skip_ = [x for x in dns if x.lower() in self.WALK_SKIP_DIRS and x.lower() not in heavy_ok]
+            if skip_:
+                skipped.update(skip_)                       # ревью 1.1.84: что не смотрели — модели видно (не «просмотрела всё»)
+                dns[:] = [x for x in dns if x not in skip_]
+            if dirs > self.WALK_DIRS:
+                cut = f"папок больше {self.WALK_DIRS}"
+            elif time.monotonic() - t0 > self.WALK_SEC:
+                cut = f"обход дольше {self.WALK_SEC} с"
+            if cut:
+                break
+            if getattr(getattr(t, "cancel", None), "is_set", lambda: False)():
+                cut = "задачу остановили"
+                break
             for fn in fns:
                 seen += 1
                 if seen > self.WALK_MAX:
+                    cut = f"файлов больше {self.WALK_MAX}"
                     break
                 p = d / fn
                 if fn in self.SKIP_SCAN and d == task_r:
@@ -287,9 +323,15 @@ class FilesMixin:
                 if not (real == root_r or root_r in real.parents) or not real.is_file():
                     continue
                 out.append(p)
-            if seen > self.WALK_MAX:
+            if cut:
                 break
-        return sorted(out)
+            if dirs % 200 == 0:
+                self._beat(t, "file_glob")                    # долгий обход жив — не «шаг завис»
+        if cut:
+            t.journal(f"📂 Обход «{root_r.name or root_r}» остановлен: {cut} — найдено {len(out)}.")
+        f_ = Found(sorted(out), cut)
+        f_.skipped = sorted(skipped)[:8]
+        return f_
 
     def _dupes(self, t, args):
         """file_dupes (Лира 2, глубокая дорожка, 06.12; стенд: «почисти Загрузки от дубликатов» — 0 из 6): одинаковые по
@@ -419,9 +461,14 @@ class FilesMixin:
             files = self._walk(t, root, pat if "/" in pat or "**" in pat or ".." in pat else "**/" + pat)
             base = t.dir.resolve() if f is None else root
             items = [f"{(p.relative_to(base).as_posix() if f is None else str(p))} — {p.stat().st_size} байт" for p in files]
+            cut = (f"\n⚠ Обход не дошёл до конца ({files.cut}): это не всё. Как исправить: path — подпапка поуже или шаблон "
+                   "точнее (**/*.pdf).") if getattr(files, "cut", "") else ""
+            if getattr(files, "skipped", None):
+                cut += f"\n(Служебные папки не смотрела: {', '.join(files.skipped)}. Нужны — укажи path прямо на такую папку.)"
             if not items:
-                return f"Ничего не нашлось по «{pat}»" + (f" в {root}" if f else "") + ". Как исправить: шаблон шире (**/*) или другая папка (path)."
-            return self._limit(t, items, "файлов", "шаблон точнее (отчёты/*.md, **/*2024*.csv) или path — подпапка")
+                return (f"Ничего не нашлось по «{pat}»" + (f" в {root}" if f else "") + ". Как исправить: шаблон шире (**/*) или другая "
+                        "папка (path).") + cut
+            return self._limit(t, items, "файлов", "шаблон точнее (отчёты/*.md, **/*2024*.csv) или path — подпапка") + cut
         if name == "file_grep":
             pat = str(args.get("pattern") or "")
             try:
@@ -435,7 +482,13 @@ class FilesMixin:
             files = [root] if root.is_file() else self._walk(t, root, (g if "/" in g or "**" in g or ".." in g else "**/" + g) if g else "**/*")
             hits, nfiles = [], 0
             base = t.dir.resolve() if f is None else None
-            for p in files:
+            cut, t0 = getattr(files, "cut", ""), time.monotonic()
+            for k, p in enumerate(files):
+                if k % 50 == 0:
+                    self._beat(t, "file_grep")                      # долгое чтение — не «шаг завис»
+                if time.monotonic() - t0 > self.GREP_SEC:          # документы читаются долго — предел, как у обхода
+                    cut = f"чтение дольше {self.GREP_SEC} с, просмотрено {k} из {len(files)}"
+                    break
                 if p.suffix.lower() in DOC_EXT:          # документ — по его тексту (PDF — со страницами)
                     try:
                         text = self._doc_text(p)
@@ -461,9 +514,13 @@ class FilesMixin:
                         hits.append(f"{where}:{i}: {ln.strip()[:200]}")
                         got = True
                 nfiles += got
+            note = (f"\n⚠ Просмотрено не всё ({cut}). Как исправить: path — подпапка поуже или glob точнее (*.pdf)." if cut else "")
+            if getattr(files, "skipped", None):
+                note += f"\n(Служебные папки не смотрела: {', '.join(files.skipped)}. Нужны — укажи path прямо на такую папку.)"
             if not hits:
-                return f"Совпадений с «{pat}» нет (просмотрено файлов: {len(files)}). Как исправить: другое слово или шаблон шире, glob пустой."
-            return self._limit(t, hits, f"совпадений в {nfiles} файлах", "pattern точнее, glob (*.csv) или path — подпапка")
+                return (f"Совпадений с «{pat}» нет (просмотрено файлов: {len(files)}). Как исправить: другое слово или шаблон шире, "
+                        "glob пустой.") + note
+            return self._limit(t, hits, f"совпадений в {nfiles} файлах", "pattern точнее, glob (*.csv) или path — подпапка") + note
         if name == "file_dupes":
             return self._dupes(t, args)
         return "неизвестный инструмент"

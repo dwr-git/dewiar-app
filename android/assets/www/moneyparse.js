@@ -148,7 +148,7 @@
     for (let i = 0; i < 2; i++) t = t.replace(STOP, (m) => m.replace(/[а-яё]+$/, " "));
     // 1.1.65 (№1401): «потратил на магазин» → «магазин»; «до магазина» — огрех распознавания «в»
     for (let i = 0; i < 2; i++) t = t.replace(new RegExp(NW + "(?:рубл[а-яё]*|копе[а-яё]*|доллар[а-яё]*|евро|за|на|в|по|всего|около|примерно|сегодня|вчера|мне|я|до|из|у|это|не|нет|"
-      + "потратил[аи]?|купил[аи]?|заплатил[аи]?|оплатил[аи]?)" + NE, "g"), (m) => m.replace(/[а-яё]+$/, " "));
+      + "потратил[аи]?|купил[аи]?|покупал[аи]?|заплатил[аи]?|оплатил[аи]?)" + NE, "g"), (m) => m.replace(/[а-яё]+$/, " "));
     t = t.replace(/[^\wа-яё\s-]/g, " ");
     t = t.split(/\s+/).filter(Boolean).join(" ").replace(/^[\s-]+|[\s-]+$/g, "");
     return t.replace(/(^|\s)([\wа-яё][\wа-яё ]{2,}?) \2(?=\s|$)/gi, "$1$2");   // «устройство xiaomi устройство xiaomi» — один раз
@@ -230,6 +230,67 @@
   function norm(text) {
     return String(text || "").toLowerCase().replace(/ё/g, "е").replace(/[«»"“”!?]/g, " ").replace(/\s+/g, " ").trim().replace(/^[\s.]+|[\s.]+$/g, "");
   }
+  /* Поправка и удаление записи словами — как money.fix_of на компьютере (владелец 15.12, пакет 1481: «оставил расход, потом
+     попытался отменить или откорректировать — Лира не понимала и не видела его»). Классы — tests/money_fix1215_test.py.
+     op "fix": act "delete" (find — какую) | "update" (was — что названо «было», to — [сумма|null, валюта|null]); какую запись
+     править, решает программа по записям (moneyFixQuick в 11-commands.js), а не модель. */
+  const BOOK = "(?:расход[а-яё]*|трат[а-яё]*|доход[а-яё]*|покупк[а-яё]*)", DEL_V = "(?:отмени|удали|убери|сотри|вычеркни)";
+  const PLZ = "(?:(?:мне|пожалуйста|плиз|ее|её|его)\\s+)*";
+  // «запись» — только «запись о трате / про расход»: «отмени запись к парикмахеру», «удали запись в дневнике» — не деньги (ревью 1.1.84)
+  const DEL_WHAT_RX = new RegExp("^" + DEL_V + "\\s+" + PLZ + "(?:(?:последн[а-яё]+|эту|ту|мою)\\s+)?(?:" + BOOK + "|запись\\s+(?:о|об|про)\\s+" + BOOK + ")\\s+(?:(?:на|за|про|о|об|с|со)\\s+)?(.+)$");
+  const DEL_FROM_RX = new RegExp("^" + DEL_V + "\\s+" + PLZ + "(?:из\\s+(?:моих\\s+)?(" + BOOK + ")\\s+(.+)|(.+?)\\s+из\\s+(?:моих\\s+)?(" + BOOK + "))$");
+  const NOT_WHAT_RX = /^(?:за\s+)?(?:сегодня|вчера|позавчера|неделю|месяц|год|все|всё|их|это|эту)$|^(?:все|всё)\s|\d{1,2}\s+(?:январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр)/;
+  const FIX_LEAD_ONE = "(?:(?:нет|ой|стоп|извини|прости|подожди|погоди|я\\s+ошибся|я\\s+ошиблась|ошибся|ошиблась|ошибка|поправка|там|это|было|была|были)\\s*[,:.!-]?\\s*)";
+  const FIX_LEAD = "^" + FIX_LEAD_ONE + "*";
+  const NOT_BUT_RX = new RegExp(FIX_LEAD + "не\\s+([^,]+?)\\s*,?\\s+а\\s+(.+?)(?:\\s*[,.]?\\s*(?:исправь|поправь|пожалуйста)(?:\\s+пожалуйста)?)?$");
+  const FIX_VERB_RX = new RegExp("^(?:исправь|поправь|измени|поменяй|замени|перепиши)\\s+" + PLZ + "(?:(?:сумму|валюту)\\s+)?(?:(?:в\\s+)?(?:последн[а-яё]+|эт[а-яё]+|прошл[а-яё]+)\\s+)?"
+    + "(?:" + BOOK + "|запис[а-яё]+)?\\s*(?:(?:на|за|про)\\s+([^\\d].*?)\\s+)?(?:(?:на|в)\\s+|[:—-]\\s*)(.+)$");
+  // «исправь трату кофе на 6», «поправь расход на гугл: 20 долларов» — запись названа словами
+  const FIX_WHAT_RX = new RegExp("^(?:исправь|поправь|измени|поменяй|замени|перепиши)\\s+" + PLZ + "(?:(?:сумму|валюту)\\s+)?(?:(?:в\\s+)?(?:последн[а-яё]+|эт[а-яё]+|прошл[а-яё]+)\\s+)?"
+    + "(?:" + BOOK + "|запис[а-яё]+)\\s+(?:(?:на|за|про)\\s+)?([^\\d\\s].*?)\\s*(?:\\s(?:на|в)\\s+|[:—-]\\s*)(.+)$");
+  const CUR_ONLY_RX = new RegExp(FIX_LEAD + "(?:это\\s+)?(?:был[аио]?\\s+)?(?:в\\s+)?([^,]+?)(?:\\s*,?\\s*а\\s+не\\s+(?:в\\s+)?(.+?))?$");
+  // «…, добавь в мои расходы» в конце фразы — просьба записать, а не вопрос (пакет 1481: ответ-отчёт вместо записи)
+  const TAIL_LOG_RX = /^(.+?)\s*[,.;—-]?\s*(?:и\s+)?(?:добавь|запиши|занеси|внеси)\s+(?:(?:это|мне|пожалуйста|его|ее|её)\s+)*(?:(?:в|во)\s+(?:мои\s+|мой\s+)?(расход[а-яё]*|трат[а-яё]*|доход[а-яё]*)|мои\s+(?:расход[а-яё]*|трат[а-яё]*))(?:\s+(?:пожалуйста|плиз))?$/;
+  const CUR_WORDS = new RegExp("(?:" + RUB_WORD + "|" + Object.values(CURRENCIES).join("|") + "|" + UE + "|" + NW + "(?:белорусск|российск|американск)[а-яё]*" + NE + ")", "g");
+  function amtCur(x, def) {
+    x = String(x || "").replace(/,/g, " ").split(/\s+/).filter(Boolean).join(" ").replace(/^[\s.]+|[\s.]+$/g, "").replace(/^(?:в|на)\s+/, "");
+    if (!x) return null;
+    const cur = new RegExp(CUR_IN + "|" + RUB_WORD).test(x) ? currency(/\d/.test(x) ? x : "1 " + x, def) : null;
+    const n = wordsToNumber(x)[0];
+    let left = thousands(x).replace(/\d[\d\s]*(?:[.,]\d{1,2})?/g, " ").replace(CUR_WORDS, " ");
+    if (n) left = left.replace(new RegExp(NW + "(?:" + Object.keys(UNITS).concat(Object.keys(SCALES), ["полторы", "полтора"]).join("|") + ")" + NE, "g"), " ");
+    if (left.replace(/[\s.-]/g, "") || !(n || cur)) return null;
+    return [n ? Math.round(n * 100) / 100 : null, cur];
+  }
+  function fixOf(t, def) {
+    const td = t.replace(/,/g, " ").split(/\s+/).filter(Boolean).join(" ");     // «удали, пожалуйста, трату гугл»
+    let m = DEL_FROM_RX.exec(td), what = "", book = td;
+    if (m) { what = m[2] || m[3] || ""; book = m[1] || m[4] || td; }
+    else if ((m = DEL_WHAT_RX.exec(td))) what = m[1];
+    if (m) {
+      what = what.replace(/^[\s.,]+|[\s.,]+$/g, "").replace(/\s+(?:пожалуйста|плиз)$/, "");
+      if (!what || NOT_WHAT_RX.test(what) || new RegExp("^(?:последн[а-яё]+|эту|ту)?\\s*" + BOOK + "$").test(what)) return null;
+      return { op: "fix", act: "delete", find: what, kind: /доход/.test(book) ? "income" : "", was: null, to: null };
+    }
+    if ((m = NOT_BUT_RX.exec(t))) {
+      const a = amtCur(m[1], def); let b = amtCur(m[2], def);
+      if (!a || !b || (a[0] === b[0] && a[1] === b[1])) return null;
+      if (b[0] == null && a[0] != null && b[1]) b = [a[0], b[1]];                // «не 20 рублей, а долларов»
+      return { op: "fix", act: "update", find: "", kind: "", was: a, to: b };
+    }
+    for (const rx of [FIX_VERB_RX, FIX_WHAT_RX]) {
+      m = rx.exec(t); const b = m && amtCur(m[2], def);
+      if (b) return { op: "fix", act: "update", find: (m[1] || "").trim(), kind: "", was: null, to: b };
+    }
+    if (FIX_VERB_RX.test(t) || FIX_WHAT_RX.test(t)) return null;
+    m = CUR_ONLY_RX.exec(t);
+    // только валюта — с вводным словом («это были доллары», «нет, в долларах») или с «а не в рублях»; просто «доллары» — нет
+    if (m && (m[2] || new RegExp("^" + FIX_LEAD_ONE + "+").test(t))) {
+      const b = amtCur(m[1], def), a = m[2] ? amtCur(m[2], def) : null;
+      if (b && b[0] == null && b[1] && (!m[2] || (a && a[0] == null && a[1] !== b[1]))) return { op: "fix", act: "update", find: "", kind: "", was: a, to: b };
+    }
+    return null;
+  }
   function parse(text, def) {
     def = def || "BYN";
     const raw = String(text || "").trim();
@@ -237,6 +298,8 @@
     let t = norm(raw);
     if (!t) return null;
     if (UNDO_RX.test(t)) return { op: "undo" };
+    { const fx = fixOf(t, def); if (fx) return fx; }
+    { const m_ = TAIL_LOG_RX.exec(t); if (m_ && amountOf(m_[1])) t = (/^доход/.test(m_[2] || "") ? "запиши в доход " : "запиши в расходы ") + m_[1]; }
     t = t.replace(KOP_RX, (m, r, k) => `${r},${String(+k).padStart(2, "0")} руб`);
     t = spoken(t);
     if (ASK_RX.test(t.replace(/,/g, " ").split(/\s+/).filter(Boolean).join(" "))) return { op: "ask" };
@@ -343,6 +406,7 @@
   function again(said) {                             // как money.again: «ещё одна / второй» — да; «снова / опять» — без упрёка
     const t = String(said || "").toLowerCase().replace(/ё/g, "е");
     if (/(?:^|[^а-яё])(?:еще\s+(?:одн|один|\d)|повторно|дважды|втор(?:ой|ую|ая|ое)(?![а-яё]))|два\s+раза/.test(t)) return true;
+    if (/^[^а-яёa-z0-9]*(?:и\s+|а\s+)?(?:еще|плюс)\s(?!не\s|ничего|раз)/.test(t)) return true;   // «и ещё кофе за 5» (parseMore) — новая трата
     const reproach = /(?:^|[^а-яё])(?:не|ничего|забыл[а-яё]*|так\s+и)(?![а-яё])|(?:запиш|внес|добав)[а-яё]*\s+(?:снова|опять)/.test(t);
     return !reproach && /(?:^|[^а-яё])(?:снова|опять)(?![а-яё])/.test(t);
   }
@@ -366,6 +430,18 @@
   const RECORD_WORDS = /(?:^|[^а-яё])(?:запиш|внес|внёс|занес|добав|учти|сохран)/i;
   const QUESTION_RX = /\?\s*$|^\s*(?:а\s+)?(?:что|сколько|какой|какая|какие|где|почему|как)(?![а-яё])/i;
   // как money.receipt_agrees: названная сумма и итог чека — одно (округление до 3 % или до 1)
+  /* как Money.respelled: та же трата, только что записанная в ДРУГОЙ валюте («…20 рублей», через минуту «…20 долларов») —
+     поправка валюты, а не вторая запись (пакет 1481). items — записи, x — новая {kind, amount, currency, date}, words — что сказано. */
+  function sameSpend(items, x, words, nowSec, within) {
+    nowSec = nowSec || Date.now() / 1000; within = within || 300;
+    const last = (items || []).reduce((a, y) => (!a || (+y.created || 0) >= (+a.created || 0) ? y : a), null);
+    if (!last || nowSec - (+last.created || 0) > within || last.kind !== x.kind || Math.abs(+last.amount - +x.amount) > 0.011
+        || (x.date && last.date !== x.date) || String(last.currency || "").toUpperCase() === String(x.currency || "").toUpperCase()) return null;
+    const w = (String(words || "").toLowerCase().replace(/ё/g, "е").match(/[а-яa-z]{2,}/g) || []).join(" ");
+    if (!w) return last;                              // предмет не назван («…а 20 долларов»)
+    const hay = `${last.note || ""} ${last.said || ""}`.toLowerCase().replace(/ё/g, "е");
+    return [...contentStems(w)].some(x => itemStems(last).has(x)) || hay.includes(w) ? last : null;
+  }
   function receiptAgrees(total, said) { total = +total; said = +said; if (!isFinite(total) || !isFinite(said)) return false; return Math.abs(total - said) <= Math.max(1, 0.03 * Math.max(total, said)); }
   function receiptIntent(text, def) {
     const t = String(text || "").trim(); if (!t) return false;
@@ -374,7 +450,7 @@
     if (QUESTION_RX.test(t) && !RECORD_WORDS.test(t)) return false;
     return RECEIPT_WORDS.test(t);
   }
-  const api = { receiptIntent, receiptAgrees, parse, parseMore, amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
+  const api = { receiptIntent, receiptAgrees, parse, parseMore, fixOf, sameSpend, curNamed: (t) => new RegExp(CUR_IN).test(String(t || "").toLowerCase()), amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
   if (typeof window !== "undefined") window.DewiarMoney = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

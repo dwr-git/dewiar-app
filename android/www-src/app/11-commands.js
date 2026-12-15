@@ -155,17 +155,85 @@ async function moneyQuick(text) {
     mqWait = Date.now();
     return { say: "Какую сумму записать и на что? Например: «26 рублей, магазин». Или пришлите фото чека." };
   }
+  if (r && r.op === "fix") { mqWait = 0; return await moneyFixQuick(r, t); }
   if (!r || (r.op !== "add" && r.op !== "multi")) return null;
   mqWait = 0;
+  // 15.12 (пакет 1481): «…гугл 20 рублей», через минуту «…гугл 20 долларов» — та же трата в другой валюте: поправка, а не
+  // вторая запись (как Money.respelled на компьютере); «и ещё …» — новая трата
+  // валюту меняем, только если её назвали явно, и рубли с рублями — не поправка (ревью 1.1.84); «ещё / плюс» — новая трата
+  if (r.op === "add" && !M.again(t) && M.curNamed(t) && !/(?:^|[^а-яё])(?:ещ[её]|плюс)(?![а-яё])/i.test(t)) {
+    const day = isoLocal(new Date(Date.now() - (r.date === "yesterday" ? 864e5 : 0))).slice(0, 10), cur = r.currency || CUR;
+    const re_ = M.sameSpend(money(), { kind: r.kind, amount: r.amount, currency: cur, date: day }, r.note);
+    if (re_ && !(["BYN", "RUB"].includes(String(re_.currency).toUpperCase()) && ["BYN", "RUB"].includes(String(cur).toUpperCase()))) {
+      const res = await runTool("money_fix", { ids: [String(re_.id)], action: "update", currency: cur, confirmed: true }); toolSay();
+      if (/^Исправлено/.test(String(res))) {
+        mqLast = { t: Date.now(), kind: re_.kind, currency: cur, category: re_.category };
+        return { say: gfix(`Исправил валюту: ${moneySayAmt(re_.amount, cur)} — ${mfWhat(re_)} (было ${moneySayAmt(re_.amount, re_.currency)}). Второй записи нет.`) };
+      }
+    }
+  }
   const items = r.op === "multi" ? r.items : [r], says = [];
   for (const it of items) {
     const res = await runTool("money_add", Object.assign({ kind: it.kind, amount: it.amount, category: it.category, note: it.note },
       it.currency && it.currency !== CUR ? { currency: it.currency } : {}, it.date === "yesterday" ? { date: isoLocal(new Date(Date.now() - 864e5)).slice(0, 10) } : {}));
+    if (/^Не записано повторно/.test(String(res))) { const s_ = toolSay(); if (s_) { says.push(s_); continue; } }   // та же трата только что — «уже записана», не дубль
     const say = toolSay(); if (!/^Записано/.test(String(res)) || !say) return says.length ? { say: says.join(" ") } : null;
     says.push(say); mqLast = { t: Date.now(), kind: it.kind, currency: it.currency || CUR, category: it.category };
   }
   plog("info", "💸 money_add (no model): " + clip(says.join(" "), 100));
   return { say: says.join(" ") };
+}
+/* Поправка и удаление записи словами (владелец 15.12, пакет 1481: «оставил расход, потом попытался отменить или
+   откорректировать — Лира не понимала и не видела его»); разбор — DewiarMoney.fixOf, как acts_day._money_fix на компьютере.
+   Запись находит программа: названная словами («трату гугл») — за месяц; не названа («не 20 рублей, а 20 долларов») —
+   последняя, если она за полчаса и «было» с ней сходится. Не нашлось или «было» не то — null (решает модель: money_find);
+   похожих несколько — спросить какую. Меняет money_fix (и у близких в общем бюджете — там же). */
+const MF_RECENT_S = 30 * 60, MF_NEAR_S = 3 * 60;
+function mfWhat(x) {
+  const n = String(x.note || "").trim();
+  return (n || String((window.DewiarSpend ? window.DewiarSpend.show(x.category, "") : x.category) || "")).toLowerCase();
+}
+async function moneyFixQuick(r, text) {
+  const M = window.DewiarMoney, all = money(), amt = (x) => moneySayAmt(x.amount, x.currency);
+  let rows = [];
+  if (r.find) {
+    const a = /\d/.test(r.find) ? M.amountOf(r.find) : null, from = isoLocal(new Date(Date.now() - 31 * 864e5)).slice(0, 10);
+    const words = String(M.cleanNote(r.find) || "").toLowerCase().replace(/ё/g, "\u0435").match(/[a-zа-я0-9_]{3,}/g) || [];
+    rows = all.filter(x => x.date >= from && (a == null || Math.abs(+x.amount - a) < 0.011) && (!r.kind || x.kind === r.kind)
+      && words.every(w => `${x.note || ""} ${x.category || ""} ${x.said || ""}`.toLowerCase().replace(/ё/g, "\u0435").includes(w.slice(0, Math.max(3, w.length - 2)))))
+      .sort((p, q) => (+q.created || 0) - (+p.created || 0));
+  } else {
+    // как на компьютере (ревью 1.1.84): «было» с суммой — сверка по сумме, полчаса; без суммы («нет, в долларах») — только сразу
+    // после разговора о деньгах
+    const last = all.reduce((a, y) => (!a || (+y.created || 0) >= (+a.created || 0) ? y : a), null);
+    const wasAmt = r.was && r.was[0] != null, near = mqLast && Date.now() - mqLast.t <= MF_NEAR_S * 1000;
+    if (last && Date.now() / 1000 - (+last.created || 0) <= (wasAmt ? MF_RECENT_S : MF_NEAR_S) && (wasAmt || near)) rows = [last];
+  }
+  if (!rows.length) return null;
+  if (rows.length > 1) {
+    const lst = rows.slice(0, 5).map(x => `${amt(x)} — ${mfWhat(x)} (${String(x.date).slice(8, 10)}.${String(x.date).slice(5, 7)})`).join("; ");
+    const del = r.act === "delete";
+    return { say: gfix(`Нашёл похожих записей: ${rows.length} — ${lst}. Какую ${del ? "удалить" : "исправить"}? Скажите с суммой, например «${del ? "удали" : "исправь"} трату ${mfWhat(rows[0])} ${rows[0].amount}${del ? "" : " на …"}».`) };
+  }
+  const x = Object.assign({}, rows[0]);
+  if (r.act === "delete") {
+    const res = await runTool("money_fix", { ids: [String(x.id)], action: "delete", confirmed: true }); toolSay();
+    if (!/^Удалено/.test(String(res))) return null;
+    mqLast = null; plog("info", "💸 money_fix delete (no model): " + clip(mfWhat(x), 40));
+    return { say: gfix(`Удалил запись: ${amt(x)} — ${mfWhat(x)}.`) };
+  }
+  const was = r.was, to = r.to || [null, null], rub = ["BYN", "RUB"];
+  if (was && ((was[0] != null && Math.abs(+was[0] - +x.amount) > 0.011) || (was[1] && was[1] !== x.currency && !(rub.includes(was[1]) && rub.includes(x.currency))))) return null;
+  const patch = {};
+  if (to[0] != null && Math.abs(+to[0] - +x.amount) > 0.001) patch.amount = to[0];
+  if (to[1] && to[1] !== x.currency) patch.currency = to[1];
+  if (!Object.keys(patch).length) return { say: `Так и записано: ${amt(x)} — ${mfWhat(x)}.` };
+  const res = await runTool("money_fix", Object.assign({ ids: [String(x.id)], action: "update", confirmed: true }, patch)); toolSay();
+  if (!/^Исправлено/.test(String(res))) return null;
+  const y = Object.assign({}, x, patch);
+  mqLast = { t: Date.now(), kind: y.kind, currency: y.currency, category: y.category };
+  plog("info", "💸 money_fix update (no model): " + clip(mfWhat(y), 40));
+  return { say: gfix(`Исправил: ${amt(y)} — ${mfWhat(y)} (было ${amt(x)}).`) };
 }
 /* Фото чека + «запиши в расходы» — чек читает программа одним вопросом к модели со зрением (DewiarMoney.RECEIPT_ASK, тот же
    текст — core/money.py) и записывает итог (1.1.65; №1401: модель звала запись без суммы, второй круг — «HTTP 400»). */
@@ -208,9 +276,15 @@ function pastedInput(text) {
   for (let i = 0; i + 50 <= ft.length; i += 25) { const w = ft.slice(i, i + 50); if (mine.some(m => m.includes(w))) return true; }
   return false;
 }
+const WX_CITY_RX = /^[^а-яa-z0-9]*(?:[а-я]+,\s*)?(?:смени|поменяй|измени|выбери|укажи|настрой|поправь|исправь)(?:те)?\s+(?:мне\s+)?(?:мой\s+|свой\s+)?(?:город|место)(?:\s+(?:для|в)\s+(?:погод[а-я]*|прогноз[а-я]*))?[^а-яa-z0-9]*$|^[^а-яa-z0-9]*(?:ты\s+)?(?:показываешь|говоришь|берешь)\s+(?:погоду\s+)?не\s+(?:тот|того|в\s+том)\s+(?:город|города|городе|регион|место)[^а-яa-z0-9]*$/;
 async function quick(text) {
   if (pastedInput(text)) return null;
   { const mw = myWordsQuick(text); if (mw) return mw; }
+  // 15.12: «смени город для погоды», «показываешь погоду не того города» — поиск города с областью (как WX_CITY_RX на компьютере)
+  if (WX_CITY_RX.test(String(text || "").toLowerCase().replace(/ё/g, "\u0435").trim())) {
+    setTimeout(() => { openSettings(D.web ? "look" : "sound"); setTimeout(() => { const i = $("#wx-q"); if (i) { i.scrollIntoView({ block: "center" }); i.focus(); } }, 400); }, 300);
+    return { say: "Открыла поиск города: найдите свой и выберите из списка — дальше погода будет по нему." };
+  }
   { const bq = await bugQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (bq) return bq; }
   // «Лира, позвони…», «Лира открой сканер» — имя персонажа в начале не мешает быстрым ответам
   const t = text.toLowerCase().replace(/ё/g, "е").replace(/[.!?,]+$/g, "").replace(/\s+/g, " ").trim()

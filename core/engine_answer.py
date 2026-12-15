@@ -273,6 +273,10 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return                                       # «вычеркни молоко из списка покупок» — сразу, без модели
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._list_read_cmd(text, via):
             return                                       # «что в списке покупок?» — пункты сразу, без модели
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._wx_city_cmd(text, via):
+            return                                       # 15.12: «смени город для погоды» — поиск города с областью
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._no_ask_cmd(text, via):
+            return                                       # №1466: «не спрашивай подтверждения» — честно, что можно без вопроса
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._task_stop_cmd(text, via):
             return                                       # №1410: «завершим» при идущей задаче — остановлена, без модели
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._rem_move_cmd(text, via):

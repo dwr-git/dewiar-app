@@ -49,19 +49,25 @@ def weather(city, eng=None):
 
     def get():
         via = (getattr(getattr(eng, "toolbox", None), "hooks", None) or {}).get("dewiar_web") if eng else None
-        place = W.geocode(city, via)
+        place = W.place_for(city, eng, via)              # выбранный в «Утре» город — по координатам (15.12)
         if not place:
             return None
         f = W.forecast(place, via)
-        w = {"city": place["name"], "place": W.stored(place), "now": f["now"], "feels": f["feels"], "sky": f["sky"], "wind": f["wind"]}
+        w = {"city": place["name"], "place": W.stored(place), "label": place.get("label") or W.stored(place), "now": f["now"],
+             "feels": f["feels"], "sky": f["sky"], "wind": f["wind"]}
+        if f.get("alt") is not None:
+            w["alt"] = f["alt"]                          # второй сервис сильно расходится — карточка и сводка скажут честно
         if f["days"]:
             x = f["days"][0]
             w.update(min=x["min"], max=x["max"], sky_day=x["sky"], rain=x["rain"])
         sg = lambda t: f"{t:+d}°".replace("+0°", "0°")  # noqa: E731
-        w["line"] = (f"{w['city']}: сейчас {sg(w['now'])}, {w['sky']}" + (f"; днём {sg(w['min'])}…{sg(w['max'])}" if "min" in w else "")
+        now_ = (f"от {sg(min(w['now'], w['alt']))} до {sg(max(w['now'], w['alt']))} (сервисы погоды расходятся)" if "alt" in w
+                else sg(w["now"]))
+        w["line"] = (f"{w['city']}: сейчас {now_}, {w['sky']}" + (f"; днём {sg(w['min'])}…{sg(w['max'])}" if "min" in w else "")
                      + (f", осадки {w['rain']}%" if w.get("rain") is not None else ""))
         return w
-    return _cached("w:" + city.lower(), get)
+    pl = ((eng.s.get("morning") or {}).get("place") or {}) if eng is not None and hasattr(eng, "s") else {}
+    return _cached("w:" + city.lower() + f":{pl.get('lat')},{pl.get('lon')}", get)   # другой выбранный город — другой прогноз
 
 
 def _hm(iso):

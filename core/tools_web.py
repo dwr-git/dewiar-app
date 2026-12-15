@@ -357,57 +357,43 @@ def t_weather(a, ctx):
         city, src = home_city((ctx or {}).get("engine") if isinstance(ctx, dict) else None)
     if not city:
         raise ToolError("спроси, в каком городе")
-    def get(url, params):
-        """open-meteo напрямую; не открылся — тем же адресом через сервер Dewiar (пакет 27.10: у части людей провайдер или
-        слабая сеть — «прогноз не получить»)."""
-        try:
-            r = httpx.get(url, params=params, headers=UA, timeout=10)
-            r.raise_for_status()
-            return r.json()
-        except httpx.HTTPError as e:
-            via = (ctx or {}).get("dewiar_web") if isinstance(ctx, dict) else None
-            if not via:
-                raise
-            log.info("Погода через сервер Dewiar (напрямую: %s)", e)
-            return json.loads(via("fetch", str(httpx.URL(url, params=params))))
+    import weatherq as W
+    eng = (ctx or {}).get("engine") if isinstance(ctx, dict) else None
+    via = (ctx or {}).get("dewiar_web") if isinstance(ctx, dict) else None
+    # один слой с быстрой погодой (weatherq, 15.12): выбранный город — по координатам, тёзки — в своей стране, «сейчас» сверено
+    # со вторым сервисом (MET Norway); было — свой поиск «первый результат», и город мог оказаться не тем
     try:
-        g = get("https://geocoding-api.open-meteo.com/v1/search", {"name": city, "count": 1, "language": "ru"})
-        p = (g.get("results") or [None])[0]
-        if not p:                        # «Балашове», «Минска» — как сказали: ищем по основам (weatherq)
-            import weatherq as W
-            try:
-                q = W.geocode(city, (ctx or {}).get("dewiar_web") if isinstance(ctx, dict) else None)
-            except W.WeatherError:
-                q = None
-            p = {"name": q["name"], "latitude": q["lat"], "longitude": q["lon"]} if q else None
+        p = W.place_for(city, eng, via)
         if not p:
             return f"Город «{city}» не нашёлся — уточни название."
-        w = get("https://api.open-meteo.com/v1/forecast", {
-            "latitude": p["latitude"], "longitude": p["longitude"], "timezone": "auto", "forecast_days": days,
-            "current": "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation",
-            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"})
-    except (httpx.HTTPError, ValueError, Exception) as e:  # noqa: BLE001 — и запасной путь не вышел
+        f = W.forecast(p, via, days=days)
+    except W.WeatherError as e:
         # без подробностей о запасном пути (№412: «у меня локальная модель — при чём тут Dewiar?»)
         log.info("Погода: прогноз не получить: %s", e)
         raise ToolError("прогноз сейчас не получить — сервис погоды не отвечает (проверь интернет); так и скажи одной "
                         "фразой, цифры не придумывай, про Dewiar и аккаунты не говори") from None
-    c, d = w.get("current") or {}, w.get("daily") or {}
-    out = [f"{p.get('name', city)}: сейчас {round(c.get('temperature_2m', 0))}°, ощущается как {round(c.get('apparent_temperature', 0))}°, "
-           f"{WMO.get(c.get('weather_code'), '')}, ветер {round(c.get('wind_speed_10m', 0))} км/ч."]
+    name = p["name"] + (f" ({p['admin1']})" if p.get("many") and p.get("admin1") and p["admin1"] != p["name"] else "")
+    if f.get("alt") is not None:
+        lo_, hi_ = sorted((f["now"], f["alt"]))
+        head = (f"{name}: сейчас от {lo_}° до {hi_}° — два сервиса погоды сильно расходятся (Open-Meteo {f['now']}°, MET Norway "
+                f"{f['alt']}°); назови оба числа и скажи, что прогнозы расходятся, одно число как точное не называй. ")
+    else:
+        head = f"{name}: сейчас {f['now']}°, ощущается как {f['feels']}°, "
+    out = [head + f"{f['sky']}, ветер {f['wind']} км/ч."]
     today = _dt.date.today()
-    for i, t in enumerate(d.get("time") or []):
+    for i, t in enumerate(f.get("dates") or []):
         k = (_dt.date.fromisoformat(t) - today).days
         mark = {0: " (сегодня)", 1: " (завтра)", 2: " (послезавтра)"}.get(k, "")
-        pr = (d.get("precipitation_probability_max") or [None] * 99)[i]
-        out.append(f"{t}{mark}: {round(d['temperature_2m_min'][i])}…{round(d['temperature_2m_max'][i])}°, "
-                   f"{WMO.get(d['weather_code'][i], '')}, осадки {pr if pr is not None else '?'}%")
+        x = f["days"][i]
+        out.append(f"{t}{mark}: {x['min']}…{x['max']}°, {x['sky']}, осадки {x['rain'] if x['rain'] is not None else '?'}%")
     note = ""
     if src == "memory":
         note = (f"\n[Город не назван — взят из памяти о человеке: {p.get('name', city)}. Назови его в ответе; нужен другой — пусть "
                 "скажет какой. Сделать его городом для погоды по умолчанию — «Главная» студии → «Утро с Лирой» → «Запомнить город».]")
     elif src:
         note = f"\n[Город не назван — взят город человека из «Утра с Лирой»: {p.get('name', city)}. Назови его в ответе.]"
-    return "\n".join(out) + "\n[Прогноз Open-Meteo. Называй только эти числа.]" + note
+    return "\n".join(out) + "\n[Прогноз Open-Meteo" + (", сверено с MET Norway" if f.get("alt") is not None else "") + \
+        ". Называй только эти числа.]" + note
 
 
 def home_city(eng):
@@ -531,6 +517,24 @@ def pdf_url_text(data):
     return "\n".join(f"=== стр. {i} ===\n{x.strip()}" for i, x in enumerate(pages, 1))
 
 
+TG_POST_RX = re.compile(r"^https?://(?:www\.)?(?:t|telegram)\.me/(?:s/)?([A-Za-z][A-Za-z0-9_]{3,})/(\d+)/?(?:[?#].*)?$")
+TG_CHAN_RX = re.compile(r"^https?://(?:www\.)?(?:t|telegram)\.me/([A-Za-z][A-Za-z0-9_]{3,})/?(?:[?#].*)?$")
+TG_NOT_CHAN = {"joinchat", "addstickers", "share", "proxy", "socks", "iv", "login", "setlanguage", "addlist", "addemoji", "boost"}
+
+
+def tg_public_url(url):
+    """Идея №623 (14.12): пост публичного канала Telegram (t.me/канал/123) подгружается скриптом — страница пустая. Его
+    открытая версия без скриптов — ?embed=1 (сам пост), а канал целиком — t.me/s/канал (лента). -> адрес для чтения."""
+    u = str(url or "").strip()
+    m = TG_POST_RX.match(u)
+    if m and m.group(1).lower() not in TG_NOT_CHAN:
+        return f"https://t.me/{m.group(1)}/{m.group(2)}?embed=1&mode=tme"
+    m = TG_CHAN_RX.match(u)
+    if m and m.group(1).lower() not in TG_NOT_CHAN:
+        return f"https://t.me/s/{m.group(1)}"
+    return u
+
+
 def t_read_webpage(a, ctx):
     """Текст страницы, не больше PAGE_MAX символов — чтобы одна страница не съела контекст модели; длинная — начало и
     куски вокруг нужных слов (find или слова вопроса), пустая — честно «текста нет»."""
@@ -544,6 +548,7 @@ def t_read_webpage(a, ctx):
         return t_read_file({"path": url}, ctx)
     if not re.match(r"^https?://", url):
         raise ToolError("нужен полный адрес страницы (https://…); заметки и файлы читай read_file")
+    url = tg_public_url(url)                     # пост Telegram — его открытая версия без скриптов (идея №623)
     import video                                 # YouTube, Rutube, VK: текст ролика — из субтитров (video.py), а не описание
     if video.is_video(url):
         try:

@@ -530,10 +530,29 @@ class VerifyMixin:
             return None
         return note
 
+    def _loop_summary(self, t):
+        """Итог от программы, когда задача ходила по кругу и не подвела итог сама (дирижёр, 1.1.84): что готово — по файлам,
+        что сделано — по плану; без слов модели («готово» там было бы неправдой)."""
+        outs = [str(o.get("path") or "") for o in t.data.get("outputs") or [] if o.get("path")]
+        if not outs:
+            try:
+                d = t.dir / "outputs"
+                outs = [p.relative_to(t.dir).as_posix() for p in sorted(d.rglob("*")) if p.is_file()][:20] if d.is_dir() else []
+            except OSError:
+                outs = []
+        done, total = (t.data.get("progress") or [0, 0])[:2]
+        lines = ["Задача повторяла одно и то же действие с тем же результатом и не подвела итог — остановил её сам."]
+        if total:
+            lines.append(f"План: сделано {done} из {total}.")
+        lines.append("Готовые файлы: " + ", ".join(outs[:12]) + "." if outs else "Готовых файлов нет.")
+        lines.append("Что дальше: уточните цель (что именно нужно в итоге) и запустите задачу снова — сделанное останется в её папке.")
+        return "\n\n".join(lines)
+
     def _stop_why(self, t):
         """Понятная причина остановки «не выполнено» (force_finish) и что задача успела: человеку — не «повторяла одно и
         то же или перестала действовать» на всё подряд (№448, №460), а что именно случилось и сколько сделано."""
-        why = {"loop": "задача несколько раз повторила одно и то же действие с тем же результатом",
+        act = t.data.get("loop_act") or ""
+        why = {"loop": "застрял: много раз повторил одно и то же действие" + (f" ({act})" if act else "") + " с тем же результатом",
                "idle": "модель перестала выполнять действия — несколько раз подряд отвечала только текстом",
                "badcall": "модель пишет действия в виде, который Dewiar не смог разобрать",
                "budget": "часть задачи дошла до своего предела шагов (это предел длины работы, не деньги — баланс тут ни при чём)"}.get(
@@ -807,9 +826,22 @@ class VerifyMixin:
             return r
         looks = 1 if short else VERIFY_LOOKS
         per_look = max(600, min(4000, budget // 4))
+        whole = []                                       # код целиком проверен (синтаксис, конец файла) — не «оборван» (пакет 15.12)
+        for p in outs[:20]:
+            if p.suffix.lower() in (".py", ".json", ".html", ".htm"):
+                try:
+                    rel = p.relative_to(t.dir).as_posix()
+                except ValueError:
+                    rel = str(p)
+                try:
+                    if p.is_file() and p.stat().st_size and not Q.check_file(p, rel, final=True) and (
+                            p.suffix.lower() not in (".html", ".htm") or "</html>" in Q.file_text(p, limit=10 ** 7).lower()):
+                        whole.append(rel)                    # HTML — только с концом страницы (без <html> код его не проверит)
+                except OSError:
+                    pass
         verdict, problems = Q.verify_task(ask, f"{t.title}\n{t.goal}", summary, files, facts, diff=diff, criteria=crit_txt,
                                           excerpts="\n\n".join(ex), sources="\n".join(srcs), findings="\n".join(findings), short=short,
-                                          look=lambda items: self._look(t, items, per_look, short, sub), looks=looks)
+                                          look=lambda items: self._look(t, items, per_look, short, sub), looks=looks, whole=whole)
         self._sub_end(t, sub, "stopped" if t.cancel.is_set() else "done", {"ok": "подтверждено", "revise": problems}.get(verdict, "непонятный ответ"))
         sub["verdict"] = verdict
         t.data["activity"] = ""

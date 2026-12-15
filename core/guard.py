@@ -228,6 +228,229 @@ def _glob_base(p):
     return base or "/", True
 
 
+# №1465, №1466, №1453 (13.12: «через 2 сообщения снова спрашивает разрешения»): разбор чужого кода — десяток команд «только
+# посмотреть» (Test-Path, Get-ChildItem, Select-String, Get-Content), и на каждую «Выполнить?». Такие команды человек может
+# разрешить «всегда» (tools.run_ask = "changes"). Три круга ревью 1.1.84 показали: запреты по списку обходятся («% Delete»,
+# «-rec», «-Path:\\сервер», «sort -Mo», «grep -Ir», «/*/self/envir*»). Поэтому — только РАЗРЕШЁННОЕ: программа из списка,
+# у каждой — свои флаги (короткие — по одной букве, с учётом регистра; параметры PowerShell — по префиксу из её списка, без
+# «-Имя:значение»), всё остальное — пути, и путь проверяется: без масок (кроме имени в текущей папке и значения -Filter/
+# -name), без скрытых папок, коротких имён 8.3, поставщиков (Env:, HKCU:, …::), UNC, /proc, /sys, /dev; ключи, пароли,
+# настройки программ и переменные окружения — по словам (RO_SECRET). Чего нет в списке — с вопросом.
+RO_SECRET = re.compile(r"\.ssh|\.gnupg|\.password-store|keyring|keychain|passw|парол|secret|token|credential|\.env\b|config\.php|"
+                       r"provision\.json|\.jks|\.pem|\.key\b|id_rsa|id_ed25519|id_ecdsa|wallet|cookies|login data|logins\.json|key[34]\.db|"
+                       r"\.netrc|\.pgpass|\.docker|\.kube|\.aws|\.azure|\.gcloud|gh[\\/]+hosts|\.config|appdata|\.local[\\/]+share|"
+                       r"library[\\/]+(?:keychains|application support|cookies)|dewiar|\$env|env:|\bprintenv\b|\benv\b|\bset\b|environ|"
+                       r"\.(?:ppk|p12|pfx|kdbx|keystore|ovpn|gpg|asc)\b|_netrc", re.I)
+RO_PATH_BAD = re.compile(r"::|^[\\/]{2}|~\d|^[a-z]{2,}:|^/(?:proc|sys|dev|run)(?:/|$)|(?:^|[\\/])\.\.(?:[\\/]|$)|[\\/]\.(?:[\\/]|$)|[`$]", re.I)
+# PowerShell: команда -> её разрешённые параметры (полные имена; человек может писать начало — как в самом PowerShell)
+PS_COMMON = {"erroraction", "outvariable"}
+PS_ALLOW = {
+    "get-childitem": {"path", "filter", "include", "exclude", "recurse", "depth", "name", "file", "directory"},
+    "get-content": {"path", "totalcount", "tail", "raw", "encoding"},
+    "get-item": {"path"}, "get-itemproperty": {"path", "name"}, "test-path": {"path", "pathtype"},
+    "select-string": {"path", "pattern", "simplematch", "casesensitive", "context", "list", "allmatches", "notmatch", "quiet"},
+    "select-object": {"property", "expandproperty", "first", "last", "skip", "unique", "index"},
+    "sort-object": {"property", "descending", "unique"}, "measure-object": {"property", "sum", "average", "maximum", "minimum",
+                                                                            "line", "word", "character"},
+    "format-table": {"property", "autosize", "wrap"}, "format-list": {"property"}, "get-date": {"format", "uformat"},
+    "get-location": set(), "get-service": {"name"}, "resolve-path": {"path", "relative"},
+    "split-path": {"path", "leaf", "parent", "extension", "leafbase"}, "join-path": {"path", "childpath"},
+    "get-filehash": {"path", "algorithm"}, "get-volume": set(), "get-psdrive": {"psprovider"}, "out-string": {"width"},
+    "group-object": {"property", "noelement"}, "convertto-json": {"depth", "compress"},
+    "where-object": {"property", "value", "eq", "ne", "like", "notlike", "match", "gt", "lt", "ge", "le", "contains"},
+    "hostname": set(), "whoami": set(), "systeminfo": set(), "tree": set(), "findstr": None,
+}
+PS_ALIAS = {"gci": "get-childitem", "dir": "get-childitem", "ls": "get-childitem", "gc": "get-content", "cat": "get-content",
+            "type": "get-content", "gi": "get-item", "gp": "get-itemproperty", "sls": "select-string", "select": "select-object",
+            "sort": "sort-object", "measure": "measure-object", "ft": "format-table", "fl": "format-list", "gl": "get-location",
+            "pwd": "get-location", "gsv": "get-service", "rvpa": "resolve-path",
+            "where": "where-object", "?": "where-object", "group": "group-object"}
+PS_READS = {"get-content", "select-string", "findstr"}
+PS_MASK_PARAMS = {"filter", "include", "exclude", "pattern", "name", "property", "like", "notlike", "match"}
+# Linux и Mac: программа -> (разрешённые буквы коротких флагов, флаги со значением, разрешённые длинные флаги)
+POSIX_ALLOW = {
+    "ls": ("lahtrS1dFGn", "", set()), "cat": ("nbsE", "", set()), "head": ("nc", "nc", set()), "tail": ("nc", "nc", set()),
+    "wc": ("lwcm", "", set()), "grep": ("nHhivwcliFEoqs", "ABCme", set()), "egrep": ("nHhivwcliFoqs", "ABCme", set()),
+    "find": ("", "", set()), "stat": ("", "", set()), "file": ("biL", "", set()), "du": ("shac", "d", set()),
+    "df": ("hT", "", set()), "pwd": ("", "", set()), "whoami": ("", "", set()), "date": ("", "", set()), "uname": ("asrmn", "", set()),
+    "uptime": ("", "", set()), "tree": ("adfL", "L", set()), "sort": ("nruhfbVM", "k", set()), "uniq": ("cdui", "", set()),
+    "cut": ("", "dfc", set()), "which": ("", "", set()), "realpath": ("", "", set()), "readlink": ("f", "", set()),
+    "md5sum": ("", "", set()), "sha256sum": ("", "", set()), "free": ("hm", "", set()),
+    "nproc": ("", "", set()), "lscpu": ("", "", set()), "lsblk": ("f", "", set()), "hostname": ("", "", set()), "id": ("", "", set()),
+}
+POSIX_READS = {"cat", "head", "tail", "grep", "egrep", "cut", "sort", "uniq"}
+FIND_TESTS = {"-name", "-iname", "-type", "-maxdepth", "-mindepth", "-size", "-mtime", "-mmin", "-print"}
+
+
+def _hidden_path(tok):
+    """Путь со скрытой папкой или файлом (.ssh, .bashrc): «только посмотреть» туда — всегда с вопросом."""
+    return any(part.startswith(".") and part not in (".", "..") for part in re.split(r"[\\/]+", tok.strip("\"'")))
+
+
+def _path_ok(a, mask=False, win=False):
+    """Путь или значение без флага: не скрытое, не поставщик, не сеть, не /proc; маска — только если разрешена здесь или это
+    имя в текущей папке (*.md)."""
+    if not a or RO_PATH_BAD.search(a) or _hidden_path(a):
+        return False
+    if re.search(r"[*?\[\]]", a) and ("/" in a or "\\" in a or a.startswith(".") or (not mask and re.search(r"[?\[\]]", a))):
+        return False                                        # маска — только имя в текущей папке («*.md»), без пути до неё
+    return True
+
+
+def _ps_param(tok, allowed):
+    """«-rec» -> «recurse» (единственный разрешённый параметр с таким началом) или None; «-Имя:значение» — None."""
+    name = tok[1:].lower()
+    if not name or ":" in name or not re.fullmatch(r"[a-z]+", name):
+        return None
+    hits = [p for p in (allowed | PS_COMMON) if p.startswith(name)]
+    return hits[0] if len(hits) == 1 or name in hits else None
+
+
+def readonly_targets_ok(cmd, home=None):
+    """Пути команды на этом компьютере — по настоящему месту (ссылка «notes.txt» → ~/.ssh/id_rsa — с вопросом): каждый
+    аргумент, который существует как файл или папка, после развёртки ссылок не скрытый, не секрет и не /proc. -> True | False."""
+    home = Path(home or Path.home())
+    try:
+        toks = shlex.split(str(cmd or "").replace("|", " "), posix=os.name != "nt")
+    except ValueError:
+        return False
+    for t in toks[1:]:
+        t = t.strip("\"'")
+        if not t or t.startswith(("-", "+", "/")) and not t.startswith("/") or re.search(r"[*?]", t):
+            continue
+        p = Path(os.path.expanduser(t))
+        p = p if p.is_absolute() else home / p
+        try:
+            if not p.exists():
+                continue
+            real = p.resolve()
+        except OSError:
+            return False
+        rs = str(real)
+        try:
+            rel = real.relative_to(home.resolve())
+            hidden = any(x.startswith(".") for x in rel.parts)
+        except ValueError:
+            hidden = any(x.startswith(".") for x in real.parts[1:])
+        if hidden or RO_SECRET.search(rs) or re.match(r"^/(?:proc|sys|dev|run)(?:/|$)", rs):
+            return False
+    return True
+
+
+def readonly_command(cmd, win=None):
+    """Команда терминала этого компьютера только смотрит? Только разрешённое (см. выше). -> True | False (сомнение — False)."""
+    cmd = str(cmd or "").strip()
+    if not cmd or len(cmd) > 400 or re.search(r"[\r\n\x00`]", cmd) or RO_SECRET.search(cmd):
+        return False
+    win = (os.name == "nt") if win is None else win
+    if re.search(r"[{}()\[\]$@;&<>=]", cmd) or "||" in cmd:
+        return False                                        # блоки, подстановки, переменные, присваивания, перенаправления, цепочки
+    try:
+        segs = [shlex.split(x, posix=not win) for x in cmd.split("|")]
+    except ValueError:
+        return False
+    if any(not w for w in segs):
+        return False
+    if win:
+        progs = [PS_ALIAS.get(w[0].strip("\"'").lower(), w[0].strip("\"'").lower()) for w in segs]
+        reads = any(p in PS_READS for p in progs)
+        if any(p in PS_READS for p in progs[1:]):
+            return False                                    # «gci | gc» — читает файлы, найденные выше по конвейеру (и _netrc)
+        for words, prog in zip(segs, progs):
+            if prog not in PS_ALLOW:
+                return False
+            allowed = PS_ALLOW[prog]
+            args = [w.strip("\"'") for w in words[1:]]
+            if allowed is None:                             # findstr: только «findstr /n /i строка файл» без /s и без масок
+                if any(a.startswith("/") and not re.fullmatch(r"/[nicvx]+", a, re.I) for a in args) or \
+                        any(not a.startswith("/") and (not _path_ok(a, win=True) or re.search(r"[*?]", a)) for a in args[1:]):
+                    return False
+                continue
+            if not allowed and args:
+                return False
+            mask_next, last_p = False, ""
+            for a in args:
+                if a.startswith("-"):
+                    p = _ps_param(a, allowed)
+                    if p is None:
+                        return False
+                    if p in ("recurse", "depth") and reads:
+                        return False                        # рекурсивный обход + чтение содержимого — заходит в ключи
+                    mask_next, last_p = p in PS_MASK_PARAMS, p
+                    continue
+                if not _path_ok(a, mask=mask_next, win=True):
+                    return False
+                if prog in PS_READS and re.search(r"[*?\[\]]", a) and not (mask_next and last_p == "pattern"):
+                    return False                            # маска при чтении содержимого («gc *», «sls -Path *») — с вопросом
+                mask_next = False
+        return True
+    for words in segs:
+        prog = words[0].strip("\"'").lower()
+        if prog not in POSIX_ALLOW:
+            return False
+        letters, with_val, longs = POSIX_ALLOW[prog]
+        args = [w.strip("\"'") for w in words[1:]]
+        if prog in ("hostname", "pwd", "whoami", "id", "nproc", "lscpu", "uptime") and args:
+            return False
+        if prog == "date":
+            if any(not a.startswith("+") for a in args):
+                return False
+            continue
+        if prog == "find":
+            k = 0
+            while k < len(args) and not args[k].startswith("-"):
+                if not _path_ok(args[k]):
+                    return False
+                k += 1
+            while k < len(args):
+                t = args[k]
+                if t not in FIND_TESTS:
+                    return False
+                if t != "-print":
+                    k += 1
+                    if k >= len(args) or not _path_ok(args[k], mask=t in ("-name", "-iname")):
+                        return False
+                k += 1
+            continue
+        pos, k = [], 0
+        while k < len(args):
+            a = args[k]
+            if a.startswith("--") or (a.startswith("-") and a != "-" and not re.fullmatch(r"-\d+", a)):
+                if a.startswith("--") and a not in longs:
+                    return False
+                flags = a[1:]
+                for n, ch in enumerate(flags):
+                    if ch in with_val:
+                        rest = flags[n + 1:]
+                        if not rest:
+                            k += 1
+                            if k >= len(args):
+                                return False
+                            rest = args[k]
+                        if ch == "e" or prog in ("cut",) or re.fullmatch(r"\d+[a-zA-Z]?", rest):
+                            pass
+                        elif ch == "k" and re.fullmatch(r"[\d.,a-zA-Z]+", rest):
+                            pass
+                        else:
+                            return False
+                        break
+                    if ch not in letters:
+                        return False                        # с учётом регистра: «-Mo», «-Ir», «-Co» — нет
+                k += 1
+                continue
+            pos.append(a)
+            k += 1
+        if prog in ("grep", "egrep"):
+            pos = pos[1:]                                   # первый — образец, а не путь
+        if prog == "uniq" and len(pos) > 1:
+            return False                                    # uniq вход выход — запись в файл (и «-» тоже)
+        if any(p == "-" or not _path_ok(p, mask=True) for p in pos):
+            return False
+        if prog in POSIX_READS and any(re.search(r"[*?\[\]]", p) for p in pos):
+            return False                                    # маска при чтении содержимого («cat *») — может зацепить ссылку на ключ
+    return True
+
+
 def check_command(cmd, cwd=None):
     """-> {"level": "ok"|"warn"|"block", "reason": str, "targets": [пути]}. block — по BLOCK_RX или если удаление
     задевает защищённый путь; warn — любое удаление мимо корзины, путь из переменной, совпадение с WARN_RX."""

@@ -178,8 +178,9 @@ def _prefer_big(res, ql, r):
     return r
 
 
-def geocode(phrase, via=None):
-    """-> {name, lat, lon, admin1, country} или None (не нашли). Сеть упала — WeatherError."""
+def geocode(phrase, via=None, cc=""):
+    """-> {name, lat, lon, admin1, country, cc, many} или None (не нашли). Сеть упала — WeatherError. cc — страна человека:
+    тёзки в ней — первыми (15.12: «как будто совсем не тот регион»); many — с таким именем мест несколько (назвать область)."""
     name, region = _region(phrase)
     words = name.split()
     tries = []
@@ -203,30 +204,48 @@ def geocode(phrase, via=None):
                 continue
             ql = q.lower().replace("ё", "е")
             res.sort(key=lambda r: (str(r.get("name") or "").lower().replace("ё", "е") != ql,
+                                    bool(cc) and str(r.get("country_code") or "").upper() != cc,
                                     not str(r.get("name") or "").lower().replace("ё", "е").startswith(ql[:4]), -(r.get("population") or 0)))
             r = _prefer_big(res, ql, res[0])
             if not str(r.get("name") or "").lower().replace("ё", "е").startswith(ql[:3]) and r is res[0]:
                 continue
-            return {"name": r["name"], "lat": r["latitude"], "lon": r["longitude"], "admin1": r.get("admin1") or "", "country": r.get("country") or ""}
+            same = [x for x in res if _norm(x.get("name")) == _norm(r.get("name"))]
+            return dict(_place(r), many=len(same) > 1)
     except (httpx.HTTPError, ValueError, Exception) as e:  # noqa: BLE001 — и запасной путь не вышел
         raise WeatherError(str(e)) from e
     return None
 
 
-def forecast(place, via=None):
+def forecast(place, via=None, days=3, check=True):
+    """Прогноз Open-Meteo; check — сверить «сейчас» с MET Norway: расходятся на SPREAD° и больше — alt (второе число).
+    Второй сервис спрашиваем одновременно с основным (ревью 1.1.84: последовательно было до +6 с к ответу)."""
+    import concurrent.futures as _cf
+    pool = _cf.ThreadPoolExecutor(max_workers=1) if check else None
+    second = pool.submit(metno_now, place["lat"], place["lon"], via) if pool else None
     try:
-        w = _get(FC, {"latitude": place["lat"], "longitude": place["lon"], "timezone": "auto", "forecast_days": 3,
+        w = _get(FC, {"latitude": place["lat"], "longitude": place["lon"], "timezone": "auto", "forecast_days": max(1, min(7, int(days))),
                       "current": "temperature_2m,apparent_temperature,weather_code,wind_speed_10m",
                       "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"}, via)
     except (httpx.HTTPError, ValueError, Exception) as e:  # noqa: BLE001
+        if pool:
+            pool.shutdown(wait=False)
         raise WeatherError(str(e)) from e
     c, d = w.get("current") or {}, w.get("daily") or {}
-    days = []
+    days_ = []
     for i, _ in enumerate(d.get("time") or []):
         pr = (d.get("precipitation_probability_max") or [None] * 9)[i]
-        days.append({"min": round(d["temperature_2m_min"][i]), "max": round(d["temperature_2m_max"][i]), "sky": WMO.get(d["weather_code"][i], ""), "rain": pr})
-    return {"now": round(c.get("temperature_2m", 0)), "feels": round(c.get("apparent_temperature", 0)), "sky": WMO.get(c.get("weather_code"), ""),
-            "wind": round(c.get("wind_speed_10m", 0)), "days": days}
+        days_.append({"min": round(d["temperature_2m_min"][i]), "max": round(d["temperature_2m_max"][i]), "sky": WMO.get(d["weather_code"][i], ""), "rain": pr})
+    f = {"now": round(c.get("temperature_2m", 0)), "feels": round(c.get("apparent_temperature", 0)), "sky": WMO.get(c.get("weather_code"), ""),
+         "wind": round(c.get("wind_speed_10m", 0)), "days": days_, "dates": list(d.get("time") or [])}
+    if second is not None:
+        try:
+            m = second.result(timeout=3)
+        except Exception:  # noqa: BLE001 — не успел или упал — как раньше, одно число
+            m = None
+        pool.shutdown(wait=False)
+        if m is not None and abs(round(m) - f["now"]) >= SPREAD:
+            f["alt"] = round(m)
+    return f
 
 
 def deg(t):
@@ -255,8 +274,112 @@ def say(where, f, day=0, ask=None):
         head = f"{word} {where}" if pre else f"{where}, {word.lower()}:"
         return (f"{head} от {deg(x['min'])} до {deg(x['max'])}°, {x['sky']}" + (f", вероятность осадков {x['rain']}%" if x.get("rain") is not None else "") + ".")
     head = f"Сейчас {where}" if pre else f"{where}, сейчас"
-    out = f"{head} {deg(f['now'])}°, {f['sky']}" + (f", ощущается как {deg(f['feels'])}" if abs(f["feels"] - f["now"]) >= 3 else "") + f", ветер {f['wind']} км/ч."
+    if f.get("alt") is not None:                       # два сервиса сильно расходятся — честно оба, без «точного» одного
+        lo_, hi_ = sorted((f["now"], f["alt"]))
+        out = (f"{head} от {deg(lo_)} до {deg(hi_)}° — два сервиса погоды сильно расходятся; {f['sky']}, ветер {f['wind']} км/ч.")
+    else:
+        out = f"{head} {deg(f['now'])}°, {f['sky']}" + (f", ощущается как {deg(f['feels'])}" if abs(f["feels"] - f["now"]) >= 3 else "") + f", ветер {f['wind']} км/ч."
     if f["days"]:
         x = f["days"][0]
         out += f" Днём от {deg(x['min'])} до {deg(x['max'])}°, {x['sky']}" + (f", осадки {x['rain']}%" if x.get("rain") is not None and x["rain"] >= 20 else "") + "."
     return out
+
+
+# ---- 15.12 (человек из Сибири: «говорит −41, а на улице −26… порой как будто совсем не тот регион»): город — с областью и
+# страной, выбор — в своей стране; свой город человек выбирает из списка (студия → «Утро», телефон → «Город для погоды»), и
+# дальше прогноз — по его координатам, без поиска; текущая температура сверяется со вторым сервисом (MET Norway) — сильно
+# расходятся — так и говорим, а не одно число как точное. Слой — tests/weather_place1215_test.py.
+METNO = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+if __import__("os").environ.get("DEWIAR_WEATHER_API"):        # проверки: второй сервис — тот же подставной (или его нет)
+    METNO = __import__("os").environ.get("DEWIAR_METNO_API") or ""
+METNO_UA = {"User-Agent": "Dewiar/1.1 https://dewiar.pro"}       # MET Norway просит назвать приложение (их условия)
+SPREAD = 5                                                         # на столько градусов и больше — «сервисы расходятся»
+
+
+def _norm(x):
+    return re.sub(r"\s+", " ", str(x or "").lower().replace("ё", "е")).strip(" ,")
+
+
+def home_cc(eng=None):
+    """Страна человека: выбранного города, иначе системы (регион Windows, язык, часовой пояс — money.region_country)."""
+    try:
+        p = ((eng.s.get("morning") or {}).get("place") or {}) if eng is not None else {}
+        if p.get("cc"):
+            return str(p["cc"]).upper()[:2]
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import money
+        return money.region_country()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def search(phrase, via=None, cc="", limit=8):
+    """Список городов для выбора: [{name, admin1, country, cc, lat, lon, population, label}] — своя страна и крупные сверху."""
+    name, region = _region(phrase)
+    words = name.split()
+    tries = [ALIAS.get(_norm(name).replace("-", " "))] if _norm(name).replace("-", " ") in ALIAS else []
+    tries += [name] + (_stems(words[0])[1:3] if len(words) == 1 else [])
+    out, seen = [], set()
+    try:
+        for q in [x for x in tries if x]:
+            g = _get(GEO, {"name": q, "count": 20, "language": "ru"}, via)
+            for r in g.get("results") or []:
+                if region and region not in _norm(r.get("admin1")):
+                    continue
+                key = (round(float(r["latitude"]), 2), round(float(r["longitude"]), 2))
+                if key in seen:
+                    continue
+                seen.add(key)
+                out.append(_place(r))
+            if len(out) >= limit:
+                break
+    except (httpx.HTTPError, ValueError, Exception) as e:  # noqa: BLE001
+        raise WeatherError(str(e)) from e
+    ql = _norm(name)
+    out.sort(key=lambda p: (_norm(p["name"]) != ql and not _norm(p["name"]).startswith(ql), bool(cc) and p["cc"] != cc,
+                            -(p.get("population") or 0)))
+    return out[:limit]
+
+
+def _place(r):
+    p = {"name": r.get("name") or "", "lat": r["latitude"], "lon": r["longitude"], "admin1": r.get("admin1") or "",
+         "country": r.get("country") or "", "cc": str(r.get("country_code") or "").upper(), "population": r.get("population") or 0}
+    p["label"] = ", ".join(x for x in (p["name"], p["admin1"] if p["admin1"] != p["name"] else "", p["country"]) if x)
+    return p
+
+
+def place_for(city, eng=None, via=None):
+    """Город для прогноза: выбранный человеком (morning.place — координаты, без поиска), если о нём и речь; иначе — поиск
+    с предпочтением своей страны. -> место или None."""
+    try:
+        mine = ((eng.s.get("morning") or {}).get("place") or {}) if eng is not None else {}
+    except Exception:  # noqa: BLE001
+        mine = {}
+    if mine.get("lat") is not None and mine.get("lon") is not None:
+        c = _norm(city)
+        names = {_norm(mine.get("name")), _norm(stored(mine)), _norm(mine.get("label"))}
+        if not c or c in names or any(c.startswith(_norm(s)[:max(4, len(_norm(s)) - 2)]) for s in [mine.get("name") or ""] if s):
+            return dict(mine, chosen=True)
+    return geocode(city, via, cc=home_cc(eng))
+
+
+def metno_now(lat, lon, via=None):
+    """Температура сейчас по MET Norway (норвежский метеоинститут; бесплатно, весь мир) -> число или None."""
+    if not METNO:
+        return None
+    try:
+        params = {"lat": round(float(lat), 4), "lon": round(float(lon), 4)}
+        try:
+            r = httpx.get(METNO, params=params, headers=METNO_UA, timeout=6)
+            r.raise_for_status()
+            d = r.json()
+        except httpx.HTTPError:
+            if not via:
+                return None
+            d = json.loads(via("fetch", str(httpx.URL(METNO, params=params))))
+        ts = ((d.get("properties") or {}).get("timeseries") or [])
+        return float(ts[0]["data"]["instant"]["details"]["air_temperature"]) if ts else None
+    except Exception:  # noqa: BLE001 — второй сервис не обязателен
+        return None

@@ -2388,3 +2388,6 @@ body.light .spp-period { --trk: rgba(40,50,90,.08); --seg: #fff; --seg-sh: 0 1px
 .tabs.tabs-ic button.on { flex: 1 1 auto; padding: 0 16px; }
 .tabs.tabs-ic button.on span { max-width: 140px; opacity: 1; margin-left: 8px; }
 @media (prefers-reduced-motion: reduce) { .tabs.tabs-ic button, .tabs.tabs-ic button span { transition: none; } }
+/* «Город для погоды» (15.12): найденные города — строками, своя страна сверху */
+.wx-res { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.wx-res .wx-it { text-align: left; justify-content: flex-start; white-space: normal; line-height: 1.3; }

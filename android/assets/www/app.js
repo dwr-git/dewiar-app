@@ -4614,17 +4614,85 @@ async function moneyQuick(text) {
     mqWait = Date.now();
     return { say: "Какую сумму записать и на что? Например: «26 рублей, магазин». Или пришлите фото чека." };
   }
+  if (r && r.op === "fix") { mqWait = 0; return await moneyFixQuick(r, t); }
   if (!r || (r.op !== "add" && r.op !== "multi")) return null;
   mqWait = 0;
+  // 15.12 (пакет 1481): «…гугл 20 рублей», через минуту «…гугл 20 долларов» — та же трата в другой валюте: поправка, а не
+  // вторая запись (как Money.respelled на компьютере); «и ещё …» — новая трата
+  // валюту меняем, только если её назвали явно, и рубли с рублями — не поправка (ревью 1.1.84); «ещё / плюс» — новая трата
+  if (r.op === "add" && !M.again(t) && M.curNamed(t) && !/(?:^|[^а-яё])(?:ещ[её]|плюс)(?![а-яё])/i.test(t)) {
+    const day = isoLocal(new Date(Date.now() - (r.date === "yesterday" ? 864e5 : 0))).slice(0, 10), cur = r.currency || CUR;
+    const re_ = M.sameSpend(money(), { kind: r.kind, amount: r.amount, currency: cur, date: day }, r.note);
+    if (re_ && !(["BYN", "RUB"].includes(String(re_.currency).toUpperCase()) && ["BYN", "RUB"].includes(String(cur).toUpperCase()))) {
+      const res = await runTool("money_fix", { ids: [String(re_.id)], action: "update", currency: cur, confirmed: true }); toolSay();
+      if (/^Исправлено/.test(String(res))) {
+        mqLast = { t: Date.now(), kind: re_.kind, currency: cur, category: re_.category };
+        return { say: gfix(`Исправил валюту: ${moneySayAmt(re_.amount, cur)} — ${mfWhat(re_)} (было ${moneySayAmt(re_.amount, re_.currency)}). Второй записи нет.`) };
+      }
+    }
+  }
   const items = r.op === "multi" ? r.items : [r], says = [];
   for (const it of items) {
     const res = await runTool("money_add", Object.assign({ kind: it.kind, amount: it.amount, category: it.category, note: it.note },
       it.currency && it.currency !== CUR ? { currency: it.currency } : {}, it.date === "yesterday" ? { date: isoLocal(new Date(Date.now() - 864e5)).slice(0, 10) } : {}));
+    if (/^Не записано повторно/.test(String(res))) { const s_ = toolSay(); if (s_) { says.push(s_); continue; } }   // та же трата только что — «уже записана», не дубль
     const say = toolSay(); if (!/^Записано/.test(String(res)) || !say) return says.length ? { say: says.join(" ") } : null;
     says.push(say); mqLast = { t: Date.now(), kind: it.kind, currency: it.currency || CUR, category: it.category };
   }
   plog("info", "💸 money_add (no model): " + clip(says.join(" "), 100));
   return { say: says.join(" ") };
+}
+/* Поправка и удаление записи словами (владелец 15.12, пакет 1481: «оставил расход, потом попытался отменить или
+   откорректировать — Лира не понимала и не видела его»); разбор — DewiarMoney.fixOf, как acts_day._money_fix на компьютере.
+   Запись находит программа: названная словами («трату гугл») — за месяц; не названа («не 20 рублей, а 20 долларов») —
+   последняя, если она за полчаса и «было» с ней сходится. Не нашлось или «было» не то — null (решает модель: money_find);
+   похожих несколько — спросить какую. Меняет money_fix (и у близких в общем бюджете — там же). */
+const MF_RECENT_S = 30 * 60, MF_NEAR_S = 3 * 60;
+function mfWhat(x) {
+  const n = String(x.note || "").trim();
+  return (n || String((window.DewiarSpend ? window.DewiarSpend.show(x.category, "") : x.category) || "")).toLowerCase();
+}
+async function moneyFixQuick(r, text) {
+  const M = window.DewiarMoney, all = money(), amt = (x) => moneySayAmt(x.amount, x.currency);
+  let rows = [];
+  if (r.find) {
+    const a = /\d/.test(r.find) ? M.amountOf(r.find) : null, from = isoLocal(new Date(Date.now() - 31 * 864e5)).slice(0, 10);
+    const words = String(M.cleanNote(r.find) || "").toLowerCase().replace(/ё/g, "\u0435").match(/[a-zа-я0-9_]{3,}/g) || [];
+    rows = all.filter(x => x.date >= from && (a == null || Math.abs(+x.amount - a) < 0.011) && (!r.kind || x.kind === r.kind)
+      && words.every(w => `${x.note || ""} ${x.category || ""} ${x.said || ""}`.toLowerCase().replace(/ё/g, "\u0435").includes(w.slice(0, Math.max(3, w.length - 2)))))
+      .sort((p, q) => (+q.created || 0) - (+p.created || 0));
+  } else {
+    // как на компьютере (ревью 1.1.84): «было» с суммой — сверка по сумме, полчаса; без суммы («нет, в долларах») — только сразу
+    // после разговора о деньгах
+    const last = all.reduce((a, y) => (!a || (+y.created || 0) >= (+a.created || 0) ? y : a), null);
+    const wasAmt = r.was && r.was[0] != null, near = mqLast && Date.now() - mqLast.t <= MF_NEAR_S * 1000;
+    if (last && Date.now() / 1000 - (+last.created || 0) <= (wasAmt ? MF_RECENT_S : MF_NEAR_S) && (wasAmt || near)) rows = [last];
+  }
+  if (!rows.length) return null;
+  if (rows.length > 1) {
+    const lst = rows.slice(0, 5).map(x => `${amt(x)} — ${mfWhat(x)} (${String(x.date).slice(8, 10)}.${String(x.date).slice(5, 7)})`).join("; ");
+    const del = r.act === "delete";
+    return { say: gfix(`Нашёл похожих записей: ${rows.length} — ${lst}. Какую ${del ? "удалить" : "исправить"}? Скажите с суммой, например «${del ? "удали" : "исправь"} трату ${mfWhat(rows[0])} ${rows[0].amount}${del ? "" : " на …"}».`) };
+  }
+  const x = Object.assign({}, rows[0]);
+  if (r.act === "delete") {
+    const res = await runTool("money_fix", { ids: [String(x.id)], action: "delete", confirmed: true }); toolSay();
+    if (!/^Удалено/.test(String(res))) return null;
+    mqLast = null; plog("info", "💸 money_fix delete (no model): " + clip(mfWhat(x), 40));
+    return { say: gfix(`Удалил запись: ${amt(x)} — ${mfWhat(x)}.`) };
+  }
+  const was = r.was, to = r.to || [null, null], rub = ["BYN", "RUB"];
+  if (was && ((was[0] != null && Math.abs(+was[0] - +x.amount) > 0.011) || (was[1] && was[1] !== x.currency && !(rub.includes(was[1]) && rub.includes(x.currency))))) return null;
+  const patch = {};
+  if (to[0] != null && Math.abs(+to[0] - +x.amount) > 0.001) patch.amount = to[0];
+  if (to[1] && to[1] !== x.currency) patch.currency = to[1];
+  if (!Object.keys(patch).length) return { say: `Так и записано: ${amt(x)} — ${mfWhat(x)}.` };
+  const res = await runTool("money_fix", Object.assign({ ids: [String(x.id)], action: "update", confirmed: true }, patch)); toolSay();
+  if (!/^Исправлено/.test(String(res))) return null;
+  const y = Object.assign({}, x, patch);
+  mqLast = { t: Date.now(), kind: y.kind, currency: y.currency, category: y.category };
+  plog("info", "💸 money_fix update (no model): " + clip(mfWhat(y), 40));
+  return { say: gfix(`Исправил: ${amt(y)} — ${mfWhat(y)} (было ${amt(x)}).`) };
 }
 /* Фото чека + «запиши в расходы» — чек читает программа одним вопросом к модели со зрением (DewiarMoney.RECEIPT_ASK, тот же
    текст — core/money.py) и записывает итог (1.1.65; №1401: модель звала запись без суммы, второй круг — «HTTP 400»). */
@@ -4667,9 +4735,15 @@ function pastedInput(text) {
   for (let i = 0; i + 50 <= ft.length; i += 25) { const w = ft.slice(i, i + 50); if (mine.some(m => m.includes(w))) return true; }
   return false;
 }
+const WX_CITY_RX = /^[^а-яa-z0-9]*(?:[а-я]+,\s*)?(?:смени|поменяй|измени|выбери|укажи|настрой|поправь|исправь)(?:те)?\s+(?:мне\s+)?(?:мой\s+|свой\s+)?(?:город|место)(?:\s+(?:для|в)\s+(?:погод[а-я]*|прогноз[а-я]*))?[^а-яa-z0-9]*$|^[^а-яa-z0-9]*(?:ты\s+)?(?:показываешь|говоришь|берешь)\s+(?:погоду\s+)?не\s+(?:тот|того|в\s+том)\s+(?:город|города|городе|регион|место)[^а-яa-z0-9]*$/;
 async function quick(text) {
   if (pastedInput(text)) return null;
   { const mw = myWordsQuick(text); if (mw) return mw; }
+  // 15.12: «смени город для погоды», «показываешь погоду не того города» — поиск города с областью (как WX_CITY_RX на компьютере)
+  if (WX_CITY_RX.test(String(text || "").toLowerCase().replace(/ё/g, "\u0435").trim())) {
+    setTimeout(() => { openSettings(D.web ? "look" : "sound"); setTimeout(() => { const i = $("#wx-q"); if (i) { i.scrollIntoView({ block: "center" }); i.focus(); } }, 400); }, 300);
+    return { say: "Открыла поиск города: найдите свой и выберите из списка — дальше погода будет по нему." };
+  }
   { const bq = await bugQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (bq) return bq; }
   // «Лира, позвони…», «Лира открой сканер» — имя персонажа в начале не мешает быстрым ответам
   const t = text.toLowerCase().replace(/ё/g, "е").replace(/[.!?,]+$/g, "").replace(/\s+/g, " ").trim()
@@ -6593,9 +6667,11 @@ async function photoTool(a) {
 }
 /* картинку — в «Загрузки»: нарисованную (data:) — как есть; найденную в интернете — через холст, если сайт разрешает
    (CORS); не разрешает — честно: «откройте источник». -> путь или "" */
+const BAD_FILE_CHARS = new RegExp("[\\\\/:*?\"<>|]+", "g");
 function picName(title, ext) {
   const d = new Date();
-  return `${String(title || "Рисунок").replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 40) || "Рисунок"} ${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.${ext}`;
+  const base = String(title || "Рисунок").replace(BAD_FILE_CHARS, " ").trim().slice(0, 40) || "Рисунок";   // регулярное выражение — вне шаблона: так его читает и храповик языков
+  return `${base} ${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.${ext}`;
 }
 function picWebData(url) {
   return new Promise((ok) => {
@@ -6728,8 +6804,22 @@ function pageLinks(page, base, limit = 30) {
   }
   return out;
 }
+/* идея №623 (как tools_web.tg_public_url): пост публичного канала Telegram подгружается скриптом — страница пустая; его
+   открытая версия без скриптов — ?embed=1, канал целиком — t.me/s/канал */
+const TG_NOT_CHAN = ["joinchat", "addstickers", "share", "proxy", "socks", "iv", "login", "setlanguage", "addlist", "addemoji", "boost"];
+const TG_POST_RX = new RegExp("^https?://(?:www\\.)?(?:t|telegram)\\.me/(?:s/)?([A-Za-z][A-Za-z0-9_]{3,})/(\\d+)/?(?:[?#].*)?$");
+const TG_CHAN_RX = new RegExp("^https?://(?:www\\.)?(?:t|telegram)\\.me/([A-Za-z][A-Za-z0-9_]{3,})/?(?:[?#].*)?$");
+function tgPublicUrl(url) {
+  const u = String(url || "").trim();
+  let m = TG_POST_RX.exec(u);
+  if (m && !TG_NOT_CHAN.includes(m[1].toLowerCase())) return `https://t.me/${m[1]}/${m[2]}?embed=1&mode=tme`;
+  m = TG_CHAN_RX.exec(u);
+  if (m && !TG_NOT_CHAN.includes(m[1].toLowerCase())) return `https://t.me/s/${m[1]}`;
+  return u;
+}
 async function readPage(url, find) {
   if (!/^https?:/.test(url)) url = "https://" + url;
+  url = tgPublicUrl(url);
   try {
     const r = await http("GET", url, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14) Dewiar" }, timeout: 20000 });
     if (r.status === 403 || r.status === 451) throw new Error("сайт не пускает (" + r.status + ")");
@@ -6806,13 +6896,19 @@ async function weather(city, days) {
   if (!city) { mem = wqHome().replace(/^во?\s+/i, ""); city = mem; }
   if (!city) return "Ошибка: спроси, в каком городе.";
   city = wqAlias(city);
-  const g = await meteoGet("https://geocoding-api.open-meteo.com/v1/search?count=1&language=ru&name=" + encodeURIComponent(city));
-  let p = (g.results || [])[0];
-  if (!p) { const q = await wqGeocode(city).catch(() => null); if (q) p = { name: q.name, latitude: q.lat, longitude: q.lon }; }   // «Балашове», «Минска» — по основам
-  if (!p) return `Город «${city}» не нашёлся.`;
+  // один слой с быстрой погодой (15.12): выбранный город — по координатам, тёзки — в своей стране (было: первый результат)
+  let q;
+  try { q = await wqPlaceFor(city); }
+  catch (e) { return "Ошибка: прогноз сейчас не получить — сервис погоды не отвечает; так и скажи одной фразой, цифры не придумывай."; }   // как на компьютере (ревью 1.1.84)
+  if (!q) return `Город «${city}» не нашёлся.`;
+  const p = { name: q.name + (q.many && !q.chosen && q.admin1 && q.admin1 !== q.name ? ` (${q.admin1})` : ""), latitude: q.lat, longitude: q.lon };
   const u = `https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=${Math.min(7, Math.max(1, days))}`;
+  const mn = metnoNow(q.lat, q.lon);                  // второй сервис — одновременно с основным
   const w = await meteoGet(u), c = w.current || {}, d = w.daily || {};
-  const lines = [`${p.name}: сейчас ${Math.round(c.temperature_2m)}°, ощущается как ${Math.round(c.apparent_temperature)}°, ${WMO[c.weather_code] || ""}, ветер ${Math.round(c.wind_speed_10m)} км/ч.`];
+  const chk = await wqCheck(q, { now: Math.round(c.temperature_2m) }, mn);
+  const lines = [chk.alt != null
+    ? `${p.name}: сейчас от ${Math.min(chk.now, chk.alt)}° до ${Math.max(chk.now, chk.alt)}° — два сервиса погоды сильно расходятся (Open-Meteo ${chk.now}°, MET Norway ${chk.alt}°); назови оба числа и скажи, что прогнозы расходятся, одно как точное не называй. ${WMO[c.weather_code] || ""}, ветер ${Math.round(c.wind_speed_10m)} км/ч.`
+    : `${p.name}: сейчас ${Math.round(c.temperature_2m)}°, ощущается как ${Math.round(c.apparent_temperature)}°, ${WMO[c.weather_code] || ""}, ветер ${Math.round(c.wind_speed_10m)} км/ч.`];
   const dayName = (t) => { const k = Math.round((new Date(t + "T12:00") - new Date(isoLocal(new Date()).slice(0, 10) + "T12:00")) / 864e5); return k === 0 ? " (сегодня)" : k === 1 ? " (завтра)" : k === 2 ? " (послезавтра)" : ""; };
   (d.time || []).forEach((t, i) => lines.push(`${t}${dayName(t)}: ${Math.round(d.temperature_2m_min[i])}…${Math.round(d.temperature_2m_max[i])}°, ${WMO[d.weather_code[i]] || ""}, осадки ${d.precipitation_probability_max[i] != null ? d.precipitation_probability_max[i] : 0}%.`));
   if (mem) lines.push(`[Город не назван — взят город человека (запомненный или из памяти): ${p.name}. Назови его в ответе; нужен другой — пусть скажет какой.]`);
@@ -6879,6 +6975,49 @@ function wqStems(word) {
   if (w.length > 4) out.push(w.slice(0, -1));
   const seen = new Set(); return out.filter(x => !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
 }
+/* 15.12 (человек из Сибири: «говорит −41, а на улице −26… порой как будто совсем не тот регион»; как core/weatherq): тёзки —
+   в своей стране; свой город — из списка с областью и страной (настройки → «Город для погоды», S.weatherPlace), и дальше
+   прогноз по его координатам, без поиска; «сейчас» сверено с MET Norway — сильно расходятся — честно оба числа. */
+const WQ_CUR_CC = { BYN: "BY", UAH: "UA", KZT: "KZ", UZS: "UZ", KGS: "KG", AMD: "AM", GEL: "GE", AZN: "AZ", MDL: "MD", PLN: "PL", GBP: "GB",
+  ILS: "IL", CZK: "CZ", TRY: "TR", CNY: "CN", USD: "US", RUB: "RU" };
+const wqHomeCc = () => String((S.weatherPlace && S.weatherPlace.cc) || WQ_CUR_CC[CUR] || "").toUpperCase();
+function wqPlace(r) {
+  const p = { name: r.name || "", lat: r.latitude, lon: r.longitude, admin1: r.admin1 || "", country: r.country || "", cc: String(r.country_code || "").toUpperCase(), population: r.population || 0 };
+  p.label = [p.name, p.admin1 !== p.name ? p.admin1 : "", p.country].filter(Boolean).join(", ");
+  return p;
+}
+async function wqSearch(q) {                          // список для выбора своего города: своя страна и крупные — сверху
+  const g = await meteoGet("https://geocoding-api.open-meteo.com/v1/search?count=20&language=ru&name=" + encodeURIComponent(wqAlias(q.trim())));
+  const lo = (x) => String(x || "").toLowerCase().replace(/ё/g, "\u0435"), ql = lo(q.trim()), cc = wqHomeCc(), seen = new Set();
+  return (g.results || []).map(wqPlace).filter(p => { const k = p.lat.toFixed(2) + "," + p.lon.toFixed(2); return !seen.has(k) && seen.add(k); })
+    .sort((a, b) => (!lo(a.name).startsWith(ql)) - (!lo(b.name).startsWith(ql)) || (!!cc && a.cc !== cc) - (!!cc && b.cc !== cc) || b.population - a.population).slice(0, 8);
+}
+/* выбранный город — если о нём и речь (или город не назван): по координатам; иначе — поиск */
+async function wqPlaceFor(phrase) {
+  const mine = S.weatherPlace, lo = (x) => String(x || "").toLowerCase().replace(/ё/g, "\u0435").replace(/^во?\s+/, "").trim();
+  if (mine && mine.lat != null) {
+    const c = lo(phrase), n = lo(mine.name);
+    if (!c || c === lo(wqStored(mine)) || c === lo(mine.label) || c.startsWith(n.slice(0, Math.max(4, n.length - 2)))) return Object.assign({}, mine, { chosen: true });
+  }
+  return await wqGeocode(phrase);
+}
+const WQ_SPREAD = 5;
+async function metnoNow(lat, lon) {                   // MET Norway (норвежский метеоинститут): бесплатно, весь мир; нет ответа — null
+  const u = `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${(+lat).toFixed(4)}&lon=${(+lon).toFixed(4)}`;
+  try {
+    let d;
+    try { const r = await http("GET", u, { timeout: 6000, headers: { "User-Agent": "Dewiar/1.1 https://dewiar.pro" } }); if (r.status !== 200) throw new Error(String(r.status)); d = JSON.parse(r.body || "{}"); }
+    catch (e) { d = JSON.parse(((await dewiarWeb("fetch", u)) || {}).text || "{}"); }
+    const ts = ((d.properties || {}).timeseries || [])[0]; const t = ts && ts.data.instant.details.air_temperature;
+    return typeof t === "number" ? t : null;
+  } catch (e) { return null; }
+}
+async function wqCheck(place, f, pending) {           // расходятся на WQ_SPREAD° и больше — второе число (alt)
+  // pending — запрос, начатый одновременно с основным прогнозом (ревью 1.1.84: последовательно было до +6 с к ответу)
+  const m = await Promise.race([pending || metnoNow(place.lat, place.lon), sleep(pending ? 2500 : 6500).then(() => null)]);
+  if (m != null && Math.abs(Math.round(m) - f.now) >= WQ_SPREAD) f.alt = Math.round(m);
+  return f;
+}
 async function wqGeocode(phrase) {
   const m = phrase.trim().match(/^(.*?)[\s,]+([А-ЯЁа-яё-]+?)(?:ой|ей|ая|ий|ый|ом|ем)?\s+(?:област[ьи]|кра[йя]|республик[аи]|район[ае]?)$/i);
   const name = m ? m[1].replace(/^[ ,]+|[ ,]+$/g, "") : phrase.trim(), region = m ? m[2].toLowerCase().slice(0, 5) : "";
@@ -6891,11 +7030,11 @@ async function wqGeocode(phrase) {
     let res = g.results || [];
     if (region) res = res.filter(r => lo(r.admin1).includes(region));
     if (!res.length) continue;
-    const ql = lo(q);
-    res.sort((a, b) => (lo(a.name) !== ql) - (lo(b.name) !== ql) || (!lo(a.name).startsWith(ql.slice(0, 4))) - (!lo(b.name).startsWith(ql.slice(0, 4))) || (b.population || 0) - (a.population || 0));
+    const ql = lo(q), cc = wqHomeCc(), other = (r) => !!cc && String(r.country_code || "").toUpperCase() !== cc;
+    res.sort((a, b) => (lo(a.name) !== ql) - (lo(b.name) !== ql) || other(a) - other(b) || (!lo(a.name).startsWith(ql.slice(0, 4))) - (!lo(b.name).startsWith(ql.slice(0, 4))) || (b.population || 0) - (a.population || 0));
     const r = res[0];
     if (!lo(r.name).startsWith(ql.slice(0, 3))) continue;
-    return { name: r.name, lat: r.latitude, lon: r.longitude, admin1: r.admin1 || "" };
+    return Object.assign(wqPlace(r), { many: res.filter(x => lo(x.name) === lo(r.name)).length > 1 });
   }
   return null;
 }
@@ -6914,7 +7053,9 @@ function wqSay(where, f, day, ask) {
     const x = f.days[day], word = day === 1 ? "Завтра" : "Послезавтра";
     return `${pre ? `${word} ${where}` : `${where}, ${word.toLowerCase()}:`} от ${wqDeg(x.min)} до ${wqDeg(x.max)}°, ${x.sky}` + (x.rain != null ? `, вероятность осадков ${x.rain}%` : "") + ".";
   }
-  let out = `${pre ? `Сейчас ${where}` : `${where}, сейчас`} ${wqDeg(f.now)}°, ${f.sky}` + (Math.abs(f.feels - f.now) >= 3 ? `, ощущается как ${wqDeg(f.feels)}` : "") + `, ветер ${f.wind} км/ч.`;
+  let out = f.alt != null
+    ? `${pre ? `Сейчас ${where}` : `${where}, сейчас`} от ${wqDeg(Math.min(f.now, f.alt))} до ${wqDeg(Math.max(f.now, f.alt))}° — два сервиса погоды сильно расходятся; ${f.sky}, ветер ${f.wind} км/ч.`
+    : `${pre ? `Сейчас ${where}` : `${where}, сейчас`} ${wqDeg(f.now)}°, ${f.sky}` + (Math.abs(f.feels - f.now) >= 3 ? `, ощущается как ${wqDeg(f.feels)}` : "") + `, ветер ${f.wind} км/ч.`;
   if (f.days.length) { const x = f.days[0]; out += ` Днём от ${wqDeg(x.min)} до ${wqDeg(x.max)}°, ${x.sky}` + (x.rain != null && x.rain >= 20 ? `, осадки ${x.rain}%` : "") + "."; }
   return out;
 }
@@ -6955,7 +7096,7 @@ async function noticeSync() {
   if (n.on) {
     const city = wqHome().replace(/^во?\s+/i, "");
     if (city && (!S.noticeGeo || S.noticeGeo.city !== city)) {
-      try { const q = await wqGeocode(city); if (q) { S.noticeGeo = { city, lat: q.lat, lon: q.lon }; prefSet("settings", JSON.stringify(S)); } } catch (e) { }
+      try { const q = await wqPlaceFor(city); if (q) { S.noticeGeo = { city, lat: q.lat, lon: q.lon }; prefSet("settings", JSON.stringify(S)); } } catch (e) { }   // выбранный город — его координаты
     }
     const g = S.noticeGeo && S.noticeGeo.city === city ? S.noticeGeo : null;
     // «Интересное в мире»: исключительная новость (оценка с учётом вкуса ≥ 9) — тоже повод, не чаще 2 раз в неделю (Notice.java)
@@ -7000,15 +7141,18 @@ async function weatherQuick(text) {
   if (!phrase) return { say: "В каком вы городе? Скажите, например: «погода в Минске» — я запомню и дальше буду говорить сразу." };
   let place, f;
   try {
-    place = await wqGeocode(phrase);
+    place = await wqPlaceFor(phrase);
     if (!place) return c.city ? null : { say: `Не нашла город «${phrase}». Скажите: «погода в …» — с названием города.` };
+    const mn = metnoNow(place.lat, place.lon);         // второй сервис — одновременно с основным
     const w = await meteoGet(`https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}&timezone=auto&forecast_days=3&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`);
     const cu = w.current || {}, d = w.daily || {};
     f = { now: Math.round(cu.temperature_2m || 0), feels: Math.round(cu.apparent_temperature || 0), sky: WMO[cu.weather_code] || "", wind: Math.round(cu.wind_speed_10m || 0),
       days: (d.time || []).map((_, i) => ({ min: Math.round(d.temperature_2m_min[i]), max: Math.round(d.temperature_2m_max[i]), sky: WMO[d.weather_code[i]] || "", rain: (d.precipitation_probability_max || [])[i] })) };
+    await wqCheck(place, f, mn);
   } catch (e) { plog("info", "🌦 погода: " + (e.message || e)); return { say: "Прогноз сейчас не получить — сервис погоды не отвечает. Попробуйте через минуту." }; }
   if (c.city && !S.weatherCity) { S.weatherCity = wqStored(place); saveS(); plog("info", "🌦 город для погоды: " + S.weatherCity); }
-  const where = /^во?\s/i.test(phrase) ? phrase : pre ? "в " + phrase : place.name;
+  let where = /^во?\s/i.test(phrase) ? phrase : pre ? "в " + phrase : place.name;
+  if (place.many && !place.chosen && place.admin1 && place.admin1 !== place.name) where += ` (${place.admin1})`;   // тёзок несколько — какой взят
   plog("info", `🌦 погода без модели: ${wqStored(place)}`);
   wxLast = { at: Date.now(), city: /^во?\s/i.test(phrase) ? phrase : pre ? "в " + phrase : phrase };
   const hello = WQ_HELLO.exec(String(text || "").toLowerCase().replace(/ё/g, "е").trim());
@@ -9725,6 +9869,8 @@ function renderSettings() {
       <label class="tg"><input type="checkbox" id="ap-holo" ${S.holo !== false ? "checked" : ""}><i></i></label></div></div>`);
     // звук напоминаний: свои мягкие мелодии (Sounds.java, res/raw), системный или свой файл; ▶ — послушать
     const snd = (() => { try { return JSON.parse(D.alarmSound ? D.alarmSound() : "{}"); } catch (e) { return {}; } })();
+    // 15.12 (человек из Сибири: прогноз «как будто совсем не тот регион»): свой город — из списка с областью и страной
+    if (setTab === (D.web ? "look" : "sound")) h.push(wxCityCard());
     if (setTab === "sound" && D.notice) h.push(`<div class="card"><div class="sw" style="margin:0"><div>Лира заметила<small>Дождь или снег сегодня, жара, мороз, день рождения близкого — одно уведомление, когда есть повод; не чаще раза в день и не ночью.${S.notice && S.notice.on && !wqHome() ? " Скажите Лире свой город — и она будет предупреждать о погоде." : ""}</small></div>
       <label class="tg"><input type="checkbox" id="nt-on" ${S.notice && S.notice.on ? "checked" : ""}><i></i></label></div></div>`);
     // «Интересное в мире» (14.11): одна новость в сводке дня; темы — какие интересны (остальное подстроится по «👍 / Не моё»)
@@ -9826,6 +9972,7 @@ function renderSettings() {
   if (setTab === "devices") devBind();
   if (D.web) webTrimSettings();
   $$("[data-st]").forEach(b => b.onclick = () => { setTab = b.dataset.st; renderSettings(); });
+  wxCityBind();
   wireSettings(info);
 }
 
@@ -10092,6 +10239,37 @@ function wireSettings(info) {
   }
 }
 
+/* «Город для погоды» (15.12): поиск с областью и страной — выбрали — прогноз по координатам этого места (S.weatherPlace,
+   12-tools wqPlaceFor), и «Лира заметила» смотрит туда же (noticeSync). Как на компьютере — студия → «Утро с Лирой». */
+function wxCityCard() {
+  const p = S.weatherPlace, now = p && p.lat != null ? esc(p.label || wqStored(p)) : S.weatherCity ? esc(S.weatherCity.replace(/^во?\s+/i, "")) + " — по названию" : "не выбран";
+  return `<div class="card" id="wx-card"><p class="hint" style="margin-top:0"><b>Город для погоды</b> — ${now}. Если прогноз не про ваше место — найдите свой город и выберите его из списка.</p>
+    <label class="f" style="margin-top:6px"><input id="wx-q" type="text" placeholder="Начните вводить город" autocomplete="off" maxlength="60" aria-label="Город для погоды"></label>
+    <div id="wx-res" class="wx-res" role="listbox" aria-label="Найденные города"></div></div>`;
+}
+let wxTimer = 0;
+function wxCityBind() {
+  const q = $("#wx-q"), box = $("#wx-res"); if (!q || !box) return;
+  q.oninput = () => {
+    clearTimeout(wxTimer); const v = q.value.trim();
+    if (v.length < 2) { box.innerHTML = ""; return; }
+    wxTimer = setTimeout(async () => {
+      let items = [];
+      try { items = await wqSearch(v); } catch (e) { box.innerHTML = `<p class="hint">Поиск города сейчас не работает — проверьте интернет.</p>`; return; }
+      if (q.value.trim() !== v) return;
+      box.innerHTML = items.length ? items.map((p, i) => `<button class="btn ghost wx-it" data-i="${i}" role="option">${esc(p.label)}</button>`).join("")
+        : `<p class="hint">Такого города не нашлось — проверьте название.</p>`;
+      box.querySelectorAll(".wx-it").forEach(b => b.onclick = () => {
+        const p = items[+b.dataset.i]; if (!p) return;
+        S.weatherPlace = { name: p.name, admin1: p.admin1, country: p.country, cc: p.cc, label: p.label, lat: +p.lat.toFixed(4), lon: +p.lon.toFixed(4) };
+        S.weatherCity = wqStored(p); delete S.noticeGeo; saveS();
+        try { noticeSync(); } catch (e) { }
+        plog("info", "🌦 weather city chosen: " + p.label);
+        toast("Погода — для: " + p.label); renderSettings();
+      });
+    }, 350);
+  };
+}
 /* ---------- синхронизация с компьютером через облако Dewiar (cloud.php ?p=/sync) ----------
    Напоминания и будильники, заметки, расходы, память «Обо мне» — одинаковые на телефоне и компьютере. Раз в минуту, пока
    приложение открыто, при открытии и сразу после своих изменений: отправляем то, что поменялось с прошлого раза

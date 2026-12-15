@@ -26,6 +26,8 @@ import time
 import urllib.parse
 from pathlib import Path
 
+_POS_LOCK = threading.RLock()                     # №1488: место виджета — один хозяин за раз (сторож / перетаскивание)
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "core"))
@@ -1291,6 +1293,7 @@ class Api:
         cx, cy = winshell.cursor(h)
         x, y = winshell.get_pos(h)
         self._drag = (mode, cx - x, cy - y)
+        self._drag_t = time.time()                 # №1488: пока тащат — сторож места не вмешивается
         return True
 
     def drag_step(self, mode="card"):
@@ -1301,6 +1304,7 @@ class Api:
         if not d or d[0] != mode or not h:
             return False
         cx, cy = winshell.cursor(h)
+        self._drag_t = time.time()
         self.move_to(mode, round(cx - d[1]), round(cy - d[2]))
         return True
 
@@ -1335,7 +1339,10 @@ class Api:
         if WIN:
             h = self._hwnd(mode)
             if h:
-                winshell.move(h, x, y)
+                with _POS_LOCK:
+                    winshell.move(h, x, y)
+                    if mode == self.mode:
+                        self._hid_at = (int(x), int(y))   # №1488: место, куда виджет поставили мы (перетаскивание)
             return
         from gi.repository import GLib
 
@@ -1407,6 +1414,10 @@ class Api:
             while True:
                 time.sleep(3)
                 try:
+                    self._keep_place()
+                except Exception:  # noqa: BLE001
+                    pass
+                try:
                     h = self._hwnd(self.mode) if self.mode in SIZES else None
                     if h and winshell.visible(h) and not winshell.shape_fits(h):     # нет формы или она от прежнего размера (№431)
                         winshell.shape(h, self.mode, card_r())
@@ -1422,6 +1433,33 @@ class Api:
                 except Exception:  # noqa: BLE001
                     pass
         threading.Thread(target=run, name="win-shape", daemon=True).start()
+
+    def _keep_place(self):
+        """Windows, №1488: видимый виджет стоит не там, куда его поставили мы (запуск, перетаскивание, «вернуть на
+        экран»), — его сдвинула система (окно WinForms пересоздано или показано на месте создания, — «156,156» в
+        ui.log): вернуть на место (в пределах экрана) и раз за запуск сказать в ui.log. -> вернули ли."""
+        if not WIN or self.mode not in SIZES or time.time() - getattr(self, "_drag_t", 0) < 2:
+            return False
+        h = self._hwnd(self.mode)
+        if not h or not winshell.visible(h) or winshell.iconic(h):
+            return False
+        with _POS_LOCK:                            # перетаскивание (move_to) двигает окно и место под тем же замком
+            at = getattr(self, "_hid_at", None)
+            if not at:
+                return False
+            x, y = winshell.get_pos(h)
+            if x <= -10000 or y <= -10000:            # свёрнуто: так Windows прячет окна
+                return False
+            if abs(x - at[0]) <= 3 and abs(y - at[1]) <= 3:
+                return False
+            w, hh = SIZES[self.mode]
+            nx, ny = winshell.clamp(h, at[0], at[1], w, hh)
+            winshell.move(h, nx, ny)
+            self._hid_at = (int(nx), int(ny))
+        if not getattr(self, "_kept_said", False):
+            self._kept_said = True
+            _ui_log(f"виджет: окно сдвинула система ({x},{y}) — вернула на место ({nx},{ny})")
+        return True
 
     def _win_shape_events(self, mode):
         """Подписка на события формы WinForms: показали, поменяли размер, пересоздали — форма заново."""
@@ -1551,7 +1589,7 @@ class Api:
         только размер, без показа. -> новое положение карточки (страница сохраняет его) или None."""
         old_card = SIZES["card"]
         try:
-            cx, cy = self.save_pos(self.mode)
+            cx, cy = self._meant_pos()                 # №1488: наше место, а не сдвинутое системой
         except Exception:  # noqa: BLE001
             cx = cy = None
         if not set_zoom_sizes(z):
@@ -1654,14 +1692,12 @@ class Api:
             return None
         self.auto = bool(auto)
         if mode == self.mode:
-            return self.save_pos(mode)
+            return self._meant_pos()
         if mode != "card" and getattr(self, "_pad_on", False):     # свернули в значок — блокнот прячется
             self.pad_hide()
         src = self.mode
         if WIN:
-            x, y = self.get_pos(src)
-            dx, dy = self._offset(src)
-            p = self._place(mode, x - dx, y - dy)
+            p = self._place(mode, *self._meant_pos())      # №1488: от нашего места
             self.wins[src].hide()
             self.mode = mode
             self._activate()
@@ -1754,8 +1790,8 @@ class Api:
         if WIN:
             try:                                      # №1226: где был — туда и вернём при показе (show)
                 h = self._hwnd(self.mode)
-                if h and winshell.visible(h):
-                    self._hid_at = tuple(winshell.get_pos(h))
+                if h and winshell.visible(h) and getattr(self, "_hid_at", None) is None:
+                    self._hid_at = tuple(winshell.get_pos(h))   # (№1488: место, куда поставили мы, — не затираем)
             except Exception:  # noqa: BLE001
                 pass
             self.wins[self.mode].hide()
@@ -1772,7 +1808,7 @@ class Api:
         try:
             if getattr(self, "in_tray", False) or self.mode not in SIZES:
                 return
-            x, y = self.save_pos(self.mode)
+            x, y = self._meant_pos()
             pos = {"hud_x": int(x), "hud_y": int(y)}
         except Exception as e:  # noqa: BLE001
             _ui_log(f"виджет: место не узнать ({why or 'сохранение'}): {e}")
@@ -1792,6 +1828,18 @@ class Api:
                 _ui_log(f"виджет: место запомнено {pos['hud_x']},{pos['hud_y']} в файл — ядро не ответило ({e})" + (f" ({why})" if why else ""))
             except Exception as e2:  # noqa: BLE001
                 _ui_log(f"виджет: место {pos['hud_x']},{pos['hud_y']} не запомнено: {e}; {e2}")
+
+    def _meant_pos(self):
+        """№1488 (15.12, четвёртый раз: «положение после обновления/перезапуска так и не сохраняется»; в ui.log — «место
+        запомнено 156,156» через 17 с после «на месте из настроек 1535,446», и после обновления виджет встал в угол):
+        окно WinForms сдвигает сама система (пересоздание окна, первый показ — на место создания), а мы запоминали, где
+        окно стоит сейчас. Теперь запоминаем место, куда виджет поставили мы (запуск, перетаскивание, «вернуть на
+        экран»), — _hid_at; его нет — где стоит."""
+        at = getattr(self, "_hid_at", None) if WIN else None
+        if at:
+            dx, dy = self._offset(self.mode)
+            return [int(at[0]) - dx, int(at[1]) - dy]
+        return self.save_pos(self.mode)
 
     def remember_pos(self):
         """Из виджета после перетаскивания (hud.html): запомнить место — тем же путём, что перед обновлением."""
@@ -1862,11 +1910,16 @@ class Api:
                 return False
             try:
                 w, hh = SIZES[self.mode]
-                x, y = winshell.get_pos(h)
+                ax, ay = winshell.get_pos(h)
+                at = getattr(self, "_hid_at", None)       # №1488: от нашего места, а не от того, куда сдвинула система
+                x, y = (int(at[0]), int(at[1])) if at else (ax, ay)
                 nx, ny = fit_visible(x, y, w, hh, lambda: winshell.clamp(h, x, y, w, hh))
                 self.wins[self.mode].show()
+                with _POS_LOCK:
+                    if (nx, ny) != (ax, ay):
+                        winshell.move(h, nx, ny)
+                    self._hid_at = (int(nx), int(ny))
                 if (nx, ny) != (x, y):
-                    winshell.move(h, nx, ny)
                     _ui_log(f"виджет: был за краем экрана ({x}, {y}) — вернула на ({nx}, {ny})")
                 winshell.raise_top(h)
                 self._win_shape(self.mode)
@@ -5125,7 +5178,9 @@ def main_win(args, extra):
         # NCRENDERING_POLICY) — с ней Windows перестаёт резать окно по форме SetWindowRgn: углы остаются острыми,
         # значок — квадратным.
         url, bridge = api._bridged(api._url("hud.html", "&mode=" + m))
-        api.wins[m] = webview.create_window(TITLES[m], url, width=w, height=h,
+        # №1488: окно создаём сразу на своём месте — показ скрытой формы и её пересоздание возвращают окно на место
+        # создания (было — по центру или в углу экрана, «156,156»), и после перезапуска виджет оказывался не там
+        api.wins[m] = webview.create_window(TITLES[m], url, width=w, height=h, x=int(x), y=int(y),
                                             resizable=False, min_size=(w, h), frameless=True, easy_drag=False,
                                             on_top=ON_TOP[0], hidden=True, background_color="#0b0b0e", js_api=bridge, **_no_shadow())
     api._hud = api.wins["card"]

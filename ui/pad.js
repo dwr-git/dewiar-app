@@ -398,13 +398,27 @@ async function pasteClip() {
   return clipImage();
 }
 window.PadClip = { paste: pasteClip };
+/* 15.12, владелец (Ubuntu): «вставляю фрагмент туда, где был заголовок, — и оно гигантского размера, уменьшить не получается».
+   Таблица и абзацы ложились ВНУТРЬ заголовка и брали его размер; кнопки панели этого не снимали. Теперь куски с абзацами,
+   таблицами и списками в заголовок не входят: пустой заголовок становится абзацем, непустой — вставка идёт строкой ниже
+   (и уже испорченное раньше tidy() раскладывает обратно — headBlocks). */
+function outOfHeading(html) {
+  if (!/<(?:p|table|ul|ol|pre|blockquote|h[1-6]|div)[\s>]/i.test(html)) return;
+  const s = getSelection(); let h = s && s.anchorNode;
+  while (h && h !== ED && !(h.nodeType === 1 && /^H[1-6]$/.test(h.tagName))) h = h.parentNode;
+  if (!h || h === ED) return;
+  if (!s.isCollapsed) s.deleteFromDocument();
+  const p = document.createElement("p"); p.innerHTML = "<br>";
+  if (!h.textContent.trim() && !h.querySelector("img")) h.replaceWith(p); else h.after(p);
+  caretIn(p);
+}
 function pasteText(html, text) {
   const after = (h) => /<\/(table|pre|ul|ol|blockquote)>$/.test(h) ? h + "<p><br></p>" : h;   // после таблицы и списка — дальше обычной строкой
-  if (html && !/^\s*$/.test(html)) { insertHtml(after(PadMD.md2html(PadMD.html2md(html)))); }      // сайт, Word, таблица — в наш вид, лишнее прочь
+  if (html && !/^\s*$/.test(html)) { const h = after(PadMD.md2html(PadMD.html2md(html))); outOfHeading(h); insertHtml(h); }      // сайт, Word, таблица — в наш вид, лишнее прочь
   else if (/^\s*https?:\/\/\S+\s*$/.test(text)) {
     const sel = getSelection(); const u = text.trim();
     if (sel && !sel.isCollapsed) document.execCommand("createLink", false, u); else insertHtml(`<a href="${u.replace(/"/g, "%22")}">${u.replace(/</g, "&lt;")}</a>&nbsp;`);
-  } else if (/(^|\n)\s*([-*+] |\d+[.)] |#{1,3} |\|.*\||```|> )/.test(text) || /\[[^\]]+\]\(|\*\*/.test(text)) insertHtml(after(PadMD.md2html(text)));
+  } else if (/(^|\n)\s*([-*+] |\d+[.)] |#{1,3} |\|.*\||```|> )/.test(text) || /\[[^\]]+\]\(|\*\*/.test(text)) { const h = after(PadMD.md2html(text)); outOfHeading(h); insertHtml(h); }
   else document.execCommand("insertText", false, text);
   changed();
 }
@@ -425,6 +439,7 @@ ED.addEventListener("keydown", (e) => {
   if (mod && (k === "i" || k === "ш")) { e.preventDefault(); cmd("italic"); return; }
   if (mod && (k === "k" || k === "л")) { e.preventDefault(); cmd("link"); return; }
   if (mod && (k === "s" || k === "ы")) { e.preventDefault(); saveNow(); return; }
+  if (mod && (k === "\\" || e.code === "Backslash") && !e.altKey) { e.preventDefault(); cmd("clear"); return; }   // как в Google Документах
   if (k === "Tab") { const b = block(); if (b && b.tagName === "LI") { e.preventDefault(); document.execCommand(e.shiftKey ? "outdent" : "indent"); changed(); } else { e.preventDefault(); document.execCommand("insertText", false, "    "); } return; }
   if ((k === "Backspace" || k === "Delete" || k === "Enter") && !mod && preKey(k, e)) return;
   if (k === "Enter" && !e.shiftKey) {
@@ -638,6 +653,43 @@ function flatHeads() {
   });
 }
 
+/* «Обычный текст» (15.12, владелец: «не хватает кнопки сброса стиля»): выделенное (или строка с курсором) — обычными
+   абзацами: заголовки, цитата и код — прочь, жирный, курсив, зачёркнутый, моноширинный — тоже; ссылки, списки, таблицы и
+   картинки — на месте (это не стиль, а содержание). Ctrl+\\ — то же (как в Google Документах). Ctrl+Z возвращает. */
+function clearStyle() {
+  const s = getSelection(); if (!s || !s.rangeCount) return;
+  const r = s.getRangeAt(0);
+  // курсор в пункте списка или в ячейке (без выделения) — только эта строка, а не весь список или таблица (ревью 1.1.85)
+  let cell = s.isCollapsed ? r.startContainer : null;
+  while (cell && cell !== ED && !(cell.nodeType === 1 && /^(LI|TD|TH)$/.test(cell.tagName))) cell = cell.parentNode;
+  if (cell === ED) cell = null;
+  const tops = cell ? [] : [...ED.children].filter(n => !n.classList.contains("dw-diagram") && (s.isCollapsed ? n.contains(r.startContainer) || n === r.startContainer : r.intersectsNode(n)));
+  if (!tops.length && !cell) return;
+  const touched = (n) => cell ? cell.contains(n) : s.isCollapsed || r.intersectsNode(n);
+  const marks = [], heads = [];                // что снять — до перестройки блоков (после неё выделение уже другое)
+  for (const t of cell ? [cell] : tops) {
+    if (!t.querySelectorAll) continue;
+    for (const h of t.querySelectorAll("h1, h2, h3, h4, h5, h6")) if (touched(h)) heads.push(h);   // заголовок в ячейке, в пункте
+    for (const x of t.querySelectorAll("strong, b, em, i, s, strike, del, u, code, mark, font, span, sub, sup")) if (touched(x) && !x.closest(".dw-diagram")) marks.push(x);
+  }
+  const out = [];
+  for (const t of tops) {
+    if (/^H[1-6]$/.test(t.tagName)) { const p = document.createElement("p"); p.append(...t.childNodes); t.replaceWith(p); out.push(p); }
+    else if (t.tagName === "BLOCKQUOTE") { const k = [...t.childNodes]; t.replaceWith(...k); out.push(...k.filter(x => x.nodeType === 1)); }
+    else if (t.tagName === "PRE") {
+      const p = document.createElement("p");
+      t.textContent.replace(/\n$/, "").split("\n").forEach((ln, i) => { if (i) p.appendChild(document.createElement("br")); p.appendChild(document.createTextNode(ln)); });
+      t.replaceWith(p); out.push(p);
+    } else out.push(t);
+  }
+  for (const h of heads) if (ED.contains(h)) h.replaceWith(...h.childNodes);
+  for (const x of marks) if (ED.contains(x)) x.replaceWith(...x.childNodes);
+  if (cell) out.push(cell);
+  const first = out.find(x => x.nodeType === 1 && ED.contains(x)), last = [...out].reverse().find(x => x.nodeType === 1 && ED.contains(x));
+  if (first && last) { const nr = document.createRange(); nr.setStartBefore(first); nr.setEndAfter(last); s.removeAllRanges(); s.addRange(nr); }
+  status("Обычный текст — Ctrl+Z вернёт оформление", "");
+}
+
 /* ---------- панель ---------- */
 async function cmd(c) {
   ED.focus();
@@ -647,6 +699,7 @@ async function cmd(c) {
   else if (c === "ul") document.execCommand("insertUnorderedList");
   else if (c === "ol") document.execCommand("insertOrderedList");
   else if (c === "task") makeTasks();
+  else if (c === "clear") clearStyle();
   else if (c === "link") {
     const s = getSelection(); const txt = s ? s.toString() : ""; const keep = s && s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
     const u = await askText("Адрес ссылки", /^https?:\/\//.test(txt) ? txt : "https://", { ok: "Вставить" }); if (!u || u === "https://") return;
@@ -682,7 +735,24 @@ async function cmd(c) {
 $$("#tools .tool[data-c]").forEach(b => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => cmd(b.dataset.c); });
 ["#b-undo", "#b-redo"].forEach((id, i) => { const b = $(id); b.onmousedown = (e) => e.preventDefault(); b.onclick = () => { ED.focus(); histGo(i ? 1 : -1); }; });
 /* Chrome/WebKit при правке иногда оставляют <div> вместо <p> и <span style> — приводим к нашему виду */
+function headBlocks() {             // заголовок с абзацами, таблицами, списками внутри — блоки наружу, под заголовок
+  for (const h of ED.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+    if (h.closest(".dw-diagram") || !h.querySelector("p, div, table, ul, ol, pre, blockquote, h1, h2, h3, h4, h5, h6")) continue;
+    const kids = [...h.childNodes], i = kids.findIndex(n => n.nodeType === 1 && /^(P|DIV|TABLE|UL|OL|PRE|BLOCKQUOTE|H[1-6])$/.test(n.tagName));
+    if (i < 0) { h.replaceWith(...kids); continue; }                 // блок глубже (в span) — заголовок просто раскрываем
+    let at = h, loose = null;
+    for (const n of kids.slice(i)) {
+      if (n.nodeType === 1 && /^(P|DIV|TABLE|UL|OL|PRE|BLOCKQUOTE|H[1-6])$/.test(n.tagName)) {
+        const b = /^(DIV|H[1-6])$/.test(n.tagName) ? Object.assign(document.createElement("p"), { innerHTML: n.innerHTML }) : n;
+        at.after(b); at = b; loose = null;
+      } else if (n.nodeType === 3 && !n.textContent.trim()) n.remove();
+      else { if (!loose) { loose = document.createElement("p"); at.after(loose); at = loose; } loose.appendChild(n); }
+    }
+    if (!h.textContent.trim() && !h.querySelector("img")) h.remove();
+  }
+}
 function tidy() {
+  headBlocks();
   for (const d of ED.querySelectorAll(":scope > div:not(.dw-diagram)")) {   // схема (padai.js) — своя, не трогать
   const p = document.createElement("p"); p.innerHTML = d.innerHTML; d.replaceWith(p); }
   for (const p of ED.querySelectorAll(":scope > p")) {          // список или таблица внутри абзаца (так делает Chrome) — наружу; курсор остаётся

@@ -237,12 +237,36 @@ class ServicesCommands:
         if cmd == "scene_weather":                                  # «Образы» → «Радар»: погода вперемежку с новостями (scene.js)
             import morning                                          # город — тот же, что у «Утра»; кэш 20 мин, сцена спрашивает раз в 3 ч
             return {"weather": morning.weather(morning.city(self), self)}
+        if cmd == "weather_search":                                 # 15.12: свой город — из списка с областью и страной
+            import weatherq as W
+            q = re.sub(r"\s+", " ", str(a.get("q") or "")).strip()[:60]
+            if len(q) < 2:
+                return {"items": []}
+            try:
+                return {"items": W.search(q, (getattr(self.toolbox, "hooks", None) or {}).get("dewiar_web"), cc=W.home_cc(self))}
+            except W.WeatherError as e:
+                raise ValueError(f"поиск города сейчас не работает: {e}") from e
         if cmd in ("morning_get", "morning_set"):                   # «Утро с Лирой» (morning.py): карточка на главной студии
             import morning
             if cmd == "morning_set":
                 patch = {}
                 if "city" in a:
                     patch["city"] = re.sub(r"\s+", " ", str(a.get("city") or "")).strip()[:60]
+                    # город написан словами — выбранные координаты больше не его (слияние настроек не стирает ключи — обнуляем)
+                    patch["place"] = {"lat": None, "lon": None, "name": "", "admin1": "", "country": "", "cc": "", "label": ""}
+                pl = a.get("place")
+                if isinstance(pl, dict) and pl.get("lat") is not None and pl.get("lon") is not None:
+                    import weatherq as W
+                    try:
+                        lat, lon = float(pl["lat"]), float(pl["lon"])
+                    except (TypeError, ValueError):
+                        raise ValueError("координаты города не разобрать") from None
+                    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                        raise ValueError("координаты города вне карты")
+                    keep = {k: str(pl.get(k) or "")[:80] for k in ("name", "admin1", "country", "cc", "label")}
+                    keep.update(lat=round(lat, 4), lon=round(lon, 4))
+                    patch["place"] = keep                           # выбран из списка — прогноз по этим координатам
+                    patch["city"] = W.stored(keep)[:60]
                 if "mail" in a:
                     patch["mail"] = bool(a.get("mail"))
                 if "hide" in a:

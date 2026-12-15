@@ -342,6 +342,13 @@ function openTopup() {
 }
 window.studioGo = (p) => {
   if (p === "topup") return openTopup();
+  // «wxcity» (15.12): «смени город для погоды» голосом — «Главная» → «Утро с Лирой», поиск города открыт
+  if (p === "wxcity") {
+    window.MN_FORCE = true; ($('nav button[data-p="home"]') || { click() {} }).click();
+    return setTimeout(() => { if (typeof mnLoad === "function" && !$("#mn-cedit") && !$("#mn-city")) mnLoad();
+      const o = $("#mn-open"); if (o) o.click();                     // «Утро» свёрнуто на сегодня — раскрыть
+      setTimeout(() => { const e = $("#mn-cedit"); if (e) e.click(); const i = $("#mn-city"); if (i) { i.scrollIntoView({ block: "center" }); i.focus(); } }, 500); }, 400);
+  }
   // «plg:<id>» (26.11): событие плагина на «Пульте» или в виджете — сразу страница плагина
   if (/^plg:[\w-]+$/.test(String(p || "")) && typeof hmOpen === "function") return hmOpen(String(p));
   // «insight:<id>» (12.11): весточка Радара в виджете — сразу материал в «читалке» Радара
@@ -898,6 +905,7 @@ core.on("hello", d => {
   else if (q.get("address")) { $("#c-addr").value = q.get("address"); preview({ address: q.get("address") }); }
   else if (q.get("note") && !DW.noteShown) { DW.noteShown = true; ntGoto(q.get("note")); }    // заметка из окна напоминания
   else if (location.hash === "#topup") setTimeout(openTopup, 300);
+  else if (!DW.hashLoaded && location.hash === "#wxcity") { DW.hashLoaded = true; setTimeout(() => window.studioGo("wxcity"), 300); }
   else if (!DW.hashLoaded && /^#(?:plg|close|insight):[\w-]+$/.test(location.hash)) { DW.hashLoaded = true; setTimeout(() => window.studioGo(location.hash.slice(1)), 300); }
   else if (!S.llm.active && !location.hash) $('nav button[data-p="brain"]').click();
   // владелец 17.11: «из блокнота „Всё облако — в студии“ — „Мои файлы“ пустые, а через другой раздел — всё есть». Студию

@@ -187,7 +187,7 @@
   .sep { width: 1px; height: 16px; background: var(--line); margin: 0 5px; }
   /* узкий лист — панель в одну строку (с 0.45 на ней ещё ↶ ↷ — кнопки чуть плотнее) */
   @media (max-width: 560px) { .tool { min-width: 22px; padding: 0 3px; } .sep { margin: 0 2px; } }
-  @media (max-width: 470px) { .tool { min-width: 21px; padding: 0 2px; } .sep { margin: 0 1px; } #tools { padding: 0 10px 6px; } }
+  @media (max-width: 470px) { .tool { min-width: 20px; padding: 0 1px; } .tool svg { width: 15px; height: 15px; } .sep { margin: 0 1px; } #tools { padding: 0 8px 6px; gap: 0; } }   /* 15.12: + «Обычный текст» — всё ещё в одну строку */
 
   /* лист */
   #sheet { flex: 1; overflow-y: auto; padding: 6px 22px 22px; scrollbar-width: thin; scrollbar-color: var(--chip2) transparent; }
@@ -727,6 +727,7 @@
     <button class="tool" data-c="bold" title="Жирный (Ctrl+B)"><svg viewBox="0 0 24 24"><path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/></svg></button>
     <button class="tool" data-c="italic" title="Курсив (Ctrl+I)"><svg viewBox="0 0 24 24"><path d="M14 5h-4M14 19h-4M13 5l-2 14"/></svg></button>
     <button class="tool" data-c="strike" title="Зачеркнуть"><svg viewBox="0 0 24 24"><path d="M5 12h14M16 7.5A3.8 3.8 0 0 0 12.2 5h-.9a3.3 3.3 0 0 0-1 6.5M8 16.5A3.8 3.8 0 0 0 11.8 19h.9a3.3 3.3 0 0 0 2.2-.8"/></svg></button>
+    <button class="tool" data-c="clear" title="Обычный текст — снять заголовок, жирный, курсив, цитату и код с выделенного (Ctrl+\)" aria-label="Обычный текст"><svg viewBox="0 0 24 24"><path d="M5 6.5h10M10 6.5 8.2 18M14.5 14.5l5 5M19.5 14.5l-5 5"/></svg></button>
     <span class="sep"></span>
     <button class="tool" data-c="ul" title="Список (- пробел)"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg></button>
     <button class="tool" data-c="ol" title="Нумерованный (1. пробел)"><svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 5l1.5-1v5M4 14.5a1.5 1.5 0 0 1 3 0c0 1.5-3 2-3 3.5h3"/></svg></button>

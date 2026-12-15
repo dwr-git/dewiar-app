@@ -631,6 +631,8 @@ function renderSettings() {
       <label class="tg"><input type="checkbox" id="ap-holo" ${S.holo !== false ? "checked" : ""}><i></i></label></div></div>`);
     // звук напоминаний: свои мягкие мелодии (Sounds.java, res/raw), системный или свой файл; ▶ — послушать
     const snd = (() => { try { return JSON.parse(D.alarmSound ? D.alarmSound() : "{}"); } catch (e) { return {}; } })();
+    // 15.12 (человек из Сибири: прогноз «как будто совсем не тот регион»): свой город — из списка с областью и страной
+    if (setTab === (D.web ? "look" : "sound")) h.push(wxCityCard());
     if (setTab === "sound" && D.notice) h.push(`<div class="card"><div class="sw" style="margin:0"><div>Лира заметила<small>Дождь или снег сегодня, жара, мороз, день рождения близкого — одно уведомление, когда есть повод; не чаще раза в день и не ночью.${S.notice && S.notice.on && !wqHome() ? " Скажите Лире свой город — и она будет предупреждать о погоде." : ""}</small></div>
       <label class="tg"><input type="checkbox" id="nt-on" ${S.notice && S.notice.on ? "checked" : ""}><i></i></label></div></div>`);
     // «Интересное в мире» (14.11): одна новость в сводке дня; темы — какие интересны (остальное подстроится по «👍 / Не моё»)
@@ -732,6 +734,7 @@ function renderSettings() {
   if (setTab === "devices") devBind();
   if (D.web) webTrimSettings();
   $$("[data-st]").forEach(b => b.onclick = () => { setTab = b.dataset.st; renderSettings(); });
+  wxCityBind();
   wireSettings(info);
 }
 
@@ -998,3 +1001,34 @@ function wireSettings(info) {
   }
 }
 
+/* «Город для погоды» (15.12): поиск с областью и страной — выбрали — прогноз по координатам этого места (S.weatherPlace,
+   12-tools wqPlaceFor), и «Лира заметила» смотрит туда же (noticeSync). Как на компьютере — студия → «Утро с Лирой». */
+function wxCityCard() {
+  const p = S.weatherPlace, now = p && p.lat != null ? esc(p.label || wqStored(p)) : S.weatherCity ? esc(S.weatherCity.replace(/^во?\s+/i, "")) + " — по названию" : "не выбран";
+  return `<div class="card" id="wx-card"><p class="hint" style="margin-top:0"><b>Город для погоды</b> — ${now}. Если прогноз не про ваше место — найдите свой город и выберите его из списка.</p>
+    <label class="f" style="margin-top:6px"><input id="wx-q" type="text" placeholder="Начните вводить город" autocomplete="off" maxlength="60" aria-label="Город для погоды"></label>
+    <div id="wx-res" class="wx-res" role="listbox" aria-label="Найденные города"></div></div>`;
+}
+let wxTimer = 0;
+function wxCityBind() {
+  const q = $("#wx-q"), box = $("#wx-res"); if (!q || !box) return;
+  q.oninput = () => {
+    clearTimeout(wxTimer); const v = q.value.trim();
+    if (v.length < 2) { box.innerHTML = ""; return; }
+    wxTimer = setTimeout(async () => {
+      let items = [];
+      try { items = await wqSearch(v); } catch (e) { box.innerHTML = `<p class="hint">Поиск города сейчас не работает — проверьте интернет.</p>`; return; }
+      if (q.value.trim() !== v) return;
+      box.innerHTML = items.length ? items.map((p, i) => `<button class="btn ghost wx-it" data-i="${i}" role="option">${esc(p.label)}</button>`).join("")
+        : `<p class="hint">Такого города не нашлось — проверьте название.</p>`;
+      box.querySelectorAll(".wx-it").forEach(b => b.onclick = () => {
+        const p = items[+b.dataset.i]; if (!p) return;
+        S.weatherPlace = { name: p.name, admin1: p.admin1, country: p.country, cc: p.cc, label: p.label, lat: +p.lat.toFixed(4), lon: +p.lon.toFixed(4) };
+        S.weatherCity = wqStored(p); delete S.noticeGeo; saveS();
+        try { noticeSync(); } catch (e) { }
+        plog("info", "🌦 weather city chosen: " + p.label);
+        toast("Погода — для: " + p.label); renderSettings();
+      });
+    }, 350);
+  };
+}

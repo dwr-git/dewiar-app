@@ -46,11 +46,14 @@ class ConfirmMixin:
             log.info("Подтверждение (Telegram): %s", "да" if box["answer"] else "нет")
             return box["answer"] and not turn.cancel.is_set()
         plug = always == "plugin"                            # №1213: действие плагина — «всегда» запоминает именно его
+        loc = always == "local"                              # №1466: терминал этого компьютера — «только посмотреть»
         if again:                                            # не первый вопрос за ход — коротко (полный — на экране)
             ask_ = "Выполнить и это?" if plug else "Ещё команда — выполнить?" if always or "сервер" in question else "Выполнить и это?"
         else:
             ask_ = _spoken_question(question) + (" Скажите «да», «нет» или «всегда» — и это действие плагина больше не буду "
                                                  "спрашивать." if plug else
+                                                 " Скажите «да», «нет» или «всегда» — тогда команды, которые только смотрят, "
+                                                 "на этом компьютере больше не буду спрашивать." if loc else
                                                  " Скажите «да», «нет» или «всегда» — тогда команды, которые только "
                                                  "смотрят, на этом сервере больше не буду спрашивать." if always
                                                  else " Скажите «да» или «нет».")
@@ -65,7 +68,8 @@ class ConfirmMixin:
         box = {"event": threading.Event(), "answer": False, "always": False}
         self.pending_confirm = box
         self.emit("confirm", text=question, always=bool(always),
-                  **({"always_title": "Это действие плагина — дальше без вопроса"} if plug else {}))
+                  **({"always_title": "Это действие плагина — дальше без вопроса"} if plug else
+                     {"always_title": "Команды «только посмотреть» на этом компьютере — дальше без вопроса"} if loc else {}))
         self.follow_up_until = time.monotonic() + timeout
         self.set_state("listening")
         answered = box["event"].wait(timeout)

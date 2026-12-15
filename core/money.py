@@ -356,7 +356,7 @@ def _clean_note(rest):
     t = re.sub(r"\b(?:" + "|".join(list(UNITS) + list(SCALES) + ["полторы", "полтора"]) + r")\b", " ", t)
     # 1.1.65 (№1401): «потратил на магазин» → «магазин», а не «потратил магазин»; «до магазина» (огрех распознавания «в»)
     t = re.sub(r"\b(?:рубл\w*|копе\w*|доллар\w*|евро|за|на|в|по|всего|около|примерно|сегодня|вчера|мне|я|до|из|у|это|не|нет|"
-               r"потратил[аи]?|купил[аи]?|заплатил[аи]?|оплатил[аи]?)\b", " ", t)
+               r"потратил[аи]?|купил[аи]?|покупал[аи]?|заплатил[аи]?|оплатил[аи]?)\b", " ", t)
     t = re.sub(r"[^\w\s-]", " ", t)
     t = " ".join(t.split()).strip(" -")
     return re.sub(r"(?i)\b(\w.{2,}?)\s+\1\b", r"\1", t)        # «устройство xiaomi устройство xiaomi» → один раз
@@ -374,6 +374,12 @@ def parse(text, default_currency="BYN"):
         return None
     if UNDO_RX.match(t):
         return {"op": "undo"}
+    fx = fix_of(t, default_currency)
+    if fx:
+        return fx
+    m = TAIL_LOG_RX.match(t)                     # «вафлю сегодня покупал за 2 рубля, добавь в мои расходы» — запись (15.12)
+    if m and amount_of(m.group("rest")):
+        t = ("запиши в доход " if (m.group("book") or "").startswith("доход") else "запиши в расходы ") + m.group("rest")
     t = KOP_RX.sub(lambda m: f"{m.group(1)},{int(m.group(2)):02d} руб", t)      # «8 руб 19 коп» → «8,19 руб»
     t = _spoken(t)
     if ASK_RX.match(" ".join(t.replace(",", " ").split())):                          # «запиши в расходы» без суммы — спросить сумму или прочитать чек (1.1.65)
@@ -575,6 +581,93 @@ def parse_more(text, last, default_currency="BYN"):
             "note": _clean_note(rest)[:80], "date": dt.date.today().isoformat()}
 
 
+# ---- поправка и удаление записи словами (владелец 15.12, пакет 1481: «если оставил расход, а потом попытался отменить или
+# откорректировать, Лира не понимала и не видела его»). Слой, а не фраза: классы — tests/money_fix1215_test.py; то же —
+# android/assets/www/moneyparse.js. Какую запись править, решает программа по записям (acts_day._money_fix), не модель.
+_BOOK = r"(?:расход\w*|трат\w*|доход\w*|покупк\w*)"
+_DEL_V = r"(?:отмени|удали|убери|сотри|вычеркни)"
+_PLZ = r"(?:(?:мне|пожалуйста|плиз|ее|её|его)\s+)*"
+# «запись» — только «запись о трате / про расход»: «отмени запись к парикмахеру», «удали запись в дневнике» — не деньги (ревью 1.1.84)
+DEL_WHAT_RX = re.compile(r"^" + _DEL_V + r"\s+" + _PLZ + r"(?:(?:последн\w+|эту|ту|мою)\s+)?(?:" + _BOOK + r"|запись\s+(?:о|об|про)\s+" + _BOOK + r")\s+"
+                         r"(?:(?:на|за|про|о|об|с|со)\s+)?(?P<what>.+)$")
+DEL_FROM_RX = re.compile(r"^" + _DEL_V + r"\s+" + _PLZ + r"(?:из\s+(?:моих\s+)?(?P<b1>" + _BOOK + r")\s+(?P<a>.+)|"
+                         r"(?P<b>.+?)\s+из\s+(?:моих\s+)?(?P<b2>" + _BOOK + r"))$")
+# «удали трату за вчера», «удали все траты», «удали траты 12 декабря» — не одна названная запись: решает модель
+NOT_WHAT_RX = re.compile(r"^(?:за\s+)?(?:сегодня|вчера|позавчера|неделю|месяц|год|все|всё|их|это|эту)$|^(?:все|всё)\s|"
+                         r"\d{1,2}\s+(?:январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр)")
+FIX_LEAD = (r"^(?:(?:нет|ой|стоп|извини|прости|подожди|погоди|я\s+ошибся|я\s+ошиблась|ошибся|ошиблась|ошибка|поправка|там|это|"
+            r"было|была|были)\s*[,:.!-]?\s*)*")
+NOT_BUT_RX = re.compile(FIX_LEAD + r"не\s+(?P<a>[^,]+?)\s*,?\s+а\s+(?P<b>.+?)(?:\s*[,.]?\s*(?:исправь|поправь|пожалуйста)(?:\s+пожалуйста)?)?$")
+FIX_VERB_RX = re.compile(r"^(?:исправь|поправь|измени|поменяй|замени|перепиши)\s+" + _PLZ +
+                         r"(?:(?:сумму|валюту)\s+)?(?:(?:в\s+)?(?:последн\w+|эт\w+|прошл\w+)\s+)?(?:" + _BOOK + r"|запис\w+)?\s*"
+                         r"(?:(?:на|за|про)\s+(?P<what>[^\d].*?)\s+)?(?:(?:на|в)\s+|[:—-]\s*)(?P<to>.+)$")
+# «исправь трату кофе на 6», «поправь расход на гугл: 20 долларов» — запись названа словами
+FIX_WHAT_RX = re.compile(r"^(?:исправь|поправь|измени|поменяй|замени|перепиши)\s+" + _PLZ + r"(?:(?:сумму|валюту)\s+)?"
+                         r"(?:(?:в\s+)?(?:последн\w+|эт\w+|прошл\w+)\s+)?(?:" + _BOOK + r"|запис\w+)\s+(?:(?:на|за|про)\s+)?"
+                         r"(?P<what>[^\d\s].*?)\s*(?:\s(?:на|в)\s+|[:—-]\s*)(?P<to>.+)$")
+CUR_ONLY_RX = re.compile(FIX_LEAD + r"(?:это\s+)?(?:был[аио]?\s+)?(?:в\s+)?(?P<cur>[^,]+?)(?:\s*,?\s*а\s+не\s+(?:в\s+)?(?P<was>.+?))?$")
+# «…, добавь в мои расходы» в конце фразы — просьба записать, а не вопрос «мои расходы» (пакет 1481: ответ-отчёт вместо записи)
+TAIL_LOG_RX = re.compile(r"^(?P<rest>.+?)\s*[,.;—-]?\s*(?:и\s+)?(?:добавь|запиши|занеси|внеси)\s+(?:(?:это|мне|пожалуйста|его|ее|её)\s+)*"
+                         r"(?:(?:в|во)\s+(?:мои\s+|мой\s+)?(?P<book>расход\w*|трат\w*|доход\w*)|мои\s+(?P<b2>расход\w*|трат\w*))"
+                         r"(?:\s+(?:пожалуйста|плиз))?$")
+_CUR_WORDS = re.compile(r"(?:" + RUB_WORD + r"|" + "|".join(rx for _, rx in CURRENCIES.values()) + r"|" + UE +
+                        r"|(?<![а-яё])(?:белорусск\w*|российск\w*|американск\w*)(?![а-яё]))")
+
+
+def _amt_cur(x, default):
+    """«20 долларов», «20», «доллары», «в долларах», «двадцать рублей» -> [сумма|None, валюта|None]; None — там не только
+    сумма и валюта («хлеб», «вчера», «5 минут»)."""
+    x = " ".join(str(x or "").replace(",", " ").split()).strip(" .")
+    x = re.sub(r"^(?:в|на)\s+", "", x)
+    if not x:
+        return None
+    cur = _currency(x if re.search(r"\d", x) else "1 " + x, default) if re.search(CUR_IN + r"|" + RUB_WORD, x) else None
+    n, _ = words_to_number(x)
+    left = _CUR_WORDS.sub(" ", re.sub(r"\d[\d\s]*(?:[.,]\d{1,2})?", " ", _thousands(x)))
+    if n:
+        left = re.sub(r"(?<![а-яё])(?:" + "|".join(list(UNITS) + list(SCALES) + ["полторы", "полтора"]) + r")(?![а-яё])", " ", left)
+    if left.strip(" .-") or not (n or cur):
+        return None
+    return [round(n, 2) if n else None, cur]
+
+
+def fix_of(t, default_currency="BYN"):
+    """Приведённая фраза (нижний регистр, ё→е) -> {"op": "fix", "act": "delete"|"update", "find": слова о записи ("" —
+    последняя), "kind": ""|"income", "was": [сумма, валюта]|None — что названо «было», "to": [сумма, валюта]|None} | None."""
+    td = " ".join(t.replace(",", " ").split())          # «удали, пожалуйста, трату гугл»
+    m = DEL_FROM_RX.match(td) or DEL_WHAT_RX.match(td)
+    if m:
+        gd = m.groupdict()
+        what = re.sub(r"\s+(?:пожалуйста|плиз)$", "", (gd.get("what") or gd.get("a") or gd.get("b") or "").strip(" .,"))
+        if not what or NOT_WHAT_RX.search(what) or re.match(r"^(?:последн\w+|эту|ту)?\s*" + _BOOK + "$", what):
+            return None
+        book = gd.get("b1") or gd.get("b2") or td
+        return {"op": "fix", "act": "delete", "find": what, "kind": "income" if "доход" in book else "", "was": None, "to": None}
+    m = NOT_BUT_RX.match(t)
+    if m:
+        a, b = _amt_cur(m.group("a"), default_currency), _amt_cur(m.group("b"), default_currency)
+        if not a or not b or a == b:
+            return None
+        if b[0] is None and a[0] is not None and b[1]:
+            b = [a[0], b[1]]                              # «не 20 рублей, а долларов»
+        return {"op": "fix", "act": "update", "find": "", "kind": "", "was": a, "to": b}
+    for rx in (FIX_VERB_RX, FIX_WHAT_RX):
+        m = rx.match(t)
+        b = m and _amt_cur(m.group("to"), default_currency)
+        if b:
+            return {"op": "fix", "act": "update", "find": (m.group("what") or "").strip(), "kind": "", "was": None, "to": b}
+    if FIX_VERB_RX.match(t) or FIX_WHAT_RX.match(t):
+        return None
+    m = CUR_ONLY_RX.match(t)
+    # только валюта — с вводным словом («это были доллары», «нет, в долларах») или с «а не в рублях»; просто «доллары» — нет
+    if m and (m.group("was") or re.match(FIX_LEAD.rstrip("*") + "+", t)):
+        b = _amt_cur(m.group("cur"), default_currency)
+        a = _amt_cur(m.group("was"), default_currency) if m.group("was") else None
+        if b and b[0] is None and b[1] and (not m.group("was") or (a and a[0] is None and a[1] != b[1])):
+            return {"op": "fix", "act": "update", "find": "", "kind": "", "was": a, "to": b}
+    return None
+
+
 def _query_category(t):
     """Категория в вопросе («сколько ушло на такси») — только после «на/в/за», иначе ""."""
     for name, rx in EXPENSE_CATS + INCOME_CATS:
@@ -699,7 +792,8 @@ def again(said):
     повторно / дважды» — да; «снова / опять» — только без упрёка (ревью 1.1.68: «ты опять ничего не записала!», «запиши
     снова» — упрёк и повтор просьбы, не новая трата)."""
     t = str(said or "").lower().replace("ё", "е")
-    if re.search(r"(?<![а-яё])(?:еще\s+(?:одн|один|\d)|повторно|дважды|втор(?:ой|ую|ая|ое)(?![а-яё]))|два\s+раза", t):
+    if re.search(r"(?<![а-яё])(?:еще\s+(?:одн|один|\d)|повторно|дважды|втор(?:ой|ую|ая|ое)(?![а-яё]))|два\s+раза", t) \
+            or re.match(r"^\W*(?:и\s+|а\s+)?(?:еще|плюс)\s(?!не\s|ничего|раз)", t):        # «и ещё кофе за 5» (parse_more) — новая трата
         return True
     reproach = re.search(r"(?<![а-яё])(?:не|ничего|забыл\w*|так\s+и)(?![а-яё])|(?:запиш|внес|добав)\w*\s+(?:снова|опять)", t)
     return bool(not reproach and re.search(r"(?<![а-яё])(?:снова|опять)(?![а-яё])", t))
@@ -874,6 +968,25 @@ class Money:
                     and not (since and _in_turn(x, since))   # записано в этом же ходе — другая трата
                     and (not new_w or new_w & _item_stems(x))]
         return dict(max(hits, key=lambda x: x.get("created", 0))) if hits else None
+
+    def respelled(self, kind, amount, currency=None, date=None, words="", within=300):
+        """Та же трата, только что записанная в ДРУГОЙ валюте (пакет 1481: «потратил на гугл 20 рублей», через минуту «…20
+        долларов» — вторая запись вместо поправки): последняя запись за within секунд, вид, сумма и день те же, валюта другая,
+        предмет тот же (или не назван) -> копия или None."""
+        last = self.last()
+        try:
+            amount = round(float(amount), 2)
+        except (TypeError, ValueError):
+            return None
+        if not last or time.time() - float(last.get("created") or 0) > within or last.get("kind") != kind \
+                or abs(float(last.get("amount") or 0) - amount) > 0.011 or last.get("date") != str(date or dt.date.today().isoformat())[:10] \
+                or str(last.get("currency") or "").upper() == (currency or self.currency()).upper():
+            return None
+        w = " ".join(re.findall(r"[а-яёa-z]{2,}", str(words or "").lower().replace("ё", "е")))
+        if not w:
+            return dict(last)                              # предмет не назван («…а 20 долларов»)
+        hay = f"{last.get('note') or ''} {last.get('said') or ''}".lower().replace("ё", "е")
+        return dict(last) if content_stems(w) & _item_stems(last) or w in hay else None
 
     def last(self):
         """Последняя добавленная запись (для «отмени последнюю трату»)."""

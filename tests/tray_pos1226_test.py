@@ -67,7 +67,7 @@ api.to_tray(quiet=True)
 ok(not POS["vis"], "автозапуск: сразу в трей")
 api.from_tray()
 ok((POS["x"], POS["y"]) == (1588, 449), f"из трея — туда же, а не на место создания окна {CREATED}: {(POS['x'], POS['y'])}")
-POS["x"], POS["y"] = 300, 200                         # человек перетащил
+api.move_to("card", 300, 200)                         # человек перетащил (перетаскивание — через move_to)
 api.to_tray(quiet=True); api.from_tray()
 ok((POS["x"], POS["y"]) == (300, 200), f"перетащили, спрятали, вернули — где спрятали: {(POS['x'], POS['y'])}")
 api._hide_now(); api.in_tray = True; api.show()       # показалась на имя из трея

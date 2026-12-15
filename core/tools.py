@@ -1163,7 +1163,10 @@ class Toolbox:
         return None, False, None
 
     def auto_ok(self, name, args):
-        """Можно без вопроса: для сервера выбрано «спрашивать только изменения» (ask="changes"), а команда только читает."""
+        """Можно без вопроса: для сервера выбрано «спрашивать только изменения» (ask="changes"), а команда только читает;
+        то же для терминала этого компьютера (tools.run_ask = "changes" — человек ответил «всегда»; №1465, №1466)."""
+        if name == "run_command":
+            return (self.s.get("tools") or {}).get("run_ask") == "changes" and self.local_readonly(args)
         if name != "server_run":
             return False
         sv = self.hooks.get("servers")
@@ -1173,6 +1176,16 @@ class Toolbox:
         from servers import check as remote_check
         v = remote_check(str((args or {}).get("command") or ""))
         return v["level"] == "ok" and v["readonly"]
+
+    def local_readonly(self, args):
+        """Команда терминала этого компьютера только смотрит (guard.readonly_command) — её можно разрешить «всегда»."""
+        try:
+            import guard as _g
+            c_ = str((args or {}).get("command") or "")
+            # и по настоящему месту: ссылка на ключ под безобидным именем — с вопросом (ревью 1.1.84)
+            return _g.readonly_command(c_) and _g.readonly_targets_ok(c_)
+        except Exception:  # noqa: BLE001
+            return False
 
     def server_readonly(self, args):
         """Команда на сервере только смотрит (servers.check: ok и readonly) — её можно разрешить «всегда»."""

@@ -70,7 +70,36 @@ class DayMixin:
             self._say_quick("Какую сумму записать и на что? Например: «26 рублей, магазин». Или пришлите фото чека.", text, via)
             return True
         self._money_wait = 0
+        if c["op"] == "fix":
+            return self._money_fix(c, text, via)
         if c["op"] == "add":
+            from money import again
+            more = again(text) or re.search(r"(?<![а-яё])(?:ещ[её]|плюс)(?![а-яё])", str(text or "").lower())
+            # 15.12 (пакет 1481): «потратил на гугл 20 рублей», следом «…20 долларов» — та же трата в другой валюте: это
+            # поправка, а не вторая запись (было: две)
+            from money import CUR_IN
+            # ревью 1.1.84: валюту меняем, только если её назвали явно («…20 долларов»), и рубли с рублями — не поправка
+            named = bool(re.search(CUR_IN, str(text or "").lower()))
+            re_ = None if more or not named or not hasattr(self.money, "respelled") else \
+                self.money.respelled(c["kind"], c["amount"], c["currency"], c["date"], c["note"])
+            if re_ and {str(re_.get("currency")).upper(), str(c["currency"]).upper()} == {"BYN", "RUB"}:
+                re_ = None
+            if re_:
+                y = self.money.update(re_["id"], {"currency": c["currency"]})
+                self.emit("money_saved", **y)
+                self._money_last = {"ts": time.time(), "kind": y["kind"], "currency": y["currency"], "category": y["category"]}
+                self._say_quick(f"Исправил валюту: {fmt(y['amount'], y['currency'])} — {self._money_what(y)} (было "
+                                f"{fmt(re_['amount'], re_['currency'])}). Второй записи нет.", text, via)
+                return True
+            # та же трата слово в слово через минуту (не расслышал ответ, повторил) — не дубль, как у модели (money_no_dup1401)
+            tw = None if more or not hasattr(self.money, "twin") else self.money.twin(c["kind"], c["amount"], c["currency"], c["date"], c["note"] or text)
+            if tw:
+                hm = time.strftime("%H:%M", time.localtime(float(tw.get("created") or 0)))
+                kw = "доход" if tw["kind"] == "income" else "расход"
+                self._say_quick(f"Эта трата уже записана в {hm}: {kw} {fmt(tw['amount'], tw['currency'])} — "
+                                f"{self._money_what(tw)}. Второй раз не записываю; "
+                                "если это ещё одна такая же — скажите «ещё одна».", text, via)
+                return True
             it = self.money.add(c["kind"], c["amount"], c["currency"], c["category"], c["note"], c["date"], said=text)
             self._money_last = {"ts": time.time(), "kind": it["kind"], "currency": it["currency"], "category": it["category"]}
             what = "доход" if it["kind"] == "income" else "расход"
@@ -111,6 +140,76 @@ class DayMixin:
             self._say_quick(self.money.answer(c), text, via)
             return True
         return False
+
+    FIX_RECENT = 30 * 60                                 # «не 20, а 25» без названия — о записи за последние полчаса
+    FIX_NEAR = 3 * 60                                    # «нет, в долларах» (без суммы) — только сразу после записи
+
+    @staticmethod
+    def _money_what(it):
+        from money import show_category
+        n = str(it.get("note") or "").strip()
+        return n.lower() if n else show_category(it.get("category") or "", it.get("kind") or "expense", "").lower()
+
+    def _money_fix(self, c, text, via=None):
+        """Поправка или удаление записи словами (money.fix_of; владелец 15.12: «оставил расход, потом попытался отменить или
+        откорректировать — Лира не понимала и не видела его»). Запись находит программа: названная словами («трату гугл») —
+        за месяц; не названа («не 20 рублей, а 20 долларов») — последняя, если она за полчаса и «было» с ней сходится.
+        Ничего не нашлось или «было» не то — False (решает модель: у неё money_find и вопрос «какую?»); похожих
+        несколько — спросить, какую. -> True, если ответ дан."""
+        from money import _clean_note, amount_of, fmt
+        rows = []
+        if c.get("find"):
+            f = c["find"]
+            amt = amount_of(f) if re.search(r"\d", f) else None
+            start = (datetime.now().date() - timedelta(days=31)).isoformat()
+            rows = self.money.find(start, None, amount=amt, text=_clean_note(f), kind=c.get("kind") or "")
+        else:
+            # ревью 1.1.84: «нет, в долларах» после вопроса о курсе меняло валюту траты получасовой давности. Неназванная
+            # запись: «было» с суммой («не 20, а 25») — сверка по сумме, полчаса; без суммы — только сразу после разговора о
+            # деньгах (последняя запись или поправка — не дольше FIX_NEAR назад)
+            last = self.money.last()
+            was = c.get("was") or [None, None]
+            ml = getattr(self, "_money_last", None) or {}
+            near = time.time() - float(ml.get("ts") or 0) <= self.FIX_NEAR
+            if last and time.time() - float(last.get("created") or 0) <= (self.FIX_RECENT if was[0] is not None else self.FIX_NEAR) \
+                    and (was[0] is not None or near):
+                rows = [last]
+        if not rows:
+            return False
+        if len(rows) > 1:
+            lst = "; ".join(f"{fmt(x['amount'], x['currency'])} — {self._money_what(x)} ({x['date'][8:10]}.{x['date'][5:7]})" for x in rows[:5])
+            w0, a0 = self._money_what(rows[0]), fmt(rows[0]["amount"], rows[0]["currency"]).split()[0]
+            if c["act"] == "delete":
+                msg = f"Нашёл похожих записей: {len(rows)} — {lst}. Какую удалить? Скажите с суммой, например «удали трату {w0} {a0}»."
+            else:
+                msg = f"Нашёл похожих записей: {len(rows)} — {lst}. Какую исправить? Скажите с суммой, например «исправь трату {w0} {a0} на …»."
+            self._say_quick(msg, text, via)
+            return True
+        x = dict(rows[0])
+        if c["act"] == "delete":
+            self.money.delete(x["id"])
+            self.emit("money_saved", deleted=x["id"])
+            self._say_quick(f"Удалил запись: {fmt(x['amount'], x['currency'])} — {self._money_what(x)}.", text, via)
+            return True
+        was, to = c.get("was"), c.get("to") or [None, None]
+        rub = ("BYN", "RUB")
+        if was and ((was[0] is not None and abs(float(was[0]) - float(x["amount"])) > 0.011) or
+                    (was[1] and was[1] != x["currency"] and not (was[1] in rub and x["currency"] in rub))):
+            return False                                    # «было 40», а записано 25 — не о ней
+        patch = {}
+        if to[0] is not None and abs(float(to[0]) - float(x["amount"])) > 0.001:
+            patch["amount"] = to[0]
+        if to[1] and to[1] != x["currency"]:
+            patch["currency"] = to[1]
+        if not patch:
+            self._say_quick(f"Так и записано: {fmt(x['amount'], x['currency'])} — {self._money_what(x)}.", text, via)
+            return True
+        y = self.money.update(x["id"], patch)
+        self.emit("money_saved", **y)
+        self._money_last = {"ts": time.time(), "kind": y["kind"], "currency": y["currency"], "category": y["category"]}
+        self._say_quick(f"Исправил: {fmt(y['amount'], y['currency'])} — {self._money_what(y)} (было {fmt(x['amount'], x['currency'])}).",
+                        text, via)
+        return True
 
     def _receipt_cmd(self, text, images, via=None):
         """Фото чека + «запиши в расходы» — чек читает программа одним вопросом к модели со зрением (money.RECEIPT_ASK) и

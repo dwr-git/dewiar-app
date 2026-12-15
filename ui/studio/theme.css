@@ -293,6 +293,19 @@ html.st-lite {
 }
 html.st-lite:not(.st-skin) { --glass: rgba(255,255,255,.075); --frost: rgba(255,255,255,.05); --frost-hi: rgba(255,255,255,.12); --frost-on: rgba(255,255,255,.1); }
 html.st-lite body { background-attachment: scroll; }
+/* №625 (15.12): «в облегчённом виде панель персонажей прозрачная и просвечивает основное меню». Всплывающие панели (выбор
+   персонажа, «Ещё», выдвижная панель, окошки и окна «Платежей», приветствие) в обычном виде непрозрачны за счёт копии фона
+   (--scene) или размытия; в облегчённом нет ни того, ни другого — под тот же полупрозрачный цвет кладём сплошной цвет темы.
+   Подложка — цвет темы (theme.js --sk-base, у некоторых тем это сам фон со слоями); у темы из плагина ещё и отдельным
+   background-color — сплошной цвет по светлоте: если плагин задал стекло градиентом, слой-градиент недопустим и отпадёт
+   вместе с подложкой, а панель всё равно останется непрозрачной. У темы из плагина — подложка по её режиму. */
+html { --pop-solid: #0a0a0f; --pop-base: var(--sk-base, var(--bg, #0a0a0f)); }
+html.st-light { --pop-solid: #eef1f8; }
+html[data-ptheme] { --pop-base: var(--pop-solid); }
+html.st-lite :is(.br-pick, #wlc .box) { background: linear-gradient(var(--frost-hi), var(--frost-hi)), var(--pop-base); }
+html.st-lite :is(.nmore-pop, .py-drawer, .py-icpop, .py-mbox) { background: linear-gradient(var(--glass), var(--glass)), var(--pop-base); }
+html.st-lite .nav-show { background: linear-gradient(var(--frost), var(--frost)), var(--pop-base); }
+html.st-lite[data-ptheme] :is(.br-pick, #wlc .box, .nmore-pop, .py-drawer, .py-icpop, .py-mbox, .nav-show) { background-color: var(--pop-solid); }
 html.st-lite *, html.st-lite *::before, html.st-lite *::after, html.st-lite ::backdrop { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 html.st-lite.st-neu {
   --raise: 3px 3px 6px var(--nd), -3px -3px 6px var(--nl);

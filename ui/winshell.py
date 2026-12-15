@@ -218,6 +218,11 @@ def visible(h):
     return bool(user32.IsWindowVisible(h))
 
 
+def iconic(h):
+    """Окно свёрнуто (Win+D, «Свернуть все»): у него координаты -32000 — сторож места (№1488) такое не трогает."""
+    return bool(user32.IsIconic(h))
+
+
 def has_shape(h):
     """Есть ли у окна своя форма (регион). Нет — Windows рисует его прямоугольником (28.10: «на Windows виджет с прямыми
     углами»)."""

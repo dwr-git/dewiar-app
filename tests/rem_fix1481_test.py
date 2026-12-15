@@ -41,8 +41,10 @@ def run(phrase, ats):
         r.add(t, f"Другое дело {i}")
     said = []
     q = types.SimpleNamespace(reminders=r, emit=lambda *a, **k: None, _say_quick=lambda m, *a, **k: said.append(m),
-                              REM_FROM_TO_RX=QM.REM_FROM_TO_RX, REM_MOVE_RX=QM.REM_MOVE_RX, REM_CORR_RX=QM.REM_CORR_RX)
+                              REM_FROM_TO_RX=QM.REM_FROM_TO_RX, REM_MOVE_RX=QM.REM_MOVE_RX, REM_CORR_RX=QM.REM_CORR_RX,
+                              REM_DAY_CORR_RX=QM.REM_DAY_CORR_RX)
     q._rem_from_to = types.MethodType(QM._rem_from_to, q)
+    q._rem_day_corr = types.MethodType(QM._rem_day_corr, q)
     done = QM._rem_move_cmd(q, phrase, None)
     y = next(x for x in r.items if x["id"] == first["id"])
     return done, datetime.fromisoformat(y["at"]), (said[0] if said else "")
@@ -64,6 +66,19 @@ done, at, _ = run("не в 18 а в 22", [at18 + timedelta(hours=1)])
 ok(not done, "в 18 ничего нет — решает модель (у неё список дел)")
 done, at, _ = run("не в 18 а в 22", [at18, at18 + timedelta(days=1)])
 ok(not done, "в 18 — два напоминания, какое — не ясно: решает модель")
+
+# 15.12: поправка ДНЯ — «не завтра, а в пятницу»: то же напоминание (только что поставленное) — на другой день, время то же
+import acts_quick as AQ  # noqa: E402
+fri = AQ._day_of_ask("в пятницу", now)[0]
+tmr9 = datetime.combine(d0, datetime.min.time()).replace(hour=9)
+for ph in ("не завтра, а в пятницу", "Напомни не завтра а в пятницу", "нет, не завтра, а лучше в пятницу") if fri != d0 else ():
+    done, at, say = run(ph, [tmr9])
+    want = fri
+    ok(done and at.date() == want and (at.hour, at.minute) == (9, 0) and "Перенесла" in say, f"«{ph}» — на пятницу в 9:00: {at:%d.%m %H:%M} · {say}")
+done, at, _ = run("не сегодня, а завтра", [tmr9])
+ok(not done and at == tmr9, "«не сегодня…», а напоминание на завтра — не о нём: решает модель")
+done, at, _ = run("не в 9 а в 10", [tmr9])
+ok(done and at.hour == 10, f"«не в 9, а в 10» — по-прежнему поправка часов: {at:%H:%M}")
 
 print("\nИТОГ:", "все проверки пройдены" if not fails else f"провалов: {len(fails)}")
 sys.exit(1 if fails else 0)

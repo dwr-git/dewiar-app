@@ -552,6 +552,7 @@
   "watch_add",
   "watch_get",
   "watch_stop",
+  "weather_search",
   "writing_get",
   "writing_goal",
   "ws_delete",

@@ -1098,6 +1098,7 @@ core.on("state", e => fqSync(e && e.state));
 core.on("tone", e => { window.DEWIAR_TONE = { tone: e && e.tone, at: Date.now() }; });   // эмоции (19.11): лицо — по тону ответа          // этот обработчик — раньше того, что меняет state
 core.on("kids", setKids);
 core.on("council", e => { if (e && e.open) { const a = api(); if (a && a.open_settings) a.open_settings("council"); } });
+core.on("wxcity", () => { const a = api(); if (a && a.open_settings) a.open_settings("wxcity"); });   // «смени город для погоды» — поиск города в «Утре» (15.12)
 core.on("podcast", e => { if (e && e.open) { const a = api(); if (a && a.open_settings) a.open_settings("podcast"); } });   // «сделай подкаст» голосом — ход в студии   // «собери совет» голосом — обсуждение в студии
 core.on("plugin_made", e => { if (e && e.open && /^[\w-]+$/.test(e.id || "")) { const a = api(); if (a && a.open_settings) a.open_settings("plg:" + e.id); } });   // Лира сделала плагин голосом — его страница в студии
 document.querySelectorAll("#kids [data-say]").forEach(b => b.onclick = (ev) => { ev.stopPropagation(); core.call("say", { text: b.dataset.say }).catch(showErr); });
