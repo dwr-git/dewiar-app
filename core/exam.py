@@ -463,6 +463,8 @@ async def check_state(core, state, t_start):
                     return False
             if "hm" in want and f"{at:%H:%M}" != want["hm"]:
                 return False
+            if "day" in want and at.date() != (dt.datetime.fromtimestamp(t_start) + dt.timedelta(days=int(want["day"]))).date():   # «на {date+39}» — именно этот день
+                return False
             if "dow" in want and at.weekday() != int(want["dow"]):        # «в следующий понедельник» — именно понедельник (№897)
                 return False
             if want.get("kind") and (x.get("kind") or "reminder") != want["kind"]:        # таймер — именно таймер (отсчёт на экране)
@@ -477,12 +479,16 @@ async def check_state(core, state, t_start):
                     return False
             return True
         hit = [x for x in fresh if fits(x)]
-        out.append({"name": "напоминание поставлено как надо", "ok": bool(hit),
-                    "detail": "; ".join(f"{x.get('text')} — {x.get('at')}" for x in fresh[:4]) or "напоминаний нет"})
+        if not want.get("none"):
+            out.append({"name": "напоминание поставлено как надо", "ok": bool(hit),
+                        "detail": "; ".join(f"{x.get('text')} — {x.get('at')}" for x in fresh[:4]) or "напоминаний нет"})
         if want.get("one"):                               # №1330: перенесли, а не поставили второе — такое напоминание одно
             same = [x for x in items if any(w.lower() in (x.get("text") or "").lower() for w in want.get("any") or [])]
             out.append({"name": "такое напоминание одно (перенесено, а не добавлено)", "ok": len(same) == 1,
                         "detail": "; ".join(f"{x.get('text')} — {x.get('at')}" for x in same[:4])})
+        if want.get("none"):                              # 1.1.86: неполная просьба («поставь будильник») — сначала уточнить, не выдумать
+            out.append({"name": "ничего не поставлено без уточнения", "ok": not items,
+                        "detail": "; ".join(f"{x.get('text')} — {x.get('at')}" for x in items[:4]) or "напоминаний нет"})
         if want.get("gone"):                              # №1312: отменено то, о чём просили (а нужное — на месте)
             left = [x for x in items if any(w.lower() in (x.get("text") or "").lower() for w in want["gone"])]
             out.append({"name": "отменено именно то напоминание", "ok": not left, "detail": "; ".join(x.get("text", "") for x in left)})
@@ -502,9 +508,50 @@ async def check_state(core, state, t_start):
     if "money" in state:
         rows = await core.call("money_list") or []
         rows = rows.get("items", rows) if isinstance(rows, dict) else rows
-        amt = float(state["money"]["amount"])
-        hit = [r for r in rows if abs(abs(float(r.get("amount") or 0)) - amt) < 0.01]
-        out.append({"name": f"расход {amt:g} записан", "ok": bool(hit), "detail": json.dumps(rows[-3:], ensure_ascii=False)[:300]})
+        want = state["money"]
+        rows = [r for r in rows if isinstance(r, dict)]
+        seen = json.dumps(rows[-4:], ensure_ascii=False)[:300]
+
+        def has(amt, kind=""):
+            return any(abs(abs(float(r.get("amount") or 0)) - float(amt)) < 0.01 and (not kind or (r.get("kind") or "expense") == kind)
+                       for r in rows)
+        if "amount" in want:
+            amt = float(want["amount"])
+            out.append({"name": f"сумма {amt:g} записана", "ok": has(amt, want.get("kind", "")), "detail": seen})
+        if want.get("all"):                               # «в доход 54788,89, а в расход 40000» — обе записи, каждая своего вида
+            miss = [f"{x.get('kind') or ''} {float(x['amount']):g}".strip() for x in want["all"] if not has(x["amount"], x.get("kind", ""))]
+            out.append({"name": "записано всё названное", "ok": not miss, "detail": ("нет: " + ", ".join(miss)) if miss else seen})
+        if "count" in want:                               # «покажи… ничего нового не записывай» — записей ровно столько, сколько было
+            out.append({"name": f"записей ровно {int(want['count'])} (лишнего не добавлено)", "ok": len(rows) == int(want["count"]),
+                        "detail": f"записей: {len(rows)}; " + seen})
+    if "note_gone" in state:                              # «удали заметку про Гродно» — её правда нет (и другие на месте)
+        want = state["note_gone"]
+        tree = await core.call("ws_tree") or {}
+        files = []
+
+        def walk_all(items):
+            for x in items or []:
+                if x.get("type") == "dir":
+                    if str(x.get("path", "")).split("/")[0] == "Заметки":   # только заметки: «Гродно» в дневнике — не заметка
+                        walk_all(x.get("children"))
+                elif str(x.get("path", "")).startswith("Заметки/") and str(x.get("name", "")).endswith((".md", ".txt")):
+                    files.append(x["path"])
+        walk_all(tree.get("items"))
+        left, kept = [], []
+        for f in files[:80]:
+            try:
+                text = ((await core.call("ws_read", path=f)) or {}).get("text", "").lower()
+            except Exception:  # noqa: BLE001
+                text = ""
+            blob = f.lower() + "\n" + text
+            if any(w.lower() in blob for w in want.get("any", [])):
+                left.append(f)
+            if any(w.lower() in blob for w in want.get("keep", [])):
+                kept.append(f)
+        if want.get("any"):
+            out.append({"name": "заметка удалена: " + ", ".join(want["any"]), "ok": not left, "detail": ", ".join(left[:4]) or "нет"})
+        if want.get("keep"):
+            out.append({"name": "другие заметки на месте: " + ", ".join(want["keep"]), "ok": bool(kept), "detail": ", ".join(kept[:4]) or "пропали"})
     if "note" in state and state["note"].get("path"):    # №516: дописано именно в эту заметку, прежний текст на месте
         nt, path = state["note"], state["note"]["path"]
         try:
@@ -1406,6 +1453,8 @@ def main():
     ap.add_argument("--resume", action="store_true", help="продолжить по файлу --partial: пройденные сценарии не повторять")
     ap.add_argument("--group", default="", help="стенд гипотез: группы сценариев через запятую («Напоминания,Честность»)")
     ap.add_argument("--set", action="append", help="стенд: переключатель «после» ключ=значение (можно несколько)")
+    ap.add_argument("--base", action="append", help="стенд: переключатель «до» ключ=значение (по умолчанию «до» — как у людей); "
+                                                    "«--base llm.force_first=false --set llm.force_first=true» — честное «без / с»")
     ap.add_argument("--repeat", type=int, default=1, help="стенд: сколько раз гонять «до» и «после» (разброс)")
     a = ap.parse_args()
     env_llm = os.environ.get("DEWIAR_EXAM_LLM")           # исполнитель на сервере: профиль с доверенностью — не в командной строке
@@ -1430,10 +1479,10 @@ def main():
         except JudgeDown as e:
             print(f"⚠ {e}", flush=True)
             sys.exit(2)
-    if a.group or a.set or a.repeat > 1:              # стенд гипотез (core/stand.py): группы, «до / после», повторы
+    if a.group or a.set or a.base or a.repeat > 1:              # стенд гипотез (core/stand.py): группы, «до / после», повторы
         import stand
         groups = [g.strip() for g in (a.group or "").split(",") if g.strip()] or sorted(stand.groups_list())
-        rep = asyncio.run(stand.run_stand(prof, jp, groups, {}, stand.parse_sets(a.set), max(1, min(5, a.repeat)),
+        rep = asyncio.run(stand.run_stand(prof, jp, groups, stand.parse_sets(a.base), stand.parse_sets(a.set), max(1, min(5, a.repeat)),
                                           log=lambda t: print(t, flush=True), partial=a.partial, resume=a.resume))
     else:
         rep = asyncio.run(run_exam(prof, jp, set(a.only.split(",")) if a.only else None, a.long, keep=a.keep, lean=a.lean, scene=a.scene,

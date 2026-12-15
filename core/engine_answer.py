@@ -79,6 +79,72 @@ def _dom_lower(call, get):
     return domains.lower(call)
 
 
+
+# 1.1.86 «Надёжное действие»: направления, где просьба — это дело (первый шаг — только действием, llm.force_first)
+FORCE_FIRST = {"reminders", "money", "notes"}
+# просьба сделать: повелительное («поставь», «перенеси», «удали», «запиши»…) или вежливое «можешь / давай …» — в любом
+# предложении, которое не вопрос о чём-то («напомни, что за ссылка?» — это «скажи», а не «поставь напоминание»)
+ACT_IMP_RX = re.compile(r"(?<![а-яё])(?:поставь|поставьте|напомни|напомните|перенеси|перенесите|передвинь|сдвинь|отложи|отмени|отмените|"
+                        r"удали|удалите|убери|запиши|запишите|добавь|добавьте|внеси|занеси|исправь|поправь|измени|создай|сделай|"
+                        r"вычеркни|отметь|запланируй|поставишь|перенесёшь|перенесешь|запишешь|удалишь|отменишь|добавишь|передвинешь|"
+                        r"сдвинешь|напомнишь)(?![а-яё])|(?<![а-яё])(?:можешь|можете|сможешь|не\s+могла\s+бы|не\s+мог\s+бы|давай|"
+                        r"нужно|надо|можно)\s+(?:\w+\s+){0,2}?(?:постав|напомн|перенест|передвин|сдвин|отлож|отмен|удал|убр|запис|добав|внест|"
+                        r"исправ|поправ|измен|созда|сдела|вычеркн|отмет|запланир)\w*|^\W*(?:перенести|поставить|отменить|удалить|записать)"
+                        r"(?![а-яё])[^.!]*\?\s*$", re.I)
+# «напомни, во сколько / какие / где …» — вопрос и без «?» (распознавание его не ставит); голое «напомни, что …» — смотрим «?»
+ASK_AFTER_IMP_RX = re.compile(r"(?<![а-яё])напомни(?:те)?\s*,?\s+(?:[а-яё]+\s+){0,4}?(?:что|какой|какая|какие|какую|каком|где|как|когда|кто|"
+                              r"сколько|о\s+чём|о\s+чем)(?![а-яё])[^.!]*\?\s*$|(?<![а-яё])напомни(?:те)?\s*,?\s+(?:мне\s+)?(?:что|какой|какая|какие|"
+                              r"где|как|когда|кто|сколько|о\s+чём|о\s+чем)(?![а-яё])", re.I)
+ASK_WORD_AFTER_RX = re.compile(r"(?<![а-яё])напомни(?:те)?\s*,?\s+(?:мне\s*,?\s+)?(?:во\s+сколько|сколько|какой|какая|какие|какую|каком|где|когда|"
+                               r"о\s+чём|о\s+чем)(?![а-яё])", re.I)
+# «я просил: запиши 500. Ты записала?» — последнее предложение — вопрос о сделанном: это вопрос, не новая просьба
+DID_YOU_RX = re.compile(r"(?<![а-яё])(?:ты|вы)\s+(?:уже\s+|точно\s+)?[а-яё]+(?:ла|л|ли)\s*[^.!?]{0,40}\?\s*$", re.I)
+# неполная просьба («купил молоко», «поставь будильник», «перенеси стоматолога») — без числа и времени: модель может
+# уточнить, а не выдумывать сумму или время — первый шаг не принуждаем
+WHEN_OR_NUM_RX = re.compile(r"\d|(?<![а-яё])(?:сегодня|завтра|послезавтра|утр|вечер|дн[её]м|ночью|через|понедельник|вторник|сред|четверг|"
+                            r"пятниц|суббот|воскресень|час|минут|недел|месяц|январ|феврал|март|апрел|ма[яе]|июн|июл|август|сентябр|октябр|"
+                            r"ноябр|декабр)|(?<![а-яё])(?:один|одн|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|двадцать|тридцать|"
+                            r"сорок|пятьдесят|сто|двести|тысяч|полтор)[а-яё]{0,4}(?![а-яё])", re.I)
+
+
+def act_ask(text):
+    """Просьба СДЕЛАТЬ (а не вопрос)? Предложение с повелительным или «можешь / давай / нужно …» — да, даже если фраза
+    кончается «Слышала меня?»; иначе — вопрос, если «?» в конце или «что / какие / сколько…» в начале (одно-два слова
+    перед ним можно: «А сегодня какие заметки»). «Ты записала?» в конце — вопрос о сделанном; короткая просьба без числа
+    и времени («купил молоко») — не принуждаем: пусть модель уточнит."""
+    t = str(text or "").strip()
+    sents = [x for x in re.split(r"(?<=[.!?…])\s+|\n+", t) if x.strip()]
+    if sents and DID_YOU_RX.search(sents[-1]):
+        return False
+    if len(re.findall(r"[а-яёa-z]+", t, re.I)) <= 3 and not WHEN_OR_NUM_RX.search(t):
+        return False
+    for sent in sents:
+        if ASK_WORD_AFTER_RX.search(sent):
+            continue
+        if ACT_IMP_RX.search(sent) and not ASK_AFTER_IMP_RX.search(sent):
+            return True
+    return not ASK_ONLY_RX.search(t)
+
+
+# вопрос, а не дело: «?» в конце, «что / какие / сколько / когда…» в начале (после одного-двух слов) — модель отвечает как раньше
+ASK_ONLY_RX = re.compile(r"\?\s*$|^\W*(?:(?:а|и|ну|так|слушай|лира)\W+)*(?:[а-яё]+\W+){0,2}?(?:что|какие|какой|какая|каких|сколько|когда|где|"
+                         r"почему|зачем|как|есть\s+ли|у\s+меня\s+есть|разве|мои\s+(?:дела|напоминани|заметки|траты|расходы))(?![а-яё])|"
+                         r"(?<![а-яё])(?:хочу|хотел[аи]?\s+бы)\s+узнать(?![а-яё])", re.I)
+
+def changed_any(done_calls):
+    """За ход было действие-изменение (удачное или нет)? Только смотрела (список, поиск, отчёт, more_tools) — нет."""
+    import domains
+    from quality_answer import LOOK_TOOLS
+    for c in done_calls or []:
+        try:
+            n = str(domains.lower({"name": c.get("name"), "args": c.get("args") or {}}).get("name") or c.get("name") or "")
+        except Exception:  # noqa: BLE001
+            n = str(c.get("name") or "")
+        if n and n not in LOOK_TOOLS and n != "more_tools":
+            return True
+    return False
+
+
 class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin):
     # ---------- ответ ----------
     CODER_RX = re.compile(r"coder|codellama|codegemma|starcoder|codestral|devstral|sqlcoder|code-?llama|wizardcoder", re.I)
@@ -669,6 +735,14 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 if sub_:
                     log.info("🎯 Эксперт «%s»: %d действий вместо %d", ex_, len(sub_), len(specs))
                     specs, turn.expert = sub_, ex_
+                    # 1.1.86 «Надёжное действие» (владелец 15.12, живой тест: «нужно перенести на 23 января» — модель «перенесла»
+                    # словами, не вызвав действия): просьба о делах, деньгах, заметках — первый шаг ТОЛЬКО действием (tool_choice
+                    # required): сказать «сделала» без действия модель не может; что сделано — по итогу действия. Вопрос («что у
+                    # меня завтра?», «напомни, что за ссылка?») — как раньше. Переключатель llm.force_first, стенд «Живые просьбы»
+                    if ex_ in FORCE_FIRST and act_ask(ask_core(text)) and PromptMixin._llm_switch(self, "force_first", prof):
+                        turn.force_call = True
+                        turn.act_turn = True
+                        log.info("🎯 Эксперт «%s»: первый шаг — только действием", ex_)
                 if ex_:                                    # настоящее состояние направления — к вопросу (видеть, а не догадываться);
                     turn.expert_state = _dom.state_line(self, ex_)   # и без своих действий: «почта не подключена» — это и есть ответ
             if specs and not getattr(turn, "raw", False):
@@ -975,6 +1049,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             place_checked = False                            # №510: в запросе поиска нет места из вопроса — попросили искать заново (раз за ход)
             plug_checked = False                             # №507: ответила фактами по памяти, не вызвав подходящий плагин (раз за ход)
             deed_checked = False                             # экзамен ПК 0.81.1: «открыла» без open_url, погода без weather… (раз за ход)
+            act_redo = False                                 # 1.1.86: «сделала» без действия в просьбе о деле — переделать действием (раз за ход)
             prev_said = {_norm_answer(m.get("content")) for m in self.history[-8:] if m.get("role") == "assistant" and m.get("content")}
             prev_asked = {_norm_answer(m.get("content")) for m in self.history[-9:-1] if m.get("role") == "user" and isinstance(m.get("content"), str)}
             for step in range(6):                       # модель → действия → результаты → модель…
@@ -1000,6 +1075,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 hold[0] = step == 0 and any(x.get("name") == "web_search" for x in specs or [])
                 gate[0] = step < 5 and bool(specs) and not deed_checked
                 strict[0] = gate[0] and _hold_step(ask0, called_n, names0)    # весь шаг — только пока нужный инструмент не вызван
+                if gate[0] and getattr(turn, "act_turn", False) and not changed_any(done_calls):
+                    strict[0] = True       # 1.1.86: просьба о деле, а изменений ещё нет (только смотрела) — «сделала» не звучит до проверки
                 if blind_key in self._blind and _has_images(msgs):
                     msgs = _drop_images(msgs)
                 if step and econ_main is not None:       # после действий продолжает основная модель
@@ -1316,6 +1393,26 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         log.info("✋ Пообещала напомнить, а напоминание не поставлено — прошу поставить")
                         retract()
                         msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, _prog(fix)]
+                        if turn.full.strip() and not turn.full.endswith(" "):
+                            turn.full += " "
+                        self.set_state("thinking")
+                        continue
+                if not calls and not turn.cancel.is_set() and getattr(turn, "act_turn", False) and not act_redo and step < 4 and specs \
+                        and not changed_any(done_calls):
+                    # 1.1.86 «Надёжное действие» (владелец 15.12: «Перенесла… Поправлюсь: на самом деле не сделано»): в просьбе о
+                    # деле ответ говорит «сделала», а журнал хода этого не подтверждает — не извиняться, а доделать: шаг заново,
+                    # только действием (tool_choice). Не вышло и тогда — честно скажут ворота «Каркаса хода» в конце
+                    # переделка — только когда за ход не было ни одного изменения (удачного или нет): действие было и не вышло —
+                    # честный ответ «не нашла такого напоминания» не трогаем; было и вышло — «перенесла» правда
+                    if _ledger.says_done(step_text):
+                        act_redo = True
+                        log.warning("✋ Сказала «сделала», а действия нет — переделываю шаг действием (llm.force_first)")
+                        retract(drop=True)
+                        turn.force_call = True
+                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"},
+                                       _prog("ПРОВЕРКА: ты написала, что сделала, но действия не было — ничего не изменилось. Сделай это "
+                                             "сейчас действием (по просьбе человека выше), а потом одной фразой скажи, что именно изменилось. "
+                                             "Прошлый ответ человек не видел — не извиняйся.")]
                         if turn.full.strip() and not turn.full.endswith(" "):
                             turn.full += " "
                         self.set_state("thinking")
