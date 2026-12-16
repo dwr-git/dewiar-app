@@ -34,6 +34,8 @@
     all: '<rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2.4"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/>',
     zoom: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>', save: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
     del: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12.5h8L17 7"/>',
+    file: '<path d="M20.5 11.5 12.6 19.4a5 5 0 0 1-7.1-7.1l8.3-8.3a3.4 3.4 0 0 1 4.8 4.8l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6"/>',
+    cloud: '<path d="M7 18.5h10.5a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6-1.4A4.5 4.5 0 0 0 7 18.5z"/><path d="M12 11v5M9.8 13.2 12 11l2.2 2.2"/>',
   };
   const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[k] || ""}</svg>`;
   const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -67,7 +69,12 @@
   /* Обычные «Вырезать / Копировать / Вставить» — первой строкой (12.12, владелец на Mac: «в правой клавише нет вставки
      из буфера обмена — только ИИ-функции»); ИИ — ниже. Картинка — своё меню: крупно, скачать, убрать. */
   const clipRow = (hasSel) => `<div class="airow aiclip">${hasSel ? item("cut", "cut", "Вырезать") + item("copy", "copy", "Копировать") : ""}`
-    + item("paste", "paste", "Вставить") + (hasSel ? "" : item("all", "all", "Выделить всё")) + `</div><i class="aisep"></i>`;
+    + item("paste", "paste", "Вставить") + (hasSel ? "" : item("all", "all", "Выделить всё")) + `</div>`
+    + (hasSel ? "" : insRow()) + `<i class="aisep"></i>`;
+  /* вставить файл туда, где курсор (1.1.93, владелец 16.12): с компьютера или из «Облака Лиры» */
+  const insRow = () => `<i class="aisep"></i><div class="aig">Вставить сюда</div>` + item("file", "file", "Файл с компьютера…") + item("cloudf", "cloud", "Из «Облака Лиры»…");
+  window.PadInsMenu = (x, y, r) => { AI.range = r || null; AI.img = null; menu.innerHTML = `<div class="aig">Вставить туда, где курсор</div>`
+    + item("file", "file", "Файл или картинка с компьютера…") + item("cloudf", "cloud", "Из «Облака Лиры»…"); place(x, y); };
   function openImgMenu(x, y, img) {
     AI.img = img; AI.range = null;
     menu.innerHTML = `<div class="aig">Картинка</div>` + item("imgview", "zoom", "Во весь экран") + item("imgsave", "save", "Скачать")
@@ -129,6 +136,12 @@
     closeMenu();
     if (act === "copy" || act === "cut") { restore(); document.execCommand(act); return; }
     if (act === "paste") { restore(); if (window.PadClip) window.PadClip.paste(); return; }
+    if (act === "file" || act === "cloudf") {                    // курсор — тот, что был при открытии меню
+      const r = AI.range ? AI.range.cloneRange() : null; if (r) r.collapse(false);
+      const at = menu.getBoundingClientRect();
+      if (window.PadFiles) act === "file" ? PadFiles.pick(r) : PadFiles.cloud(r, at.left, at.top);
+      return;
+    }
     if (act === "all") { ED.focus({ preventScroll: true }); const s = getSelection(); s.selectAllChildren(ED); return; }
     if (act === "imgview" || act === "imgsave" || act === "imgdel") {
       const im = AI.img; AI.img = null; if (!im || !window.PadImg) return;

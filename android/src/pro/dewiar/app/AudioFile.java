@@ -24,7 +24,7 @@ final class AudioFile {
     static final int RATE = 16000;
     static final int PART = 290 * RATE;                // ~4,8 мин на кусок (~9 МБ)
     static final int LOOK = 15 * RATE;                 // где искать тихое место для разреза
-    static final int MAX_SEC = 2 * 3600;
+    static final int MAX_SEC = 6 * 3600;               // 1.1.93: диктофон пишет до 6 часов
 
     private AudioFile() { }
 
@@ -45,13 +45,14 @@ final class AudioFile {
                 final long[] total = {0};
                 decode(a, u, new Part() { @Override public void take(short[] pcm, int n) throws Exception {
                     parts[0]++;
+                    final long from = total[0] / RATE;          // 1.1.93: метка начала куска — «[12:40] …» (выжимка, заметка)
                     total[0] += n;
                     a.event("audio_progress", new JSONObject().put("id", id).put("part", parts[0]).put("sec", total[0] / RATE));
                     JSONObject f = new JSONObject().put("model", model == null || model.isEmpty() ? "gigaam" : model).put("language", "ru");
                     String r = Net.postMultipart(url, key, wav(pcm, n), "part" + parts[0] + ".wav", "audio/wav", f);
                     String t = "";
                     try { t = new JSONObject(r).optString("text", ""); } catch (Exception e) { t = r; }
-                    if (!t.trim().isEmpty()) all.append(all.length() > 0 ? " " : "").append(t.trim());
+                    if (!t.trim().isEmpty()) all.append(all.length() > 0 ? "\n" : "").append("[").append(RecService.fmt(from)).append("] ").append(t.trim());
                 } });
                 a.event("audio_text", new JSONObject().put("id", id).put("text", all.toString()).put("sec", total[0] / RATE).put("name", name(a, u)));
             } catch (Throwable e) {
@@ -127,7 +128,7 @@ final class AudioFile {
                                     done += cut;
                                     System.arraycopy(buf, cut, buf, 0, n - cut);
                                     n -= cut;
-                                    if (done > (long) MAX_SEC * RATE) throw new Exception("запись длиннее двух часов — разделите её");
+                                    if (done > (long) MAX_SEC * RATE) throw new Exception("запись длиннее шести часов — разделите её");
                                 }
                             }
                             prev = s;

@@ -32,6 +32,16 @@ EXTS = {".pdf", ".docx", ".doc", ".odt", ".xlsx", ".pptx", ".txt", ".md", ".csv"
 # Лира их не читает (в «Моих файлах» они — просто файлы)
 ARCHIVES = {".zip", ".7z", ".rar", ".tar", ".gz", ".tgz"}
 EXTS |= ARCHIVES
+# 1.1.93 «Аудио»: записи диктофона и аудиофайлы (владелец 16.12: «аудио уходит в Лиру, доступно в „Облаке Лиры“ и легко
+# транскрибируется прямо там») — сжатые виды (WAV — сотни МБ в час — нет); запись длиннее: до 120 МБ (Opus — ~10 ч)
+AUDIO = {".ogg", ".oga", ".opus", ".m4a", ".mp3", ".aac", ".amr"}
+EXTS |= AUDIO
+AUDIO_MAX = 120 * 1024 * 1024
+
+
+def max_for(name):
+    """Предел файла: запись — AUDIO_MAX, остальное — FILE_MAX."""
+    return AUDIO_MAX if Path(str(name)).suffix.lower() in AUDIO else FILE_MAX
 EVERY = 300                      # обычный обмен — раз в 5 минут
 
 
@@ -40,6 +50,8 @@ def kind_of(name):
     e = Path(name).suffix.lower()
     if e in ARCHIVES:
         return "archive"
+    if e in AUDIO:
+        return "audio"
     return {".pdf": "pdf", ".docx": "doc", ".doc": "doc", ".odt": "doc", ".xlsx": "sheet", ".csv": "sheet", ".pptx": "slides",
             ".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image"}.get(e, "text")
 
@@ -173,8 +185,8 @@ class Drive:
     def upload(self, p):
         """Файл -> облако. -> id."""
         data = p.read_bytes()
-        if len(data) > FILE_MAX:
-            raise DriveError(f"«{p.name}» больше 25 МБ — в облако Лиры такой не помещается")
+        if len(data) > max_for(p.name):
+            raise DriveError(f"«{p.name}» больше {max_for(p.name) // 1048576} МБ — в облако Лиры такой не помещается")
         fid = secrets.token_hex(12)
         parts = [data[i:i + PART] for i in range(0, len(data), PART)] or [b""]
         import closecrypto as CC                     # base64 как у телефона (DewiarCrypto.b64e): описание открывают все устройства
@@ -205,9 +217,11 @@ class Drive:
     def local(self):
         """Файлы «Моих файлов», которые ходят в облако: верхний уровень папки, подходящие виды, до 25 МБ."""
         out = {}
+        rec = getattr(self.host, "recorder", None)
+        busy = rec.path if rec is not None and rec.active else None      # идёт запись — недописанный файл не отправляем
         try:
             for p in sorted(self.root().iterdir()):
-                if p.is_file() and p.suffix.lower() in EXTS and not p.name.startswith(".") and p.name != "О папке.md":
+                if p.is_file() and p.suffix.lower() in EXTS and not p.name.startswith(".") and p.name != "О папке.md" and p != busy:
                     out[p.name] = p
         except OSError:
             pass
@@ -283,7 +297,7 @@ class Drive:
                 size = p.stat().st_size
             except OSError:
                 continue
-            if size > FILE_MAX or size == 0:
+            if size > max_for(name) or size == 0:
                 continue
             fid = by_name.get(name)
             if fid and self.files[fid].get("size") == size and self.files[fid].get("mtime") == int(p.stat().st_mtime):
@@ -314,6 +328,8 @@ class Drive:
             mine = self.files.get(fid)
             if mine and mine["name"] in here:
                 continue
+            if Path(info["name"]).suffix.lower() not in EXTS:
+                continue                                   # не наш вид (новое устройство кладёт то, чего мы не видим) — не качать по кругу
             if not mine and any(v.get("sha") == info["sha"] for v in self.files.values()):
                 continue                                   # тот же файл уже есть под другим id (отправили только что)
             data = self.download(fid, info)
@@ -371,7 +387,7 @@ class Drive:
                 pass
         return {"why": self.ready(), "devices": self.devices(), "root": root, "error": self.last.get("error", ""), "used": self.last.get("used", 0),
                 "quota": self.last.get("quota", 0), "files": files, "busy": self.busy, "checking": not self.last.get("at"),
-                "at": self.last.get("at", 0), "full": self.last.get("full", ""), "max_mb": FILE_MAX // (1024 * 1024),
+                "at": self.last.get("at", 0), "full": self.last.get("full", ""), "max_mb": FILE_MAX // (1024 * 1024), "audio_mb": AUDIO_MAX // (1024 * 1024),
                 "exts": sorted(EXTS)}
 
     def remove(self, name):

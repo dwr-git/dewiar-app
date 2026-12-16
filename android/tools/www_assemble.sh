@@ -25,6 +25,9 @@ cp "$ROOT/ui/assets/refnet.js" "$W/"                     # «Моё созвез
 cp "$ROOT/ui/assets/i18n.data.js" "$ROOT/ui/assets/i18n.tx.js" "$ROOT/ui/assets/i18n.js" "$W/"   # языки (0.89): те же словари data/i18n, что у студии
 cp "$ROOT/ui/assets/speechnorm.js" "$W/"                 # числа словами для голоса сервера — как core/speechnorm.py
 cp "$ROOT/ui/assets/tone.js" "$W/"                       # эмоции в голосе — как core/tone.py
+cp "$ROOT/ui/assets/recui.js" "$ROOT/ui/assets/recbrief.js" "$W/"       # диктофон и карточка выжимки (1.1.93) — те же, что у компьютера
+python3 -c 'import json,sys; print("window.DEWIAR_BRIEF = " + json.dumps(json.load(open(sys.argv[1], encoding="utf-8")), ensure_ascii=False) + ";")' \
+    "$ROOT/data/recbrief.json" > "$W/briefspec.js"     # выжимка записи — то же описание, что у компьютера (core/recbrief.py)
 cp "$ROOT/ui/assets/rich.js" "$W/"                       # схемы Mermaid и картинки к рассказу — тот же код, что у компьютера
 cp -r "$ROOT/ui/assets/emoji" "$W/emoji"                 # смайлы картинками (Fluent Emoji, MIT) — те же, что в студии
 cp -r "$ROOT/ui/assets/arcade" "$W/arcade"               # «Досуг»: игры и полка (arcade/shelf.js) — те же, что у компьютера

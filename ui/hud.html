@@ -473,6 +473,28 @@
   .ab svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .ab.send { color: #D6E4F0; }
   #atts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .askbox { position: relative; }
+  #att-menu { position: absolute; left: 4px; bottom: calc(100% + 6px); z-index: 12; display: flex; flex-direction: column; min-width: 200px; padding: 6px;
+    border-radius: 16px; background: color-mix(in srgb, var(--skin-bg, #12131b) 88%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    box-shadow: 0 12px 32px rgba(0,0,0,.32); animation: attm .16s ease both; }
+  #att-menu[hidden] { display: none; }
+  @keyframes attm { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  #att-menu button { display: flex; align-items: center; gap: 10px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13.5px; text-align: left;
+    padding: 9px 12px; border-radius: 11px; cursor: pointer; }
+  #att-menu button:hover, #att-menu button:focus-visible { background: rgba(255,255,255,.09); outline: none; }
+  body.light #att-menu button:hover, body.light #att-menu button:focus-visible { background: rgba(20,32,60,.07); }
+  #att-menu svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+  #a-rec svg { color: #ff5a6e; opacity: 1; }
+  /* диктофон (1.1.93, ui/assets/recui.js): пока пишет — только Лира с кольцом волны и плашка записи */
+  #card.rec #cap, #card.rec #ask, #card.rec #bubble, #card.rec #note, #card.rec #yn, #card.rec #fq, #card.rec #kids, #card.rec #tmr { display: none !important; }
+  #recp { width: 100%; }
+  #card.rec #orb { width: calc(200px * var(--ok, 1)); height: calc(200px * var(--ok, 1)); margin-top: 18px; }   /* запись — Лира крупно, кольцо вокруг */
+  #card.rec #mid { justify-content: center; padding-bottom: 40px; }
+  #recb { display: none; align-items: center; gap: 6px; font-size: 12.5px; line-height: 1.35; padding: 7px 8px 7px 11px; border-radius: 12px; cursor: pointer;
+    background: var(--glass); box-shadow: var(--glass-shadow); }
+  #recb.on { display: flex; } #recb span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #recb button { border: 0; background: none; color: inherit; opacity: .6; cursor: pointer; font-size: 12px; padding: 0 2px; } #recb button:hover { opacity: 1; }
+  body.light #recb { color: var(--ink); }
   #atts:empty { display: none; }
   .att.pasted { cursor: pointer; }
   .att.pasted:hover { background: rgba(255,255,255,.14); }
@@ -658,11 +680,14 @@
   #reader { position: absolute; inset: 0; z-index: 30; display: none; flex-direction: column; padding: 12px 10px 10px 14px;
             background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--persona) 12%, transparent) 0%, transparent 55%), var(--skin-bg, #0d0d12); }
   #reader.on { display: flex; }
+  /* под панелью — пусто (1.1.93): фон темы бывает полупрозрачным, и сквозь текст проступали сфера, имя и поле ввода */
+  #reader.on ~ #card #orb, #reader.on ~ #card #mid, #reader.on ~ #card #bubble, #reader.on ~ #card #ask { visibility: hidden; }
   #reader .rh { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding-right: 2px; }
   #reader .rh b { flex: 1; font: 600 14px "Unbounded", "Ubuntu", sans-serif; letter-spacing: .02em; }
   #rd-body { flex: 1; overflow-y: auto; padding-right: 6px; user-select: text; -webkit-user-select: text; cursor: auto;
              scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; font-size: calc(13.5px * var(--dw-text, 1)); line-height: 1.55; }
   #rd-body .q { color: var(--muted); font-size: 12.5px; margin-bottom: 10px; }
+  #rd-body::after { content: ""; display: block; height: 64px; }    /* последняя строка — над нижней панелью виджета (1.1.93) */
   #rd-body .q::before { content: "Вы: "; opacity: .75; }
   #rd-body h4 { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.45); margin: 4px 0 8px; font-weight: 600; }
   .steps { list-style: none; margin: 0 0 14px; }
@@ -742,15 +767,22 @@
     <div id="upd"></div>
     <div id="cloudlow"></div>
     <div id="annb" role="button" tabindex="0"><span id="annb-t"></span><button id="annb-x" title="Скрыть" aria-label="Скрыть">✕</button></div>
+    <div id="recp"></div>
+    <div id="recb" role="button" tabindex="0" title="Открыть выжимку записи"><span id="recb-t"></span><button id="recb-x" title="Скрыть" aria-label="Скрыть">✕</button></div>
     <div id="drb" role="button" tabindex="0" title="Открыть ответ"><span id="drb-t"></span><button id="drb-x" title="Скрыть" aria-label="Скрыть">✕</button></div>
     <div id="clb" role="button" tabindex="0" title="Открыть переписку"><span id="clb-t"></span><em id="clb-n" hidden></em><button id="clb-x" title="Скрыть" aria-label="Скрыть">✕</button></div>
     <div id="ask">
       <div class="askbox" id="askbox">
         <textarea id="askin" rows="1" placeholder="Спросите что-нибудь…" title="Enter — отправить, Shift+Enter — новая строка" autocomplete="off" spellcheck="true"></textarea>
         <div class="askrow">
-          <button class="ab" id="a-att" title="Приложить файл или картинку"><svg viewBox="0 0 24 24"><path d="M21 11.5 12.6 19.9a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
-          <button class="ab" id="a-clip" title="Вставить картинку из буфера обмена (Ctrl+V)"><svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="12" height="16" rx="2.2"/><path d="M9.5 4.5V3.6c0-.6.4-1 1-1h3c.6 0 1 .4 1 1v.9M9.5 11h5M9.5 14.5h5"/></svg></button>
-          <button class="ab" id="a-shot" title="Приложить снимок экрана"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><circle cx="12" cy="10.5" r="2.5"/></svg></button>
+          <button class="ab" id="a-att" title="Приложить: файл, снимок экрана, запись звука" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M21 11.5 12.6 19.9a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg></button>
+          <!-- 1.1.93: скрепка — меню, как на телефоне (было три кнопки в ряд); «Записать звук» — диктофон -->
+          <div id="att-menu" role="menu" aria-label="Приложить" hidden>
+            <button role="menuitem" id="a-pick"><svg viewBox="0 0 24 24"><path d="M21 11.5 12.6 19.9a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"/></svg>Файл или фото</button>
+            <button role="menuitem" id="a-shot"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><circle cx="12" cy="10.5" r="2.5"/></svg>Снимок экрана</button>
+            <button role="menuitem" id="a-clip"><svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="12" height="16" rx="2.2"/><path d="M9.5 4.5V3.6c0-.6.4-1 1-1h3c.6 0 1 .4 1 1v.9M9.5 11h5M9.5 14.5h5"/></svg>Из буфера обмена</button>
+            <button role="menuitem" id="a-rec"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>Записать звук</button>
+          </div>
           <div id="askn">Shift+Enter — новая строка</div>
           <button class="ab send" id="a-send" title="Отправить (Enter)"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
         </div>
@@ -807,6 +839,8 @@
 <script src="assets/skins.js"></script>
 <script src="assets/dewiar.js"></script>
 <script src="assets/rich.js"></script>
+<script src="assets/recui.js"></script>
+<script src="assets/recbrief.js"></script>
 <script src="assets/zoom.js"></script>
 <script src="assets/ctxmenu.js"></script>
 <script>
@@ -1795,7 +1829,7 @@ core.on("hold", e => { if (!e.on && hold && hold.on) { clearInterval(hold.timer)
 let nativeDrag = false;              // Linux, окна прямо на Wayland: тащит композитор (app.Api.native_drag, №442)
 function nativeDragCheck() { const a = api(); if (a && a.native_drag) a.native_drag().then(v => { nativeDrag = !!v; }).catch(() => {}); }
 window.addEventListener("pywebviewready", nativeDragCheck); setTimeout(nativeDragCheck, 1500);
-const NO_DRAG = "button, input, textarea, select, a[href], label, [contenteditable], #ask, #cap, #note, #upd, #task, #yn, #rem, #lightbox, #cloudlow, #annb, #clb, #drb, #reader, #bubble.looks, #looks";
+const NO_DRAG = "button, input, textarea, select, a[href], label, [contenteditable], #ask, #cap, #note, #upd, #task, #yn, #rem, #lightbox, #cloudlow, #annb, #clb, #drb, #recb, #recp, #reader, #bubble.looks, #looks";
 function noDrag(t) {
   if (!t || !t.closest) return true;
   if (t.closest(NO_DRAG)) return true;
@@ -2375,6 +2409,8 @@ async function addFiles(list) {
   for (const f of list) {
     try {
       if (IMG.test(f.type)) atts.push({ kind: "image", name: f.name || "картинка.png", url: await shrink(f) });
+      // 1.1.93: аудио — не во вложения разговора, а в «Облако Лиры» и сразу «Расшифровать и сделать выжимку»
+      else if (AUDIO_RX.test(f.name) || /^audio\//.test(f.type)) { await audioFile(f); continue; }
       // №888 (19.11): «положите в папку ассистента» — непонятно, в какую и зачем; видео Лира пока не смотрит (№248)
       // №1310 (04.12): «транскрибировать видео» — а виджет отвечал «смотреть видео не умеет» ошибкой с кнопкой отчёта.
       // Речь из видео Лира расшифровывает (навык media-transcribe, задача с папкой) — подсказка, как попросить, без «ошибки»
@@ -2383,15 +2419,128 @@ async function addFiles(list) {
       else atts.push({ kind: "file", name: f.name, b64: await b64of(f), size: f.size });
     } catch (err) { showErr(err); }
   }
-  renderAtts(); openAsk();
+  renderAtts(); if (atts.length) openAsk();         // только аудио (ушло в расшифровку) — поле вопроса не открываем
 }
 function openAsk() { if ($("ask").style.display !== "block") $("b-type").click(); }
-$("a-att").onclick = () => $("a-file").click();
+/* скрепка — меню (1.1.93): файл или фото, снимок экрана, из буфера, записать звук */
+function attMenu(on) {
+  const m = $("att-menu"), show = on == null ? m.hidden : !!on;
+  m.hidden = !show; $("a-att").setAttribute("aria-expanded", show ? "true" : "false");
+  if (show) setTimeout(() => { const b = m.querySelector("button"); if (b) b.focus({ preventScroll: true }); }, 0);
+}
+$("a-att").onclick = (e) => { e.stopPropagation(); attMenu(); };
+$("att-menu").addEventListener("click", (e) => { if (e.target.closest("button")) attMenu(false); });
+$("att-menu").addEventListener("keydown", (e) => {
+  const bs = [...$("att-menu").querySelectorAll("button")], i = bs.indexOf(document.activeElement);
+  if (e.key === "Escape") { e.preventDefault(); attMenu(false); $("a-att").focus(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus(); }
+});
+document.addEventListener("click", (e) => { if (!$("att-menu").hidden && !e.target.closest("#att-menu, #a-att")) attMenu(false); });
+$("a-pick").onclick = () => $("a-file").click();
 $("a-file").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
 $("a-shot").onclick = guard($("a-shot"), () => core.call("screenshot_attach").then(url => { atts.push({ kind: "image", name: "Снимок экрана", url }); renderAtts(); }).catch(showErr));
 document.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("drop"); });
 document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("drop"); });
 document.addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.remove("drop"); addFiles([...(e.dataTransfer.files || [])]); });
+
+/* ---------- диктофон и выжимка записи (1.1.93; recui.js — вид записи, recbrief.js — карточка выжимки) ----------
+   «Записать звук» в скрепке -> rec_start; кадры микрофона пишет ядро (core/recorder.py), событие «rec» — уровень и время.
+   «Стоп» -> «Запись сохранена» -> «Расшифровать и сделать выжимку» -> transcribe_start {brief} -> панель «Ответ целиком»
+   показывает карточку, пока идёт расшифровка и выжимка; закрыли — плашка #recb «выжимка готова — открыть». */
+const AUDIO_RX = /\.(mp3|m4a|ogg|oga|opus|aac|amr|wav|flac|wma|webm)$/i;
+const REC = { ui: null, saved: null, tid: "", item: null, msg: "", open: false };
+function recUi() {
+  if (REC.ui || !window.DewiarRec) return REC.ui;
+  REC.ui = DewiarRec.mount({ ring: $("orb"), panel: $("recp"),
+    onPause: (on) => core.call("rec_pause", { on }).catch(showErr),
+    onStop: () => recStop(),
+    onCancel: () => core.call("rec_cancel").then(() => { recEnd(); showCap(null, "Запись удалена."); }).catch(showErr),
+    onBrief: () => { const r = REC.saved; recEnd(); if (r) briefStart({ path: r.path, name: r.name }); },
+    onClose: () => { const r = REC.saved; recEnd(); if (r) showCap(null, `«${r.name}» — в «Облаке Лиры». Расшифровать можно там же или скажите: «расшифруй последнюю запись».`); } });
+  return REC.ui;
+}
+async function recStart() {
+  if (!recUi()) return;
+  try { const st = await core.call("rec_start"); $("card").classList.add("rec"); REC.ui.start(); REC.ui.update({ sec: st.sec || 0 }); }
+  catch (e) { recEnd(); showErr(e); }
+}
+async function recStop() {
+  try { const r = await core.call("rec_stop", {}); recSaved(r && r.path ? r : null, ""); }
+  catch (e) { recEnd(); showErr(e); }
+}
+function recSaved(r, why) {
+  REC.saved = r || REC.saved;
+  if (r) { REC.ui.saved(r); if (why) showCap(null, "Запись остановлена: " + why); }
+  else { recEnd(); showCap(null, why || "Запись короче секунды — не сохранила."); }
+}
+function recEnd() { if (REC.ui) REC.ui.hide(); $("card").classList.remove("rec"); }
+$("a-rec").onclick = () => recStart();
+core.on("rec", e => {
+  if (e.state === "rec" || e.state === "pause") {
+    if (!recUi()) return;
+    if (!$("card").classList.contains("rec") || !REC.ui.on) { $("card").classList.add("rec"); REC.ui.start(); }   // начали с другого окна
+    REC.ui.update({ level: e.level, sec: e.sec, paused: e.state === "pause", warn: e.warn });
+    if (e.level != null) entity.set({ level: e.level, voice: false });
+  } else if (e.state === "idle" && REC.ui && REC.ui.on) {
+    recSaved(e.done || null, e.why || "");                       // остановилась сама: 6 часов, мало места, микрофон молчит
+  }
+});
+/* аудиофайл из скрепки или перетащили: до 11 МБ — содержимым в «Мои файлы», больше — путём (окно выбора файла) */
+const CLOUD_AUDIO = /\.(mp3|m4a|ogg|oga|opus|aac|amr)$/i;   // как drive.AUDIO: wav, flac, wma, webm «Облако» не хранит — их сразу расшифровать
+async function audioFile(f) {
+  if (!CLOUD_AUDIO.test(f.name)) {
+    try {
+      if (f.size <= 40e6) { const it = await core.call("transcribe_upload", { name: f.name, b64: await b64of(f), brief: true }); REC.tid = it.id; REC.item = it; REC.msg = ""; openBrief(); return; }
+      const a = api(), p = a && a.pick_file ? await a.pick_file(`Запись «${f.name}» (*${f.name.slice(f.name.lastIndexOf("."))})`) : "";
+      if (!p) { showCap(null, `«${f.name}» большой — выберите его в окне ещё раз, и я расшифрую.`); return; }
+      return briefStart({ path: p, name: f.name });
+    } catch (e) { showErr(e); return; }
+  }
+  showCap(null, `Кладу «${f.name}» в «Облако Лиры»…`);
+  let r = null;
+  if (f.size <= 11e6) r = await core.call("knowledge_add", { name: f.name, b64: await b64of(f) });
+  else {
+    const a = api(), p = a && a.pick_file ? await a.pick_file(`Запись «${f.name}» (*${f.name.slice(f.name.lastIndexOf("."))})`) : "";
+    if (!p) { showCap(null, `«${f.name}» большой — выберите его в окне ещё раз, и я расшифрую.`); return; }
+    r = await core.call("drive_add_path", { path: p });
+  }
+  if (r && r.added) briefStart({ kn: r.added, name: f.name });
+}
+async function briefStart(src) {
+  try {
+    const it = await core.call("transcribe_start", { path: src.path || "", kn: src.kn || "", name: String(src.name || "").replace(/\.[^.]+$/, ""), brief: true });
+    REC.tid = it.id; REC.item = it; REC.msg = ""; openBrief();
+  } catch (e) { showErr(e); }
+}
+function openBrief() { REC.open = true; renderReader(); $("reader").classList.add("on"); $("rd-body").scrollTop = 0; recbShow(false); }
+function recbShow(on) {
+  const x = REC.item, b = $("recb");
+  if (!on || !x) { b.classList.remove("on"); return; }
+  const nm = (x.brief && x.brief.title) || x.name || "запись";
+  $("recb-t").textContent = x.state === "wait" || x.state === "run" ? `🎙 Расшифровываю «${nm}»${x.pct != null ? " — " + x.pct + " %" : "…"}`
+    : x.bstate === "run" ? `🎙 Делаю выжимку «${nm}»…` : x.bstate === "done" ? `🎙 Выжимка «${nm}» готова — открыть` : `🎙 «${nm}» — открыть`;
+  b.classList.add("on");
+}
+$("recb").onclick = (e) => { if (e.target.closest("#recb-x")) { e.stopPropagation(); $("recb").classList.remove("on"); return; } openBrief(); };
+core.on("transcribe", e => {
+  if (!e.item || e.item.id !== REC.tid) return;
+  const was = REC.item || {}; REC.item = e.item;
+  if (REC.open && $("reader").classList.contains("on")) renderReader();
+  else recbShow(true);
+  if (was.bstate === "run" && e.item.bstate === "done" && !(REC.open && $("reader").classList.contains("on")))
+    showCap(null, `Выжимка «${(e.item.brief && e.item.brief.title) || e.item.name}» готова.`);
+});
+const briefAct = (cmd, then) => core.call(cmd, { id: REC.tid }).then(r => { then && then(r); renderReader(); }).catch(er => { REC.msg = er.message || String(er); renderReader(); });
+if (window.DewiarBrief) DewiarBrief.bind($("rd-body"), {
+  note: () => briefAct("transcribe_note", r => { REC.item.note = r.note; REC.msg = `Заметка «${r.title}» — в «Заметках», папка «Записи».`; }),
+  open_note: () => { const a = api(); if (a && a.open_note && REC.item && REC.item.note) a.open_note(REC.item.note); },
+  remind: () => briefAct("transcribe_remind", r => { const n = (r.set || []).length;
+    REC.msg = (n ? `Поставила ${n} ${n === 1 ? "напоминание" : n < 5 ? "напоминания" : "напоминаний"}.` : "Сроки не разобрала — задачи остались галочками в заметке.")
+      + ((r.skipped || []).length && n ? ` Без понятного срока: ${r.skipped.length} — они в заметке.` : ""); }),
+  text: () => { const f = REC.item && (REC.item.files || [])[0]; if (f) core.call("ws_open", { path: f }).catch(showErr); else REC.msg = "Текст ещё не готов."; },
+  retry: () => { const x = REC.item; if (x) briefStart({ path: x.src, name: x.name }); },
+  brief: () => briefAct("transcribe_brief", r => { REC.item = r; }),
+});
 /* Картинка из буфера: страница получает её не везде (WebKitGTK часто отдаёт при вставке только текст) — тогда спрашиваем
    окно (Api.clipboard_image: буфер GTK / Pillow на Windows). Ctrl+V работает и когда поле вопроса закрыто. */
 async function pasteImage(quiet) {
@@ -2489,6 +2638,10 @@ function moreBtn() {
 }
 function renderReader() {
   const box = $("rd-body"), atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+  if (REC.open && REC.item && window.DewiarBrief) {            // 1.1.93: выжимка записи — карточкой
+    const top = box.scrollTop; box.innerHTML = DewiarBrief.html(REC.item, REC.msg); box.scrollTop = top;
+    $("rd-title").textContent = "Запись"; return;
+  }
   const st = TL.steps.map(x => `<li class="${x.status}"><div class="st">${escR(x.title)}${x.status === "run" ? "…" : x.status === "declined" ? " — отменено" : ""}</div>`
     + (x.detail ? `<div class="sd">${escR(x.detail)}</div>` : "") + (x.error ? `<div class="se">${escR(x.error)}</div>` : "")
     + (x.result ? `<details><summary>что получил</summary><pre><button class="cp">Копировать</button><code>${escR(x.result)}</code></pre></details>` : "") + `</li>`).join("");
@@ -2506,11 +2659,12 @@ function copyText(t, btn) {
 }
 $("rd-body").addEventListener("click", (e) => { const b = e.target.closest(".cp"); if (b) { e.preventDefault(); copyText(b.parentNode.querySelector("code").textContent, b); } });
 $("rd-body").addEventListener("mousedown", (e) => e.stopPropagation());
-const openReader = () => { renderReader(); $("reader").classList.add("on"); const b = $("rd-body"); b.scrollTop = 0; };
+const openReader = () => { REC.open = false; renderReader(); $("reader").classList.add("on"); const b = $("rd-body"); b.scrollTop = 0; };
 $("more").onclick = (e) => { e.stopPropagation(); openReader(); };
 $("act").onclick = (e) => { e.stopPropagation(); openReader(); };
-$("rd-x").onclick = () => $("reader").classList.remove("on");
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("reader").classList.contains("on")) $("reader").classList.remove("on"); });
+const closeReader = () => { $("reader").classList.remove("on"); if (REC.open && REC.item && !(REC.item.bstate === "done" && REC.item.note)) recbShow(true); REC.open = false; };
+$("rd-x").onclick = closeReader;
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("reader").classList.contains("on")) closeReader(); });
 core.on("heard", e => { if (e.text) tlReset(e.text); })
     .on("answer", e => { TL.answer = e.text || ""; moreBtn(); })
     .on("read_open", () => { if (!$("reader").classList.contains("on")) openReader(); })   // большой разбор — читать с экрана

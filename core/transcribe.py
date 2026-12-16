@@ -1,4 +1,4 @@
-"""«Расшифровка» — плагин (владелец: «ОЧЕНЬ КРУТО, НУЖНО ДЕЛАТЬ»; 18.11: «не должен быть сложным, уже можно закрыть»).
+"""«Расшифровка» — встроена у всех с 1.1.93 (была плагином; владелец: «ОЧЕНЬ КРУТО, НУЖНО ДЕЛАТЬ»; 16.12: «по умолчанию»).
 
 Аудио или видео (созвон, лекция, интервью, голосовое) -> текст с метками времени, субтитры .srt и список всех расшифровок
 с поиском по тексту. Распознаёт ядро тем же «слухом», что и голос (engine_brain.transcribe_file: куски по тихим местам,
@@ -67,15 +67,14 @@ class Transcripts:
         self.cur = None                  # id идущей
         self.cancel = {}                 # id -> threading.Event
         self.prog = {}                   # id -> (сделано_с, всего_с)
+        self.briefing = set()            # id, чья выжимка идёт в этом запуске программы (1.1.93: «run» на диске — прервана)
         self._worker = None
 
-    # ---------- плагин включён? ----------
+    # ---------- встроена (1.1.93) ----------
+    # владелец 16.12: «у нас всегда есть модель транскрибации, и не использовать это просто нельзя… по умолчанию у всех».
+    # Плагин «Расшифровка» — только страница со списком (включён у всех, settings tr_v1); расшифровка работает и без него
     def on(self):
-        p = getattr(self.h, "plugins", None)
-        try:
-            return bool(p and any(x.get("id") == PLUGIN for x in p.installed()))
-        except Exception:  # noqa: BLE001
-            return False
+        return True
 
     def _need_on(self):
         if not self.on():
@@ -110,7 +109,12 @@ class Transcripts:
 
     def _pub(self, x, full=False):
         segs = x.get("segs") or []
-        d = {k: x.get(k) for k in ("id", "name", "src", "at", "dur", "state", "err", "files")}
+        if x.get("bstate") == "run" and x.get("id") not in self.briefing:          # программу закрыли посреди выжимки
+            x = dict(x, bstate="err", berr="прервалась — нажмите «Ещё раз»")
+        if x.get("state") in ("wait", "run") and x.get("id") != self.cur and x.get("id") not in self.queue:
+            x = dict(x, state="err", err="прервалась — закрыли программу; запустите ещё раз")
+        d = {k: x.get(k) for k in ("id", "name", "src", "at", "dur", "state", "err", "files", "brief", "bstate", "berr", "note", "reminded")}
+        d["want_brief"] = bool(x.get("want_brief"))
         d["n"] = len(segs)
         d["words"] = sum(len(t.split()) for _, _, t in segs)
         d["preview"] = " ".join(t for _, _, t in segs[:3])[:220]
@@ -124,8 +128,9 @@ class Transcripts:
         return d
 
     # ---------- команды ----------
-    def start(self, path, name="", voice=False):
-        """Поставить файл в очередь (voice — попросили голосом: готово — Лира скажет вслух). -> запись (state wait|run)."""
+    def start(self, path, name="", voice=False, brief=False):
+        """Поставить файл в очередь (voice — попросили голосом: готово — Лира скажет вслух; brief — сразу и выжимку,
+        1.1.93: «Расшифровать и сделать выжимку» одним нажатием). -> запись (state wait|run)."""
         self._need_on()
         p = Path(os.path.expanduser(str(path or "").strip().strip('"')))
         if not p.is_file():
@@ -133,7 +138,7 @@ class Transcripts:
         if p.suffix.lower() not in EXT:
             raise ValueError("это не аудио и не видео: подойдут mp3, wav, m4a, ogg, mp4, mov, mkv и другие")
         x = {"id": uuid.uuid4().hex[:10], "name": _safe_name(name or p.stem), "src": str(p), "at": time.time(), "dur": 0,
-             "state": "wait", "segs": [], "err": "", "voice": bool(voice)}
+             "state": "wait", "segs": [], "err": "", "voice": bool(voice), "want_brief": bool(brief)}
         with self._lock:
             self._save(x)
             self.queue.append(x["id"])
@@ -144,7 +149,7 @@ class Transcripts:
         self._emit(x)
         return self._pub(x)
 
-    def upload(self, name, b64):
+    def upload(self, name, b64, brief=False):
         """Небольшой файл со страницы (перетащили; путь страница не знает) -> копия в STATE_DIR/transcripts/files, расшифровка."""
         import base64
         self._need_on()
@@ -158,7 +163,7 @@ class Transcripts:
         d.mkdir(parents=True, exist_ok=True)
         p = d / f"{uuid.uuid4().hex[:6]}-{nm}"
         p.write_bytes(raw)
-        return self.start(p, Path(nm).stem)
+        return self.start(p, Path(nm).stem, brief=brief)
 
     def list(self, q=""):
         """Все расшифровки (новые сверху); q — найти слова в тексте: -> {items, hits: [{id, name, at_s, t, text}]}"""
@@ -261,8 +266,118 @@ class Transcripts:
             self.cancel.pop(tid, None)
             self._save(x)
             self._emit(x)
+            if x["state"] == "done" and x.get("want_brief"):
+                self._brief(x)                   # 1.1.93: выжимка следом, той же очередью (слух свободен, модель занята недолго)
             if x["state"] == "done" and x.get("voice"):
                 self._tell(x)                    # просили голосом — Лира скажет сама; из студии — студия покажет сама
+
+    # ---------- выжимка, заметка, напоминания (1.1.93, recbrief.py) ----------
+    def brief(self, tid):
+        """«Сделать выжимку» у готовой расшифровки (или ещё раз) — в своём потоке. -> запись (bstate run)."""
+        x = self._load(tid)
+        if x.get("state") not in ("done", "stop") or not x.get("segs"):
+            raise ValueError("сначала расшифровка — выжимка делается из текста записи")
+        if x.get("bstate") == "run" and tid in self.briefing:
+            return self._pub(x)
+        x.update(bstate="run", berr="")
+        self.briefing.add(tid)
+        self._save(x)
+        self._emit(x)
+        threading.Thread(target=self._brief, args=(x,), daemon=True, name="recbrief").start()
+        return self._pub(x)
+
+    def _brief(self, x):
+        import recbrief
+        from llm import LLMError, stream_events
+        self.briefing.add(x["id"])
+        x.update(bstate="run", berr="")
+        self._save(x)
+        self._emit(x)
+        try:
+            prof = self.h.s.active_llm()
+            if not prof:
+                raise ValueError("не выбран мозг — студия → «Мозг»")
+            ask = lambda system, user, n: "".join(v for k, v in stream_events(dict(prof, temperature=0.2, max_tokens=n), system,   # noqa: E731
+                                                                              [{"role": "user", "content": user}], tools=None) if k == "text")
+            b = recbrief.brief(as_text(x.get("segs") or []), ask)
+            x.update(brief=b, bstate="done", reminded=[])      # новые задачи — свои номера (ревью: старые отметки глушили их)
+            if b.get("title") and x.get("name", "").startswith("Запись "):
+                x["title"] = b["title"]
+        except LLMError as e:
+            x.update(bstate="err", berr=f"модель не ответила: {e}"[:300])
+        except ValueError as e:
+            x.update(bstate="err", berr=str(e)[:300])
+        except Exception as e:  # noqa: BLE001
+            log.warning("Выжимка «%s»: %s", x.get("name"), e, exc_info=True)
+            x.update(bstate="err", berr="не получилось — попробуйте ещё раз")
+        self.briefing.discard(x["id"])
+        self._save(x)
+        self._emit(x)
+
+    def note(self, tid):
+        """«В заметки»: выжимка, задачи галочками и полный текст — заметкой «Запись: …» в «Заметки/Записи». -> путь."""
+        import recbrief
+        x = self._load(tid)
+        ws = getattr(self.h, "workspace", None)
+        if ws is None:
+            raise ValueError("папка ассистента недоступна")
+        b = x.get("brief") or {"title": x.get("name"), "summary": "", "points": [], "decisions": [], "tasks": []}
+        if not b.get("title"):
+            b = dict(b, title=x.get("name"))
+        title, md = recbrief.note_md(b, audio=x.get("src") if self._in_files(x.get("src")) else "",
+                                     text=as_text(x.get("segs") or []), files=x.get("files") or [])
+        if x.get("note"):
+            try:
+                ws.safe(x["note"]).unlink()                  # «В заметки» ещё раз (выжимку переделали) — одна заметка
+            except (OSError, ValueError):
+                pass
+        rel = ws.save_note(title, md, recbrief.NOTE_FOLDER, same_ok=False)
+        x["note"] = rel
+        self._save(x)
+        self._emit(x)
+        try:
+            self.h.emit("notes_changed")
+            sy = getattr(self.h, "sync", None)
+            if sy is not None and hasattr(sy, "soon"):
+                sy.soon.set()
+        except Exception:  # noqa: BLE001
+            pass
+        return {"note": rel, "title": title}
+
+    def remind(self, tid):
+        """Задачам с понятным сроком («до пятницы», «20 декабря») — напоминания в «Делах», по одному разу. -> {set, skipped}."""
+        import recbrief
+        x = self._load(tid)
+        rem = getattr(self.h, "reminders", None)
+        if rem is None:
+            raise ValueError("напоминания недоступны")
+        done, out, skipped = set(x.get("reminded") or []), [], []
+        for i, t in enumerate((x.get("brief") or {}).get("tasks") or []):
+            if str(i) in done:
+                continue
+            at = recbrief.task_when(t)
+            if at is None:
+                skipped.append(t.get("what"))
+                continue
+            item = rem.add(at, recbrief.task_line(dict(t, when="")), None, "reminder")
+            done.add(str(i))
+            out.append({"text": item.get("text"), "at": at.isoformat(timespec="minutes")})
+            try:
+                self.h.emit("reminder_set", item=self.h._reminder_public(item), text="")
+            except Exception:  # noqa: BLE001
+                pass
+        x["reminded"] = sorted(done)
+        self._save(x)
+        self._emit(x)
+        return {"set": out, "skipped": skipped}
+
+    def _in_files(self, src):
+        """Запись лежит в «Моих файлах» (= «Облако Лиры»)? Тогда в заметке — где её найти."""
+        kn = getattr(self.h, "knowledge", None)
+        try:
+            return bool(src and kn is not None and Path(src).resolve().parent == Path(kn.root).resolve())
+        except (OSError, ValueError, TypeError):
+            return False
 
     def _export(self, x):
         """Текст и субтитры — в «Мои файлы» → «Расшифровки». -> ["Расшифровки/имя.txt", "…srt"]"""
@@ -303,8 +418,9 @@ class Transcripts:
     def tool_start(self, path, name="", voice=True):
         ws = getattr(self.h, "workspace", None)
         p = Path(os.path.expanduser(str(path or "").strip().strip('"')))
+        kn = getattr(self.h, "knowledge", None)
         if not p.is_absolute() and ws is not None:
-            for c in (ws.root / p, ws.root / "Входящие" / p):
+            for c in (ws.root / p, ws.root / "Входящие" / p) + ((Path(kn.root) / p.name,) if kn is not None else ()):   # и «Облако Лиры» (1.1.93)
                 if c.is_file():
                     p = c
                     break
@@ -341,9 +457,22 @@ def command(T, cmd, a):
     """transcribe_start {path, name} · transcribe_list {q} · transcribe_get {id} · transcribe_text {id, fmt} ·
     transcribe_stop {id} · transcribe_del {id} · transcribe_rename {id, name}. Не своя — NotImplemented."""
     if cmd == "transcribe_start":
-        return T.start(a.get("path", ""), a.get("name", ""))
+        path = a.get("path", "")
+        if a.get("kn"):                                     # файл «Моих файлов» по пути внутри них (1.1.93: виджет, облако)
+            kn = getattr(T.h, "knowledge", None)
+            rel = str(a.get("kn"))
+            if kn is None or ".." in rel.replace("\\", "/").split("/") or Path(rel).is_absolute():
+                raise ValueError("файл не найден — выберите его ещё раз")
+            path = str(Path(kn.root) / rel)
+        return T.start(path, a.get("name", ""), brief=bool(a.get("brief")))
+    if cmd == "transcribe_brief":                           # 1.1.93: выжимка (ещё раз)
+        return T.brief(a.get("id", ""))
+    if cmd == "transcribe_note":                            # «В заметки»
+        return T.note(a.get("id", ""))
+    if cmd == "transcribe_remind":                          # задачам со сроком — напоминания
+        return T.remind(a.get("id", ""))
     if cmd == "transcribe_upload":                          # перетащили небольшой файл (до 11 МБ) — копия у нас
-        return T.upload(a.get("name", ""), a.get("b64", ""))
+        return T.upload(a.get("name", ""), a.get("b64", ""), brief=bool(a.get("brief")))
     if cmd == "transcribe_list":
         return T.list(a.get("q", ""))
     if cmd == "transcribe_get":

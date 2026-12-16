@@ -2391,3 +2391,18 @@ body.light .spp-period { --trk: rgba(40,50,90,.08); --seg: #fff; --seg-sh: 0 1px
 /* «Город для погоды» (15.12): найденные города — строками, своя страна сверху */
 .wx-res { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .wx-res .wx-it { text-align: left; justify-content: flex-start; white-space: normal; line-height: 1.3; }
+
+/* диктофон и выжимка записи (1.1.93, 26-rec.js; вид записи — recui.js, карточка — recbrief.js, общие с компьютером) */
+#att-menu .att-rec svg { stroke: #ff5a6e; }
+#recpanel { width: 100%; padding: 0 16px; margin-top: 3vh; }
+body.recording #talk, body.recording #statebar, body.recording #radiobox, body.recording #tmrs { display: none !important; }
+body.recording #orbwrap { margin-top: 6vh; }
+#sh-rec .dwb { padding-bottom: 8px; }
+#sh-rec .rec-full { white-space: pre-wrap; font: inherit; font-size: 14px; line-height: 1.55; padding: 12px 14px; border-radius: 14px; margin: 12px 0 0;
+  background: color-mix(in srgb, var(--ink, #222) 6%, transparent); max-height: 60vh; overflow-y: auto; user-select: text; -webkit-user-select: text; }
+#sh-rec .rec-more { margin-top: 18px; display: flex; flex-direction: column; gap: 6px; }
+#sh-rec .rec-more h5 { margin: 0 0 4px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted, #888); }
+#sh-rec .rec-o { display: flex; justify-content: space-between; gap: 10px; border: 0; text-align: left; font: inherit; padding: 10px 12px; border-radius: 12px; color: inherit;
+  background: color-mix(in srgb, var(--ink, #222) 6%, transparent); }
+#sh-rec .rec-o small { color: var(--muted, #888); }
+.drv-f.k-audio { --k: #ff5a6e; }

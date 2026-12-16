@@ -38,12 +38,12 @@ used = {u for p in P.items.values() for u in p["uses"]}
 ok(used <= set(T.TOOLS), f"плагины опираются только на настоящие инструменты помощницы: {used - set(T.TOOLS)}")
 ok(all(re.search(r"\{(\w+)\}", j["task"]) is None or all(k in {x["key"] for x in p["settings"]} for k in re.findall(r"\{(\w+)\}", j["task"]))
        for p in P.items.values() for j in p["jobs"]), "подстановки в делах — только из настроек своего плагина")
-ok(not [x for x in K.catalog() if x["plugin"]], "пока не установлены — их навыков у модели нет")
+ok(not [x for x in K.catalog() if x["plugin"] and x["plugin"] != "transcribe"], "пока не установлены — их навыков у модели нет (кроме «Расшифровки» — она у всех)")
 
 # ── установка с настройками ──
 P.install("bedtime", {"child": "Маша", "age": "4–5 лет", "loves": "кот Барсик", "zzz": "лишнее", })
 K.reload()
-ok("bedtime-story" in K.prompt() and [x["name"] for x in K.catalog() if x["plugin"]] == ["bedtime-story"], "установили — навык «Сказки» виден модели")
+ok("bedtime-story" in K.prompt() and [x["name"] for x in K.catalog() if x["plugin"] and x["plugin"] != "transcribe"] == ["bedtime-story"], "установили — навык «Сказки» виден модели")
 txt = K.use("bedtime-story")
 ok("Настройки плагина «Сказка на ночь»: Имя ребёнка — Маша; Возраст — 4–5 лет; Что любит — кот Барсик." in txt and "zzz" not in txt,
    "настройки приходят вместе с текстом навыка (лишние поля отброшены)")

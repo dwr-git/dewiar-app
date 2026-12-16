@@ -184,6 +184,9 @@ class MicMixin:
             return False
         if getattr(self, "_mic_pause", 0):
             return True                             # идея №165: камера снимает (mic_paused)
+        rec = getattr(self, "recorder", None)
+        if rec is not None and rec.active:
+            return False                            # диктофон (1.1.93): выключенный кнопкой микрофон пишет
         if not self.muted or self.hold is not None or self._mute_pass:
             return False
         return self.s.get("audio", "mic_release") is not False
@@ -240,7 +243,7 @@ class MicMixin:
         radio = getattr(self, "radio", None)
         busy = (self.turn is not None or self.state != "idle" or bool(getattr(self, "alarm", None)) or self.hold is not None
                 or bool(radio is not None and radio.playing) or bool(getattr(getattr(self, "prompter", None), "on", False))
-                or bool(getattr(self, "meeting", None)))
+                or bool(getattr(self, "meeting", None)) or bool(getattr(getattr(self, "recorder", None), "active", False)))
         return release_due(idle_seconds(), standby_seconds(), time.monotonic() - float(getattr(self, "mic_voice_t", 0) or 0), busy)
 
     def _mic_silent(self, exact=True):

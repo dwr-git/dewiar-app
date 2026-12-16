@@ -46,7 +46,7 @@ with sync_playwright() as p:
         pg.click("#b-att"); pg.wait_for_timeout(250)
         ok(pg.evaluate("!document.getElementById('att-menu').hidden") and pg.get_attribute("#b-att", "aria-expanded") == "true",
            "📎 — открылось меню")
-        ok(pg.inner_text("#att-menu").split("\n") == ["Сфотографировать", "Фото или файл"], f"два пункта: {pg.inner_text('#att-menu')!r}")
+        ok(pg.inner_text("#att-menu").split("\n")[:2] == ["Сфотографировать", "Фото или файл"], f"первые два пункта — снимок и файл (1.1.93: ниже — «Аудиофайл», «Записать звук»): {pg.inner_text('#att-menu')!r}")
         if SHOT: pg.screenshot(path=f"{SHOT}/phone-attach{'-neu' if neu else ''}.png")
         pg.click('#att-menu [data-a="cam"]'); pg.wait_for_timeout(150)
         ok(pg.evaluate("CLK") == ["att-cam"] and pg.evaluate("document.getElementById('att-menu').hidden"), "«Сфотографировать» — камера (input capture), меню закрылось")

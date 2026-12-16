@@ -286,7 +286,8 @@ DEFAULTS = {
     # run_ask: "all" — каждую команду терминала спросить; "changes" — команды «только посмотреть» без вопроса (ответили «всегда», №1466)
     "tools": {"enabled": {}, "confirm": {}, "search_url": "", "run_ask": "all"},   # пусто = как задумано по умолчанию
     "skills": {"disabled": [], "catalog_url": ""},   # каталог навыков с сайта (JSON)
-    "plugins": {"on": {}, "removed": {}},   # установленные плагины (core/plugins.py): id -> {at, values, jobs}; removed: id -> когда выключили
+    # «Расшифровка» — у всех по умолчанию (1.1.93, владелец 16.12: «обязательно по умолчанию… как Радар»)
+    "plugins": {"on": {"transcribe": {"at": 0, "values": {}, "jobs": {}}}, "removed": {}},   # установленные плагины (core/plugins.py): id -> {at, values, jobs}; removed: id -> когда выключили
                                         # (встроенный, включённый на другом компьютере раньше, не вернётся — sync «mind:plugins»)
     "mcp": {"servers": {}},             # имя -> {type: stdio|http, command, args, env, url, headers, enabled, trust}
     "eyes": {"camera": "/dev/video0"},
@@ -452,6 +453,9 @@ class Settings:
                 if (raw.get("llm") or {}).get("force_first") == "auto" and not (raw.get("llm") or {}).get("ff_v2"):
                     self.data["llm"]["force_first"] = False              # 1.1.91: "auto" — прежнее значение по умолчанию (стенд 16.12: 94 → 90 %), не выбор
                 self.data["llm"]["ff_v2"] = True
+                pl = raw.get("plugins") or {}
+                if "transcribe" in (pl.get("removed") or {}) and "transcribe" not in (pl.get("on") or {}):
+                    self.data["plugins"]["on"].pop("transcribe", None)   # 1.1.93: включена по умолчанию, но выключал сам — так и есть
                 if str((raw.get("morning") or {}).get("city") or "").startswith("Петербург, Вирджиния"):
                     self.data["morning"]["city"] = "Санкт-Петербург"    # №1344: геокодер выбрал тёзку в США вместо Санкт-Петербурга
                 if (raw.get("llm") or {}).get("history_reset_seconds") in (300, 1200):

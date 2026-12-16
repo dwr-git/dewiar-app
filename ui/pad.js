@@ -364,6 +364,60 @@ async function fileOpen(el, folder) {
 // двойной щелчок (привычка файлового менеджера) — открыть один раз, а не два (ревью 1.1.92)
 ED.addEventListener("click", (e) => { const f = e.target.closest && e.target.closest(".pfile"); if (f) { e.preventDefault(); if (e.detail < 2) fileOpen(f, false); } });
 ED.addEventListener("contextmenu", (e) => { const f = e.target.closest && e.target.closest(".pfile"); if (f) { e.preventDefault(); e.stopPropagation(); fileOpen(f, true); } }, true);
+/* куда вставить (1.1.93, владелец 16.12: «не понятно, куда вставляется, — должно туда, где стоит курсор»): курсор
+   запоминаем, когда открывают выбор файла (кнопка, меню правой кнопки, «Из «Облака Лиры»»), и при броске — точка броска;
+   перед вставкой возвращаем его (окно выбора файла и долгая загрузка уводят фокус из листа) */
+let fileAt = null;
+function curRange() { const s = getSelection(); if (!s || !s.rangeCount) return null; const r = s.getRangeAt(0); return ED.contains(r.commonAncestorContainer) ? r.cloneRange() : null; }
+function here() {
+  const r = fileAt; fileAt = null;
+  ED.focus({ preventScroll: true });
+  if (r && ED.contains(r.commonAncestorContainer)) { const s = getSelection(); s.removeAllRanges(); r.collapse(false); s.addRange(r); }
+  else if (!curRange()) { const s = getSelection(), e = document.createRange(); e.selectNodeContents(ED); e.collapse(false); s.removeAllRanges(); s.addRange(e); }
+}
+function pickFile(r) { fileAt = r || curRange(); $("#file").click(); }
+/* «Из «Облака Лиры»»: список файлов облака, что уже здесь, с поиском; выбранный — копией во «Вложения» вкладки */
+const KIND_L = { pdf: "PDF", doc: "DOC", sheet: "XLS", slides: "PPT", image: "IMG", text: "TXT", archive: "ZIP", audio: "AUDIO" };
+async function pickCloud(r, x, y) {
+  fileAt = r || curRange();
+  let box = $("#cldp");
+  if (!box) {
+    box = document.createElement("div"); box.id = "cldp"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Из «Облака Лиры»");
+    box.innerHTML = `<div class="cph"><b>Из «Облака Лиры»</b><button class="cpx" type="button" aria-label="Закрыть">✕</button></div>
+      <input class="cpq" type="search" placeholder="Найти файл…" aria-label="Найти файл"><div class="cpl" role="listbox"></div><small class="cpf"></small>`;
+    document.body.appendChild(box);
+    box.querySelector(".cpx").onclick = () => { box.hidden = true; };
+    box.querySelector(".cpq").oninput = () => cloudDraw();
+    box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); box.hidden = true; ED.focus(); } });
+    box.querySelector(".cpl").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-f]"); if (!b) return;
+      box.hidden = true; const f = b.dataset.f;
+      status(`Кладу «${f}» из «Облака Лиры»…`, "busy");
+      try {
+        const r2 = await core.call("pad_attach_cloud", { name: P.active, file: f });
+        if (r2.image) { const link = r2.line.match(/\]\(([^)]+)\)/)[1]; here(); insertHtml(`<p><img alt="" data-src="${link.replace(/"/g, "&quot;")}"></p><p><br></p>`); paint(); }
+        else { here(); insertHtml(PadMD.md2html(r2.line) + "<p><br></p>"); fileSizes(); }
+        changed(); status(`«${f}» — во вкладке`, "");
+      } catch (er) { status(String(er.message || er), "bad"); }
+    });
+    document.addEventListener("mousedown", (e) => { if (!box.hidden && !box.contains(e.target)) box.hidden = true; });
+  }
+  box.hidden = false; box.querySelector(".cpq").value = "";
+  box.style.left = Math.max(8, Math.min(x || 60, innerWidth - 340)) + "px"; box.style.top = Math.max(8, Math.min(y || 80, innerHeight - 380)) + "px";
+  box.querySelector(".cpl").innerHTML = `<p class="cpe">Открываю облако…</p>`;
+  try { box._list = await core.call("pad_cloud_list", {}); } catch (e) { box._list = []; }
+  cloudDraw(); setTimeout(() => box.querySelector(".cpq").focus(), 30);
+}
+function cloudDraw() {
+  const box = $("#cldp"); if (!box) return;
+  const q = box.querySelector(".cpq").value.trim().toLowerCase(), l = (box._list || []).filter(f => !q || f.name.toLowerCase().includes(q));
+  box.querySelector(".cpl").innerHTML = l.length ? l.map(f => `<button type="button" role="option" data-f="${f.name.replace(/"/g, "&quot;")}" class="k-${f.kind}"><i>${KIND_L[f.kind] || "FILE"}</i><span>${f.name.replace(/</g, "&lt;")}</span><small>${kb(f.size)}</small></button>`).join("")
+    : `<p class="cpe">${(box._list || []).length ? "Ничего не нашлось" : "В «Облаке Лиры» пока пусто — положите файл в «Мои файлы», и он появится здесь и на всех устройствах."}</p>`;
+  box.querySelector(".cpf").textContent = (box._list || []).length ? "Файл встанет туда, где курсор, — копией во вкладке" : "";
+}
+window.PadFiles = { pick: pickFile, cloud: pickCloud,
+  // пути от окна (Linux): бросили на лист, а страница файла не получила — кладём сюда; уже положила сама — ничего
+  native: (paths) => { if (!edDrop && Date.now() - edDone < 3000) return true; if (Date.now() - edDrop > 3000) return false; edDrop = 0; edDone = Date.now(); addPaths(paths); return true; } };
 const fileB64 = (f) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(f); });
 async function addFiles(files) {
   const list = [...files].filter(Boolean), pics = list.filter(f => /^image\//.test(f.type)), rest = list.filter(f => !/^image\//.test(f.type));
@@ -373,7 +427,7 @@ async function addFiles(files) {
     status(`Кладу «${f.name}»…`, "busy");
     try {
       const r = await core.call("pad_attach", { name: P.active, filename: f.name || "файл", b64: await fileB64(f) });
-      insertHtml(PadMD.md2html(r.line) + "<p><br></p>");
+      here(); insertHtml(PadMD.md2html(r.line) + "<p><br></p>");
       fileSizes(); changed(); status(`Файл «${f.name}» во вкладке — щелчок по нему откроет`, "");
     } catch (e) { status(`«${f.name}» не лёг: ${e.message}`, "bad"); }
   }
@@ -397,7 +451,7 @@ async function addImages(files) {
   }
   if (!got.length) return;
   const tag = (l) => `<img alt="" data-src="${l.replace(/"/g, "&quot;")}" src="${P.imgCache[l]}">`;
-  insertHtml(got.length > 1 ? `<p class="pgal">${got.map(tag).join(" ")}</p><p><br></p>` : `<p>${tag(got[0])}</p><p><br></p>`);
+  here(); insertHtml(got.length > 1 ? `<p class="pgal">${got.map(tag).join(" ")}</p><p><br></p>` : `<p>${tag(got[0])}</p><p><br></p>`);
   const im = [...ED.querySelectorAll("img[data-src]")].find(i => i.getAttribute("data-src") === got[got.length - 1]);
   if (im) lastImg = { img: im, t: performance.now() };
   if (got.length > 1) status(`Картинок: ${got.length} — рядом миниатюр, щелчок по любой откроет крупно`, "");
@@ -422,8 +476,8 @@ ED.addEventListener("paste", (e) => {
   const dt = e.clipboardData; if (!dt) return;
   const imgs = [...dt.files].filter(f => /^image\//.test(f.type))
     .concat([...(dt.items || [])].filter(x => x.kind === "file" && /^image\//.test(x.type)).map(x => x.getAsFile()).filter(Boolean));
-  if (imgs.length) { e.preventDefault(); addFiles(dt.files.length ? [...dt.files] : imgs); return; }
-  if (dt.files.length) { e.preventDefault(); addFiles([...dt.files]); return; }       // скопированный в файловом менеджере файл (1.1.92)
+  if (imgs.length) { e.preventDefault(); fileAt = curRange(); addFiles(dt.files.length ? [...dt.files] : imgs); return; }
+  if (dt.files.length) { e.preventDefault(); fileAt = curRange(); addFiles([...dt.files]); return; }       // скопированный в файловом менеджере файл (1.1.92)
   const html = dt.getData("text/html"), text = dt.getData("text/plain");
   e.preventDefault();
   if (!text && (!(html && html.trim()) || /^\s*(?:<meta[^>]*>\s*)?<img[^>]*>\s*$/i.test(html))) { clipImage(); return; }   // ни текста — значит, картинка
@@ -467,7 +521,47 @@ function pasteText(html, text) {
   else document.execCommand("insertText", false, text);
   changed();
 }
-ED.addEventListener("drop", (e) => { const f = [...(e.dataTransfer?.files || [])]; if (f.length) { e.preventDefault(); addFiles(f); } });   // любой файл (1.1.92)
+/* брошенное (1.1.92–1.1.93): сами файлы — как есть; на Ubuntu файловый менеджер отдаёт только адреса file:// (владелец 16.12:
+   «перетягиваю изображения, выделил, тяну — вставляется ссылка только на первое») — пути берёт ядро (pad_attach_path); ни
+   того ни другого — следом пути отдаст само окно (ui/app.py _drop_hook → dwNativeDrop → PadFiles.native) */
+let edDrop = 0, edDone = 0;
+// только text/uri-list (так отдаёт файловый менеджер): текст «file:///…», перетащенный как текст, — не вложение; скрытые — мимо
+const dropPaths = (dt) => String((dt && dt.getData && dt.getData("text/uri-list")) || "").split(/\r?\n/).map(u => u.trim())
+  .filter(u => /^file:\/\//i.test(u)).map(u => { let p = u.replace(/^file:\/\/(localhost)?/i, ""); try { p = decodeURIComponent(p); } catch (e) { } return /^\/[A-Za-z]:\//.test(p) ? p.slice(1) : p; })
+  .filter(p => !/(^|[\/\\])\.[^\/\\]*$/.test(p));
+ED.addEventListener("drop", (e) => {
+  const dt = e.dataTransfer, f = [...(dt?.files || [])], paths = f.length ? [] : dropPaths(dt), types = [...(dt?.types || [])];
+  const outside = f.length || paths.length || types.includes("Files") || types.includes("text/uri-list");
+  if (!outside) return;                                       // текст из самого листа — как обычно
+  e.preventDefault();
+  const at = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;           // туда, куда бросили (1.1.93)
+  fileAt = at && ED.contains(at.commonAncestorContainer) ? at : curRange();
+  if (f.length) { edDone = Date.now(); edDrop = 0; addFiles(f); }
+  else if (paths.length) { edDone = Date.now(); edDrop = 0; addPaths(paths); }
+  else { edDrop = Date.now(); edDone = 0; }                    // новый бросок, путей не видно — ждём их от окна
+});
+async function addPaths(paths) {
+  const pics = [], rest = [];
+  for (const p of paths) (/\.(png|jpe?g|webp|gif|bmp)$/i.test(p) ? pics : rest).push(p);
+  const got = [];
+  for (const p of pics) {
+    status(pics.length > 1 ? `Кладу картинки… ${got.length + 1} из ${pics.length}` : "Кладу картинку…", "busy");
+    try { const r = await core.call("pad_attach_path", { name: P.active, path: p }); got.push(r.line.match(/\]\(([^)]+)\)/)[1]); }
+    catch (e) { status(`«${p.split(/[\\/]/).pop()}» не лёг: ${e.message}`, "bad"); }
+  }
+  if (got.length) {
+    const tag = (l) => `<img alt="" data-src="${l.replace(/"/g, "&quot;")}">`;
+    here(); insertHtml(got.length > 1 ? `<p class="pgal">${got.map(tag).join(" ")}</p><p><br></p>` : `<p>${tag(got[0])}</p><p><br></p>`);
+    paint(); changed();
+    if (got.length > 1) status(`Картинок: ${got.length} — рядом миниатюр, щелчок по любой откроет крупно`, "");
+  }
+  for (const p of rest) {
+    const n = p.split(/[\\/]/).pop();
+    status(`Кладу «${n}»…`, "busy");
+    try { const r = await core.call("pad_attach_path", { name: P.active, path: p }); here(); insertHtml(PadMD.md2html(r.line) + "<p><br></p>"); fileSizes(); changed(); status(`Файл «${n}» во вкладке — щелчок по нему откроет`, ""); }
+    catch (e) { status(`«${n}» не лёг: ${e.message}`, "bad"); }
+  }
+}
 
 /* ---------- клавиши и Markdown на лету ---------- */
 let lastKey = 0;
@@ -752,7 +846,8 @@ async function cmd(c) {
     ED.focus(); if (keep) { s.removeAllRanges(); s.addRange(keep); }              // окно вопроса забрало выделение — вернуть
     if (s && !s.isCollapsed) document.execCommand("createLink", false, u); else insertHtml(`<a href="${u.replace(/"/g, "%22")}">${u.replace(/</g, "&lt;")}</a>&nbsp;`);
   } else if (c === "table") insertHtml("<table><thead><tr><th>Столбец</th><th>Столбец</th></tr></thead><tbody><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>");
-  else if (c === "image") { $("#file").click(); return; }
+  else if (c === "image") { const b = document.querySelector('.tool[data-c="image"]').getBoundingClientRect();     // 1.1.93: с компьютера или из облака
+    if (window.PadInsMenu) window.PadInsMenu(b.left, b.bottom + 6, curRange()); else pickFile(curRange()); return; }
   else if (c === "hr" || c === "quote") {            // 24.10, владелец: «не хватает разделителя-черты» — сами, через DOM (как shortcut)
     ensureP();
     const b = block(); let top = b; while (top && top.parentNode !== ED) top = top.parentNode;

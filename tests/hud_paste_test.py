@@ -68,6 +68,7 @@ try:
         pg.click("#b-type"); pg.wait_for_timeout(300)
         if pg.evaluate("document.getElementById('ask').style.display") != "block":
             pg.click("#b-type"); pg.wait_for_timeout(300)
+        pg.click("#a-att"); pg.wait_for_timeout(150)            # 1.1.93: скрепка — меню, «Из буфера обмена» — в нём
         pg.click("#a-clip"); pg.wait_for_timeout(400)
         ok("нет картинки" in pg.evaluate("document.getElementById('cap').textContent") and pg.evaluate("atts.length") == 0,
            "в буфере нет картинки — понятная подсказка, без отчёта об ошибке")

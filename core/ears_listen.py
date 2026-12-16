@@ -40,6 +40,12 @@ class ListenMixin:
                     self.restart_audio.set()           # №134: Windows сменила микрофон по умолчанию — переоткрыть на новый
                     return
             self._mic_ring.append(frame)                # 0,4 с в памяти — удержание не теряет начало фразы (не распознаётся)
+            rec = getattr(self, "recorder", None)
+            if rec is not None and rec.active:
+                rec.feed(frame)                          # диктофон (1.1.93): всё подряд — в файл; слух молчит (имя — не зов)
+                if not in_hold:
+                    in_speech, utt, silence, starts = False, [], 0, 0
+                continue
             if (self.muted and self.hold is None and not self._mute_pass) or getattr(self, "_mic_pause", 0):
                 if self._mic_rest_due():
                     self._mic_off = True               # №622: выключен — закрыть поток совсем (_audio_loop ждёт включения)

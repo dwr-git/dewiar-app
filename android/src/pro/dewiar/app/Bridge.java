@@ -604,6 +604,55 @@ public final class Bridge {
         if (u == null) { try { a.event("audio_error", new org.json.JSONObject().put("id", id).put("error", "запись не найдена — поделитесь ею ещё раз")); } catch (Exception ignored) { } return; }
         AudioFile.transcribe(a, u, url, key, model, id);
     }
+    /* ---------- диктофон и записи (1.1.93, RecService, AudioFile, 21-rec.js) ---------- */
+    /** -> "" (пошла запись), "perm" (нужен микрофон — спросите разрешение) или почему нельзя. */
+    @JavascriptInterface public String recStart() { return RecService.start(a); }
+    @JavascriptInterface public void recPause(boolean on) { RecService.act = a; RecService.send(a, on ? RecService.ACT_PAUSE : RecService.ACT_RESUME); }
+    @JavascriptInterface public void recStop() { RecService.act = a; RecService.send(a, RecService.ACT_STOP); }
+    @JavascriptInterface public void recCancel() { RecService.act = a; RecService.send(a, RecService.ACT_CANCEL); }
+    @JavascriptInterface public String recStatus() { RecService.act = a; return RecService.status().toString(); }
+    /** «Аудиофайл» в скрепке: выбор системы -> копия в files/rec -> событие audio_picked {id, path, name, size} / audio_error. */
+    @JavascriptInterface public void pickAudio(final String id) { a.runOnUiThread(new Runnable() { @Override public void run() { a.pickAudio(id); } }); }
+    /** Запись телефона (files/rec/…) -> расшифровка, как запись из «Поделиться» (события audio_progress / audio_text). */
+    @JavascriptInterface public void transcribeFile(String id, String path, String url, String key, String model) {
+        java.io.File f = recFile(path);
+        if (f == null) { try { a.event("audio_error", new org.json.JSONObject().put("id", id).put("error", "запись не найдена")); } catch (Exception ignored) { } return; }
+        AudioFile.transcribe(a, android.net.Uri.fromFile(f), url, key, model, id);
+    }
+    /** {size, sha} записи (sha — первые 32 знака sha256, как у «Облака Лиры») или {} — файла нет. */
+    @JavascriptInterface public String fileInfo(String path) {
+        java.io.File f = recFile(path);
+        org.json.JSONObject o = new org.json.JSONObject();
+        if (f == null) return o.toString();
+        try (java.io.InputStream in = new java.io.FileInputStream(f)) {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[1 << 16]; int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            StringBuilder sb = new StringBuilder(); for (byte b : md.digest()) sb.append(String.format("%02x", b));
+            o.put("size", f.length()).put("sha", sb.substring(0, 32));
+        } catch (Exception ignored) { }
+        return o.toString();
+    }
+    /** Кусок записи base64 (для «Облака Лиры» — по 2 МБ). */
+    @JavascriptInterface public String fileChunk(String path, long off, int len) {
+        java.io.File f = recFile(path);
+        if (f == null || off < 0 || len <= 0 || len > 4 << 20) return "";
+        try (java.io.RandomAccessFile r = new java.io.RandomAccessFile(f, "r")) {
+            r.seek(off);
+            byte[] b = new byte[(int) Math.min(len, Math.max(0, f.length() - off))];
+            r.readFully(b);
+            return android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP);
+        } catch (Exception e) { return ""; }
+    }
+    /** Удалить запись телефона (после «Удалить» в карточке). */
+    @JavascriptInterface public boolean recDelete(String path) { java.io.File f = recFile(path); return f != null && f.delete(); }
+    /** Только файлы files/rec/ приложения — страница не читает и не удаляет чужое. */
+    private java.io.File recFile(String path) {
+        try {
+            java.io.File d = RecService.dir(a).getCanonicalFile(), f = new java.io.File(String.valueOf(path)).getCanonicalFile();
+            return f.getParentFile() != null && f.getParentFile().equals(d) && f.isFile() ? f : null;
+        } catch (Exception e) { return null; }
+    }
     @JavascriptInterface public void listenServer(int g, String url, String key, String model) { a.speech.holdRec = false; a.speech.listenServer(g, url, key, model); }
 
     /** «Удерживайте и говорите» через сервер: запись, пока держат, целиком — на распознавание (Speech.holdRec). */

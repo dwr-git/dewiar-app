@@ -93,14 +93,14 @@ class SyncCommands:
                 launch(["xdg-open", str(p)])
                 return True
             if cmd == "drive_add_path":           # «Добавить файлы…» окном выбора: путь, без пересылки содержимого (до 25 МБ)
-                from drive import EXTS as DX, FILE_MAX
+                from drive import EXTS as DX, max_for
                 src = Path(str(a.get("path") or ""))
                 if not src.is_file():
                     raise ValueError("такого файла нет")
                 if src.suffix.lower() not in DX:
                     raise ValueError("такие файлы облако не берёт: PDF, Word, Excel, PowerPoint, текст и картинки")
-                if src.stat().st_size > FILE_MAX:
-                    raise ValueError(f"«{src.name}» больше 25 МБ")
+                if src.stat().st_size > max_for(src.name):
+                    raise ValueError(f"«{src.name}» больше {max_for(src.name) // 1048576} МБ")
                 rel = self.knowledge.add(src.name, src.read_bytes())
                 dv.kick.set()
                 self.emit("tools", tools=self.toolbox.catalog())

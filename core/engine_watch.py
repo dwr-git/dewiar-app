@@ -80,8 +80,9 @@ class WatchMixin:
             while not self.stopping.wait(10):
                 w = getattr(self, "watches", None)
                 on = bool(w is not None and w.active())
-                if keep_awake(on):                      # идея №111: пока идёт дозор — компьютер не засыпает
-                    log.info("👁 Дозор: %s", "компьютер не уснёт, пока он идёт" if on else "сон снова разрешён")
+                rec = bool(getattr(getattr(self, "recorder", None), "active", False))   # 1.1.93: и пока пишет диктофон
+                if keep_awake(on or rec):               # идея №111: пока идёт дозор — компьютер не засыпает
+                    log.info("👁 Дозор: %s", "компьютер не уснёт, пока он идёт" if on or rec else "сон снова разрешён")
                 if not on or self._watch_busy:
                     continue
                 self._watch_round(w)

@@ -10,6 +10,9 @@ class FilesCommands:
         if cmd.startswith("transcribe_") and getattr(self, "transcripts", None) is not None:   # плагин «Расшифровка» (1.0.33)
             import transcribe
             return transcribe.command(self.transcripts, cmd, a)
+        if cmd.startswith("rec_") and getattr(self, "recorder", None) is not None:          # диктофон (1.1.93)
+            import recorder
+            return recorder.command(self.recorder, getattr(self, "transcripts", None), cmd, a)
         if cmd.startswith("pad_"):                              # блокнот у виджета (ui/pad.html, core/pad.py)
             return self._pad_cmd(cmd, a)
         if cmd.startswith("snip_"):                             # «Вырезать кусок экрана» (ui/snip.html → блокнот)
@@ -485,6 +488,14 @@ class FilesCommands:
                 return P.attach(a.get("name", ""), a.get("filename", ""), a.get("b64", ""))
             if cmd == "pad_file":
                 return P.file(a.get("link", ""))
+            if cmd == "pad_cloud_list":                 # 1.1.93: «Из «Облака Лиры»» — что можно вставить
+                P.knowledge = getattr(self, "knowledge", None)
+                return P.cloud_list()
+            if cmd == "pad_attach_cloud":
+                P.knowledge = getattr(self, "knowledge", None)
+                return P.attach_cloud(a.get("name", ""), a.get("file", ""))
+            if cmd == "pad_attach_path":                # 1.1.93: брошено из файлового менеджера — путь (Linux)
+                return P.attach_path(a.get("name", ""), a.get("path", ""))
             if cmd == "pad_info":                       # 1.1.92: размеры файлов-плашек
                 return P.info(a.get("links") or [])
             if cmd == "pad_open":                       # 1.1.92: плашка — открыть файл или показать в папке

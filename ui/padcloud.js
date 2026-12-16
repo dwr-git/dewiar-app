@@ -157,6 +157,7 @@
   // _drop_hook): страница его уже приняла — ничего; облако открыто или файл бросили на облачко — кладём по путям
   window.dwNativeDrop = (paths) => {
     if (Date.now() - (CL.lastDrop || 0) < 3000 || !Array.isArray(paths) || !paths.length) return;
+    if (!CL.active && window.PadFiles && window.PadFiles.native(paths)) return;   // бросили на лист — во вкладку (1.1.93)
     if (!CL.active && !CL.missT) return;              // бросили на лист заметки — это не облаку
     if (!CL.active) enter();
     put([], paths);

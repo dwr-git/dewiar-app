@@ -45,6 +45,6 @@ finally:
     G.subprocess.Popen, G.shutil.which = real, real_which
 ok("ES_DISPLAY_REQUIRED" in (ROOT / "core/sleepguard.py").read_text(encoding="utf-8"), "Windows: и экран не гаснет")
 src = (ROOT / "core/engine_watch.py").read_text(encoding="utf-8")
-ok("keep_awake(on)" in src and "keep_awake(False)" in src, "цикл дозора держит компьютер бодрым, пока есть активный дозор, и отпускает в конце")
+ok(("keep_awake(on)" in src or "keep_awake(on or rec)" in src) and "keep_awake(False)" in src, "цикл дозора держит компьютер бодрым, пока есть активный дозор, и отпускает в конце")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

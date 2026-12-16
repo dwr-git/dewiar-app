@@ -2413,11 +2413,11 @@ class Api:
         -> путь или "". Копируем только файлы из облака Лиры (их путь дало ядро)."""
         import shutil
         import webview
-        from drive import EXTS, FILE_MAX
+        from drive import EXTS, max_for
         p = Path(str(src or ""))
         if not p.is_file():
             raise ValueError("файла нет на этом компьютере")
-        if p.suffix.lower() not in EXTS or p.name.startswith(".") or p.stat().st_size > FILE_MAX:
+        if p.suffix.lower() not in EXTS or p.name.startswith(".") or p.stat().st_size > max_for(p.name):
             raise ValueError("скачать можно только файл из облака Лиры")      # мост окна — не копировщик любых файлов
         kind = getattr(getattr(webview, "FileDialog", None), "SAVE", None) or webview.SAVE_DIALOG
         start = Path.home() / "Downloads" if (Path.home() / "Downloads").is_dir() else Path.home()

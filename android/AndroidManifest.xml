@@ -23,6 +23,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <!-- диктофон (1.1.93, RecService): запись с погасшим экраном — служба переднего плана с микрофоном -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <!-- обновление внутри приложения (Update.java): без браузера и без старых версий в «Загрузках» -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
@@ -104,6 +106,7 @@
         <service android:name=".CloseLive" android:exported="false" android:foregroundServiceType="camera|microphone|location"/>
         <!-- радио при погасшем экране (30.10): уведомление, кнопки машины и наушников -->
         <service android:name=".RadioService" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+        <service android:name=".RecService" android:exported="false" android:foregroundServiceType="microphone"/>
         <!-- свой звук напоминаний — системе, чтобы уведомление его сыграло (только чтение, только этот файл) -->
         <provider android:name=".SoundProvider" android:authorities="pro.dewiar.app.sound" android:exported="true"/>
         <!-- скачанное обновление — установщику Android, только по выданному разрешению -->

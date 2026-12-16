@@ -257,6 +257,52 @@ class Pad:
         # файл — плашкой «📎 [имя](ссылка)», как вложения заметок с телефона (workspace.note_attach, NOTE_LINK_RX)
         return {"line": f"![{out.stem}]({link})" if img else f"📎 [{out.name}]({link})", "path": rel, "image": img, "size": len(data)}
 
+    def attach_cloud(self, name, file):
+        """«Из «Облака Лиры»» (1.1.93, владелец 16.12: «вставить не только с компьютера, но и из уже загруженного в Облако»):
+        файл верхнего уровня «Моих файлов» — копией во «Вложения» вкладки (едет с заметкой на телефон), как attach."""
+        import base64
+        kn = getattr(self, "knowledge", None)
+        if kn is None:
+            raise PadError("«Облако Лиры» недоступно")
+        n = Path(str(file or "")).name
+        p = Path(kn.root) / n
+        if not n or n != str(file or "") or not p.is_file() or p.is_symlink():
+            raise PadError("такого файла в «Облаке Лиры» здесь нет — он ещё едет с другого устройства")
+        size = p.stat().st_size
+        img = p.suffix.lower() in IMG_EXT
+        if size > (IMG_MAX if img else FILE_MAX):
+            raise PadError(f"«{n}» больше {(IMG_MAX if img else FILE_MAX) // 1048576} МБ — во вкладку такой не положить, он и так в «Облаке Лиры»")
+        return self.attach(name, n, base64.b64encode(p.read_bytes()).decode())
+
+    def attach_path(self, name, path):
+        """Файл, брошенный из файлового менеджера (Linux отдаёт странице только адрес file://, 16.12 владелец: «перетягиваю
+        изображения — вставляется ссылка только на первое»): ядро берёт его с диска -> как attach. Папка и ссылка — отказ."""
+        import base64
+        p = Path(str(path or "")).expanduser()
+        if not p.is_absolute() or not p.is_file() or p.is_symlink():
+            raise PadError("файл не найден — перетащите его ещё раз")
+        size = p.stat().st_size
+        img = p.suffix.lower() in IMG_EXT
+        if size > (IMG_MAX if img else FILE_MAX):
+            raise PadError(f"«{p.name}» больше {(IMG_MAX if img else FILE_MAX) // 1048576} МБ — во вкладку такой не положить")
+        return self.attach(name, p.name, base64.b64encode(p.read_bytes()).decode())
+
+    def cloud_list(self):
+        """Файлы «Облака Лиры», что уже здесь (верхний уровень «Моих файлов»): [{name, size, kind}] — новые сверху."""
+        import drive as DV
+        kn = getattr(self, "knowledge", None)
+        if kn is None:
+            return []
+        out = []
+        try:
+            for p in Path(kn.root).iterdir():
+                if p.is_file() and not p.is_symlink() and p.suffix.lower() in DV.EXTS and not p.name.startswith(".") and p.name != "О папке.md":
+                    st = p.stat()
+                    out.append({"name": p.name, "size": st.st_size, "kind": DV.kind_of(p.name), "mtime": int(st.st_mtime)})
+        except OSError:
+            pass
+        return sorted(out, key=lambda x: -x["mtime"])[:300]
+
     def _att(self, link):
         """Ссылка из текста вкладки («Вложения/…») -> путь файла; чужое и «..» — ошибка."""
         from urllib.parse import unquote

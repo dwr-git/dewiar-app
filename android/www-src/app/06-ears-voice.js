@@ -34,6 +34,7 @@ const STT_DENIED = /ответил (40[1-3]|429)\b/;
 const STT_DOWN = /ответил 5\d\d\b|timed? ?out|timeout|failed to connect|unable to resolve|connection|connect|refused|reset|unreachable|EOF|нет связи/i;
 function sttServerUrl(u) { return u.replace(/\/+$/, "") + (/(transcriptions)$/.test(u) ? "" : "/audio/transcriptions"); }
 async function listen() {
+  if (typeof RCX === "object" && RCX.on) { showBot("Идёт запись — остановите её, и я снова слушаю."); return; }   // 1.1.93: микрофон у диктофона
   stopVoice();
   if (!(await needPerm(MIC))) { fsMark("mic_no"); showBot("Без микрофона я вас не услышу. Разрешите микрофон — или напишите текстом.", "err"); return; }
   fsMark("mic_ok");

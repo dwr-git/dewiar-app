@@ -324,15 +324,17 @@ function docCard(e) {
    синхронизации (e2eKey, 14-sync.js), как у заметок; без него облако просит включить шифрование. Http приложения —
    текстом, поэтому куски ходят base64 (?b64=1, X-Drive-B64). */
 const DRV = { st: null, busy: "", at: 0 };
-const DRV_PART = 2 * 1024 * 1024, DRV_MAX = 25 * 1024 * 1024;
-const DRV_EXT = /\.(pdf|docx|odt|xlsx|pptx|txt|md|csv|html?|jpe?g|png|webp|zip|7z|rar|tar|gz|tgz)$/i;
+const DRV_PART = 2 * 1024 * 1024, DRV_MAX = 25 * 1024 * 1024, DRV_AUDIO_MAX = 120 * 1024 * 1024;   // запись — до 120 МБ (1.1.93)
+const DRV_EXT = /\.(pdf|docx|odt|xlsx|pptx|txt|md|csv|html?|jpe?g|png|webp|zip|7z|rar|tar|gz|tgz|ogg|oga|opus|m4a|mp3|aac|amr)$/i;
+const DRV_AUD = /\.(ogg|oga|opus|m4a|mp3|aac|amr)$/i;
 const DRV_MIME = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", odt: "application/vnd.oasis.opendocument.text",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   txt: "text/plain", md: "text/markdown", csv: "text/csv", html: "text/html", htm: "text/html", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
-  zip: "application/zip", "7z": "application/x-7z-compressed", rar: "application/vnd.rar", tar: "application/x-tar", gz: "application/gzip", tgz: "application/gzip" };
+  zip: "application/zip", "7z": "application/x-7z-compressed", rar: "application/vnd.rar", tar: "application/x-tar", gz: "application/gzip", tgz: "application/gzip",
+  ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", m4a: "audio/mp4", mp3: "audio/mpeg", aac: "audio/aac", amr: "audio/amr" };
 const drvExt = (n) => (String(n).split(".").pop() || "").toLowerCase();
-const drvKind = (n) => { const e = drvExt(n); return e === "pdf" ? "pdf" : /^(docx|odt)$/.test(e) ? "doc" : /^(xlsx|csv)$/.test(e) ? "sheet" : e === "pptx" ? "slides" : /^(jpe?g|png|webp)$/.test(e) ? "image" : /^(zip|7z|rar|tar|gz|tgz)$/.test(e) ? "archive" : "text"; };
-const DRV_K = { pdf: "PDF", doc: "DOC", sheet: "XLS", slides: "PPT", image: "IMG", text: "TXT", archive: "ZIP" };
+const drvKind = (n) => { const e = drvExt(n); return e === "pdf" ? "pdf" : /^(docx|odt)$/.test(e) ? "doc" : /^(xlsx|csv)$/.test(e) ? "sheet" : e === "pptx" ? "slides" : /^(jpe?g|png|webp)$/.test(e) ? "image" : /^(zip|7z|rar|tar|gz|tgz)$/.test(e) ? "archive" : DRV_AUD.test("." + e) ? "audio" : "text"; };
+const DRV_K = { pdf: "PDF", doc: "DOC", sheet: "XLS", slides: "PPT", image: "IMG", text: "TXT", archive: "ZIP", audio: "AUDIO" };
 function drvHdr(c, more) { const h = Object.assign({ Authorization: "Bearer " + c.token }, more || {}); if (c.link && c.link !== c.token) h["X-Sync-Link"] = c.link;
   h["X-Drive-Dev"] = (syncSt() || {}).device || ""; return h; }
 async function drvReq(method, path, opts) {
@@ -389,7 +391,7 @@ async function drvAdd(files) {
   const k = e2eKey(); if (!k) { toast("Сначала включите шифрование — облако хранит файлы только им", 4000); return; }
   for (const file of files) {
     if (!DRV_EXT.test(file.name)) { toast(`«${file.name}» — такие файлы облако не берёт`, 3500); continue; }
-    if (file.size > DRV_MAX) { toast(`«${file.name}» больше 25 МБ`, 3500); continue; }
+    if (file.size > (DRV_AUD.test(file.name) ? DRV_AUDIO_MAX : DRV_MAX)) { toast(`«${file.name}» больше ${DRV_AUD.test(file.name) ? 120 : 25} МБ`, 3500); continue; }
     try {
       await drvPut(file, k);
       toast(`«${file.name}» — в облаке, скоро будет и на компьютерах`, 3000);
@@ -413,7 +415,7 @@ function drvHtml() {
   const used = st.used || 0, quota = st.quota || 200 * 1048576, pct = Math.min(100, Math.round(used / quota * 100));
   return `<div class="drv"><div class="drv-top"><span class="drv-ico" aria-hidden="true">☁️</span><div><b>Облако Лиры</b><small>${drvMB(used)} из ${drvMB(quota)} · на всех устройствах</small></div></div>`
     + `<div class="drv-bar"><i style="width:${pct}%"></i></div>`
-    + `<label class="btn w drv-add"><input type="file" id="drv-file" multiple hidden accept=".pdf,.docx,.odt,.xlsx,.pptx,.txt,.md,.csv,.html,.jpg,.jpeg,.png,.webp,.zip,.7z,.rar,.tar,.gz,.tgz">Добавить файл</label>`
+    + `<label class="btn w drv-add"><input type="file" id="drv-file" multiple hidden accept=".pdf,.docx,.odt,.xlsx,.pptx,.txt,.md,.csv,.html,.jpg,.jpeg,.png,.webp,.zip,.7z,.rar,.tar,.gz,.tgz,.ogg,.m4a,.mp3,.aac,.opus,.amr">Добавить файл</label>`
     + `<p class="hint drv-busy" id="drv-busy"${DRV.busy ? "" : " hidden"}>${esc(DRV.busy)}</p>`
     + (st.files.length ? `<div class="drv-grid">` + st.files.map(f => { const kd = drvKind(f.name);
         return `<div class="drv-f k-${kd}" data-drv="${esc(f.id)}"><span class="drv-k">${DRV_K[kd]}</span><b>${esc(f.name)}</b><small>${drvMB(f.size)}</small>`
@@ -424,7 +426,10 @@ function drvHtml() {
 function drvWire(box) {
   const f = $("#drv-file", box); if (f) f.onchange = (e) => { const fs = [...e.target.files]; e.target.value = ""; drvAdd(fs); };
   const on = $("#drv-on", box); if (on) on.onclick = () => { e2eEnable(true); DRV.st = null; renderDay(); };
-  $$("[data-drv]", box).forEach(el => el.onclick = (e) => { if (!e.target.closest("[data-drvx]")) drvOpen(el.dataset.drv); });
+  $$("[data-drv]", box).forEach(el => el.onclick = (e) => { if (e.target.closest("[data-drvx]")) return;
+    const f = ((DRV.st || {}).files || []).find(x => x.id === el.dataset.drv);           // запись с выжимкой на телефоне — её карточка (1.1.93)
+    const j = f && typeof recJobs === "function" ? recJobs().slice().reverse().find(x => x.file === f.name) : null;
+    if (j) recOpen(j.id); else drvOpen(el.dataset.drv); });
   $$("[data-drvx]", box).forEach(b => b.onclick = (e) => { e.stopPropagation(); drvDel(b.dataset.drvx); });
   if (!DRV.st || Date.now() - DRV.at > 60000) drvLoad().then(() => { if (dayTab === "notes" && ntFolder === DOC_F) renderDay(); }).catch(e => { DRV.st = { why: "", files: [], used: 0, quota: 0, err: e.message }; });
 }

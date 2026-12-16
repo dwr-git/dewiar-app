@@ -36,7 +36,8 @@ public class MainActivity extends Activity implements Net.Sink {
     private JSONObject pending;                     // пришедшее намерение, пока страница его не забрала (Dewiar.takeIntent)
     private ValueCallback<Uri[]> fileCb;            // <input type=file> в интерфейсе: снимок оплаты для пополнения
     private static final int PICK_FILE = 7;
-    private static final int PICK_SHOT = 8, SHOT_PERM = 9;
+    private static final int PICK_SHOT = 8, SHOT_PERM = 9, PICK_AUDIO = 10;
+    private String audioPickId = "";
     private boolean shotWait = false;
 
     /** Камера: снимок — в ShotProvider (cache/shot/photo.jpg); вернётся — отдаём его странице вложением. */
@@ -149,8 +150,40 @@ public class MainActivity extends Activity implements Net.Sink {
         Alarms.rescheduleAll(this);
     }
 
+    /** «Аудиофайл» в скрепке (1.1.93): выбор системы — ниже в onActivityResult копия в files/rec. */
+    void pickAudio(String id) {
+        audioPickId = id == null ? "" : id;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*");
+        try { startActivityForResult(i, PICK_AUDIO); }
+        catch (Throwable e) { try { event("audio_error", new JSONObject().put("id", audioPickId).put("error", "на телефоне нет окна выбора файлов")); } catch (Exception ignored) { } }
+    }
+
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == PICK_AUDIO) {
+            final String id = audioPickId;
+            final Uri u = res == RESULT_OK && data != null ? data.getData() : null;
+            if (u == null) { try { event("audio_picked", new JSONObject().put("id", id).put("cancel", true)); } catch (Exception ignored) { } return; }
+            new Thread(new Runnable() { @Override public void run() {
+                java.io.File f = null;
+                try {
+                    String nm = AudioFile.name(MainActivity.this, u).replaceAll("[\\/:*?\"<>|]", " ").trim();
+                    if (nm.isEmpty()) nm = "Аудиофайл.m4a";
+                    f = new java.io.File(RecService.dir(MainActivity.this), nm);
+                    for (int n = 2; f.exists(); n++) f = new java.io.File(RecService.dir(MainActivity.this), nm.replaceFirst("(\\.[^.]+)?$", " (" + n + ")$1"));
+                    long size = 0;
+                    try (java.io.InputStream in = getContentResolver().openInputStream(u); java.io.OutputStream out = new java.io.FileOutputStream(f)) {
+                        byte[] b = new byte[1 << 16]; int k;
+                        while ((k = in.read(b)) > 0) { out.write(b, 0, k); size += k; if (size > 200L << 20) throw new Exception("файл больше 200 МБ"); }
+                    }
+                    event("audio_picked", new JSONObject().put("id", id).put("path", f.getPath()).put("name", f.getName()).put("size", size));
+                } catch (Throwable e) {
+                    if (f != null) f.delete();                  // недописанная копия — не копить в памяти телефона
+                    try { event("audio_error", new JSONObject().put("id", id).put("error", "файл не прочитался: " + e.getMessage())); } catch (Exception ignored) { }
+                }
+            } }, "audio-pick").start();
+            return;
+        }
         if (req == PICK_FILE && fileCb != null) {
             Uri[] out = null;
             if (res == RESULT_OK && data != null) {
