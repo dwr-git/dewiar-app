@@ -217,7 +217,8 @@ function noteLockSet(t, on) {
 const noteLockOnly = (a, b) => { const k = (t) => { const u = noteLockSet(t, false); return noteFront(u) + "|" + noteBody(u).replace(/\s+/g, " ").trim(); }; return k(a) === k(b); };
 // строки-ссылки на вложения компьютера («![фото.jpg](Вложения/…)», «📎 [план.pdf](Вложения/…)», core/workspace.py NOTE_LINK_RX):
 // в тексте на телефоне их не показываем, а при сохранении возвращаем в конец — иначе ссылки потерялись бы на компьютере
-const NOTE_LINK_LINE = /^[ \t]*(?:📎\s*)?!?\[[^\]\n]*\]\(Вложения\/[^)\s]+\)[ \t]*$/gm;
+// 1.1.92: и строка из нескольких («![a](Вложения/…) ![b](Вложения/…)» — ряд миниатюр в Пульте компьютера)
+const NOTE_LINK_LINE = /^[ \t]*(?:(?:📎\s*)?!?\[[^\]\n]*\]\(Вложения\/[^)\s]+\)[ \t]*)+$/gm;
 const noteShown = (t) => noteBody(t).replace(NOTE_LINK_LINE, "").replace(/\n{3,}/g, "\n\n").trim();
 /* Начало заметки в списке — без значков Markdown (№246: «в заметках на телефоне сырой маркдаун»; блокнот компьютера
    пишет **жирное**, ## заголовки, > цитаты): жирное и заголовки — жирным, пункты — «•», задачи — ☐/☑, схема — пометкой.
@@ -260,7 +261,8 @@ function mdPreview(t, max = 220, opt = {}) {
 }
 const noteLinks = (t) => (String(t || "").match(NOTE_LINK_LINE) || []).map(x => x.trim());
 const noteAttGet = (id) => fileGet("natt-" + id) || "";
-const noteAttCount = (n) => (n.att || []).length || noteLinks(n.text).length;     // свои вложения или ссылки на вложения компьютера
+// свои вложения или ссылки на вложения компьютера — по ссылкам, а не строкам (ряд миниатюр Пульта — одна строка, ревью 1.1.92)
+const noteAttCount = (n) => (n.att || []).length || noteLinks(n.text).reduce((k, l) => k + (l.match(/\]\(Вложения\//g) || []).length, 0);
 function noteAttSave(list) {
   return (list || []).filter(a => a && (a.url || a.text != null)).slice(0, 12).map((a, i) => {
     const id = "na" + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 5);

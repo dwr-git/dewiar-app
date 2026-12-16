@@ -289,6 +289,18 @@
   #cs .dots i { width: 9px; height: 9px; border-radius: 50%; }
   #ed img { max-width: 100%; border-radius: 12px; display: block; margin: 6px 0; min-height: 24px; background: var(--chip); }
   #ed img.sel, #ed .dw-diagram.sel { outline: 2px solid var(--acc); }
+  /* 1.1.92: несколько картинок одной строкой — ряд миниатюр; файл — плашка «скрепка · имя · размер» (без обводки — фон) */
+  #ed p.pgal { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+  #ed p.pgal img { display: inline-block; height: 96px; width: auto; max-width: 168px; object-fit: cover; margin: 0; border-radius: 10px; }
+  #ed .pfile { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 12px 6px 10px; margin: 2px 0;
+               border-radius: 12px; background: var(--chip2); cursor: pointer; user-select: none; vertical-align: middle; }
+  #ed .pfile::before { content: ""; flex: none; width: 16px; height: 16px; background: var(--acc);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M20.5 11.5 12.6 19.4a5 5 0 0 1-7.1-7.1l8.3-8.3a3.4 3.4 0 0 1 4.8 4.8l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M20.5 11.5 12.6 19.4a5 5 0 0 1-7.1-7.1l8.3-8.3a3.4 3.4 0 0 1 4.8 4.8l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6'/%3E%3C/svg%3E") center / contain no-repeat; }
+  #ed .pfile .pf-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  #ed .pfile .pf-s { flex: none; color: var(--muted); font-size: .86em; }
+  #ed .pfile:hover { background: var(--acc-soft, var(--chip2)); }
+  #ed .pfile.far { opacity: .7; cursor: default; }
   /* у выбранной картинки — одна панель: крупно, скачать, удалить (владелец 12.12: «скачивание — рядом с открытием и
      удалением; крестик — не корзина») */
   #imgbar { position: absolute; z-index: 5; display: flex; gap: 2px; padding: 3px; border-radius: 12px;
@@ -747,13 +759,13 @@
     <button class="tool" data-c="link" title="Ссылка (Ctrl+K)"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button>
     <button class="tool" data-c="table" title="Таблица"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M3.5 14.5h17M10 9.5v10"/></svg></button>
     <button class="tool" id="b-snip" hidden title="Вырезать кусок экрана — картинка ляжет сюда, текст с неё скопируется (или голосом: «вырежи кусок экрана»)" aria-label="Вырезать кусок экрана"><svg viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.6"/><circle cx="6" cy="17.5" r="2.6"/><path d="M8.2 8 20 18M8.2 16 20 6"/></svg></button>
-    <button class="tool" data-c="image" title="Картинка (или Ctrl+V)"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m20.5 15.5-5-5-9 9"/></svg></button>
+    <button class="tool" data-c="image" title="Картинка или файл (или Ctrl+V, или перетащите)"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m20.5 15.5-5-5-9 9"/></svg></button>
     <button class="tool" data-c="hr" title="Разделитель — черта (--- и Enter)"><svg viewBox="0 0 24 24"><path d="M3.5 12h17"/><path d="M8 6.5h8M8 17.5h8" opacity=".4"/></svg></button>
     <button class="tool" data-c="code" title="Код"><svg viewBox="0 0 24 24"><path d="m9 8-4 4 4 4M15 8l4 4-4 4"/></svg></button>
     <span class="sep"></span>
     <button class="tool" id="b-size" title="Размер текста (Ctrl + колёсико, Ctrl+= и Ctrl+−)" aria-label="Размер текста" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 18 8 6l5 12M4.7 14h6.6M15 18l3.2-7.5L21.4 18M15.9 16h4.6"/></svg></button>
     <div id="sz" role="group" aria-label="Размер текста" title="Размер текста (Ctrl + колёсико, Ctrl+= и Ctrl+−)"><button class="ib" id="b-cs" title="Цвета текста — схема под настроение" aria-label="Цвета текста" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 2-.9 2-1.9 0-1.3-1-1.6-1-2.8 0-1 .8-1.8 1.8-1.8H17a3.5 3.5 0 0 0 3.5-3.5c0-3.9-3.8-7-8.5-7z"/><circle cx="7.6" cy="11" r="1.1"/><circle cx="10.4" cy="7.4" r="1.1"/><circle cx="14.8" cy="7.6" r="1.1"/></svg></button><button class="ib" id="sz-m" aria-label="Мельче">A−</button><input type="range" id="sz-r" min="80" max="170" step="5" aria-label="Размер текста, %"><button class="ib" id="sz-p" aria-label="Крупнее">A+</button><b id="sz-v" title="Щелчок — как было">100 %</b></div>
-    <input type="file" id="file" accept="image/*" hidden multiple>
+    <input type="file" id="file" hidden multiple>
     <div id="cs" role="menu" aria-label="Цвета текста"></div>
   </div>
   <div id="play"><div id="shelf" role="list" aria-label="Игры"></div><iframe id="game" title="Игра" allow="autoplay; gamepad"></iframe></div>

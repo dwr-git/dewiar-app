@@ -449,7 +449,7 @@ class FilesCommands:
 
     def _pad_cmd(self, cmd, a):
         """pad_tabs / pad_read {name} / pad_write {name, text, base} / pad_new {name} / pad_rename {name, to} /
-        pad_delete {name} / pad_order {names} / pad_attach {name, filename, b64} / pad_file {link}."""
+        pad_delete {name} / pad_order {names} / pad_attach {name, filename, b64} / pad_file {link} / pad_info {links} / pad_open {link, folder}."""
         P = self.pad
         if cmd in ("pad_ai", "pad_ai_stop"):                    # ИИ-правка в блокноте (core/padai.py, ui/padai.js)
             if getattr(self, "padai", None) is None:
@@ -485,6 +485,10 @@ class FilesCommands:
                 return P.attach(a.get("name", ""), a.get("filename", ""), a.get("b64", ""))
             if cmd == "pad_file":
                 return P.file(a.get("link", ""))
+            if cmd == "pad_info":                       # 1.1.92: размеры файлов-плашек
+                return P.info(a.get("links") or [])
+            if cmd == "pad_open":                       # 1.1.92: плашка — открыть файл или показать в папке
+                return P.open(a.get("link", ""), bool(a.get("folder")))
         except (PadError, WorkspaceError, OSError) as e:
             raise ValueError(str(e)) from e
         raise ValueError(f"неизвестная команда {cmd}")

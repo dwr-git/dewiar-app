@@ -18,14 +18,17 @@
      попадает (адрес — без \u0001, из alt они вырезаются); подпись ссылки раскрывается сразу при сборке (это содержимое,
      а не атрибут), и в конце заглушки раскрываются ОДИН раз — готовый кусок никогда не содержит заглушек. */
   function inline(t) {
-    const parts = [], PH = /\u0001(\d+)\u0001/g;
-    const put = (html) => { parts.push(html); return "\u0001" + (parts.length - 1) + "\u0001"; };
+    const parts = [], srcs = [], PH = /\u0001(\d+)\u0001/g;
+    const put = (html, src) => { parts.push(html); srcs.push(src || ""); return "\u0001" + (parts.length - 1) + "\u0001"; };
     const open = (x) => x.replace(PH, (_, i) => parts[+i] || "");
     const emph = (x) => x.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_\n]+)__/g, "<strong>$1</strong>")
       .replace(/(^|[^*\w])\*([^*\n]+)\*(?![*\w])/g, "$1<em>$2</em>").replace(/(^|[^_\w])_([^_\n]+)_(?![_\w])/g, "$1<em>$2</em>")
       .replace(/~~([^~\n]+)~~/g, "<s>$1</s>").replace(/==([^=\n]+)==/g, "<mark>$1</mark>");
     t = String(t == null ? "" : t).replace(/[\u0000-\u0002]/g, "");
-    t = t.replace(/`([^`\n]+)`/g, (_, c) => put(`<code>${esc(c)}</code>`));
+    t = t.replace(/`([^`\n]+)`/g, (_, c) => put(`<code>${esc(c)}</code>`, "`" + c + "`"));
+    // 1.1.92: файл вкладки — плашкой (код в подписи — исходным текстом, ревью) («📎 [архив.zip](Вложения/…)», core/pad.py attach); адрес сети — обычной ссылкой
+    t = t.replace(/📎\s*\[([^\]\n]+)\]\(([^)\s\u0001:]+)\)/g, (_, a, u) => { const n = a.replace(PH, (_, i) => srcs[+i] || "");
+      return put(`<span class="pfile" contenteditable="false" data-file="${esc(u)}" data-name="${esc(n)}"><span class="pf-n">${esc(n)}</span><span class="pf-s"></span></span>`); });
     t = t.replace(/!\[([^\]\n]*)\]\(([^)\s\u0001]+)\)/g, (_, a, u) => put(`<img alt="${esc(a.replace(PH, ""))}" data-src="${esc(safeUrl(u))}">`));
     t = t.replace(/\[([^\]\n]+)\]\(([^)\s\u0001]+)\)/g, (_, a, u) => put(`<a href="${esc(safeUrl(u))}">${open(emph(esc(a)))}</a>`));
     t = t.replace(/(^|[\s(>])((?:https?:\/\/)[^\s<>()"\u0001]+[^\s<>()".,;:!?'\u0001])/g, (m, pre, u) => pre + put(`<a href="${esc(u)}">${esc(u)}</a>`));
@@ -41,6 +44,7 @@
      исчезают»). В Markdown пустые строки схлопываются, поэтому пустой абзац записываем строкой из одного неразрывного
      пробела: Obsidian и другие показывают её пустой строкой, а блокнот читает обратно как пустой абзац. */
   const EMPTY = "\u00a0";
+  const GAL = /^\s*!\[[^\]\n]*\]\([^)\s]+\)(?:\s*!\[[^\]\n]*\]\([^)\s]+\)){1,}\s*$/;
   function md2html(md) {
     const L = String(md || "").replace(/\r\n?/g, "\n").split("\n");
     let out = "", i = 0;
@@ -87,7 +91,8 @@
       while (i < L.length && L[i].trim() && !/^(#{1,3}\s|```|\s*>)/.test(L[i]) && !LI.test(L[i]) && !(/\|/.test(L[i]) && isTableSep(L[i + 1]))
              && !/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(L[i])) buf.push(L[i++]);
       if (!buf.length) buf.push(L[i++]);       // строку не взял никто (```js {1,3}, «> ```[») — абзацем, иначе цикл без конца (рецензия 5e)
-      out += `<p>${buf.map(inline).join("<br>")}</p>`;
+      // 1.1.92: строка из одних картинок (их две и больше) — рядом миниатюр; по щелчку — во весь экран
+      out += buf.length === 1 && GAL.test(buf[0]) ? `<p class="pgal">${inline(buf[0])}</p>` : `<p>${buf.map(inline).join("<br>")}</p>`;
     }
     return out;
   }
@@ -117,6 +122,7 @@
     if (n.nodeType !== 1) return "";
     const t = n.tagName, kids = () => [...n.childNodes].map(inl).join("");
     if (t === "BR") return "\n";
+    if (n.classList && n.classList.contains("pfile")) { const f = n.getAttribute("data-file") || ""; return f ? `📎 [${(n.getAttribute("data-name") || "файл").replace(/[\[\]]/g, "")}](${f.replace(/ /g, "%20")})` : ""; }
     if (t === "IMG") { const s = n.getAttribute("data-src") || n.getAttribute("src") || ""; return s && !/^data:/.test(s) ? `![${(n.getAttribute("alt") || "").replace(/[\[\]]/g, "")}](${s})` : ""; }
     if (t === "A") { const h = n.getAttribute("href") || "", x = kids(); return !h || h === "#" ? x : (x.trim() === h ? h : `[${x.trim() || h}](${h.replace(/ /g, "%20")})`); }
     if (t === "STRONG" || t === "B") { const x = kids(); return x.trim() ? wrap(x, "**") : x; }
@@ -153,6 +159,9 @@
     if (t === "BLOCKQUOTE") return blocks(n, depth).split("\n").map(l => "> " + l).join("\n");
     if (t === "UL" || t === "OL") return lst(n, 0);
     if (t === "TABLE") return table(n);
+    // ряд — только если в нём одни картинки: набранный между миниатюрами текст не теряется (ревью 1.1.92) — обычный абзац
+    if (n.classList && n.classList.contains("pgal") && ![...n.childNodes].some(k => k.nodeType === 1 ? k.tagName !== "IMG" : k.nodeValue.trim()))
+      return [...n.querySelectorAll("img")].map(inl).filter(Boolean).join(" ");
     return blocks(n, depth);                                                      // P, DIV и прочие — их содержимое
   }
   function lst(n, ind) {

@@ -23,6 +23,8 @@ FOLDER = "Заметки/Блокнот"
 ATT = "Вложения"
 PAD_MAX = 300_000                      # как заметка в синхронизации (sync.NOTE_MAX)
 IMG_MAX = 12 * 1048576
+FILE_MAX = 20 * 1048576               # файл во вкладке (архив, PDF…) — как вложение заметки (workspace.NOTE_ATT_MAX)
+IMG_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
 FIRST = "Главное"
 
 
@@ -40,7 +42,7 @@ class PadError(Exception):
 
 def _name(s, default="Вкладка"):
     """Название вкладки = имя файла: без знаков, запрещённых в Windows, без точек по краям, до 60 знаков."""
-    s = re.sub(r"[\\/:*?\"<>|\x00-\x1f#\[\]^]", " ", str(s or "")).strip(" .")
+    s = re.sub(r"[\\/:*?\"<>|\x00-\x1f#\[\]^`]", " ", str(s or "")).strip(" .")   # ` — рвал плашку файла (ревью 1.1.92)
     s = re.sub(r"\s+", " ", s)[:60].strip(" .")
     return s or default
 
@@ -233,24 +235,60 @@ class Pad:
             raise PadError("файл не прочитался") from e
         if not data:
             raise PadError("пустой файл")
-        if len(data) > IMG_MAX:
-            raise PadError("файл больше 12 МБ")
+        # «png» по умолчанию — только снимку из буфера (имени нет); файл без расширения («Makefile») — без него (ревью 1.1.92)
+        ext = re.sub(r"[^\w]", "", Path(str(filename or "")).suffix.lower())[:8] or ("" if str(filename or "").strip() else "png")
+        img = "." + ext in IMG_EXT
+        if len(data) > (IMG_MAX if img else FILE_MAX):
+            raise PadError(f"файл больше {(IMG_MAX if img else FILE_MAX) // 1048576} МБ")
         d = self.root() / ATT
         d.mkdir(parents=True, exist_ok=True)
-        ext = re.sub(r"[^a-z0-9]", "", Path(str(filename or "")).suffix.lower())[:8] or "png"
         stem = _name(Path(str(filename or "")).stem, time.strftime("Снимок %d.%m %H-%M-%S"))[:50]
-        out, k = d / f"{stem}.{ext}", 2
+        dot = "." + ext if ext else ""
+        out, k = d / f"{stem}{dot}", 2
         while out.exists():
-            out, k = d / f"{stem} ({k}).{ext}", k + 1
+            out, k = d / f"{stem} ({k}){dot}", k + 1
         out.write_bytes(data)
         link = f"{ATT}/{out.name}".replace("%", "%25").replace(" ", "%20").replace("(", "%28").replace(")", "%29")
-        img = "." + ext in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
         rel = out.relative_to(self.ws.ensure()).as_posix()
         try:
             self.share(self._path(name).relative_to(self.ws.ensure()).as_posix(), [rel])
         except Exception as e:  # noqa: BLE001 — нет связи: картинка останется здесь, текст уйдёт синхронизацией
             log.info("Блокнот: картинка своим устройствам не ушла: %s", e)
-        return {"line": f"![{out.stem}]({link})" if img else f"[{out.name}]({link})", "path": rel, "image": img}
+        # файл — плашкой «📎 [имя](ссылка)», как вложения заметок с телефона (workspace.note_attach, NOTE_LINK_RX)
+        return {"line": f"![{out.stem}]({link})" if img else f"📎 [{out.name}]({link})", "path": rel, "image": img, "size": len(data)}
+
+    def _att(self, link):
+        """Ссылка из текста вкладки («Вложения/…») -> путь файла; чужое и «..» — ошибка."""
+        from urllib.parse import unquote
+        rel = unquote(str(link or ""))
+        rel = rel[2:] if rel.startswith("./") else rel
+        if not rel.startswith(ATT + "/") or ".." in rel or "\\" in rel or ":" in rel:   # «:» — потоки NTFS (ревью 1.1.92)
+            raise PadError("это не вложение блокнота")
+        return self.ws.safe(f"{FOLDER}/{rel}")
+
+    def info(self, links):
+        """Плашки файлов (1.1.92) -> {ссылка: {size, name} или None — файла здесь нет (ещё едет с устройства)}. Настоящее
+        имя — в подсказку плашки: подпись в тексте может быть любой (заметку пишет и модель, ревью 1.1.92)."""
+        out = {}
+        for link in list(links or [])[:200]:
+            try:
+                p = self._att(link)
+                out[str(link)] = {"size": p.stat().st_size, "name": p.name} if p.is_file() else None
+            except (PadError, OSError, ValueError):
+                out[str(link)] = None
+        return out
+
+    def open(self, link, folder=False):
+        """Плашка файла: открыть его программой системы; исполняемое (.sh, .desktop…) и folder=True — показать в папке."""
+        import export as X
+        p = self._att(link)
+        if not p.is_file():
+            raise PadError("файла ещё нет на этом компьютере — он придёт с другого устройства, когда то будет на связи")
+        try:
+            X.reveal(p) if folder else X.open_file(p)     # .sh, .desktop, .exe — только в папке (export.OPEN_OK)
+        except X.ExportError as e:
+            raise PadError(str(e)) from e
+        return str(p)
 
     def file(self, link):
         """Картинка вкладки для показа: ссылка из текста («Вложения/…») -> {url: data:…}."""

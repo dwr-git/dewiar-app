@@ -340,26 +340,70 @@ function paint() {
     core.call("pad_file", { link }).then(r => { P.imgCache[link] = r.url; img.src = r.url; }).catch(() => { img.alt = "картинка не найдена: " + link; });
   }
   if (window.padDiagrams) padDiagrams();                       // схемы Mermaid — картинкой (padai.js, assets/rich.js)
+  fileSizes();
+}
+/* ---------- файлы во вкладке (1.1.92, владелец: «прикреплять архивы прямо внутри редактора… нажимаем и скачиваем») ----------
+   Файл лежит рядом с картинками («Заметки/Блокнот/Вложения/»), в тексте — плашка «📎 имя · размер» (PadMD: «📎 [имя](…)»).
+   Щелчок — открыть программой системы (исполняемое — только в папке), правая кнопка — показать в папке. */
+const kb = (n) => n < 1024 ? n + " Б" : n < 1048576 ? Math.round(n / 1024) + " КБ" : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace(".", ",") + " МБ";
+// файла ещё нет (едет с другого устройства) — спрашиваем снова не чаще раза в 20 с; ошибка — тоже повторим (ревью 1.1.92)
+function fileSizes() {
+  const now = Date.now(), todo = [...ED.querySelectorAll(".pfile")].filter(x => !x.hasAttribute("data-sz") || (x.classList.contains("far") && now - (+x.getAttribute("data-sz") || 0) > 20000));
+  if (!todo.length) return;
+  todo.forEach(x => x.setAttribute("data-sz", now));
+  core.call("pad_info", { links: todo.map(x => x.getAttribute("data-file")) }).then(r => {
+    todo.forEach(x => { const f = (r || {})[x.getAttribute("data-file")];
+      x.classList.toggle("far", !f); x.querySelector(".pf-s").textContent = !f ? "ещё не здесь" : kb(f.size);
+      x.title = !f ? "Файл ещё едет с другого устройства — появится, когда то будет на связи" : `${f.name} — открыть · правая кнопка — показать в папке`; });
+  }).catch(() => todo.forEach(x => x.removeAttribute("data-sz")));
+}
+async function fileOpen(el, folder) {
+  try { await core.call("pad_open", { link: el.getAttribute("data-file"), folder: !!folder }); }
+  catch (e) { status(String(e.message || e), "bad"); }
+}
+// двойной щелчок (привычка файлового менеджера) — открыть один раз, а не два (ревью 1.1.92)
+ED.addEventListener("click", (e) => { const f = e.target.closest && e.target.closest(".pfile"); if (f) { e.preventDefault(); if (e.detail < 2) fileOpen(f, false); } });
+ED.addEventListener("contextmenu", (e) => { const f = e.target.closest && e.target.closest(".pfile"); if (f) { e.preventDefault(); e.stopPropagation(); fileOpen(f, true); } }, true);
+const fileB64 = (f) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(f); });
+async function addFiles(files) {
+  const list = [...files].filter(Boolean), pics = list.filter(f => /^image\//.test(f.type)), rest = list.filter(f => !/^image\//.test(f.type));
+  if (pics.length) await addImages(pics);
+  for (const f of rest) {
+    if (f.size > 20 * 1048576) { status(`«${f.name}» больше 20 МБ — такой лучше положить в «Облако Лиры»`, "bad"); continue; }
+    status(`Кладу «${f.name}»…`, "busy");
+    try {
+      const r = await core.call("pad_attach", { name: P.active, filename: f.name || "файл", b64: await fileB64(f) });
+      insertHtml(PadMD.md2html(r.line) + "<p><br></p>");
+      fileSizes(); changed(); status(`Файл «${f.name}» во вкладке — щелчок по нему откроет`, "");
+    } catch (e) { status(`«${f.name}» не лёг: ${e.message}`, "bad"); }
+  }
 }
 window.padAfterAi = () => { paint(); tidy(); changed(); };     // ИИ-правка вставила текст (padai.js)
+/* несколько картинок сразу (1.1.92, владелец: «изображения удобно кучей вставлять, маленькими миниатюрами») — одним рядом
+   миниатюр (PadMD: картинки одной строкой), по щелчку — крупно; одна — во всю ширину, как раньше */
 async function addImages(files) {
+  const got = [];
   for (const f of files) {
     if (!/^image\//.test(f.type)) continue;
-    status("Кладу картинку…", "busy");
-    const b64 = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(f); });
+    status(files.length > 1 ? `Кладу картинки… ${got.length + 1} из ${files.length}` : "Кладу картинку…", "busy");
     try {
+      const b64 = await fileB64(f);                 // не прочиталась одна — остальные всё равно лягут (ревью 1.1.92)
       const name = f.name && f.name !== "image.png" ? f.name : "Снимок " + new Date().toLocaleString("ru-RU").replace(/[:/]/g, "-").replace(",", "") + ".png";
       const r = await core.call("pad_attach", { name: P.active, filename: name, b64 });
       const link = r.line.match(/\]\(([^)]+)\)/)[1];
       P.imgCache[link] = b64;
-      insertHtml(`<p><img alt="" data-src="${link.replace(/"/g, "&quot;")}" src="${b64}"></p><p><br></p>`);
-      const im = [...ED.querySelectorAll("img[data-src]")].find(i => i.getAttribute("data-src") === link);
-      if (im) lastImg = { img: im, t: performance.now() };
-      changed();
+      got.push(link);
     } catch (e) { status("Картинка не легла: " + e.message, "bad"); }
   }
+  if (!got.length) return;
+  const tag = (l) => `<img alt="" data-src="${l.replace(/"/g, "&quot;")}" src="${P.imgCache[l]}">`;
+  insertHtml(got.length > 1 ? `<p class="pgal">${got.map(tag).join(" ")}</p><p><br></p>` : `<p>${tag(got[0])}</p><p><br></p>`);
+  const im = [...ED.querySelectorAll("img[data-src]")].find(i => i.getAttribute("data-src") === got[got.length - 1]);
+  if (im) lastImg = { img: im, t: performance.now() };
+  if (got.length > 1) status(`Картинок: ${got.length} — рядом миниатюр, щелчок по любой откроет крупно`, "");
+  changed();
 }
-$("#file").onchange = (e) => { addImages([...e.target.files]); e.target.value = ""; };
+$("#file").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
 
 /* ---------- вставка: картинки, таблицы, ссылки, Markdown ---------- */
 function insertHtml(html) { ED.focus(); document.execCommand("insertHTML", false, html); }
@@ -378,7 +422,8 @@ ED.addEventListener("paste", (e) => {
   const dt = e.clipboardData; if (!dt) return;
   const imgs = [...dt.files].filter(f => /^image\//.test(f.type))
     .concat([...(dt.items || [])].filter(x => x.kind === "file" && /^image\//.test(x.type)).map(x => x.getAsFile()).filter(Boolean));
-  if (imgs.length) { e.preventDefault(); addImages(imgs.slice(0, dt.files.length || imgs.length)); return; }
+  if (imgs.length) { e.preventDefault(); addFiles(dt.files.length ? [...dt.files] : imgs); return; }
+  if (dt.files.length) { e.preventDefault(); addFiles([...dt.files]); return; }       // скопированный в файловом менеджере файл (1.1.92)
   const html = dt.getData("text/html"), text = dt.getData("text/plain");
   e.preventDefault();
   if (!text && (!(html && html.trim()) || /^\s*(?:<meta[^>]*>\s*)?<img[^>]*>\s*$/i.test(html))) { clipImage(); return; }   // ни текста — значит, картинка
@@ -422,7 +467,7 @@ function pasteText(html, text) {
   else document.execCommand("insertText", false, text);
   changed();
 }
-ED.addEventListener("drop", (e) => { const f = [...(e.dataTransfer?.files || [])].filter(x => /^image\//.test(x.type)); if (f.length) { e.preventDefault(); addImages(f); } });
+ED.addEventListener("drop", (e) => { const f = [...(e.dataTransfer?.files || [])]; if (f.length) { e.preventDefault(); addFiles(f); } });   // любой файл (1.1.92)
 
 /* ---------- клавиши и Markdown на лету ---------- */
 let lastKey = 0;
@@ -620,6 +665,7 @@ function imgRemove(img) {
   const p = img.closest("p, div:not(#ed), li, td, th");
   const dg = img.classList.contains("dw-diagram");
   img.remove(); if (lastImg && lastImg.img === img) lastImg = null;
+  if (p && p.classList.contains("pgal") && p.querySelectorAll("img").length < 2) p.classList.remove("pgal");   // в ряду осталась одна
   if (p && ED.contains(p) && p.tagName === "P" && !p.textContent.trim() && !p.querySelector("img")) {
     const nx = p.nextElementSibling;
     if (nx && nx.tagName === "P" && !nx.textContent.trim() && !nx.querySelector("img")) { p.remove(); caretIn(nx); }

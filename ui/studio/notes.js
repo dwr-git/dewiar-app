@@ -4,7 +4,9 @@
    Ctrl+V. Вложения лежат рядом с заметкой («Вложения/<заметка>/…», core/workspace.py note_attach), в тексте — строка-
    ссылка в конце. Ядро: notes_list, ws_read, ws_write, ws_rename, ws_new_note, ws_delete, note_attach, note_file. */
 const NT = { cur: "", list: [], edit: false, doc: null, t: 0, saveT: 0, imgs: {} };
-const NT_LINK = /^\s*(?:📎\s*)?(!?)\[([^\]\n]*)\]\((Вложения\/[^)\s]+)\)\s*$/;
+// строка вложений: одна ссылка или несколько подряд (1.1.92 — ряд миниатюр Пульта «![a](Вложения/…) ![b](Вложения/…)»)
+const NT_LINK = /^\s*(?:(?:📎\s*)?!?\[[^\]\n]*\]\(Вложения\/[^)\s]+\)\s*)+$/;
+const NT_ONE = /(?:📎\s*)?(!?)\[([^\]\n]*)\]\((Вложения\/[^)\s]+)\)/g;
 const ntDate = (s) => { const d = new Date(s * 1000), now = new Date();
   return d.toDateString() === now.toDateString() ? "сегодня, " + d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
     : d.toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" }); };
@@ -45,10 +47,15 @@ function ntParse(path, text) {
   if (/^#\s+/.test(lines[0] || "")) { title = lines[0].replace(/^#\s+/, "").trim() || title; i = 1; }
   while (i < lines.length && !lines[i].trim()) i++;
   if (/^\*[^*\n]+\*$/.test((lines[i] || "").trim())) { date = lines[i].trim(); i++; }
-  for (; i < lines.length; i++) { const m = NT_LINK.exec(lines[i]); if (m) att.push({ img: !!m[1], name: m[2], link: m[3], line: lines[i].trim() }); else body.push(lines[i]); }
+  for (; i < lines.length; i++) {
+    if (!NT_LINK.test(lines[i])) { body.push(lines[i]); continue; }
+    for (const m of lines[i].matchAll(NT_ONE)) att.push({ img: !!m[1], name: m[2], link: m[3], line: m[0].trim(), g: i });   // g — своя строка
+  }
   return { title, date, body: body.join("\n").trim(), att, fm: F.raw, meta: F.meta };
 }
-const ntCompose = (d) => `${d.fm ? d.fm + "\n" : ""}# ${d.title}\n\n${d.date ? d.date + "\n\n" : ""}${d.body.trim()}\n${d.att.length ? "\n" + d.att.map(a => a.line).join("\n") + "\n" : ""}`;
+const ntAttLines = (att) => att.reduce((out, a, k) => { const p = att[k - 1];
+  if (p && a.g != null && p.g === a.g) out[out.length - 1] += " " + a.line; else out.push(a.line); return out; }, []);   // ряд — одной строкой
+const ntCompose = (d) => `${d.fm ? d.fm + "\n" : ""}# ${d.title}\n\n${d.date ? d.date + "\n\n" : ""}${d.body.trim()}\n${d.att.length ? "\n" + ntAttLines(d.att).join("\n") + "\n" : ""}`;
 
 /* Заметка — как в блокноте (25.10, владелец: «в заметках диаграммы сырые и нет цветовых схем»): полный Markdown
    (folder.js md: заголовки, цитаты, таблицы, код, задачи), схемы Mermaid картинкой (rich.js), ссылки — во внешнем браузере;
