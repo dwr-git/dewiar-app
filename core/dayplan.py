@@ -96,7 +96,8 @@ def parse_plan(text, now=None):
         return None                       # одно «напомни…» — обычное напоминание (engine_answer, when.parse)
     if not remind and not timed and len(segs) < 2:
         return None                       # «запланируй отпуск» — не план дня
-    base = now.date() + timedelta(days={"завтра": 1, "послезавтра": 2}.get(day_word, 0))
+    from when import word_day                       # ночью «завтра» — наступающий день, как у напоминаний (стенд 16.12)
+    base = word_day(day_word, now) if day_word in ("завтра", "послезавтра") else now.date()
     items, untimed = [], 0
     for s in segs:
         if TIME_RX.search(s):

@@ -757,7 +757,7 @@ function planParse(text, now = new Date()) {
   if (remind && timed.length < 2) return null;              // одно «напомни…» — обычное напоминание (модель)
   if (!remind && !timed.length && segs.length < 2) return null;   // «запланируй отпуск» — не план дня
   const today = new Date(now); today.setHours(0, 0, 0, 0);
-  const base = new Date(today.getTime() + ({ "завтра": 1, "послезавтра": 2 }[day] || 0) * 864e5);
+  const base = new Date(today); base.setDate(base.getDate() + wordDayShift(day || "", now));   // ночью — как core/dayplan (word_day)
   const items = [];
   for (let x of segs) {
     if (PLAN_TIME.test(x)) {
@@ -994,8 +994,8 @@ function agendaPlans(text) {
 // «сегодня», «завтра», «послезавтра», «в/на среду» (ближайшая, сегодня — сегодня), «21 октября», «21.10» -> полночь дня или null
 function dayOf(text) {
   const t = String(text || "").toLowerCase().replace(/ё/g, "е"), d = new Date(); d.setHours(0, 0, 0, 0);
-  if (LBRX("(?<![а-я])послезавтра", "").test(t)) { d.setDate(d.getDate() + 2); return d; }
-  if (LBRX("(?<![а-я])завтра", "").test(t)) { d.setDate(d.getDate() + 1); return d; }
+  if (LBRX("(?<![а-я])послезавтра", "").test(t)) { d.setDate(d.getDate() + wordDayShift("послезавтра")); return d; }
+  if (LBRX("(?<![а-я])завтра", "").test(t)) { d.setDate(d.getDate() + wordDayShift("завтра")); return d; }
   if (LBRX("(?<![а-я])сегодня", "").test(t)) return d;
   const wd = /(?:в|во|на)\s+(воскресенье|понедельник|вторник|среду|четверг|пятницу|субботу)/.exec(t);
   if (wd) { const n = ["воскресенье", "понедельник", "вторник", "среду", "четверг", "пятницу", "субботу"].indexOf(wd[1]); d.setDate(d.getDate() + (n - d.getDay() + 7) % 7); return d; }

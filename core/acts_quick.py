@@ -3,6 +3,7 @@
 (_capture), ответ одной фразой (_say_quick)."""
 from engine_base import *  # noqa: F401,F403 — общие импорты и помощники движка
 from acts_base import DRAFT_KINDS, DRAFT_RX
+from when import word_day as _word_day
 
 
 
@@ -70,8 +71,8 @@ class QuickMixin:
         m = re.fullmatch(r"(?:какое|какой|какая) (?:(завтра|послезавтра) )?(?:будет )?(?:число|день(?: недели)?|дата)(?: (?:будет )?(завтра|послезавтра))?", t)
         if m and (m.group(1) or m.group(2)):
             k = m.group(1) or m.group(2)
-            from datetime import timedelta
-            d = now + timedelta(days=1 if k == "завтра" else 2)
+            from when import word_day               # ночью «завтра» — наступающий день (№1253, стенд 16.12)
+            d = word_day(k, now)
             self._say_quick(f"{k.capitalize()} {WEEKDAYS[d.weekday()]}, {d.day} {MONTHS[d.month - 1]}.", text, via)
             return True
         # «сколько сейчас времени в Омске» — по часовому поясу, а не модель «в уме» (№131: вычла 3 часа вместо прибавления)
@@ -571,7 +572,7 @@ class QuickMixin:
                 at = datetime.fromisoformat(x["at"])
             except (KeyError, ValueError):
                 continue
-            if day and at.date() != (now.date() if day == "сегодня" else (now + timedelta(days=1)).date()):
+            if day and at.date() != _word_day(day, now):          # ночью «на завтра» — наступающий день (стенд 16.12)
                 continue
             items.append((at, x))
         items.sort(key=lambda p: p[0])
@@ -795,21 +796,50 @@ class QuickMixin:
                     "свое", "своё", "дату", "день", "врем", "дека", "янва", "февр", "март", "апре", "июня", "июля", "авгу", "сент",
                     "октя", "нояб", "сего", "завт", "посл", "поне", "втор", "сред", "четв", "пятн", "суббо", "суб", "вос"}
 
+    # стенд 16.12: «передвинь стоматолога на час позже», «сдвинь минут на 20 позже» (стало 12:16), «на полчаса раньше» —
+    # сдвиг от старого времени этого напоминания, а не «через час» от сейчас
+    MOVE_REL_RX = re.compile(r"(?<![а-я])(?:(?:на\s+)?(?P<n>\d{1,3})\s*(?P<u>минут\w*|мин|час\w*)|(?P<u3>минут\w*|час\w*)\s+на\s+(?P<n3>\d{1,3})|"
+                             r"(?:на\s+)?(?P<w>часик|час|полчаса|полтора\s+часа|пару\s+часов|пару\s+минут))\s+"
+                             r"(?P<dir>позже|попозже|раньше|пораньше)(?![а-я])")
+    # «перенеси обратно на 15:00» сразу после «напомни …», без предмета: о только что поставленном (стенд 16.12: «Нет. Зачем ты
+    # поставила на 16? Перенеси обратно на 15:00» — модель говорила «перенесла», не перенеся). Слова-связки — не предмет
+    MOVE_FILLER = {"нет", "заче", "ты", "пост", "ой", "стоп", "обра", "тогд", "лучш", "его", "ее", "её", "эту", "этот", "так", "вот",
+                   "слуш", "лира", "а", "и", "ну", "сраз", "може", "мож", "плиз", "ведь", "же", "не", "хоч", "хочу", "прос", "проси", "дава"}
+
     def _rem_move_any(self, t, text, via):
         """Перенос напоминания любой фразой (см. MOVE_VERB_RX): одно подходящее — переносим без модели, иначе False."""
         import done as D
-        from when import human, parse
+        from when import human, parse, _num_words
         low = t.lower().replace("ё", "е")
         mv = self.MOVE_VERB_RX.search(low)
         if not mv:
             return False
-        after, before = low[mv.end():], low[:mv.start()]
-        mw = self.MOVE_WHEN_RX.search(after)
-        if not mw or re.search(r"(?<![а-я])(?:папк|файл|календар|встреч\w*\s+в\s+календар)", low):
+        after, before = _num_words(low[mv.end():]), low[:mv.start()]
+        if re.search(r"(?<![а-я])(?:папк|файл|календар|встреч\w*\s+в\s+календар)", low):
             return False
-        r = parse("напомни " + mw.group("when") + " ж")
-        if not r or r.get("repeat") or r.get("kind") != "reminder" or not r.get("at"):
-            return False
+        rel, r, mw, bare = self.MOVE_REL_RX.search(after), None, None, None
+        if rel:
+            n = rel.group("n") or rel.group("n3")
+            u = rel.group("u") or rel.group("u3") or ""
+            wv = rel.group("w") or ""
+            mins = (int(n) * (60 if u.startswith("час") else 1) if n else
+                    {"полчаса": 30, "пару минут": 2, "пару часов": 120}.get(re.sub(r"\s+", " ", wv), 90 if wv.startswith("полтора") else 60))
+            if not 0 < mins <= 24 * 60:
+                return False
+            shift = timedelta(minutes=mins if rel.group("dir") in ("позже", "попозже") else -mins)
+            cut = rel.start()
+        else:
+            mw = self.MOVE_WHEN_RX.search(after)
+            if not mw:
+                return False
+            # «обратно на 15» — час, а не 15-е число (стенд 16.12): голое число 0–23 после «на» без месяца и дня
+            bare = re.fullmatch(r"(\d{1,2})(?:\s+час\w*)?", mw.group("when").strip(" .,"))
+            if bare and not re.match(r"перен|обратн", mv.group(0) + " " + after[:mw.start()].strip()) and "обратно" not in after[:mw.start()]:
+                return False                          # «отложи на 10», «сдвинь на 20» — минуты или часы? решает модель (ревью 1.1.90)
+            r = parse("напомни в " + bare.group(1) + ":00 ж") if bare and int(bare.group(1)) < 24 else parse("напомни " + mw.group("when") + " ж")
+            if not r or r.get("repeat") or r.get("kind") != "reminder" or not r.get("at"):
+                return False
+            cut = mw.start()
         now = datetime.now()
         old_day = None
         mo = re.search(r"(?<![а-я])(?:на|в|во|с|со)\s+((?:\d{1,2}\s+[а-я]+|сегодня|завтра|послезавтра|понедельник|вторник|среду|четверг|"
@@ -817,8 +847,8 @@ class QuickMixin:
         if mo:
             d = _day_of_ask(mo.group(1), now)
             old_day = d[0] if d else None
-        words = [w for w in D.stems(re.sub(r"\d+", " ", before + " " + after[:mw.start()])) if w not in self.MOVE_GENERIC and w[:3] not in ("напо",)]
-        sc = []
+        words = [w for w in D.stems(re.sub(r"\d+", " ", before + " " + after[:cut])) if w not in self.MOVE_GENERIC and w[:3] not in ("напо",)]
+        sc, recent = [], []
         for x in self.reminders.items:
             if x.get("kind") in ("alarm", "timer", "job", "brief") or x.get("paused") or x.get("repeat"):
                 continue
@@ -833,11 +863,30 @@ class QuickMixin:
                 s += 1.0
             if s > 0:                                  # совпало хоть одно слово-предмет (_hit_ok) или старая дата
                 sc.append((s, at, x))
+            try:
+                made = datetime.fromisoformat(str(x.get("created")))
+            except (TypeError, ValueError):
+                made = None
+            if made and now - made <= timedelta(minutes=15):
+                recent.append((made, at, x))
         sc.sort(key=lambda p: -p[0])
+        if not sc and len(recent) == 1 and not [w for w in words if w not in self.MOVE_FILLER and w[:4] not in self.MOVE_FILLER]:
+            sc = [(1.0, recent[0][1], recent[0][2])]    # без предмета — единственное поставленное за 15 минут; два — неясно
         if not sc or (len(sc) > 1 and sc[1][0] == sc[0][0]):
             return False
         _, at, x = sc[0]
-        new = r["at"] if self.MOVE_TIME_RX.search(mw.group("when")) else datetime.combine(r["at"].date(), at.time())
+        if rel:
+            new = at + shift
+        elif bare:                                     # «на 15» — 15:00 того же дня; «на 8» вечером — 20:00 (полдня — как было)
+            h = int(bare.group(1))
+            new = datetime.combine(at.date(), datetime.min.time()).replace(hour=h + 12 if h < 12 and at.hour >= 12 else h)
+            if new.hour == at.hour:
+                return False                          # «перенеси на 10», а было 22:00 — тот же час: что имели в виду — решает модель
+        elif self.MOVE_TIME_RX.search(mw.group("when")):
+            # время без дня («обратно на 15:00») — тот же день, что был; с днём — названный день
+            new = r["at"] if _day_of_ask(mw.group("when"), now) else datetime.combine(at.date(), r["at"].time())
+        else:
+            new = datetime.combine(r["at"].date(), at.time())
         new = new.replace(microsecond=0)
         if new <= now:
             return False
@@ -858,6 +907,16 @@ class QuickMixin:
                              r"(?P<a>\d{1,2})(?:[:.](?P<am>\d{2}))?(?:\s*час\w*)?(?:\s+(?:вечера|дня|утра))?\s*,?\s*а\s+"
                              r"(?:лучше\s+|давай(?:те)?\s+|можно\s+|надо\s+)?(?:в|во|на|к)\s+(?P<b>\d{1,2})(?:[:.](?P<bm>\d{2}))?"
                              r"(?:\s*час\w*)?(?:\s+(?P<bs>вечера|дня|утра))?")
+
+    # стенд 16.12: «ой, стоп. Не надо мне на 13:48. Посылка должна быть на 13:10, ничего больше не трогай», «не ставь на 7,
+    # давай на 8» — та же поправка, без «а»: «не надо на A» и дальше «на B»
+    # ревью 1.1.90: только о только что поставленном (_rem_from_to: за 15 минут), связка между A и B — короткая, и не «на 7
+    # человек», «на 7 марта» («мне не нужно к 7 на работу, к 9 пойду» переносило давнее напоминание на 21:00)
+    _NOT_HOUR = r"(?!\s*(?:человек|чел|раз|штук|шт|рубл|руб|доллар|евро|минут|январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр))"
+    REM_NOTNEED_RX = re.compile(r"(?P<what>.{0,40}?)\s*(?:(?<=\s)|^)не\s+(?:надо|нужно|ставь|ставьте)\s+(?:мне\s+)?(?:в|во|на|к)\s+"
+                                r"(?P<a>\d{1,2})(?:[:.](?P<am>\d{2}))?(?!\d|[:.]\d)" + _NOT_HOUR + r"[^\d]{0,60}?(?<![а-я])(?:в|во|на|к)\s+"
+                                r"(?P<b>\d{1,2})(?:[:.](?P<bm>\d{2}))?(?!\d|[:.]\d)" + _NOT_HOUR +
+                                r"(?:\s*час\w*)?(?:\s+(?P<bs>вечера|дня|утра))?[^\d]{0,40}")
 
     # №1481 (15.12): «напомни не завтра, а в пятницу», «не сегодня, а завтра» — поправка ДНЯ только что поставленного: время то же
     _DAY_W = r"(?:сегодня|завтра|послезавтра|(?:в|во)\s+[а-я]+|\d{1,2}\s+[а-я]+)"
@@ -908,9 +967,11 @@ class QuickMixin:
         import done as D
         from when import human
         m = self.REM_FROM_TO_RX.fullmatch(t.lower().replace("ё", "е"))
-        corr = None
+        corr = notneed = None
         if not m:
             m = corr = self.REM_CORR_RX.fullmatch(t.lower().replace("ё", "е"))
+            if not m:
+                m = corr = notneed = self.REM_NOTNEED_RX.fullmatch(t.lower().replace("ё", "е"))
             if not m:
                 return False
         a, b = (int(m.group("a")), int(m.group("am") or 0)), (int(m.group("b")), int(m.group("bm") or 0))
@@ -934,6 +995,12 @@ class QuickMixin:
                 continue
             # поправка «не в 7, а в 8» говорит часы без «утра/вечера»: 7 — это и 7:00, и 19:00
             hit = (at.hour, at.minute) == a or (corr is not None and a[0] < 12 and (at.hour, at.minute) == (a[0] + 12, a[1]))
+            if notneed is not None:                   # «не надо на 13:48 …» — только о только что поставленном
+                try:
+                    if now - datetime.fromisoformat(str(x.get("created"))) > timedelta(minutes=15):
+                        continue
+                except (TypeError, ValueError):
+                    continue
             if hit and at >= now - timedelta(minutes=1) and \
                     (at.date() == dd[0] if dd else at <= now + timedelta(days=7)):
                 near.append((x, at))
@@ -984,6 +1051,42 @@ class QuickMixin:
         self._say_quick(msg, text, via)
         return True
 
+    # стенд 16.12: «Удали заметку «Проверка моста»», «удали заметку про Гродно» — модель звала delete_files (часто без путей) и
+    # просила подтвердить; заметки и так уходят в корзину. Одна заметка подходит по названию — в корзину сразу, честно сказав,
+    # что её можно вернуть; несколько или ни одной — решает модель (класс — tests/notes1216_test.py)
+    NOTE_DEL_RX = re.compile(r"^(?:(?:а|и|ну|слушай|лира|пожалуйста)\s*,?\s+)*(?:удали|убери|сотри|выкинь)(?:те)?\s+(?:мне\s+)?(?:пожалуйста\s+)?"
+                             r"(?:мою\s+|эту\s+|ту\s+)?заметк[уи]\s*(?:(?:про|о|об|с\s+названием|под\s+названием|где|в\s+которой)\s+)?"
+                             r"(?P<what>[^?]{2,80}?)\s*[.!]*$", re.I)
+
+    def _note_del_cmd(self, text, via=None):
+        import done as D
+        m = self.NOTE_DEL_RX.match(re.sub(r"\s+", " ", (text or "").strip()))
+        if not m:
+            return False
+        what = re.sub(r"[«»\"“”]", " ", m.group("what")).strip(" .,")
+        words = [w for w in D.stems(what) if w not in ("заме", "мою", "эту")]
+        if not words or re.search(r"(?<![а-яё])(?:все|всё|эти|их|последн\w*)(?![а-яё])", what.lower()):
+            return False                               # «удали все заметки», «удали последнюю» — модели
+        hits = []
+        for n in self.workspace.notes(limit=100000):
+            tw = set(D.stems(str(n.get("title") or "")))
+            if tw and all(w in tw for w in words):    # все названные слова — в названии («про Гродно» ↔ «Поездка в Гродно, …»)
+                hits.append((len(words) / len(tw), n))
+        best = hits
+        if len(best) != 1:
+            return False
+        n = best[0][1]
+        try:
+            self.workspace.remove(n["path"])
+        except WorkspaceError as e:
+            self._say_quick(f"Заметку «{n.get('title')}» не удалила: {e}.", text, via)
+            return True
+        self.emit("tool", name="delete_note", title="Заметка: удалить", status="done", args={"path": n["path"]}, detail=n.get("title"),
+                  result="в корзине")
+        log.info("🗑 Заметка в корзину (без модели): %s", n["path"])
+        self._say_quick(f"Удалила заметку «{n.get('title')}» — она в корзине, вернуть можно оттуда.", text, via, acts=["delete_note"])
+        return True
+
     def _list_del_cmd(self, text, via=None, c=None):
         """«Вычеркни молоко из списка покупок», «удали хлеб и сыр из покупок» — пункты из списка сразу, без модели (03.12:
         уходило модели, а та правила файл как придётся). Списка или пункта нет — решает модель. Узнаёт общий разбор
@@ -1025,6 +1128,11 @@ class QuickMixin:
             return self._list_del_cmd(said, via, c)
         if c["op"] == "list_read":
             return self._list_read_cmd(said, via, c)
+        if c["op"] == "list_more":                    # «и ещё туда же яйца» — в тот список, куда только что добавляли (стенд 16.12)
+            last = getattr(self, "_list_last", None)
+            if not last or time.time() - last[1] > (30 * 60 if c.get("there") else 5 * 60):
+                return False                          # какой список — не ясно: решает модель
+            c = {"op": "list", "name": last[0], "items": c["items"]}
         try:
             if c["op"] == "note":
                 rel = self.workspace.save_note(c["title"], c["text"], self._note_folder(c.get("folder") or ""))
@@ -1033,6 +1141,7 @@ class QuickMixin:
                 card = {"kind": "note", "title": c["title"], "path": rel, "text": c["text"]}
             elif c["op"] == "list":
                 rel, new = self.workspace.list_add(c["name"], c["items"])
+                self._list_last = (c["name"], time.time())
                 msg = (f"Добавил в «{c['name']}»: {', '.join(new)}." if new else f"Это уже есть в «{c['name']}».")
                 msg += _list_now(self.workspace.list_items(c["name"]), new)
                 card = {"kind": "list", "title": c["name"], "path": rel, "text": ", ".join(c["items"])}

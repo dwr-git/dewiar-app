@@ -37,7 +37,8 @@ def run(phrase, items=None):
     q = types.SimpleNamespace(reminders=r, emit=lambda *a, **k: None, _say_quick=lambda m, *a, **k: said.append(m),
                               REM_FROM_TO_RX=QM.REM_FROM_TO_RX, REM_MOVE_RX=QM.REM_MOVE_RX, REM_CORR_RX=QM.REM_CORR_RX,
                               REM_DAY_CORR_RX=QM.REM_DAY_CORR_RX, MOVE_VERB_RX=QM.MOVE_VERB_RX, MOVE_WHEN_RX=QM.MOVE_WHEN_RX,
-                              MOVE_TIME_RX=QM.MOVE_TIME_RX, MOVE_GENERIC=QM.MOVE_GENERIC)
+                              MOVE_TIME_RX=QM.MOVE_TIME_RX, MOVE_GENERIC=QM.MOVE_GENERIC,
+                              MOVE_REL_RX=QM.MOVE_REL_RX, MOVE_FILLER=QM.MOVE_FILLER, REM_NOTNEED_RX=QM.REM_NOTNEED_RX)
     for n in ("_rem_from_to", "_rem_day_corr", "_rem_move_any"):
         setattr(q, n, types.MethodType(getattr(QM, n), q))
     done = QM._rem_move_cmd(q, phrase, None)

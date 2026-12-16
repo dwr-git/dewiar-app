@@ -569,6 +569,11 @@ def _split_many(kind, verb, rest, t, default_currency):
 MORE_RX = re.compile(r"^(?:и\s+|а\s+)?(?:ещ[её]|еще|плюс)\s+(?P<rest>.+)$")
 
 
+# ревью 1.1.90: «ещё 12.50 на кофе», «300 на встречу», «20 на обед завтра» — траты: время — только «15:00» или «в/к/до 15.30»
+MORE_NOT_RX = (r"\d{1,2}:\d{2}(?!\d)|(?<![а-яё])(?:в|во|к|до)\s+\d{1,2}(?:[.:]\d{2})?(?![\d,])|(?<![а-яё])(?:дел[аоу]?|напомн\w*|запланир\w*|задач\w*|"
+               r"будильник\w*|напоминани\w*)(?![а-яё])")
+
+
 def parse_more(text, last, default_currency="BYN"):
     """«И ещё 1250 на кафе» сразу после записи — та же запись ещё раз (экзамен 0.84.1: ответила «Записал: 1 250 руб.», а не
     записала). last — {"kind", "currency", "category"} прошлой записи. -> {"op": "add", …} | None."""
@@ -582,6 +587,10 @@ def parse_more(text, last, default_currency="BYN"):
     rest = m.group("rest")
     if re.search(r"\b(?:раз|минут|час|дн|штук|слов|песн|пример)", rest):
         return None                                       # «ещё 5 минут», «ещё 3 песни» — не деньги
+    # стенд 16.12: «Ещё запиши на завтра дела …, на 15:00» через 15 минут после траты — записалось расходом 15 руб.: время
+    # суток и дела на день — не деньги (тот же класс — moneyparse.js parseMore)
+    if re.search(MORE_NOT_RX, rest):
+        return None
     amount = amount_of(rest)
     if not amount or amount <= 0 or amount > 50_000_000:
         return None

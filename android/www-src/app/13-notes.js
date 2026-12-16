@@ -118,8 +118,14 @@ function listQuick(text) {
   const find = (name) => notes().find(n => String(n.title || "").toLowerCase().replace(/ё/g, "е") === name.toLowerCase().replace(/ё/g, "е"));
   const lines = (n) => String((n && n.text) || "").split("\n");
   const item = (l) => { const m = /^\s*[-*•]\s+(?:\[([ xX])\]\s+)?(.+)$/.exec(l); return m && !(m[1] || " ").trim() ? m[2].trim() : null; };
+  if (p.op === "list_more") {                          // «и ещё туда же яйца» — в тот список, куда добавляли за 30 минут
+    const last = window._listLast;
+    if (!last || Date.now() - last[1] > 30 * 60e3) return null;   // какой — не ясно: модель
+    p.op = "list"; p.name = last[0];
+  }
   const name = p.name;
   if (p.op === "list") {
+    window._listLast = [name, Date.now()];
     const all = notes(); let n = find(name);
     if (n && noteLocked(n.text)) return { say: `Заметка «${n.title}» заперта — сначала откройте замок.` };
     if (!n) { n = { id: uid("n"), title: name, text: "", time: Date.now() }; all.push(n); } else n = all.find(x => x.id === n.id);

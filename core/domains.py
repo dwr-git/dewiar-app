@@ -213,7 +213,8 @@ def layer_of(text):
         pass
     try:
         c = capture.parse(text)
-        if c and not (c.get("op", "").startswith("list") and str(c.get("name") or "").lower() == "список дел"):
+        # «и ещё туда же яйца» — смысл по истории разговора (какой список): не повод сужать ход до заметок (ревью 1.1.90)
+        if c and c.get("op") != "list_more" and not (c.get("op", "").startswith("list") and str(c.get("name") or "").lower() == "список дел"):
             out.add("memory" if c.get("op") == "fact" else "notes")
     except Exception:  # noqa: BLE001
         pass

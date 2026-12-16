@@ -282,10 +282,11 @@ class DayMixin:
         today = datetime.now().date()
         # дни — по словам человека, а не по нашим же пояснениям к поручению (там «в планах на завтра», «на следующую неделю»)
         low = re.split(r"\n\n(?:Повторяющиеся кажд(?:ый|ую)|ПРОВЕРКА:)", t)[0].lower()
+        from when import word_day                   # ночью «завтра» — по тому же правилу, что и «напомни завтра» (стенд 16.12)
         if "послезавтра" in low:
-            days = [today + timedelta(days=2)]
+            days = [word_day("послезавтра")]
         elif "завтра" in low:
-            days = [today + timedelta(days=1)]
+            days = [word_day("завтра")]
         elif re.search(r"следующ\w*\s+недел", low):        # «на следующую неделю» — с понедельника по воскресенье
             mon = today + timedelta(days=7 - today.weekday())
             days = [mon + timedelta(days=i) for i in range(7)]
@@ -298,6 +299,8 @@ class DayMixin:
         else:
             days = [today] + ([today + timedelta(days=1)] if datetime.now().hour >= 18 else [])
         names = {today: "сегодня", today + timedelta(days=1): "завтра", today + timedelta(days=2): "послезавтра"}
+        if datetime.now().hour < 4:                 # ночью сегодняшняя дата — это и «сегодня», и «завтра» (после сна; ревью 1.1.90)
+            names = {today: "сегодня; после сна — «завтра»", today + timedelta(days=1): "послезавтра"}
         months, lines, routine = {}, [], []
         # итог по расписанию («Итог дня», «Итоги недели»): привычки и дела по расписанию — отдельно, с пометкой «не называй»
         # (13.11, владелец: итог недели перечислил еженедельные виклик, бэкап и выключение компьютера). Время их остаётся в

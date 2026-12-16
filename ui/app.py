@@ -373,14 +373,17 @@ def webkit_version():
         return None
 
 
-def webkit_env(ver, gpu=False, legacy=None):
+def webkit_env(ver, gpu=False, legacy=None, wayland=False, nvidia=False):
     """Какие переменные WebKitGTK ставить по умолчанию -> {имя: "1"}.
     До 2.54: программная отрисовка и без DMABUF — против белых/чёрных окон на NVIDIA и «пересвеченных» пятен.
     С 2.54 (№1425, Manjaro, KDE X11): с этими переменными у прозрачного окна рисуется только изменённое — виджет
-    «наполовину пустой»; 2.54 справляется сам. ui.webkit_legacy=true — по-старому (если на 2.54 окна белые)."""
+    «наполовину пустой»; 2.54 справляется сам. ui.webkit_legacy=true — по-старому (если на 2.54 окна белые).
+    №1495 (16.12, Manjaro, Wayland): на 2.54 чёрные виджет и студия. Известная причина — DMABUF на драйвере NVIDIA (так же
+    делает Debian в своём WebKitGTK): там — только без DMABUF; ускорение не трогаем («наполовину пустое» окно №1425).
+    Ревью 1.1.90: не всем на Wayland — на Intel/AMD DMABUF работает, а без него нагрузка выше. wayland — только для журнала."""
     old = ver is None or tuple(ver) < (2, 54) if legacy is None else bool(legacy)
     if not old:
-        return {}
+        return {"WEBKIT_DISABLE_DMABUF_RENDERER": "1"} if nvidia and legacy is None else {}
     env = {"WEBKIT_DISABLE_DMABUF_RENDERER": "1"}
     if not gpu:
         env["WEBKIT_DISABLE_COMPOSITING_MODE"] = "1"
@@ -4911,8 +4914,12 @@ def main():
     # неверно смешивает полупрозрачные пиксели («пересвеченные» пятна, рваный текст); ускорение — settings.ui.gpu = true.
     # С WebKitGTK 2.54 эти переменные ломают прозрачное окно (№1425) — там не ставим (webkit_env)
     wk = webkit_version()
-    for k_, v_ in webkit_env(wk, uis.get("gpu", False), uis.get("webkit_legacy")).items():
+    nv = Path("/proc/driver/nvidia/version").exists()
+    for k_, v_ in webkit_env(wk, uis.get("gpu", False), uis.get("webkit_legacy"), wayland=bool(os.environ.get("WAYLAND_DISPLAY")),
+                             nvidia=nv).items():
         os.environ.setdefault(k_, v_)
+    if wk and tuple(wk) >= (2, 54) and nv and uis.get("webkit_legacy") is None:
+        _ui_log("окна: NVIDIA и WebKitGTK ≥ 2.54 — без DMABUF (№1495: чёрные окна); вернуть — ui.webkit_legacy=false")
     if wk and tuple(wk) >= (2, 54) and uis.get("webkit_legacy") is None:
         _ui_log(f"окна: WebKitGTK {wk[0]}.{wk[1]} — отрисовка по умолчанию WebKit (№1425; по-старому — ui.webkit_legacy)")
 

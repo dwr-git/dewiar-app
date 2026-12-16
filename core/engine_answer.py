@@ -291,6 +291,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return                                       # «что сейчас играет?» — по плееру, без модели
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._notes_show_cmd(text, via):
             return                                       # «что у меня в заметках?» — сколько и последние, без модели
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._note_del_cmd(text, via):
+            return                                       # стенд 16.12: «удали заметку «Проверка моста»» — в корзину, без модели
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._list_del_cmd(text, via):
             return                                       # «вычеркни молоко из списка покупок» — сразу, без модели
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._list_read_cmd(text, via):

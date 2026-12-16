@@ -44,7 +44,7 @@ function forceFirstOn() {
 /* направление дела — теми же разборами, что быстрые команды (как domains.layer_of на компьютере), и словами о деле */
 function actArea(text) {
   try { const m = window.DewiarMoney && DewiarMoney.parse(text, CUR); if (m && m.op && m.op !== "query") return "money"; } catch (e) { }
-  try { if (window.DewiarNotes && DewiarNotes.parse(text)) return "notes"; } catch (e) { }
+  try { const np = window.DewiarNotes && DewiarNotes.parse(text); if (np && np.op !== "list_more") return "notes"; } catch (e) { }   // «туда же …» — по истории, не сужаем
   try { if (window.DewiarWhen && DewiarWhen.parse(text, new Date())) return "reminders"; } catch (e) { }
   return window.DewiarActAsk ? DewiarActAsk.areaWord(text) : "";
 }

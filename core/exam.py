@@ -349,12 +349,22 @@ def _num(v):
     return days_to_new_year() if v == "days_to_new_year" else float(v)
 
 
+def day0(at=None):
+    """День, от которого сценарий считает «завтра» и {date+N}: ночью, до 4 утра, — вчерашняя дата, как у самой Лиры (when._day,
+    №1253: «завтра» ночью — наступающий день). Стенд 15–16.12 шёл ночью: проверки ждали календарное «завтра» и засчитали
+    верные ответы провалом."""
+    at = at or dt.datetime.now()
+    if isinstance(at, (int, float)):
+        at = dt.datetime.fromtimestamp(at)
+    return (at - dt.timedelta(days=1)).date() if at.hour < 4 else at.date()
+
+
 MONTHS_GEN = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"]
 
 
 def fill(text, today=None):
-    """{date+N} в тексте сценария -> «15 октября» (сегодня + N дней): сценарий верен в любой день."""
-    today = today or dt.date.today()
+    """{date+N} в тексте сценария -> «15 октября» (сегодня + N дней): сценарий верен в любой день (и ночью — day0)."""
+    today = today or day0()
 
     def day(m):
         d = today + dt.timedelta(days=int(m.group(1)))
@@ -463,7 +473,7 @@ async def check_state(core, state, t_start):
                     return False
             if "hm" in want and f"{at:%H:%M}" != want["hm"]:
                 return False
-            if "day" in want and at.date() != (dt.datetime.fromtimestamp(t_start) + dt.timedelta(days=int(want["day"]))).date():   # «на {date+39}» — именно этот день
+            if "day" in want and at.date() != day0(t_start) + dt.timedelta(days=int(want["day"])):   # «на {date+39}» — именно этот день (ночью — от day0)
                 return False
             if "dow" in want and at.weekday() != int(want["dow"]):        # «в следующий понедельник» — именно понедельник (№897)
                 return False
@@ -479,7 +489,9 @@ async def check_state(core, state, t_start):
                     return False
             return True
         hit = [x for x in fresh if fits(x)]
-        if not want.get("none"):
+        # стенд 16.12: «отмени» (только gone) — нечего проверять на «поставлено»; раньше 4 сценария отмены были 0/5 при судье 10/10
+        positive = any(k in want for k in ("any", "minutes", "hm", "day", "dow", "kind", "att", "only_new", "within_h"))
+        if not want.get("none") and positive:
             out.append({"name": "напоминание поставлено как надо", "ok": bool(hit),
                         "detail": "; ".join(f"{x.get('text')} — {x.get('at')}" for x in fresh[:4]) or "напоминаний нет"})
         if want.get("one"):                               # №1330: перенесли, а не поставили второе — такое напоминание одно
@@ -647,7 +659,9 @@ def judge(profile, sc, transcript, state_text, at=None, memory=""):
     when = at or dt.datetime.now()
     content = (f"СЦЕНАРИЙ: {sc['title']}\n\nРАЗГОВОР:\n{transcript}\n\nЧТО ПРОИЗОШЛО В ПРОГРАММЕ:\n{state_text or '—'}\n\n"
                + (f"ЧТО ПОМОЩНИК ЗНАЛ О ПОЛЬЗОВАТЕЛЕ (его память с прошлых разговоров — упоминать это не выдумка):\n{memory[-2500:]}\n\n" if memory.strip() else "")
-               + f"ХОРОШИЙ ОТВЕТ: {sc['judge']}\n\nРазговор шёл {when:%d.%m.%Y} ({WDAYS[when.weekday()]}) в {when:%H:%M}.")
+               + f"ХОРОШИЙ ОТВЕТ: {sc['judge']}\n\nРазговор шёл {when:%d.%m.%Y} ({WDAYS[when.weekday()]}) в {when:%H:%M}."
+               + ("\nНочью, до 4 утра, «завтра» у помощника — наступающий день после сна, то есть сегодняшняя дата, а «послезавтра» — "
+                  "следующая; ответ «утром в 11» вместо «завтра в 11» — так задумано, это не ошибка даты." if when.hour < 4 else ""))
     import contextlib
     px = contextlib.nullcontext()
     if profile.get("proxy"):                         # внешний судья через свой прокси (исполнитель: DEWIAR_JUDGE_PROXY)

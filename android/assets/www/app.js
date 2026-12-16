@@ -3367,7 +3367,7 @@ function forceFirstOn() {
 /* направление дела — теми же разборами, что быстрые команды (как domains.layer_of на компьютере), и словами о деле */
 function actArea(text) {
   try { const m = window.DewiarMoney && DewiarMoney.parse(text, CUR); if (m && m.op && m.op !== "query") return "money"; } catch (e) { }
-  try { if (window.DewiarNotes && DewiarNotes.parse(text)) return "notes"; } catch (e) { }
+  try { const np = window.DewiarNotes && DewiarNotes.parse(text); if (np && np.op !== "list_more") return "notes"; } catch (e) { }   // «туда же …» — по истории, не сужаем
   try { if (window.DewiarWhen && DewiarWhen.parse(text, new Date())) return "reminders"; } catch (e) { }
   return window.DewiarActAsk ? DewiarActAsk.areaWord(text) : "";
 }
@@ -3935,6 +3935,9 @@ function interrupt(quiet) {
 }
 
 /* ---------- время словами: «через 10 минут», «завтра в 9», «в 18:30», «в пятницу в 15:00», «каждый день в 8» ---------- */
+// «завтра» / «послезавтра» -> на сколько дней от сегодняшней даты: ночью, до 4 утра, «завтра» — наступающий день (№1253),
+// одним правилом для «напомни завтра», «что у меня завтра», «будильники на завтра» (стенд 16.12; как when.word_day)
+function wordDayShift(k, now) { const d = k === "послезавтра" ? 2 : k === "завтра" ? 1 : 0; return d && (now || new Date()).getHours() < 4 ? d - 1 : d; }
 const NUMW = { "ноль": 0, "один": 1, "одну": 1, "одна": 1, "два": 2, "две": 2, "три": 3, "четыре": 4, "пять": 5, "шесть": 6, "семь": 7, "восемь": 8,
   "девять": 9, "десять": 10, "одиннадцать": 11, "двенадцать": 12, "тринадцать": 13, "четырнадцать": 14, "пятнадцать": 15, "шестнадцать": 16,
   "семнадцать": 17, "восемнадцать": 18, "девятнадцать": 19, "двадцать": 20, "тридцать": 30, "сорок": 40, "пятьдесят": 50, "полчаса": 30, "полтора": 1.5, "пару": 2, "пять минут": 5 };
@@ -4886,14 +4889,14 @@ async function quick(text) {
     // 1.1.31: будильники — отдельно от напоминаний, «на сколько стоит будильник?», «есть ли будильник на завтра?» (как на компьютере)
     const am = tq.replace(/[?!.]+$/, "").match(/^(?:(?:покажи|какие|какой|есть\s+ли|скажи)\s+)?(?:у\s+меня\s+)?(?:мои\s+|все\s+)?будильник(?:и|ов)?(?:\s+(?:у\s+меня|есть|стоят|стоит|поставлены?))*(?:\s+на\s+(сегодня|завтра))?$|^(?:на\s+сколько|во\s+сколько|когда)\s+(?:у\s+меня\s+)?(?:стоит|поставлен|зазвонит|прозвенит)?\s*будильник(?:\s+(?:стоит|поставлен|зазвонит|прозвенит))?(?:\s+на\s+(сегодня|завтра))?$/);
     if (am) {
-      const dk = am[1] || am[2], d0 = new Date(); d0.setHours(0, 0, 0, 0); if (dk === "завтра") d0.setDate(d0.getDate() + 1);
+      const dk = am[1] || am[2], d0 = new Date(); d0.setHours(0, 0, 0, 0); if (dk) d0.setDate(d0.getDate() + wordDayShift(dk));
       const l = alarmsNow().filter(x => x.kind === "alarm" && x.at > Date.now() && (!dk || (x.at >= +d0 && x.at < +d0 + 864e5))).sort((x, y) => x.at - y.at);
       const on = dk ? " на " + dk : "";
       return { say: !l.length ? `Будильников${on} нет.` : l.length === 1 ? `Будильник — ${whenText(new Date(l[0].at))}.`
         : `Будильников: ${l.length} — ${l.slice(0, 5).map(x => whenText(new Date(x.at))).join("; ")}.` };
     }
     if (/^(?:(?:покажи|открой|прочитай|какие|что|есть ли)\s+)?(?:у\s+меня\s+)?(?:есть\s+)?(?:мои\s+|все\s+)?(?:напоминани[яй]|будильники)(?:\s+(?:у\s+меня|есть|на\s+сегодня|на\s+завтра))?$/.test(tq)) {
-      const dk = (tq.match(/на\s+(сегодня|завтра)/) || [])[1], d0 = new Date(); d0.setHours(0, 0, 0, 0); if (dk === "завтра") d0.setDate(d0.getDate() + 1);
+      const dk = (tq.match(/на\s+(сегодня|завтра)/) || [])[1], d0 = new Date(); d0.setHours(0, 0, 0, 0); if (dk) d0.setDate(d0.getDate() + wordDayShift(dk));
       // 03.12: «на завтра» — только завтрашние (было: все); таймеры — «сколько осталось»
       const l = alarmsNow().filter(x => x.kind !== "timer" && (!dk || (x.at >= +d0 && x.at < +d0 + 864e5))).sort((x, y) => x.at - y.at), jobs = dk ? [] : (mind().jobs || []).filter(j => !j.paused);
       if (dk && !l.length) return { say: `На ${dk} напоминаний нет.` };
@@ -4950,7 +4953,7 @@ async function quick(text) {
   if (/^(какое (сегодня )?число|какой сегодня день)$/.test(t)) { const d = new Date(); return { say: `Сегодня ${WD[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}.` }; }
   // 1.1.29: «какой сегодня день недели», «какое завтра число», «какой день будет послезавтра» — по часам, как на компьютере
   { const dm = t.match(/^(?:а\s+)?(?:како[ей]|какой)\s+(?:(сегодня|завтра|послезавтра)\s+)?(?:будет\s+)?(?:число|день(?:\s+недели)?)(?:\s+(?:будет\s+)?(сегодня|завтра|послезавтра))?$/);
-    if (dm && (dm[1] || dm[2])) { const k = dm[1] || dm[2], d = new Date(); d.setDate(d.getDate() + ({ сегодня: 0, завтра: 1, послезавтра: 2 })[k]);
+    if (dm && (dm[1] || dm[2])) { const k = dm[1] || dm[2], d = new Date(); d.setDate(d.getDate() + wordDayShift(k));   // ночью «завтра» — наступающий день
       return { say: `${k[0].toUpperCase() + k.slice(1)} ${WD[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}.` }; } }
   // курсы и «Вопрос — ответ» (28.10): «открой курсы», «урок дня», «вопрос ответ», «руководство»
   if (/^(?:(?:открой|покажи|начн[её]м|давай|запусти|продолжи(?:м)?)\s+)*(?:курс(?:ы|ов)?|обучение|урок(?: дня)?|следующий урок)(?: пожалуйста)?$/.test(t)) {
@@ -7355,8 +7358,14 @@ function listQuick(text) {
   const find = (name) => notes().find(n => String(n.title || "").toLowerCase().replace(/ё/g, "е") === name.toLowerCase().replace(/ё/g, "е"));
   const lines = (n) => String((n && n.text) || "").split("\n");
   const item = (l) => { const m = /^\s*[-*•]\s+(?:\[([ xX])\]\s+)?(.+)$/.exec(l); return m && !(m[1] || " ").trim() ? m[2].trim() : null; };
+  if (p.op === "list_more") {                          // «и ещё туда же яйца» — в тот список, куда добавляли за 30 минут
+    const last = window._listLast;
+    if (!last || Date.now() - last[1] > 30 * 60e3) return null;   // какой — не ясно: модель
+    p.op = "list"; p.name = last[0];
+  }
   const name = p.name;
   if (p.op === "list") {
+    window._listLast = [name, Date.now()];
     const all = notes(); let n = find(name);
     if (n && noteLocked(n.text)) return { say: `Заметка «${n.title}» заперта — сначала откройте замок.` };
     if (!n) { n = { id: uid("n"), title: name, text: "", time: Date.now() }; all.push(n); } else n = all.find(x => x.id === n.id);
@@ -8817,7 +8826,7 @@ function planParse(text, now = new Date()) {
   if (remind && timed.length < 2) return null;              // одно «напомни…» — обычное напоминание (модель)
   if (!remind && !timed.length && segs.length < 2) return null;   // «запланируй отпуск» — не план дня
   const today = new Date(now); today.setHours(0, 0, 0, 0);
-  const base = new Date(today.getTime() + ({ "завтра": 1, "послезавтра": 2 }[day] || 0) * 864e5);
+  const base = new Date(today); base.setDate(base.getDate() + wordDayShift(day || "", now));   // ночью — как core/dayplan (word_day)
   const items = [];
   for (let x of segs) {
     if (PLAN_TIME.test(x)) {
@@ -9054,8 +9063,8 @@ function agendaPlans(text) {
 // «сегодня», «завтра», «послезавтра», «в/на среду» (ближайшая, сегодня — сегодня), «21 октября», «21.10» -> полночь дня или null
 function dayOf(text) {
   const t = String(text || "").toLowerCase().replace(/ё/g, "е"), d = new Date(); d.setHours(0, 0, 0, 0);
-  if (LBRX("(?<![а-я])послезавтра", "").test(t)) { d.setDate(d.getDate() + 2); return d; }
-  if (LBRX("(?<![а-я])завтра", "").test(t)) { d.setDate(d.getDate() + 1); return d; }
+  if (LBRX("(?<![а-я])послезавтра", "").test(t)) { d.setDate(d.getDate() + wordDayShift("послезавтра")); return d; }
+  if (LBRX("(?<![а-я])завтра", "").test(t)) { d.setDate(d.getDate() + wordDayShift("завтра")); return d; }
   if (LBRX("(?<![а-я])сегодня", "").test(t)) return d;
   const wd = /(?:в|во|на)\s+(воскресенье|понедельник|вторник|среду|четверг|пятницу|субботу)/.exec(t);
   if (wd) { const n = ["воскресенье", "понедельник", "вторник", "среду", "четверг", "пятницу", "субботу"].indexOf(wd[1]); d.setDate(d.getDate() + (n - d.getDay() + 7) % 7); return d; }

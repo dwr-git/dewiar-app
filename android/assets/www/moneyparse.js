@@ -343,6 +343,8 @@
     const t = norm(text), m = MORE_RX.exec(t); if (!m) return null;
     const rest = m[1];
     if (new RegExp(NW + "(?:раз|минут|час|дн|штук|слов|песн|пример)").test(rest)) return null;
+    // стенд 16.12: «ещё запиши на завтра дела …, на 15:00» — время суток и дела на день — не деньги (как money.MORE_NOT_RX)
+    if (/\d{1,2}:\d{2}(?!\d)|(?:^|[^а-яё])(?:в|во|к|до)\s+\d{1,2}(?:[.:]\d{2})?(?![\d,])|(?:^|[^а-яё])(?:дел[аоу]?|напомн[а-яё]*|запланир[а-яё]*|задач[а-яё]*|будильник[а-яё]*|напоминани[а-яё]*)(?![а-яё])/.test(rest)) return null;
     const amount = amountOf(rest); if (!amount || amount <= 0 || amount > 5e7) return null;
     const kind = last.kind || "expense";
     let cat = category(rest, kind);

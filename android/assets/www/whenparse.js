@@ -66,8 +66,9 @@
     t = t.replace(/((?:^|[^а-яёa-z0-9_])(?:в|на|к)\s+\d{1,2})\.(\d\d)(?![\d./])/g, "$1:$2");
     t = t.replace(/[«»"“”!?;]/g, " ");
     t = t.replace(/(^|[^\d])[,.](?!\d)/g, "$1 ").replace(/(^|[^\d])[,.](?!\d)/g, "$1 ");
-    t = t.replace(/\s+/g, " ").trim();
-    return numWords(t);
+    t = t.replace(/\s+/g, " ").trim().replace(/(^|[^а-яё])ноль-ноль(?![а-яё])/g, "$1ноль ноль");
+    // стенд 16.12: «в десять ноль ноль» — 10:00, «в семь ноль пять» — 7:05 (как when._norm)
+    return numWords(t).replace(/((?:^|[^а-яёa-z0-9_])(?:в|на|к|до|с)\s+\d{1,2}) 0 (\d)(?!\d)/g, "$1:0$2");
   }
   function unitMin(u) {
     u = u.toLowerCase();

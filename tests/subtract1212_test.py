@@ -59,6 +59,8 @@ for f, g in (("dela", "reminders"), ("notes", "notes"), ("money", "money"), ("mu
         # «список дел» — не обязательно заметки; одно «дальше», «предыдущая» без открытого плеера — не плеер (проверяющий 1.1.78)
         if f == "notes" and re.search(r"спис\w* дел", x["say"].lower()):
             want = {None, "notes"}
+        if f == "notes" and (w or {}).get("op") == "list_more":   # «туда же …» — по истории разговора, ход не сужаем (1.1.90)
+            want = {None}
         if f == "music" and not w.get("parse") and x["say"].lower().strip(" .!") in ("дальше", "назад", "вперед", "вперёд", "предыдущая",
                                                                                      "предыдущий", "следующая", "следующий"):
             want = {None}

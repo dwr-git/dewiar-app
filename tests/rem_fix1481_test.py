@@ -45,7 +45,7 @@ def run(phrase, ats):
                               REM_DAY_CORR_RX=QM.REM_DAY_CORR_RX)
     q._rem_from_to = types.MethodType(QM._rem_from_to, q)
     q._rem_day_corr = types.MethodType(QM._rem_day_corr, q)
-    for _n in ("MOVE_VERB_RX", "MOVE_WHEN_RX", "MOVE_TIME_RX", "MOVE_GENERIC"):
+    for _n in ("MOVE_VERB_RX", "MOVE_WHEN_RX", "MOVE_TIME_RX", "MOVE_GENERIC", "MOVE_REL_RX", "MOVE_FILLER", "REM_NOTNEED_RX"):
         setattr(q, _n, getattr(QM, _n))
     q._rem_move_any = types.MethodType(QM._rem_move_any, q)
     done = QM._rem_move_cmd(q, phrase, None)
@@ -54,7 +54,10 @@ def run(phrase, ats):
 
 
 now = datetime.now()
-d0 = now.date() + timedelta(days=1)                     # завтра — чтобы прогон в любое время дня видел время впереди
+# завтра — чтобы прогон в любое время дня видел время впереди; «завтра» — как его понимает when (№1253: ночью, до 4 утра,
+# «завтра» — наступающий день, то есть сегодняшняя дата), иначе прогон после полуночи ждал не тот день (16.12, 00:30)
+import acts_quick as _AQ  # noqa: E402
+d0 = _AQ._day_of_ask("завтра", now)[0]
 at18, at7 = datetime.combine(d0, datetime.min.time()).replace(hour=18), datetime.combine(d0, datetime.min.time()).replace(hour=19)
 for ph, want in (("Напомни не в 18 часов а лучше в 22", 22), ("не в 18, а в 22", 22), ("Лира, не на 18 а на 22", 22),
                  ("напомни про задачу не в 18 а в 22", 22), ("давай не в 18 а в 21:30", (21, 30)), ("Не в 18 часов, а в 9 вечера", 21)):
