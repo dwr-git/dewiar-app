@@ -204,7 +204,7 @@ async function ask(text, opts = {}) {
       if (kb) { ctxParts.push(kb.trim()); showBot("", "wait"); }
       // экзамен 0.9.18: «как вести общий бюджет с женой», «есть видеоуроки?», «как добавить маму» — модель не звала app_help и
       // выдумывала («такой функции нет», поиск по имени). Вопрос о самом приложении — руководство прикладываем сами
-      if (appAsk(text) && guideFind(text).length) {
+      if (appAsk(text) && guideSure(text).length) {
         ctxParts.push("Из руководства Dewiar (вопрос о самом приложении — отвечай по нему, с точными названиями разделов и кнопок; не говори «такого нет», если это есть здесь):\n" + guideAnswer(text));
         guided = true; plog("info", "📖 вопрос о приложении — руководство приложено к вопросу");
         if (SANDBOX) SANDBOX.dev.push({ name: "app_help", args: clip(text, 80), argsObj: { query: text }, result: "руководство приложено к вопросу приложением", t: Date.now() });

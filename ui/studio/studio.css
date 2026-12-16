@@ -4401,6 +4401,28 @@ html.st-light .chr-size button:hover, html.st-light .chr-x:hover { background: r
 .sc-leads li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(127,127,140,.07); }
 .sc-leads li b { font-size: 13px; } .sc-leads li small { flex: 1; font-size: 11.5px; color: var(--muted); }
 #sc-off { align-self: flex-start; }
+/* «Консультант по ссылке» (1.1.94): ссылка первой — с QR-кодом; заявки — здесь же; код для сайта — свёрнут */
+.sc-share { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 16px; align-items: start; }
+.sc-qr { width: 128px; height: 128px; padding: 8px; border: 0; border-radius: 18px; background: #fff; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(20,24,40,.06), 0 8px 22px -10px rgba(20,24,40,.28); transition: transform .18s ease, box-shadow .18s ease; }
+.sc-qr:hover { transform: translateY(-1px); box-shadow: 0 1px 2px rgba(20,24,40,.06), 0 12px 26px -10px rgba(20,24,40,.34); }
+.sc-qr:focus-visible { outline: 2px solid var(--accent, #6a5cf0); outline-offset: 3px; }
+.sc-qr svg { display: block; width: 100%; height: 100%; }
+.sc-share-r { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sc-share-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.sc-link { width: 100%; min-width: 0; font-size: 12.5px; text-overflow: ellipsis; }
+.sc-share-r .sc-hint { margin: 0 2px; }
+.sc-card h3.sc-h4 { margin-top: 4px; }
+.sc-leads li > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sc-leads li.sc-none { display: block; padding: 12px 14px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.sc-cl { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0 2px; }
+.sc-code-w { border-radius: 14px; background: rgba(127,127,140,.07); padding: 0 12px; }
+.sc-code-w summary { list-style: none; cursor: pointer; padding: 11px 0; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.sc-code-w summary::-webkit-details-marker { display: none; }
+.sc-code-w summary::before { content: ""; width: 6px; height: 6px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); transition: transform .18s ease; opacity: .7; }
+.sc-code-w[open] summary::before { transform: rotate(45deg); }
+.sc-code-w[open] { padding-bottom: 12px; } .sc-code-w[open] .sc-copy { margin-bottom: 10px; }
+@media (max-width: 520px) { .sc-share { grid-template-columns: minmax(0, 1fr); } }
 .sc-site { display: flex; gap: 6px; margin-top: -2px; } .sc-site input { flex: 1; min-width: 0; font-size: 13px; }
 .sc-hint.ok { color: var(--good, #2f9e6e); } .sc-hint.bad { color: var(--bad, #FF6B8A); }
 /* «И в Telegram» (18.11): тот же консультант в боте компании */

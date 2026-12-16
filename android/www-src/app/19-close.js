@@ -685,10 +685,11 @@ function scanResult(txt, format) {
 /* Руководство (data/guide.json → guide.js при сборке): тот же поиск, что на сайте и в core/guide.py — основа слова
    против начала слов раздела; на телефоне разделы про телефон — выше. */
 const GUIDE_URL = "https://dewiar.pro/dwrapp/guide";
+const G_STOP = new Set("как мне мой моя мои что где это для или при на в с и а не по из у о к ли же бы то можно хочу надо нужно сделать чтобы dewiar девиар лира приложение".split(" "));
+const gNorm = (t) => String(t || "").toLowerCase().replace(/ё/g, "е"), gSplit = (t) => gNorm(t).split(/[^a-zа-я0-9]+/).filter(Boolean);
+const gStem = (w) => w.length >= 6 ? w.slice(0, -2) : w.length >= 4 ? w.slice(0, -1) : w;
 function guideFind(query, n = 2) {
-  const norm = (t) => String(t || "").toLowerCase().replace(/ё/g, "е"), split = (t) => norm(t).split(/[^a-zа-я0-9]+/).filter(Boolean);
-  const STOP = new Set("как мне мой моя мои что где это для или при на в с и а не по из у о к ли же бы то можно хочу надо нужно сделать чтобы dewiar девиар лира приложение".split(" "));
-  const stem = (w) => w.length >= 6 ? w.slice(0, -2) : w.length >= 4 ? w.slice(0, -1) : w;
+  const split = gSplit, STOP = G_STOP, stem = gStem;
   const q = split(query).filter(w => w.length > 1 && !STOP.has(w)).map(stem);
   if (!q.length) return [];
   return (window.DEWIAR_GUIDE || []).map(s => {
@@ -697,6 +698,16 @@ function guideFind(query, n = 2) {
     for (const w of q) { const a = kw.some(x => x.startsWith(w)), b = a || tx.some(x => x.startsWith(w)); hit += b; sc += a ? 3 : b ? 1 : 0; }
     return [hit ? sc + hit * 2 + ((s.where || []).includes("phone") ? 1 : 0) : 0, s];
   }).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, n).map(x => x[1]);
+}
+/* Приложить руководство к вопросу о приложении — только если слово вопроса есть в ключевых словах или заголовке найденного
+   раздела (как core/guide.py attach; 1.1.94): совпало лишь где-то в тексте — не уверены, что это про Dewiar. Короткая основа
+   («брат» → «бра») — только целым словом. -> разделы или [] */
+function guideSure(query) {
+  const found = guideFind(query); if (!found.length) return [];
+  const split = gSplit, STOP = G_STOP, stem = gStem;
+  const kw = split((found[0].keywords || []).join(" ") + " " + found[0].title);
+  const ok = split(query).filter(w => w.length > 2 && !STOP.has(w)).some(w => { const st = stem(w); return kw.some(x => x === w || x === st || (st.length >= 4 && x.startsWith(st))); });
+  return ok ? found : [];
 }
 function guideAnswer(query) {
   const f = guideFind(query);

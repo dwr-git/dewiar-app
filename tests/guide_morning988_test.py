@@ -13,7 +13,7 @@ def ok(c, m):
 
 
 src = (ROOT / "android/www-src/app/19-close.js").read_text(encoding="utf-8")
-i = src.index("function guideFind("); j = src.index("\n}\n", i) + 3
+i = src.index("const G_STOP"); j = src.index("\n}\n", src.index("function guideFind(")) + 3   # 1.1.94: общие основы — над guideFind
 js = "const window = { DEWIAR_GUIDE: " + (ROOT / "data/guide.json").read_text(encoding="utf-8") + " };\n" + src[i:j] + \
      "\nconsole.log(JSON.stringify(guideFind('Где утренний обзор новостей, я его отключил').map(s => s.id)));"
 import tempfile

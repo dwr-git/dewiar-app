@@ -93,11 +93,11 @@
   <button data-p="kids" class="nmode" title="Режим «Для ребёнка»: Лира на этом компьютере становится другом ребёнка — безопасные темы, время и отчёт вам" data-i18n="nav.kids" data-i18n-title="nav.kids.tip">Для ребёнка</button>
   <button data-p="senior" class="nmode" title="Режим «Для старших»: крупно и просто, лекарства, «всё хорошо» близким, защита от мошенников" data-i18n="nav.senior" data-i18n-title="nav.senior.tip">Для старших</button>
   <div class="ng" data-fold-k="Работа" data-i18n="nav.g.work">Работа</div>
-  <button data-p="team" title="Компания: сотрудники и поручения, клиенты, чат на сайт и бот, общий баланс" hidden data-i18n="nav.team" data-i18n-title="nav.team.tip">Компания<i class="ndot" id="team-dot"></i></button>
+  <button data-p="team" title="Компания: сотрудники и поручения, клиенты, консультант по ссылке и бот, общий баланс" hidden data-i18n="nav.team" data-i18n-title="nav.team.tip">Компания<i class="ndot" id="team-dot"></i></button>
   <button data-p="clients" title="Клиенты: кто это, о чём договорились, следующий шаг" hidden data-i18n="nav.clients" data-i18n-title="nav.clients.tip">Клиенты<i class="ndot" id="cr-dot"></i></button>
   <button data-p="mailing" title="Рассылка: каждому своё письмо с вашей почты — клиентам, сотрудникам или по списку" hidden data-i18n="nav.mailing" data-i18n-title="nav.mailing.tip">Рассылка</button>
   <button data-p="sites" title="Сайты: Лира делает и переделывает сайт одной фразой, публикация на имя.dewiar.pro, аналитика и заявки" data-i18n="nav.sites" data-i18n-title="nav.sites.tip">Сайты</button>
-  <button data-p="sitechat" title="Чат для сайта: консультант отвечает посетителям вашего сайта, заявки — в «Клиенты»" hidden data-i18n="nav.sitechat" data-i18n-title="nav.sitechat.tip">Чат для сайта</button>
+  <button data-p="sitechat" title="Консультант по ссылке: ваш персонаж отвечает людям по ссылке, QR-коду и на сайте, заявки — вам" data-i18n="nav.sitechat" data-i18n-title="nav.sitechat.tip">Консультант по ссылке</button>
   <button data-p="prompter" title="Молчаливые подсказки на встречах и переговорах" data-i18n="nav.prompter" data-i18n-title="nav.prompter.tip">Суфлёр</button>
   <button data-p="pbot" title="«Бот персонажа»: персонаж отвечает людям в Telegram — лично и в группах — по своим знаниям" data-i18n="nav.pbot" data-i18n-title="nav.pbot.tip">Бот в Telegram</button>
   <!-- «Плагины» (03.11): пункт на каждый установленный плагин — его страница (studio/plugpage.js, раздел p-plg) -->
@@ -1173,8 +1173,8 @@
   </section>
 
   <section id="p-sitechat" class="wide">
-    <div class="sc-top"><div><h1>Чат для сайта</h1><p class="lead">Консультант отвечает посетителям вашего сайта — круглой кнопкой в углу или по ссылке.
-      Отвечает сервер Dewiar, даже когда компьютер выключен; расход — с вашего счёта. Оставили контакт — заявка придёт в «Клиенты».</p></div></div>
+    <div class="sc-top"><div><h1>Консультант по ссылке</h1><p class="lead">Ваш персонаж отвечает людям по ссылке — в соцсетях, мессенджере, на визитке по QR-коду — и на вашем сайте.
+      Отвечает сервер Dewiar, даже когда компьютер выключен; расход — с вашего счёта. Оставили контакт — заявка придёт сюда.</p></div></div>
     <div class="sc-sites" id="sc-sites" hidden><span class="sc-sites-l" data-i18n="sc.sites">Для сайта</span><div class="sc-chips" id="sc-chips" role="tablist" aria-label="Для какого сайта" data-i18n-aria-label="sc.sites.aria"></div><small id="sc-site-hint"></small></div>
     <div class="sc-main">
       <form class="sc-form" id="sc-form" autocomplete="off">
@@ -1206,17 +1206,28 @@
         <button class="btn primary sc-pub" type="button" id="sc-pub">Опубликовать</button>
         <p class="sc-err" id="sc-err" hidden></p>
         <div class="sc-card" id="sc-live" hidden>
-          <h3>Ссылка и код для сайта</h3>
-          <div class="sc-copy"><input type="text" readonly id="sc-link" aria-label="Ссылка на чат"><button class="btn small" type="button" data-cp="sc-link">Копировать</button><a class="btn small" id="sc-open" target="_blank" rel="noopener">Открыть</a></div>
-          <p class="sc-hint">Ссылку — в соцсети, на визитку, в подпись письма.</p>
-          <div class="sc-copy"><input type="text" readonly id="sc-code" aria-label="Код для сайта"><button class="btn small" type="button" data-cp="sc-code">Копировать</button></div>
-          <p class="sc-hint">Код — на сайт перед &lt;/body&gt; (в Тильде — блок T123 «HTML-код»; в WordPress — в подвал темы или плагином для вставки кода). В углу появится кнопка чата.</p>
+          <h3>Ссылка на консультанта</h3>
+          <div class="sc-share">
+            <button class="sc-qr" type="button" id="sc-qr" title="Сохранить QR-код картинкой" aria-label="QR-код ссылки — сохранить картинкой"></button>
+            <div class="sc-share-r">
+              <input type="text" readonly id="sc-link" class="sc-link" aria-label="Ссылка на консультанта">
+              <div class="sc-share-acts"><button class="btn small primary" type="button" data-cp="sc-link">Копировать ссылку</button><a class="btn small" id="sc-open" target="_blank" rel="noopener">Открыть</a><button class="btn small" type="button" id="sc-qr-save">Сохранить QR-код</button></div>
+              <p class="sc-hint">Ссылку — в соцсети, мессенджер, подпись письма. QR-код — на визитку, стойку, витрину: наведут камеру — и сразу спросят.</p>
+            </div>
+          </div>
           <div class="sc-stats" id="sc-stats"></div>
+          <h3 class="sc-h4">Заявки</h3>
           <ul class="sc-leads" id="sc-leads"></ul>
+          <p class="sc-hint sc-cl" id="sc-cl" hidden><span>Каждая заявка сохраняется с разговором. Включите «Клиенты» — там можно вести человека дальше: что обсудили, следующий шаг, напоминание.</span><button class="btn small" type="button" id="sc-cl-on">Включить «Клиенты»</button></p>
+          <details class="sc-code-w" id="sc-code-w">
+            <summary>На свой сайт — кнопка в углу</summary>
+            <div class="sc-copy"><input type="text" readonly id="sc-code" aria-label="Код для сайта"><button class="btn small" type="button" data-cp="sc-code">Копировать</button></div>
+            <p class="sc-hint">Код — на сайт перед &lt;/body&gt; (в Тильде — блок T123 «HTML-код»; в WordPress — в подвал темы или плагином для вставки кода). В углу появится кнопка консультанта. На сайтах, сделанных в «Сайтах», она ставится сама.</p>
+          </details>
           <div class="sc-tg" id="sc-tg">  <!-- тот же консультант — в своём боте в Telegram, отвечает облако (sitechat_tg.php) -->
             <h3>И в Telegram</h3>
             <div id="sc-tg-on" hidden>
-              <p class="sc-tg-name"><i aria-hidden="true"></i><span>Отвечает в боте <b id="sc-tg-bot"></b> — даже когда компьютер выключен. Заявки оттуда — тоже в «Клиентах».</span></p>
+              <p class="sc-tg-name"><i aria-hidden="true"></i><span>Отвечает в боте <b id="sc-tg-bot"></b> — даже когда компьютер выключен. Заявки оттуда — тоже сюда.</span></p>
               <div class="sc-tg-acts"><a class="btn small" id="sc-tg-open" target="_blank" rel="noopener">Открыть бота</a><button class="btn small ghost" type="button" id="sc-tg-off">Отключить бота</button></div>
             </div>
             <div id="sc-tg-set">
@@ -1225,7 +1236,7 @@
               <p class="sc-hint">Нужен отдельный бот — не тот, что для «Поручений» или вашего личного Telegram. Разговор бот помнит три дня.</p>
             </div>
           </div>
-          <button class="btn small danger" type="button" id="sc-off">Отключить чат</button>
+          <button class="btn small danger" type="button" id="sc-off">Отключить консультанта</button>
         </div>
       </aside>
     </div>
@@ -1233,7 +1244,7 @@
 
   <section id="p-team" class="wide">
     <div class="tm-top">
-      <div><h1 id="tm-h">Компания</h1><p class="lead" id="tm-sub">Сотрудники и поручения, клиенты, чат на сайт и бот, общий баланс — всё для руководителя в одном месте.</p></div>
+      <div><h1 id="tm-h">Компания</h1><p class="lead" id="tm-sub">Сотрудники и поручения, клиенты, консультант по ссылке и бот, общий баланс — всё для руководителя в одном месте.</p></div>
       <button class="btn primary" id="tm-new" hidden>Поручить</button>
     </div>
     <div class="stabs" id="tm-tabs" hidden>

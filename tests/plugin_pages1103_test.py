@@ -319,7 +319,7 @@ with sync_playwright() as pw:
     except Exception:  # noqa: BLE001
         pass
     nav = lambda: st.evaluate("() => [...document.querySelectorAll('#nav-plugins .nav-plg')].filter(b => b.offsetParent).map(b => b.querySelector('span').textContent.trim())")
-    ok(st.is_visible("#nav-plg-h") and sorted(nav()) == sorted(["Художник", "Кухня", "Рекрутер", "Заказы и тендеры"]), f"в меню — группа «Плагины» с установленными: {nav()}")
+    ok(st.is_visible("#nav-plg-h") and sorted(nav()) == sorted(["Художник", "Кухня", "Рекрутер", "Заказы и тендеры", "Расшифровка"]), f"в меню — группа «Плагины» с установленными: {nav()}")
     st.evaluate("() => core.call('plugin_install', { id: 'travel', values: {} }).then(plgSet)"); st.wait_for_timeout(600)
     ok("Путешествие" in nav(), f"установили «Путешествие» — пункт меню появился сразу: {nav()}")
     # «Тендеры»: форма из inputSchema с человеческими подписями

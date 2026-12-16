@@ -175,6 +175,6 @@ ok(UI.Api.portal_paths("") == [], "пустой ключ — ничего")
 ok('"application/vnd.portal.filetransfer"' in asrc and "w.drag_get_data(ctx" in asrc and "перетаскивание в «{title}»: виды" in asrc,
    "нет file:// — окно само просит ключ портала; что предложил источник — в журнал")
 src = (ROOT / "core/commands_sync.py").read_text(encoding="utf-8")
-ok('if cmd == "drive_add_path":' in src and "src.is_file()" in src and "FILE_MAX" in src, "ядро берёт файл по пути само и проверяет вид и размер")
+ok('if cmd == "drive_add_path":' in src and "src.is_file()" in src and ("FILE_MAX" in src or "max_for(" in src), "ядро берёт файл по пути само и проверяет вид и размер")
 print("\nИТОГ: " + ("всё прошло" if not fails else f"не прошло {len(fails)}"))
 sys.exit(1 if fails else 0)

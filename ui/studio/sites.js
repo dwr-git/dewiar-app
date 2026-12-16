@@ -561,12 +561,12 @@ function stChatShow() {
 function stChatPage() { const n = $('nav button[data-p="sitechat"]'); if (n) { n.hidden = false; n.click(); } }
 async function stChatOn(btn) {
   const c = SITES.chat || {};
-  if (!c.signed) { toast("Для чата нужен вход аккаунтом dewiar.pro или ключ Dewiar — с него платится за ответы. Открываю «Чат для сайта».", 6000); stChatPage(); return; }
-  if (!await ask(`Включить чат на сайте? На всех ваших опубликованных сайтах появится круглая кнопка: ${c.name} ответит посетителям${c.knows ? " по знаниям из «Чата для сайта»" : SITES.sid ? " — услуги, цены и контакты возьму с этого сайта" : ""}, оставленные контакты придут в «Клиенты». Ответы оплачиваются с вашего счёта Dewiar, дневные пределы — в «Чате для сайта».`, { ok: "Включить" })) return;
+  if (!c.signed) { toast("Для чата нужен вход аккаунтом dewiar.pro или ключ Dewiar — с него платится за ответы. Открываю «Консультанта по ссылке».", 6000); stChatPage(); return; }
+  if (!await ask(`Включить чат на сайте? На всех ваших опубликованных сайтах появится круглая кнопка: ${c.name} ответит посетителям${c.knows ? " по знаниям «Консультанта по ссылке»" : SITES.sid ? " — услуги, цены и контакты возьму с этого сайта" : ""}, оставленные контакты придут в «Клиенты». Ответы оплачиваются с вашего счёта Dewiar, дневные пределы — в «Чате для сайта».`, { ok: "Включить" })) return;
   const was = btn.innerHTML; btn.disabled = true; btn.textContent = "Включаю…";
   try {
     SITES.chat = await core.call("sites_chat", { id: SITES.sid || "", on: true });
-    toast(SITES.chat.seeded ? "Чат включён — знания взяла с сайта, поправить можно в «Чате для сайта»" : "Чат включён — кнопка уже на ваших опубликованных сайтах", 5000);
+    toast(SITES.chat.seeded ? "Чат включён — знания взяла с сайта, поправить можно в «Консультанте по ссылке»" : "Чат включён — кнопка уже на ваших опубликованных сайтах", 5000);
     if (SITES.sid) stPreview();
   } catch (e) { toast(e.message, 6000); btn.innerHTML = was; }
   btn.disabled = false; stChatShow();

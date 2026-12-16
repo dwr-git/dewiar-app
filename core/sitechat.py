@@ -114,9 +114,38 @@ class SiteChat:
         rem = self.remotes.get(site)
         r = rem if rem and not rem.get("none") else None
         own = self._raw().get("sites") or {}
-        return {**c, "kb_chars": len(c.get("kb") or ""), "remote": r, "error": self.error, "recent": self.recent[-10:][::-1],
+        leads, total = self.leads(site=site)
+        return {**c, "kb_chars": len(c.get("kb") or ""), "remote": r, "error": self.error, "recent": leads, "leads_total": total,
                 "signed": bool(self._key()), "site": site, "fit": self.fits.get(site),
                 "sites": [{"name": n, "own": bool((own.get(n) or {}).get("on"))} for n in self.site_names()]}
+
+    # запись заявки в истории клиента (take). До 1.1.94 заявка из чата писалась «Заявка с сайта …» — как заявка с формы
+    # «Сайтов» (sites_out); из старых отличимы только заявки общего чата: «Заявка с сайта (…)» без адреса сайта
+    LEAD_RX = re.compile(r"^Заявка (?:(?P<tg>из Telegram)|через консультанта(?: · (?P<host>[\w.-]+))?|с сайта(?= \()) "
+                         r"\((?P<when>[^)]*)\): (?P<contact>[^\n]*?)(?: — |\n|$)")
+
+    def leads(self, n=10, site=""):
+        """Заявки для раздела — из карточек «Клиентов» (1.1.94: раздел виден и без включённых «Клиентов», заявки — списком в нём;
+        раньше — только за сеанс программы). Только заявки консультанта (не формы «Сайтов»); у своего консультанта сайта —
+        только его. -> ([{ts, name, contact, cid, via}] новые сверху, сколько всего)"""
+        C = getattr(self.host, "clients", None)
+        st = getattr(C, "st", None)
+        if not isinstance(st, dict):
+            return self.recent[-n:][::-1], len(self.recent)
+        want = f"{site}.dewiar.pro" if site else ""
+        out = []
+        for cid, c in list((st.get("clients") or {}).items()):
+            for e in c.get("log") or []:
+                t = e.get("t")
+                if not isinstance(t, str) or not t.startswith("Заявка "):
+                    continue
+                m = self.LEAD_RX.match(t)
+                if not m or (want and m.group("host") != want):
+                    continue
+                out.append({"ts": e.get("ts") or 0, "name": c.get("name") or "", "contact": m.group("contact").strip(), "cid": cid,
+                            "via": "tg" if m.group("tg") else "site"})
+        out.sort(key=lambda x: -x["ts"])
+        return out[:n], len(out)
 
     @property
     def remote(self):
@@ -242,7 +271,7 @@ class SiteChat:
         self.fits[site] = self.fit
         self.error = ""
         self._store(c, site)
-        self.host.s.update({"features": {"clients": True}})      # заявки — в «Клиенты»: раздел включаем
+        # 1.1.94: «Клиенты» больше не включаем сами — заявки видны в самом разделе, «Клиенты» — предложением там же
         log.info("💬 Чат для сайта%s опубликован: %s", f" {site}" if site else "", r.get("link"))
         self.start()
         return self.public(site=site)
@@ -388,8 +417,8 @@ class SiteChat:
         talk = "\n".join(("Посетитель: " if m.get("role") == "user" else "Консультант: ") + str(m.get("text") or "")[:500]
                          for m in (lead.get("talk") or [])[-12:])
         when = datetime.fromtimestamp(lead.get("ts") or time.time()).strftime("%d.%m %H:%M")
-        where = f" {lead['site']}.dewiar.pro" if lead.get("site") else ""
-        head = "Заявка из Telegram" if lead.get("via") == "tg" else f"Заявка с сайта{where}"
+        where = f" · {lead['site']}.dewiar.pro" if lead.get("site") else ""
+        head = "Заявка из Telegram" if lead.get("via") == "tg" else f"Заявка через консультанта{where}"   # не «с сайта» — так пишут формы «Сайтов» (1.1.94)
         text = f"{head} ({when}): {contact}" + (f" — {lead['note']}" if lead.get("note") else "") + (f"\n{talk}" if talk else "")
         cid = self._find_client(contact)
         if cid:

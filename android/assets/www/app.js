@@ -3535,7 +3535,7 @@ async function ask(text, opts = {}) {
       if (kb) { ctxParts.push(kb.trim()); showBot("", "wait"); }
       // экзамен 0.9.18: «как вести общий бюджет с женой», «есть видеоуроки?», «как добавить маму» — модель не звала app_help и
       // выдумывала («такой функции нет», поиск по имени). Вопрос о самом приложении — руководство прикладываем сами
-      if (appAsk(text) && guideFind(text).length) {
+      if (appAsk(text) && guideSure(text).length) {
         ctxParts.push("Из руководства Dewiar (вопрос о самом приложении — отвечай по нему, с точными названиями разделов и кнопок; не говори «такого нет», если это есть здесь):\n" + guideAnswer(text));
         guided = true; plog("info", "📖 вопрос о приложении — руководство приложено к вопросу");
         if (SANDBOX) SANDBOX.dev.push({ name: "app_help", args: clip(text, 80), argsObj: { query: text }, result: "руководство приложено к вопросу приложением", t: Date.now() });
@@ -5598,12 +5598,13 @@ function imagesMissing(ask, answer, called) {
 /* «Как вести общий бюджет с женой?» — «в Dewiar такого нет»; «Есть видеоуроки?» — «не могу показать видео»; «Как добавить
    маму?» — выдуманный поиск по имени. Вопрос о самом приложении — руководство (app_help) прикладываем сами (appGuideFor);
    а «такой функции нет / пока нет» без руководства — перезапрос: сначала загляни в руководство. */
-const APP_Q = /(?:как|где)\s+(?:мне\s+|нам\s+|у\s+тебя\s+|тут\s+|здесь\s+|это\s+|бы\s+)*(?:[а-яё]+\s+){0,2}?(?:сделать|добавить|настроить|включить|подключить|найти|пригласить|вести|поменять|изменить|убрать|связать|открыть|посмотреть|позвать|завести|создать|сменить|выключить)(?![а-яё])|есть\s+(?:ли\s+)?у\s+тебя|у\s+тебя\s+есть|(?:ты\s+)?умеешь\s+ли|можно\s+ли\s+(?:у\s+тебя|тут|здесь|в\s+приложении)/i;
-const APP_ABOUT = /приложени|dewiar|девиар|дэвиар|у\s+тебя|ты\s+умеешь|помощник|близк|семь|бюджет|трат|урок|видео|курс[ыа]?(?![а-яё])|настройк|функци|раздел|кнопк|переписыва|пригласи|связать|устройств|компьютер|часы|виджет|персонаж|голос|сканер|радар|рядом/i;
+// шаблоны — общие с компьютером: data/app_ask.json → guide.js (window.DEWIAR_APP_ASK; 1.1.94 — раньше своя, отставшая копия)
+const APP_RX = (k) => { const s = (window.DEWIAR_APP_ASK || {})[k]; try { return typeof s === "string" && s ? new RegExp(s, "i") : /(?!x)x/; } catch (e) { return /(?!x)x/; } };   // нет guide.js — не совпадает ничего (RegExp(undefined) совпал бы со всем)
+const APP_Q = APP_RX("q"), APP_ABOUT = APP_RX("about");
 const FEATURE_DENY = /(?:в\s+(?:dewiar|девиар|приложении)|у\s+меня)\s+(?:такой\s+|такого\s+|этой\s+|пока\s+)*(?:функции\s+|возможности\s+)?(?:пока\s+)?нет|функци[ия]\s*,?\s+(?:которой|которую)\s+(?:у\s+меня\s+)?(?:пока\s+|сейчас\s+)?нет|(?:такой\s+)?функции\s+(?:пока\s+)?нет|не\s+могу\s+показать\s+видео|нет\s+(?:такой\s+)?(?:функции|возможности)|пока\s+не\s+умею/i;
 const appAsk = (q) => APP_Q.test(String(q || "")) && APP_ABOUT.test(String(q || ""));
 function appHelpMissing(ask, answer, called) {
-  if ((called && called.has("app_help")) || !(FEATURE_DENY.test(String(answer || "")) || appAsk(ask))) return "";
+  if ((called && called.has("app_help")) || !(FEATURE_DENY.test(String(answer || "")) || (appAsk(ask) && guideSure(ask).length))) return "";   // как quality.feature_deny: только если руководство уверенно нашло раздел (ревью 1.1.94)
   plog("info", "✋ про приложение без руководства — прошу заглянуть в app_help");
   return "ПРОВЕРКА: это вопрос про само приложение Dewiar, а ты ответил(а), не заглянув в руководство, — так легко выдумать меню или сказать «такого нет», когда это есть. "
     + "Вызови сейчас app_help (query — суть вопроса) и ответь по нему: точные названия разделов и кнопок, как сделать на телефоне. Уже сказанное не повторяй.";
@@ -13550,10 +13551,11 @@ function scanResult(txt, format) {
 /* Руководство (data/guide.json → guide.js при сборке): тот же поиск, что на сайте и в core/guide.py — основа слова
    против начала слов раздела; на телефоне разделы про телефон — выше. */
 const GUIDE_URL = "https://dewiar.pro/dwrapp/guide";
+const G_STOP = new Set("как мне мой моя мои что где это для или при на в с и а не по из у о к ли же бы то можно хочу надо нужно сделать чтобы dewiar девиар лира приложение".split(" "));
+const gNorm = (t) => String(t || "").toLowerCase().replace(/ё/g, "е"), gSplit = (t) => gNorm(t).split(/[^a-zа-я0-9]+/).filter(Boolean);
+const gStem = (w) => w.length >= 6 ? w.slice(0, -2) : w.length >= 4 ? w.slice(0, -1) : w;
 function guideFind(query, n = 2) {
-  const norm = (t) => String(t || "").toLowerCase().replace(/ё/g, "е"), split = (t) => norm(t).split(/[^a-zа-я0-9]+/).filter(Boolean);
-  const STOP = new Set("как мне мой моя мои что где это для или при на в с и а не по из у о к ли же бы то можно хочу надо нужно сделать чтобы dewiar девиар лира приложение".split(" "));
-  const stem = (w) => w.length >= 6 ? w.slice(0, -2) : w.length >= 4 ? w.slice(0, -1) : w;
+  const split = gSplit, STOP = G_STOP, stem = gStem;
   const q = split(query).filter(w => w.length > 1 && !STOP.has(w)).map(stem);
   if (!q.length) return [];
   return (window.DEWIAR_GUIDE || []).map(s => {
@@ -13562,6 +13564,16 @@ function guideFind(query, n = 2) {
     for (const w of q) { const a = kw.some(x => x.startsWith(w)), b = a || tx.some(x => x.startsWith(w)); hit += b; sc += a ? 3 : b ? 1 : 0; }
     return [hit ? sc + hit * 2 + ((s.where || []).includes("phone") ? 1 : 0) : 0, s];
   }).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, n).map(x => x[1]);
+}
+/* Приложить руководство к вопросу о приложении — только если слово вопроса есть в ключевых словах или заголовке найденного
+   раздела (как core/guide.py attach; 1.1.94): совпало лишь где-то в тексте — не уверены, что это про Dewiar. Короткая основа
+   («брат» → «бра») — только целым словом. -> разделы или [] */
+function guideSure(query) {
+  const found = guideFind(query); if (!found.length) return [];
+  const split = gSplit, STOP = G_STOP, stem = gStem;
+  const kw = split((found[0].keywords || []).join(" ") + " " + found[0].title);
+  const ok = split(query).filter(w => w.length > 2 && !STOP.has(w)).some(w => { const st = stem(w); return kw.some(x => x === w || x === st || (st.length >= 4 && x.startsWith(st))); });
+  return ok ? found : [];
 }
 function guideAnswer(query) {
   const f = guideFind(query);

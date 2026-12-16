@@ -238,176 +238,19 @@ def seamless(win):
                 cv.setFrameSize_((f.size.width, f.size.height))
             n = _no_insets(win, cv, nw.backgroundColor() if hasattr(nw, "backgroundColor") else None)
             hid = _titlebar_backdrop(nw)
-            bare = _no_titlebar(nw) if _bare_wanted() else "системная (ui.mac_titlebar)"
             drag = _drag_strip(nw)
             log(f"строка заголовка студии: прозрачная (маска {int(nw.styleMask())}; отступ страницы снят у {n}; "
-                f"подложек строки скрыто {hid}; полоса для перетаскивания: {drag}; строка: {bare}); {_frames(nw, win)}")
+                f"подложек строки скрыто {hid}; полоса для перетаскивания: {drag}); {_frames(nw, win)}")
         except Exception as e:  # noqa: BLE001 — старый macOS: остаётся обычная строка заголовка
             log(f"строка заголовка студии: {e}")
     _main(run)
 
 
-_BARE = {"fail": ""}            # №1489: окно без строки не взяло фокус клавиатуры — до конца запуска студия в системной рамке
-_BTN = {}
-
-
-def _bare_wanted():
-    """Студия без строки заголовка — по умолчанию; ui.mac_titlebar = "system" — прежняя (прозрачная) строка."""
-    if _BARE["fail"]:
-        return False
-    try:
-        return str((A.ui_settings() if A is not None else {}).get("mac_titlebar", "none")) != "system"
-    except Exception:  # noqa: BLE001
-        return True
-
-
-def _no_titlebar(nw):
-    """№1489 (15.12, macOS 27, «десятая попытка»): восемь раз прятали слои строки заголовка (подложку, размытие, «карман»
-    WebKit, отступ безопасной зоны) — на новой версии macOS появлялся следующий слой. Причина одна: у окна ЕСТЬ строка
-    заголовка (NSWindowStyleMaskTitled), и система рисует под ней что хочет. Убираем её совсем: окно без строки (как у
-    плеера или «Пульта»), кнопки «закрыть / свернуть / развернуть» — те же системные, на прежнем месте, перетаскивание —
-    полоса _drag_strip, углы и тень — как у обычного окна. Самопроверка: окно не стало главным для клавиатуры (набор
-    в полях не работал бы) — строка возвращается (_bare_check). -> что сделали, для журнала."""
-    try:
-        mask = int(nw.styleMask())
-        if not mask & 1:
-            return "без строки (уже)"
-        import AppKit
-        nw.setStyleMask_(mask & ~1)                               # без NSWindowStyleMaskTitled — строки заголовка нет совсем
-        if hasattr(nw, "canBecomeKeyWindow") and not nw.canBecomeKeyWindow():
-            nw.setStyleMask_(mask)                                # окно pywebview (WindowHost) отказалось от клавиатуры
-            _BARE["fail"] = "окно не принимает клавиатуру"
-            return "оставили системную: окно без строки не принимает клавиатуру"
-        nw.setOpaque_(False)                                      # углы — скруглены, как у обычного окна
-        nw.setBackgroundColor_(AppKit.NSColor.clearColor())
-        nw.setHasShadow_(True)
-        cv = nw.contentView()
-        cv.setWantsLayer_(True)
-        cv.layer().setCornerRadius_(10.0)
-        cv.layer().setMasksToBounds_(True)
-        n = _traffic(nw, mask)
-        nw.invalidateShadow()
-        _key_watch()
-        threading.Timer(1.5, lambda: _main(lambda: _bare_check(nw, mask))).start()
-        return f"без строки, кнопок окна {n}"
-    except Exception as e:  # noqa: BLE001 — старый macOS или не то окно: остаётся прозрачная строка
-        return f"без строки не вышло: {e}"
-
-
-def _traffic(nw, mask):
-    """Системные кнопки окна (закрыть, свернуть, развернуть) — в окно без строки, туда же, где были: слева сверху, по
-    центру отступа страницы (46 px, html.mac-seam). Значки на кнопках при наведении — как в строке заголовка (группа
-    сообщает «мышь внутри»). -> сколько поставили."""
-    import AppKit
-    import objc
-    if "cls" not in _BTN:
-        class DewiarWinButtons(AppKit.NSView):                    # noqa: D401 — группа кнопок окна
-            def initWithFrame_(self, fr):
-                self = objc.super(DewiarWinButtons, self).initWithFrame_(fr)
-                if self is not None:
-                    self.inside = False
-                    ta = AppKit.NSTrackingArea.alloc().initWithRect_options_owner_userInfo_(
-                        ((0, 0), fr[1]), 0x01 | 0x80 | 0x200, self, None)   # вход/выход, всегда, по размеру вида
-                    self.addTrackingArea_(ta)
-                return self
-
-            def _mouseInGroup_(self, btn):                        # кнопки спрашивают это, чтобы рисовать значки
-                return bool(getattr(self, "inside", False))
-
-            def mouseEntered_(self, ev):
-                self.inside = True
-                for b in self.subviews() or []:
-                    b.setNeedsDisplay_(True)
-
-            def mouseExited_(self, ev):
-                self.inside = False
-                for b in self.subviews() or []:
-                    b.setNeedsDisplay_(True)
-
-            def isFlipped(self):
-                return True
-
-            def closeWin_(self, s):
-                self.window().close()
-
-            def miniWin_(self, s):
-                self.window().miniaturize_(None)
-
-            def zoomWin_(self, s):
-                self.window().zoom_(None)
-        _BTN["cls"] = DewiarWinButtons
-    host = nw.contentView().superview() or nw.contentView()
-    for v in list(host.subviews() or []):
-        if isinstance(v, _BTN["cls"]):
-            return len(v.subviews() or [])
-    f = host.frame()
-    flipped = bool(host.isFlipped()) if hasattr(host, "isFlipped") else False
-    h, w = 46, 70
-    grp = _BTN["cls"].alloc().initWithFrame_(((0, 0 if flipped else f.size.height - h), (w, h)))
-    grp.setAutoresizingMask_(32 if flipped else 8)               # прижата к верху
-    n = 0
-    for i, sel in enumerate(("closeWin:", "miniWin:", "zoomWin:")):
-        b = AppKit.NSWindow.standardWindowButton_forStyleMask_(i, mask | 1)
-        if b is None:
-            continue
-        bw, bh = b.frame().size.width, b.frame().size.height
-        b.setFrameOrigin_((14 + i * 20, (h - bh) / 2))
-        b.setTarget_(grp)
-        b.setAction_(sel)
-        grp.addSubview_(b)
-        n += 1
-        del bw
-    host.addSubview_positioned_relativeTo_(grp, 1, None)          # поверх страницы
-    KEEP.append(grp)
-    return n
-
-
-def _key_watch():
-    """Окно без строки: Cmd+W закрывает студию (системное «Закрыть окно» у такого окна только пищит). Один раз за запуск."""
-    if _BTN.get("keys"):
-        return
-    try:
-        import AppKit
-
-        def on_key(ev):
-            try:
-                w = ev.window()
-                if (ev.modifierFlags() & (1 << 20)) and (ev.charactersIgnoringModifiers() or "").lower() == "w" \
-                        and w is not None and not int(w.styleMask()) & 1 and w.title() == A.STUDIO_TITLE:
-                    w.close()
-                    return None
-            except Exception:  # noqa: BLE001
-                pass
-            return ev
-        _BTN["keys"] = AppKit.NSEvent.addLocalMonitorForEventsMatchingMask_handler_(1 << 10, on_key)   # KeyDown
-    except Exception as e:  # noqa: BLE001
-        log(f"Cmd+W для студии без строки: {e}")
-
-
-def _bare_check(nw, mask):
-    """Самопроверка окна без строки: программа впереди, студия видна, а клавиатура не у неё — вернуть строку (окно с полями
-    ввода без клавиатуры хуже любой полосы). Результат — в журнал."""
-    try:
-        import AppKit
-        app = AppKit.NSApplication.sharedApplication()
-        if int(nw.styleMask()) & 1 or not nw.isVisible() or not app.isActive():
-            return
-        if not nw.isKeyWindow():
-            nw.makeKeyWindow()
-        if nw.isKeyWindow():
-            log("строка заголовка студии: окно без строки, клавиатура — у студии")
-            return
-        _BARE["fail"] = "клавиатура не у студии"
-        nw.setStyleMask_(mask)
-        nw.setOpaque_(True)
-        for v in list((nw.contentView().superview() or nw.contentView()).subviews() or []):
-            if "cls" in _BTN and isinstance(v, _BTN["cls"]):
-                v.removeFromSuperview()
-        _titlebar_backdrop(nw)
-        _drag_strip(nw)                                       # рамка окна сменилась — полоса для перетаскивания заново
-        log("строка заголовка студии: без строки клавиатура не у окна — вернули системную строку")
-    except Exception as e:  # noqa: BLE001
-        log(f"самопроверка окна без строки: {e}")
+# №1505, №1506, №1504 (16.12, Mac, 1.1.88): «студия — просто квадрат с резкими краями… окно невозможно свернуть,
+# передвинуть, закрыть». Окно без строки заголовка (№1489, 1.1.88: снимали NSWindowStyleMaskTitled и ставили свои кнопки)
+# на macOS 27 осталось без кнопок окна, без скругления и без перетаскивания. Убрано целиком: студия — снова в системной
+# рамке с прозрачной строкой заголовка (seamless): «светофор», перетаскивание, свернуть и полный экран — системные.
+# Не возвращать: окно, которое нельзя закрыть или сдвинуть, хуже любой полосы сверху (tests/mac_frame1505_test.py).
 
 
 def _rgb(css):

@@ -748,7 +748,7 @@ function featuresApply() {
   const tb0 = $('nav button[data-p="team"]'); if (tb0) tb0.hidden = f.team !== true;       // «Поручения» — по желанию (28.10)
   const cb0 = $('nav button[data-p="clients"]'); if (cb0) cb0.hidden = f.clients !== true;   // «Клиенты» — по желанию (28.10)
   const mb0 = $('nav button[data-p="mailing"]'); if (mb0) mb0.hidden = f.clients !== true && f.team !== true;   // «Рассылка» — рядом с ними (0.69)
-  const sb0 = $('nav button[data-p="sitechat"]'); if (sb0) sb0.hidden = mb0 ? mb0.hidden : true;                // «Чат для сайта» — тоже
+  // «Консультант по ссылке» (до 1.1.94 — «Чат для сайта») виден всегда: заявки — списком в нём самом, «Клиенты» — предложением
   for (const t of ["near", "meet"]) { const b = $(`#cl-tabs button[data-t="${t}"]`); if (b) b.hidden = !on(t); }
   const cur = $("#cl-tabs button.on");
   if (cur && cur.hidden && window.rdTab) rdTab("chat");

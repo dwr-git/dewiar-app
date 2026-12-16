@@ -1,7 +1,9 @@
-/* Студия → «Работа» → «Чат для сайта» (0.69; запрос бизнеса 29.10: «виджет на сайт и ссылка — отвечает Лира, переписка
+/* Студия → «Работа» → «Консультант по ссылке» (до 1.1.94 — «Чат для сайта»; 0.69; запрос бизнеса 29.10: «виджет на сайт и ссылка — отвечает Лира, переписка
    с лидами — в CRM»). Слева — кто отвечает (персонаж), что видит посетитель (название, первое сообщение, «оставить
    контакт»), что знает (о чём, знания, документы из папок персонажа, пределы). Справа — окно чата, каким его увидят (меняется
-   на лету), «Опубликовать» / «Обновить на сайте»; после — ссылка, код для сайта, счётчики и последние заявки.
+   на лету), «Опубликовать» / «Обновить на сайте»; после — ссылка с QR-кодом, счётчики, заявки, код для сайта (свёрнут).
+   1.1.94 (владелец 15.12, человек спрашивал «можно ли выслать ссылку на настроенную Лиру-продажника»): ссылка — первой,
+   сайт — вторым; раздел виден и без «Клиентов» (заявки — списком здесь, из карточек клиентов; «Клиенты» — предложением).
    Ядро — sitechat.py: sitechat_get {fresh}, sitechat_save {patch}, sitechat_publish {patch}, sitechat_forget, sitechat_poll;
    событие «sitechat». */
 const SC = { d: null, t: 0, theme: "auto", site: "" };   // site — свой консультант этого сайта (14.11); "" — общий
@@ -114,10 +116,17 @@ function scLive() {
   $("#sc-err").hidden = !d.error; $("#sc-err").textContent = d.error ? "Сейчас: " + d.error : "";
   if (!d.signed) { $("#sc-err").hidden = false; $("#sc-err").textContent = "Нужен вход аккаунтом dewiar.pro или ключ Dewiar — студия → «Мозг». С него и платится за ответы."; }
   if (!r) return;
+  if ($("#sc-link").value !== r.link) $("#sc-qr").innerHTML = typeof qrSvg === "function" ? qrSvg(r.link) : "";
   $("#sc-link").value = r.link; $("#sc-open").href = r.link; $("#sc-code").value = r.embed;
-  $("#sc-stats").innerHTML = `<span><b>${r.today || 0}</b>вопросов сегодня</span><span><b>${r.total || 0}</b>всего</span><span><b>${(d.recent || []).length}</b>заявок за сеанс</span>`;
-  $("#sc-leads").innerHTML = (d.recent || []).map(x => `<li><b>${scE(x.name || x.contact)}</b><small>${scE(x.contact)} · ${new Date((x.ts || 0) * 1000).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</small><button class="btn small" data-cl="${scE(x.cid)}">В «Клиентах»</button></li>`).join("");
+  const leads = d.recent || [], clOn = !!((S && S.features) || {}).clients;
+  $("#sc-stats").innerHTML = `<span><b>${r.today || 0}</b>вопросов сегодня</span><span><b>${r.total || 0}</b>всего</span><span><b>${d.leads_total != null ? d.leads_total : leads.length}</b>заявок</span>`;
+  const when = (ts) => new Date((ts || 0) * 1000).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  $("#sc-leads").innerHTML = leads.length ? leads.map(x => `<li><span><b>${scE(x.name || x.contact)}</b><small>${scE(x.contact && x.contact !== x.name ? x.contact + " · " : "")}${when(x.ts)}${x.via === "tg" ? " · Telegram" : ""}</small></span>`
+    + (clOn ? `<button class="btn small" data-cl="${scE(x.cid)}">Открыть</button>` : x.contact ? `<button class="btn small" data-cpv="${scE(x.contact)}">Копировать контакт</button>` : "") + `</li>`).join("")
+    : `<li class="sc-none">Заявок пока нет. Оставят контакт — заявка появится здесь, а вам придёт уведомление.</li>`;
   $$("#sc-leads [data-cl]").forEach(b => b.onclick = () => { if (window.CR) CR.cur = b.dataset.cl; const n = $('nav button[data-p="clients"]'); if (n) n.click(); });
+  $$("#sc-leads [data-cpv]").forEach(b => b.onclick = () => scCopy(b.dataset.cpv));
+  $("#sc-cl").hidden = clOn || !leads.length;
   scTg(r);
 }
 
@@ -141,25 +150,49 @@ async function scTgSet(token) {
   finally { go.disabled = off.disabled = false; }
 }
 
+async function scCopy(v, i) {
+  try { await navigator.clipboard.writeText(v); toast("Скопировано"); } catch (e) { if (i) { i.select(); toast("Выделила — нажмите Ctrl+C"); } else toast(v, 6000); }
+}
+
+/* «Сохранить QR-код» — картинкой PNG 1200×1200 (на визитку и в печать): тот же рисунок, что на экране, с белыми полями */
+async function scQrSave() {
+  const svg = $("#sc-qr svg"); if (!svg) { toast("QR-код не нарисовался — обновите студию (Ctrl+R) и попробуйте ещё раз", 5000); return; }
+  try {
+    const img = new Image(), N = 1200, cp = svg.cloneNode(true);
+    cp.setAttribute("width", N); cp.setAttribute("height", N);          // WebKit (Mac, Linux) без размеров рисует SVG крошечным
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(cp.outerHTML);
+    await img.decode();
+    const c = document.createElement("canvas"); c.width = c.height = N;
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, N, N); g.drawImage(img, 0, 0, N, N);
+    const b64 = c.toDataURL("image/png").split(",")[1], name = "QR — " + (($("#sc-title").value || "").trim() || "консультант").replace(/[\\/:*?"<>|]/g, "") + ".png";
+    const a = window.api && window.api();
+    if (a && a.save_file_b64) { const w = await a.save_file_b64(b64, name); if (w) toast("Сохранено: " + w); return; }
+    const l = document.createElement("a"); l.href = "data:image/png;base64," + b64; l.download = name; l.click();
+  } catch (e) { toast("QR-код не сохранился: " + e.message, 5000); }
+}
+
 (function scInit() {
   if (!$("#p-sitechat")) return;
   for (const id of ["#sc-title", "#sc-greet", "#sc-brief", "#sc-kb", "#sc-pi", "#sc-pd"]) $(id).addEventListener("input", scDraft);
   for (const id of ["#sc-ask", "#sc-fold"]) $(id).addEventListener("change", scDraft);
   $("#sc-pub").onclick = async () => {
     const b = $("#sc-pub"); b.disabled = true; const was = b.textContent; b.textContent = "Отправляю…"; b.dataset.busy = "1";
-    try { SC.d = await core.call("sitechat_publish", { patch: scPatch(), site: SC.site }); scSites(); scFold(); toast(was === "Опубликовать" || was === (window.dwTx ? dwTx("Опубликовать") : "") ? "Чат готов — скопируйте ссылку или код для сайта" : "Обновлено на сайте", 3500); scLive(); }
+    try { SC.d = await core.call("sitechat_publish", { patch: scPatch(), site: SC.site }); scSites(); scFold(); toast(was === "Опубликовать" || was === (window.dwTx ? dwTx("Опубликовать") : "") ? "Консультант готов — отправьте ссылку или QR-код" : "Обновлено на сайте", 3500); scLive(); }
     catch (e) { toast(e.message, 5000); }
     b.disabled = false; if (b.dataset.busy === "1") { b.textContent = was; delete b.dataset.busy; }   // текст мог перевестись (0.95)
   };
-  $$("#p-sitechat [data-cp]").forEach(b => b.onclick = async () => {
-    const i = $("#" + b.dataset.cp);
-    try { await navigator.clipboard.writeText(i.value); toast("Скопировано"); } catch (e) { i.select(); toast("Выделила — нажмите Ctrl+C"); }
-  });
+  $$("#p-sitechat [data-cp]").forEach(b => b.onclick = () => { const i = $("#" + b.dataset.cp); scCopy(i.value, i); });
+  $("#sc-qr").onclick = $("#sc-qr-save").onclick = scQrSave;
+  $("#sc-cl-on").onclick = async () => {
+    // «home» — раздел в меню и значок на «Главной» («on» — работает, но раздела в меню нет)
+    try { await ftSet(FT.find(x => x.k === "clients"), "home"); if (typeof featuresApply === "function") featuresApply(); scLive(); }
+    catch (e) { toast(e.message, 4000); }
+  };
   $("#sc-off").onclick = async () => {
     const own = !!SC.site;
-    const q = own ? t("sc.off.own", { site: SC.site + ".dewiar.pro" }) : "Отключить чат на сайте? Кнопка исчезнет, ссылка перестанет работать. Клиенты в «Клиентах» останутся.";
+    const q = own ? t("sc.off.own", { site: SC.site + ".dewiar.pro" }) : "Отключить консультанта? Ссылка и QR-код перестанут работать, кнопка исчезнет с сайта. Заявки останутся.";
     if (!await ask(q, { ok: own ? t("sc.off.own.ok") : "Отключить" })) return;
-    try { SC.d = await core.call("sitechat_forget", { site: SC.site }); toast(own ? t("sc.off.own.done") : "Чат отключён"); scSites(); scLive(); } catch (e) { toast(e.message, 4000); }
+    try { SC.d = await core.call("sitechat_forget", { site: SC.site }); toast(own ? t("sc.off.own.done") : "Консультант отключён"); scSites(); scLive(); } catch (e) { toast(e.message, 4000); }
   };
   $("#sc-site-go").onclick = async () => {
     const url = $("#sc-site-url").value.trim(), r = $("#sc-site-res"), b = $("#sc-site-go");

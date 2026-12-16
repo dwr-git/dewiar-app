@@ -48,7 +48,7 @@ function shUserHidden(p) {
 function shFeat(p) {
   const f = (S && S.features) || {}, a = SH_APP[p];
   if (a && HM_FEAT[a] && !hmFeat(a)) return HM_FEAT[a];
-  if (p === "mailing" || p === "sitechat") return f.clients !== true && f.team !== true ? "~" : "";
+  if (p === "mailing") return f.clients !== true && f.team !== true ? "~" : "";
   return "";
 }
 /** Меню: скрытые здесь разделы и страницы плагинов — класс .nh (вызывает hmNav после своих правил) */

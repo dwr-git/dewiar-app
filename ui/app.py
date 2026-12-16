@@ -3017,7 +3017,11 @@ class Api:
                                     resizable=False, frameless=True, easy_drag=True, on_top=True, focus=True, hidden=True,
                                     background_color="#0c0a12", js_api=bridge, **_no_shadow())
         self._alarm = win
-        win.events.closed += self._alarm_closed
+        # закрылось это окно — «текущего нет», только если текущее — оно (ревью 1.1.94: повторное закрытие заменённого
+        # окна обнуляло новое, и оно переставало держаться наверху)
+        win.events.closed += lambda *a, win=win: setattr(self, "_alarm", None) if getattr(self, "_alarm", None) is win else None
+        self._alarm_live()[id(win)] = (rid, win)              # до события «закрыто» — даже если уже заменено новым (№1504)
+        win.events.closed += lambda *a, k=id(win): self._alarm_live().pop(k, None)
         done = []
 
         def reveal():
@@ -3025,6 +3029,9 @@ class Api:
             if done:
                 return
             done.append(1)
+            if self._alarm_wins().get(rid) is not win:      # №1504: пока грузилось, его заменили или закрыли — не показывать
+                self._alarm_kill(rid, win)
+                return
             try:
                 if WIN:
                     hwnd = int(win.native.Handle.ToInt64())
@@ -3099,13 +3106,18 @@ class Api:
             self._alarms = {}
         return self._alarms
 
-    def _alarm_drop(self, rid):
-        """Закрыть окно напоминания rid; не закрылось — хотя бы спрятать (иначе висит поверх всех без хозяина)."""
-        win = self._alarm_wins().pop(rid, None)
-        if win is None:
-            return
-        if getattr(self, "_alarm", None) is win:
-            self._alarm = None
+    def _alarm_live(self):
+        """Все окна напоминаний, ещё не закрытые на самом деле: id(окна) -> (rid, окно); убираются по событию «закрыто».
+        Ключ — само окно, не rid: то же напоминание может прийти снова (пропущенные при запуске) с тем же rid."""
+        if not isinstance(getattr(self, "_alarms_live", None), dict):
+            self._alarms_live = {}
+        return self._alarms_live
+
+    def _alarm_kill(self, rid, win, again=True):
+        """Закрыть окно; не закрылось — спрятать. №1504 (16.12, Mac: «нажимал на крестик, окошко не закрывалось»): три
+        напоминания пришли за 9 секунд, новое закрывало прежнее, пока то ещё создавалось — в Cocoa окно появляется позже
+        вызова, и «закрыть» ещё нечего: окно оставалось без хозяина, его крестик закрывал «чужое». Поэтому через 1,5 с —
+        ещё раз, пока окно не сообщило «закрыто»."""
         try:
             win.destroy()
         except Exception:  # noqa: BLE001
@@ -3113,16 +3125,42 @@ class Api:
                 win.hide()
             except Exception:  # noqa: BLE001
                 pass
+        if again:
+            import threading
+
+            def later():
+                if id(win) in self._alarm_live() and self._alarm_wins().get(rid) is not win:
+                    self._alarm_kill(rid, win, again=False)
+            t = threading.Timer(1.5, later)
+            t.daemon = True
+            t.start()
+
+    def _alarm_drop(self, rid):
+        """Закрыть окно напоминания rid; не закрылось — хотя бы спрятать (иначе висит поверх всех без хозяина)."""
+        win = self._alarm_wins().pop(rid, None)
+        if win is None:
+            return
+        if getattr(self, "_alarm", None) is win:
+            self._alarm = None
+        self._alarm_kill(rid, win)
 
     def close_alarm(self, rid=""):
         if not rid:                                       # без id — закрыть все
             for oid in list(self._alarm_wins()):
                 self._alarm_drop(oid)
+            for oid, win in list(self._alarm_live().values()):
+                self._alarm_kill(oid, win)
             self._alarm = None
             return
-        if rid in self._alarm_wins():
+        stale = [w for r, w in list(self._alarm_live().values()) if r == rid and self._alarm_wins().get(rid) is not w]
+        had = rid in self._alarm_wins()
+        if had:
             self._alarm_drop(rid)
-        elif rid == getattr(self, "_alarm_id", "") and getattr(self, "_alarm", None) is not None:
+        for w in stale:                                   # №1504: окно уже заменено, но ещё на экране — крестик закрывает его
+            self._alarm_kill(rid, w)
+        if had or stale:
+            return
+        if rid == getattr(self, "_alarm_id", "") and getattr(self, "_alarm", None) is not None:
             win, self._alarm = self._alarm, None
             try:
                 win.destroy()
