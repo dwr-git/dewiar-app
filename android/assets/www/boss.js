@@ -36,8 +36,13 @@ const bsThumbOk = (u) => typeof u === "string" && u.length < 400000 && /^data:im
 function bsTake(body) {
   if (!body || kidsOn()) return;
   const st = bsLoad(); let changed = false;
-  const sn = body.team;
-  if (sn && typeof sn === "object" && Array.isArray(sn.tasks) && +sn.at > +((st.snap || {}).at || 0)) {
+  const sn = body.team, cur = st.snap;
+  /* №1503: поручения хранит каждый компьютер у себя, а на «покажи доску» отвечают все — пустая доска рабочего компьютера
+     заменяла домашнюю с сотрудниками. Доска с другого компьютера сменяет нынешнюю, только если на ней есть люди или дела
+     (или нынешняя пуста); ответ на команду — только с того компьютера, которому она ушла */
+  const full = (x) => !!x && ((x.members || []).length > 0 || (x.tasks || []).length > 0);
+  const other = !!(sn && cur && cur.dev && String(sn.dev || "") !== cur.dev);
+  if (sn && typeof sn === "object" && Array.isArray(sn.tasks) && +sn.at > +((cur || {}).at || 0) && (!other || full(sn) || !full(cur))) {
     const old = st.snap;
     st.snap = { company: String(sn.company || ""), boss: String(sn.boss || ""), dev: String(sn.dev || ""), at: +sn.at,
       members: (sn.members || []).filter(m => m && m.id).slice(0, 100), tasks: sn.tasks.filter(t => t && t.id).slice(0, 150),
@@ -46,7 +51,7 @@ function bsTake(body) {
     changed = true;
   }
   const r = body.team_res;
-  if (r && typeof r === "object" && r.id) {
+  if (r && typeof r === "object" && r.id && !(other && sn && st.snap && String(sn.dev || "") !== st.snap.dev)) {
     const p = st.pend.find(x => x.id === r.id);
     st.pend = st.pend.filter(x => x.id !== r.id);
     if (p) bsResult(p, r);
@@ -99,7 +104,7 @@ async function bsCmd(cmd, a) {
   const st = bsLoad();
   if (!st.snap) throw new Error("«Поручения» на компьютере ещё не прислали доску");
   const id = "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  const ok = await devOwnSend({ team_cmd: { id, cmd, a, ts: Date.now() } });
+  const ok = await devOwnSend({ team_cmd: { id, cmd, a, ts: Date.now(), dev: st.snap.dev || "" } });   // №1503: адрес — компьютер этой доски
   if (!ok) throw new Error("компьютер ещё не на связи — войдите в Dewiar на нём тем же аккаунтом");
   st.pend.push({ id, cmd, a, ts: Date.now() }); st.pend = st.pend.slice(-30);
   bsSave(); clSchedule(); [4000, 9000, 20000].forEach(ms => setTimeout(clPoll, ms));

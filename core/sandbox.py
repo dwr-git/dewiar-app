@@ -58,6 +58,7 @@ FILES_MAX = 200000                        # с потолком папки (об
 SYSTEM_TOP = {"/", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32", "/etc", "/proc", "/sys", "/dev", "/run",
               "/var", "/opt", "/tmp", "/home", "/root", "/srv", "/mnt", "/media", "/boot", "/snap"}
 SYS_DIRS = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32")
+NIX_RO = ("/nix/store", "/nix/var/nix/profiles", "/gnu/store")   # Nix и Guix — программы, без сокетов демонов (ревью 1.1.91)
 # личное в домашней папке (Linux, macOS, Windows): закрыто, даже если человек дал задаче папку выше (всю ~ или ~/.config) —
 # открыто, только если он дал саму эту папку (или папку внутри неё)
 PRIVATE_HOME = (
@@ -903,7 +904,10 @@ def _split_around(root, holes):
 def _ll_spec(pol, tmp, procs_net):
     """Правила Landlock: система и Python — чтение и запуск; данные папки — чтение (кроме личного внутри); папка задачи
     и временная — всё; /dev — только нужные устройства."""
-    rx = [d for d in SYS_DIRS + ("/etc", "/opt", "/sys", "/proc", "/var/cache", "/var/lib/fontconfig", "/run/systemd/resolve")
+    # программы Nix и Guix (как /usr): без них «bash -l» падал на /etc/profile.d/nix.sh (код 126) и любая команда задачи в
+    # Landlock не выполнялась (полный прогон 16.12 на системе с Nix). Только хранилище и профили — не /nix целиком: там сокет
+    # nix-daemon, который сам скачает что угодно (обход «сеть выключена», ревью 1.1.91)
+    rx = [d for d in SYS_DIRS + ("/etc", "/opt", "/sys", "/proc", "/var/cache", "/var/lib/fontconfig", "/run/systemd/resolve") + NIX_RO
           if os.path.exists(d)] + list(pol["c"])
     if WIN:
         rx = []
@@ -1002,7 +1006,7 @@ def _bwrap_argv(pol, base, root, strict, slirp):
         a += ["--ro-bind", "/etc", "/etc"]
         for f in ETC_HIDE:
             a += _hide_args(f)
-        for d in ("/opt", "/sys", "/var/cache/fontconfig", "/var/lib/fontconfig"):
+        for d in ("/opt", "/sys", "/var/cache/fontconfig", "/var/lib/fontconfig") + NIX_RO:
             a += ["--ro-bind-try", d, d]
     a += ["--dev", "/dev", "--tmpfs", "/dev/shm", "--proc", "/proc", "--tmpfs", "/run", "--bind", str(tmp), "/tmp"]
     rc = os.path.realpath("/etc/resolv.conf")

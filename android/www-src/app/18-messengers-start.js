@@ -280,7 +280,9 @@ async function checkUpdate(manual) {
       plog("info", `⬆ есть ${a.version} — предложу через ${Math.max(1, Math.round((due - Date.now()) / 3600000))} ч (обновления раз в 2–3 дня)`);
       return false;
     }
-    const hands = typeof D.handsState === "function" && D.handsState() !== "none";     // стоит версия с «руками» — и обновляем её
+    // стоит версия с «руками» (или руки у человека уже работали — №1501: сразу после обновления Android мог ответить «службы
+    // нет») — и обновляем её
+    const hands = typeof D.handsState === "function" && (D.handsState() !== "none" || !!S.handsOk);
     if (newer && hands && !a.hands_apk) {
       // отчёт 835 (17.11): «скачиваю версию с руками, приходит обновление — и руки слетают; после каждого обновления
       // скачивать заново» — в выпуске не было сборки с «руками», и ставилась обычная. Теперь ждём её, обычной не заменяем

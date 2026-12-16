@@ -249,6 +249,20 @@ def _kinds(claim):
     return out
 
 
+def _reason(result):
+    """Причина неудачи для человека: первая фраза, без подсказок модели и без «None»."""
+    src, cut, depth = str(result or "ошибка").strip(), None, 0
+    for i, ch in enumerate(src):                     # конец первой фразы — вне кавычек («Позвонить в 15.30» не рвём; ревью 1.1.91)
+        depth += (ch == "«") - (ch == "»")
+        if depth <= 0 and ch in ".!?" and re.match(r"\s+[А-ЯЁA-Z«]", src[i + 1:]):
+            cut = i
+            break
+    r = src[:cut] if cut is not None else src
+    r = re.split(r"\s+(?=(?:Не говори|Спроси|Скажи|Так и скажи|Предложи)\b)", r)[0]
+    r = re.sub(r"\s*(?<![\w/\\.])None(?![\w/\\.])", "", r).strip(" .;,—:")    # «None» — только отдельным словом, не в пути
+    return (r[:120] or "ошибка").rstrip(".")
+
+
 def honest(unbacked, acts, answer=""):
     """Поправка правдой: что на самом деле — из журнала. Утверждение есть в ответе дословно (проверка вернула саму фразу) —
     не цитируем его второй раз (№1374, 07.12: «Поправлюсь: на самом деле это не сделано — Записала: продукты…»).
@@ -257,7 +271,9 @@ def honest(unbacked, acts, answer=""):
     категорию. Правило: сделанное говорит программа по итогу действия (say), «не сделал» — только когда не сделано
     ничего, а слова проверки — лишь в кавычках."""
     failed = [a for a in acts or [] if not a.get("ok")]
-    tail = (" Не вышло: " + "; ".join(f"{a.get('title') or a.get('name')} — {str(a.get('result') or 'ошибка')[:120]}" for a in failed[:2]) + ".") if failed else ""
+    # стенд 16.12: «Не вышло: Деньги: записать — не записано — суммы None нет в с…» — человеку ушли сырые слова ошибки и
+    # подсказки модели («Не говори…», «Спроси человека…»). Человеку — только первая фраза причины, без служебного
+    tail = (" Не вышло: " + "; ".join(f"{a.get('title') or a.get('name')} — {_reason(a.get('result'))}" for a in failed[:2]) + ".") if failed else ""
     did = [a for a in acts or [] if _did(a)]
     says = []
     for a in did:

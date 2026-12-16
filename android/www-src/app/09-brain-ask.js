@@ -376,7 +376,7 @@ async function ask(text, opts = {}) {
       if (xfix) { xAsked = true; msgs.push(aMsg(r.text), progMsg(xfix)); sink.push(" "); continue; }
       if (!r.calls.length) break;
       leanKeep = r.calls.every(c => TALK_LEAN_KEEP.has(c.name));   // только «запомнить» и «коллега» — беседа продолжается налегке
-      msgs.push({ role: "assistant", content: (r.fromNet ? NET_WRAP : "") + (r.text || ""), tool_calls: r.calls.map(c => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.args || "{}" } })) });
+      msgs.push({ role: "assistant", content: (r.fromNet ? NET_WRAP : "") + (r.text || ""), tool_calls: r.calls.map(c => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(safeJSON(c.args)) } })) });   // ровный JSON: оборванные аргументы сервер отклонял (400)
       const shots = [];
       if (r.calls.some(c => HANDS_SET.has(c.name))) maxRounds = 30;
       const once = new Set();                       // один и тот же вызов несколько раз в одном ответе — делаем один раз

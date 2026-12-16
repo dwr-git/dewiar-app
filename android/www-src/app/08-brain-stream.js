@@ -48,7 +48,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
        ответ «<tool_call>{…}</tool_call>» разбирается ниже так же, как у Qwen и GLM */
     // №529 (04.11): отметка «функции текстом» — для этого сервера, этой модели и этой версии приложения; сменили модель
     // или обновились — сначала снова полем tools (так модели вызывают действия надёжнее), отказ — снова текстом
-    const inPrompt = tools && tools.length && S.llm.tools_prompt === llmBase() && S.llm.tp_mark === toolsMark();
+    const inPrompt = tools && tools.length && (opt.toolsText || S.llm.tools_prompt === llmBase() && S.llm.tp_mark === toolsMark());
     body = { model, stream: true, messages: inPrompt ? promptToolMessages(messages, tools) : messages, max_tokens: limit, temperature: llmTemp() };
     if (!S.llm.no_kwargs && !/openai\.com|openrouter|deepseek|anthropic|googleapis/.test(url)) body.chat_template_kwargs = { enable_thinking: think };
     if (tools && tools.length && !inPrompt) { body.tools = tools.map(t => ({ type: "function", function: t }));
@@ -241,6 +241,13 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
       return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { force: false }));
     }
     if (body.chat_template_kwargs) { S.llm.no_kwargs = true; saveS(); return llmStream(messages, tools, onText, signal, opt); }
+    // пакет 16.12 (1.0.59): после действия с неровными аргументами — 400 без слова tool/function, и телефон навсегда перешёл
+    // на действия текстом, хотя секунду назад тот же сервер принял их полем. Отказ при истории вызовов — из-за истории:
+    // этот ответ — действия и история текстом, без отметки «навсегда» (как _flat в llm.py, только разово)
+    if (body.tools && !/tool|function/i.test(String(why || "")) && messages.some(m => m.role === "tool" || (m.role === "assistant" && m.tool_calls))) {
+      plog("info", `🛠 сервер модели не принял историю действий (${clip(why, 90)}) — этот ответ: действия текстом`);
+      return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { toolsText: true }));
+    }
     if (body.tools) {
       S.llm.tools_prompt = llmBase(); S.llm.tp_mark = toolsMark(); saveS();
       plog("info", `🛠 сервер модели не принял действия полем tools (${clip(why, 90)}) — описываю их текстом; после смены модели или обновления проверю снова`);

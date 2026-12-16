@@ -2806,7 +2806,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
        ответ «<tool_call>{…}</tool_call>» разбирается ниже так же, как у Qwen и GLM */
     // №529 (04.11): отметка «функции текстом» — для этого сервера, этой модели и этой версии приложения; сменили модель
     // или обновились — сначала снова полем tools (так модели вызывают действия надёжнее), отказ — снова текстом
-    const inPrompt = tools && tools.length && S.llm.tools_prompt === llmBase() && S.llm.tp_mark === toolsMark();
+    const inPrompt = tools && tools.length && (opt.toolsText || S.llm.tools_prompt === llmBase() && S.llm.tp_mark === toolsMark());
     body = { model, stream: true, messages: inPrompt ? promptToolMessages(messages, tools) : messages, max_tokens: limit, temperature: llmTemp() };
     if (!S.llm.no_kwargs && !/openai\.com|openrouter|deepseek|anthropic|googleapis/.test(url)) body.chat_template_kwargs = { enable_thinking: think };
     if (tools && tools.length && !inPrompt) { body.tools = tools.map(t => ({ type: "function", function: t }));
@@ -2999,6 +2999,13 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
       return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { force: false }));
     }
     if (body.chat_template_kwargs) { S.llm.no_kwargs = true; saveS(); return llmStream(messages, tools, onText, signal, opt); }
+    // пакет 16.12 (1.0.59): после действия с неровными аргументами — 400 без слова tool/function, и телефон навсегда перешёл
+    // на действия текстом, хотя секунду назад тот же сервер принял их полем. Отказ при истории вызовов — из-за истории:
+    // этот ответ — действия и история текстом, без отметки «навсегда» (как _flat в llm.py, только разово)
+    if (body.tools && !/tool|function/i.test(String(why || "")) && messages.some(m => m.role === "tool" || (m.role === "assistant" && m.tool_calls))) {
+      plog("info", `🛠 сервер модели не принял историю действий (${clip(why, 90)}) — этот ответ: действия текстом`);
+      return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { toolsText: true }));
+    }
     if (body.tools) {
       S.llm.tools_prompt = llmBase(); S.llm.tp_mark = toolsMark(); saveS();
       plog("info", `🛠 сервер модели не принял действия полем tools (${clip(why, 90)}) — описываю их текстом; после смены модели или обновления проверю снова`);
@@ -3699,7 +3706,7 @@ async function ask(text, opts = {}) {
       if (xfix) { xAsked = true; msgs.push(aMsg(r.text), progMsg(xfix)); sink.push(" "); continue; }
       if (!r.calls.length) break;
       leanKeep = r.calls.every(c => TALK_LEAN_KEEP.has(c.name));   // только «запомнить» и «коллега» — беседа продолжается налегке
-      msgs.push({ role: "assistant", content: (r.fromNet ? NET_WRAP : "") + (r.text || ""), tool_calls: r.calls.map(c => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.args || "{}" } })) });
+      msgs.push({ role: "assistant", content: (r.fromNet ? NET_WRAP : "") + (r.text || ""), tool_calls: r.calls.map(c => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(safeJSON(c.args)) } })) });   // ровный JSON: оборванные аргументы сервер отклонял (400)
       const shots = [];
       if (r.calls.some(c => HANDS_SET.has(c.name))) maxRounds = 30;
       const once = new Set();                       // один и тот же вызов несколько раз в одном ответе — делаем один раз
@@ -5652,6 +5659,7 @@ const HANDS_OFF = "Управление другими приложениями 
 function handsOff() {
   const st = typeof D.handsState === "function" ? D.handsState() : "";
   const tail = " Не выполняй просьбу другим способом и не притворяйся, что сделал(а).";
+  if (st === "none") return HANDS_OFF;                // обычная сборка: рук в ней нет — не «включите снова» (ревью 1.1.91)
   if (st === "pending") return "«Управлять приложениями» включено в настройках Android, но служба не запустилась — так бывает после обновления приложения. "
     + "Скажи пользователю одной-двумя фразами: Настройки Android → Специальные возможности → Dewiar — выключить и включить снова (или Настройки Dewiar → Ещё → «Управлять приложениями»)." + tail;
   if (S.handsOk) return "«Управлять приложениями» выключилось — после обновления приложения Android часто отключает эту службу сам. "
@@ -5666,7 +5674,14 @@ function handsWatch(boot) {
   let st = ""; try { st = D.handsState(); } catch (e) { return; }
   if (boot) plog("info", "🖐 управлять приложениями: " + ({ on: "включено", pending: "включено в Android, служба не запущена", none: "нет в этой сборке" }[st] || "выключено"));
   if (st === "on") { if (!S.handsOk) { S.handsOk = true; saveS(); } handsLogged = handsCardShown = false; return; }
-  if (st === "none") { if (S.handsOk) { delete S.handsOk; saveS(); } return; }
+  // №1501 (16.12, Honor): сразу после обновления Android ещё отвечал «службы нет» («нет в этой сборке») — и мы забывали, что
+  // руки работали: следующее обновление ставило обычную сборку, а карточки «включите снова» не было. Не забываем сразу:
+  // «службы нет» три запуска подряд — значит, человек сам поставил обычную сборку (ревью 1.1.91), тогда забываем
+  if (st === "none") {
+    if (S.handsOk && boot) { S.handsNone = (S.handsNone || 0) + 1; if (S.handsNone >= 3) { delete S.handsOk; delete S.handsNone; } saveS(); }
+    return;
+  }
+  if (S.handsNone) { delete S.handsNone; saveS(); }
   if (!S.handsOk) return;
   if (!handsLogged) { handsLogged = true; plog("warn", "🖐 «Управлять приложениями» работало, а теперь " + (st === "pending" ? "служба не запущена" : "выключено") + " — похоже, после обновления; прошу включить снова"); }
   if (handsCardShown || busy || $("#card").innerHTML || $(".sheet.on")) return;      // карточку — на свободный экран (или при следующем возвращении)
@@ -12379,7 +12394,9 @@ async function checkUpdate(manual) {
       plog("info", `⬆ есть ${a.version} — предложу через ${Math.max(1, Math.round((due - Date.now()) / 3600000))} ч (обновления раз в 2–3 дня)`);
       return false;
     }
-    const hands = typeof D.handsState === "function" && D.handsState() !== "none";     // стоит версия с «руками» — и обновляем её
+    // стоит версия с «руками» (или руки у человека уже работали — №1501: сразу после обновления Android мог ответить «службы
+    // нет») — и обновляем её
+    const hands = typeof D.handsState === "function" && (D.handsState() !== "none" || !!S.handsOk);
     if (newer && hands && !a.hands_apk) {
       // отчёт 835 (17.11): «скачиваю версию с руками, приходит обновление — и руки слетают; после каждого обновления
       // скачивать заново» — в выпуске не было сборки с «руками», и ставилась обычная. Теперь ждём её, обычной не заменяем

@@ -447,13 +447,20 @@ def _sd_native(name, put):
     except Exception:  # noqa: BLE001
         return None
     base = (name or "").strip()
+    # №1497 (16.12, Windows 10): выбранного микрофона (веб-камера Creative) нет, а «по умолчанию» MME не открывал («MME
+    # error 11») — и запасного пути не было: выбранного нет и в WASAPI. Нет выбранного — микрофон по умолчанию этого API
+    # (как и MME берёт «по умолчанию», когда выбранного нет)
     for want in ("wasapi", "directsound"):
         for ai, api in enumerate(apis):
             if want not in str(api.get("name", "")).lower():
                 continue
-            cands = [i for i, d in enumerate(devs) if d.get("hostapi") == ai and d.get("max_input_channels", 0) > 0
-                     and (d["name"].strip().startswith(base) or base.startswith(d["name"].strip()) if base
-                          else i == api.get("default_input_device"))]
+            ins = [i for i, d in enumerate(devs) if d.get("hostapi") == ai and d.get("max_input_channels", 0) > 0]
+            cands = [i for i in ins if base and (devs[i]["name"].strip().startswith(base) or base.startswith(devs[i]["name"].strip()))]
+            # выбранный по имени есть в каком-то API — сначала он (DirectSound по имени раньше WASAPI «по умолчанию», ревью 1.1.91)
+            named_any = base and any(d.get("max_input_channels", 0) > 0 and (d["name"].strip().startswith(base) or base.startswith(d["name"].strip()))
+                                     for j, d in enumerate(devs) if any(w in str(apis[d.get("hostapi", 0)].get("name", "")).lower() for w in ("wasapi", "directsound")))
+            if not cands and not named_any:
+                cands = [i for i in ins if i == api.get("default_input_device")]
             for i in cands:
                 d = devs[i]
                 rate = int(d.get("default_samplerate") or 48000)

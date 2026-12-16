@@ -200,13 +200,23 @@ def _b36(n):
 _VERB = re.compile(r"(?:ть|ться|ти|[аеиоуыяю]л|[аеиоуыяю]л[аи]|лся|лась|лись)$")
 
 
-def _hit_ok(title_words, said):
+def short_key(w):
+    """Короткое слово без окончания: «воду», «воды» -> «вод»; «маме», «маму» -> «мам»; «Олегу» -> «олег»."""
+    w = str(w or "").lower().replace("ё", "е")
+    return w[:-1] if len(w) <= 5 and re.search(r"[аеиоуыэюяйь]$", w) else w
+
+
+def _hit_ok(title_words, said, said_raw=None):
     """Совпадение по основам — и хотя бы одно не глаголом («позвонил маме» ≠ «позвонить в банк»: общий только «позв»),
     если в напоминании есть не только глаголы."""
     words = [x for x in re.split(r"[^a-zа-я0-9]+", str(title_words or "").lower().replace("ё", "е")) if len(x) > 2 and not _STOP.match(x)]
     if not words:
         return 0.0
-    hits = [x for x in words if x[:4] in said]
+    # короткие слова меняют окончание по падежам («выпить воды» ↔ «про воду», «маме» ↔ «маму»; стенд 16.12): по слову без
+    # окончания — и только с КОРОТКИМ сказанным словом (ревью 1.1.91: «Маше» ↔ «машину», «газ» ↔ «газету», «кота» ↔ «котлеты»
+    # по трём буквам путались). said_raw — сами слова человека (основы stems теряют длину)
+    keys = {short_key(r) for r in (said_raw or ()) if len(r) <= 5}
+    hits = [x for x in words if x[:4] in said or (len(x) <= 5 and short_key(x) in keys)]
     if not hits:
         return 0.0
     nouns = [x for x in words if not _VERB.search(x)]

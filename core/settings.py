@@ -138,7 +138,9 @@ DEFAULTS = {
                                     # (у облака Dewiar; стенд 08.12 — PromptMixin.QUALITY_SWITCHES); True/False — всегда/никогда
         "history_native": "auto",   # Опыт 1 (аудит Fable 25.11): действия прошлых ответов — в истории родным форматом (вызов и его
                                     # итог, как в самом ходе), а не пометкой «[выполнено инструментами: …]». Проба — включаем по стенду
-        "force_first": "auto",     # 1.1.86 «Надёжное действие»: просьба о делах, деньгах, заметках — первый шаг только действием
+        # 1.1.86 «Надёжное действие»: просьба о делах, деньгах, заметках — первый шаг только действием. Стенд «Живые просьбы» ×5
+        # (16.12, 1.1.90): до 94 %, после 90 % — пользы нет, отмены хуже (3/5 против 5/5) — выключено, переключатель остаётся
+        "force_first": False,
                                    # (tool_choice required). "auto" — у облака Dewiar; стенд «Живые просьбы» — до/после
         "force_call": "auto",       # Опыт 9 (аудит Fable 25.11): «пообещала и не сделала» — повторный шаг с обязательным действием
                                     # (tool_choice required; vLLM 0.8.3+, OpenAI, Claude). Проба — включаем по стенду
@@ -447,6 +449,9 @@ class Settings:
                 if (raw.get("llm") or {}).get("gate_only") is False and not (raw.get("llm") or {}).get("gate_v2"):
                     self.data["llm"]["gate_only"] = "auto"               # 1.1.68: False — прежнее значение по умолчанию (проба), не выбор
                 self.data["llm"]["gate_v2"] = True
+                if (raw.get("llm") or {}).get("force_first") == "auto" and not (raw.get("llm") or {}).get("ff_v2"):
+                    self.data["llm"]["force_first"] = False              # 1.1.91: "auto" — прежнее значение по умолчанию (стенд 16.12: 94 → 90 %), не выбор
+                self.data["llm"]["ff_v2"] = True
                 if str((raw.get("morning") or {}).get("city") or "").startswith("Петербург, Вирджиния"):
                     self.data["morning"]["city"] = "Санкт-Петербург"    # №1344: геокодер выбрал тёзку в США вместо Санкт-Петербурга
                 if (raw.get("llm") or {}).get("history_reset_seconds") in (300, 1200):

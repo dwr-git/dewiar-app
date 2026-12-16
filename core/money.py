@@ -566,7 +566,9 @@ def _split_many(kind, verb, rest, t, default_currency):
     return {"op": "multi", "items": items}
 
 
-MORE_RX = re.compile(r"^(?:и\s+|а\s+)?(?:ещ[её]|еще|плюс)\s+(?P<rest>.+)$")
+# стенд 16.12: «Потратила 300 на продукты» → «И 170 на такси» — вторая трата терялась (5/5 в обоих вариантах): «и / а» и сразу
+# сумма — то же продолжение (проверки ниже: категория узнана, есть «на / за / в»)
+MORE_RX = re.compile(r"^(?:(?:и\s+|а\s+)?(?:ещ[её]|еще|плюс)\s+|(?:и|а)\s+(?=\d))(?P<rest>.+)$")
 
 
 # ревью 1.1.90: «ещё 12.50 на кофе», «300 на встречу», «20 на обед завтра» — траты: время — только «15:00» или «в/к/до 15.30»
@@ -596,6 +598,12 @@ def parse_more(text, last, default_currency="BYN"):
         return None
     kind = last.get("kind") or "expense"
     cat = _category(rest, kind)
+    if not re.match(r"(?:и\s+|а\s+)?(?:ещ[её]|еще|плюс)\s", t) and (
+            cat == "Другое" or not re.search(r"\b(?:на|за|в)\s+\w", rest) or "?" in str(text or "")
+            or re.search(r"(?<![а-яё])(?:хватит|хватит ли|много|мало|сколько|нужно|надо|отлож\w*|куп\w*|в\s+месяц|в\s+неделю|в\s+год|"
+                         r"бюджет\w*|план\w*|можно|стоит|дорого|дешево)(?![а-яё])", rest)):
+        return None                                       # «И 3 за ночь», «а 300 на продукты хватит?», «а 1000 на отпуск в месяц» —
+                                                          # без «ещё» только с узнанной категорией и не вопрос, не план (ревью 1.1.91)
     if cat == "Другое" or not re.search(r"\b(?:на|за|в)\s+\w", rest):
         cat = last.get("category") or cat
     cur = _currency(rest, last.get("currency") or default_currency) if re.search(CUR_IN, rest) else (last.get("currency") or default_currency)

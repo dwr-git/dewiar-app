@@ -78,7 +78,7 @@
   const BARE_FOR_RX = new RegExp("^(\\d[\\d\\s]*(?:[.,]\\d{1,2})?\\s*(рубл[а-яё]*|руб[а-яё]*|р\\.|byn|\\$|€|₽|долл[а-яё]*|евро)?\\s+за\\s+"
     + "((?!(?:неделю|месяц|день|год|час|минут[а-яё]*|сутки|раз|это|то|что|сегодня|вчера|всё|все)(?![а-яё]))[а-яa-z][^\\d]*))$");
   const EAT_RX = /(?:^|[^а-яё])(?:покушал|поел|пообедал|поужинал|позавтракал|перекусил)[аи]?(?![а-яё])/;
-  const MORE_RX = /^(?:и\s+|а\s+)?(?:ещ[её]|еще|плюс)\s+(.+)$/;
+  const MORE_RX = /^(?:(?:и\s+|а\s+)?(?:ещ[её]|еще|плюс)\s+|(?:и|а)\s+(?=\d))(.+)$/;   // «И 170 на такси» — как money.MORE_RX
 
   const thousands = (t) => String(t || "").replace(/(^|[^\d.,])(\d{1,3})((?:\.\d{3})+)(?![\d.,])/g, (m, p, a, b) => p + a + b.replace(/\./g, ""));
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -348,7 +348,11 @@
     const amount = amountOf(rest); if (!amount || amount <= 0 || amount > 5e7) return null;
     const kind = last.kind || "expense";
     let cat = category(rest, kind);
-    if (cat === "Другое" || !new RegExp(NW + "(?:на|за|в)\\s+[а-яёa-z0-9]").test(rest)) cat = last.category || cat;
+    const anyCat = cat === "Другое" || !new RegExp(NW + "(?:на|за|в)\\s+[а-яёa-z0-9]").test(rest);
+    if (!/^(?:и\s+|а\s+)?(?:ещ[её]|еще|плюс)\s/.test(t) && (anyCat || String(text || "").includes("?")
+        || /(?:^|[^а-яё])(?:хватит|много|мало|сколько|нужно|надо|отлож[а-яё]*|куп[а-яё]*|в\s+месяц|в\s+неделю|в\s+год|бюджет[а-яё]*|план[а-яё]*|можно|стоит|дорого|дешево)(?![а-яё])/.test(rest)))
+      return null;   // «И 3 за ночь», «а 300 на продукты хватит?» — без «ещё»: только узнанная категория, не вопрос и не план (как money.py)
+    if (anyCat) cat = last.category || cat;
     const cur = new RegExp(CUR_IN).test(rest) ? currency(rest, last.currency || def) : (last.currency || def);
     return { op: "add", kind, amount: Math.round(amount * 100) / 100, currency: cur, category: cat, note: cleanNote(rest).slice(0, 80), date: "today" };
   }

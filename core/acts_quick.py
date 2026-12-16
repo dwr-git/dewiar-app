@@ -848,6 +848,7 @@ class QuickMixin:
             d = _day_of_ask(mo.group(1), now)
             old_day = d[0] if d else None
         words = [w for w in D.stems(re.sub(r"\d+", " ", before + " " + after[:cut])) if w not in self.MOVE_GENERIC and w[:3] not in ("напо",)]
+        raw = [x for x in re.split(r"[^a-zа-я0-9]+", (before + " " + after[:cut]).replace("ё", "е")) if 2 < len(x) <= 5]
         sc, recent = [], []
         for x in self.reminders.items:
             if x.get("kind") in ("alarm", "timer", "job", "brief") or x.get("paused") or x.get("repeat"):
@@ -858,7 +859,7 @@ class QuickMixin:
                 continue
             if at <= now:
                 continue
-            s = D._hit_ok(x.get("text"), words) if words else 0.0
+            s = D._hit_ok(x.get("text"), words, raw) if words else 0.0
             if old_day is not None and at.date() == old_day:
                 s += 1.0
             if s > 0:                                  # совпало хоть одно слово-предмет (_hit_ok) или старая дата

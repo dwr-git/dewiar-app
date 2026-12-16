@@ -21,6 +21,7 @@ const HANDS_OFF = "Управление другими приложениями 
 function handsOff() {
   const st = typeof D.handsState === "function" ? D.handsState() : "";
   const tail = " Не выполняй просьбу другим способом и не притворяйся, что сделал(а).";
+  if (st === "none") return HANDS_OFF;                // обычная сборка: рук в ней нет — не «включите снова» (ревью 1.1.91)
   if (st === "pending") return "«Управлять приложениями» включено в настройках Android, но служба не запустилась — так бывает после обновления приложения. "
     + "Скажи пользователю одной-двумя фразами: Настройки Android → Специальные возможности → Dewiar — выключить и включить снова (или Настройки Dewiar → Ещё → «Управлять приложениями»)." + tail;
   if (S.handsOk) return "«Управлять приложениями» выключилось — после обновления приложения Android часто отключает эту службу сам. "
@@ -35,7 +36,14 @@ function handsWatch(boot) {
   let st = ""; try { st = D.handsState(); } catch (e) { return; }
   if (boot) plog("info", "🖐 управлять приложениями: " + ({ on: "включено", pending: "включено в Android, служба не запущена", none: "нет в этой сборке" }[st] || "выключено"));
   if (st === "on") { if (!S.handsOk) { S.handsOk = true; saveS(); } handsLogged = handsCardShown = false; return; }
-  if (st === "none") { if (S.handsOk) { delete S.handsOk; saveS(); } return; }
+  // №1501 (16.12, Honor): сразу после обновления Android ещё отвечал «службы нет» («нет в этой сборке») — и мы забывали, что
+  // руки работали: следующее обновление ставило обычную сборку, а карточки «включите снова» не было. Не забываем сразу:
+  // «службы нет» три запуска подряд — значит, человек сам поставил обычную сборку (ревью 1.1.91), тогда забываем
+  if (st === "none") {
+    if (S.handsOk && boot) { S.handsNone = (S.handsNone || 0) + 1; if (S.handsNone >= 3) { delete S.handsOk; delete S.handsNone; } saveS(); }
+    return;
+  }
+  if (S.handsNone) { delete S.handsNone; saveS(); }
   if (!S.handsOk) return;
   if (!handsLogged) { handsLogged = true; plog("warn", "🖐 «Управлять приложениями» работало, а теперь " + (st === "pending" ? "служба не запущена" : "выключено") + " — похоже, после обновления; прошу включить снова"); }
   if (handsCardShown || busy || $("#card").innerHTML || $(".sheet.on")) return;      // карточку — на свободный экран (или при следующем возвращении)

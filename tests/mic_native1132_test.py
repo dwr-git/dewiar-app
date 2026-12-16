@@ -82,6 +82,10 @@ opened.clear()
 cap2 = audio_io.Capture(device="")
 label = cap2.open()
 ok(opened == [(3, 48000, 2)], f"«по умолчанию»: MME не открыл — микрофон WASAPI по умолчанию: {opened} · {label}")
+# №1497 (16.12): выбранного микрофона (веб-камера Creative) нет вовсе, а «по умолчанию» MME не открывает — WASAPI по умолчанию
+opened.clear()
+label = audio_io.Capture(device="Микрофон (Creative Live! Cam Sy").open()
+ok(opened == [(3, 48000, 2)] and "WASAPI" in label, f"№1497: выбранного нет, MME — «неверный параметр» — микрофон WASAPI по умолчанию: {opened} · {label}")
 # нигде не открылся — ошибка, как раньше (окно скажет «микрофон недоступен»)
 Stream.__init__ = lambda self, **k: (_ for _ in ()).throw(PAE("host error"))
 try:

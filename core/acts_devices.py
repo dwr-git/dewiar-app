@@ -197,6 +197,8 @@ class DevicesMixin:
         done = self.__dict__.setdefault("_team_cmds", [])
         if not cid or cid in done:
             return
+        if c.get("dev") and str(c.get("dev")) != self.device_name():   # №1503: команда к доске другого компьютера
+            return
         done.append(cid)
         del done[:-200]
         res = {"id": cid, "cmd": cmd, "ok": True}
