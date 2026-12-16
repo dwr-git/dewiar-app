@@ -1034,9 +1034,10 @@ class Result:
     """Итог запуска: code — код выхода, out/err — вывод (обрезанный), timed_out, cancelled, oversize (папка задачи выросла
     сверх предела), links (удалённые ссылки наружу), mode."""
 
-    def __init__(self, code, out, err, timed_out=False, cancelled=False, m="", oversize=False, links=()):
+    def __init__(self, code, out, err, timed_out=False, cancelled=False, m="", oversize=False, links=(), why=""):
         self.code, self.out, self.err, self.timed_out, self.cancelled, self.mode = code, out, err, timed_out, cancelled, m
         self.oversize, self.links = oversize, list(links)
+        self.why = why if oversize else ""          # почему остановлен по месту: "size" (потолок папки), "disk", "grow"
 
 
 def _read_cap(p):
@@ -1131,6 +1132,74 @@ def tree_size(root, cap=None, files=None):
             if cap is not None and n > cap:
                 return n
     return n
+
+
+def disk_free(*paths):
+    """Свободно на дисках путей (наименьшее) -> байты | None (узнать нельзя)."""
+    best = None
+    for p in paths:
+        try:
+            f = shutil.disk_usage(str(p)).free
+        except OSError:
+            continue
+        best = f if best is None else min(best, f)
+    return best
+
+
+def reserve(path):
+    """Сколько оставить свободным на диске пути: 5 % диска, но не меньше 2 и не больше 10 ГБ (1.1.96)."""
+    try:
+        total = shutil.disk_usage(str(path)).total
+    except OSError:
+        total = 0
+    return min(10 << 30, max(2 << 30, total // 20))
+
+
+class _Disks:
+    """Диски запуска (1.1.96, ревью): папка задачи и временная папка — каждый диск сам по себе (/tmp бывает в памяти, %TEMP%
+    — на другом диске). «disk» — свободного стало меньше запаса И меньше, чем было в начале (почти полный /tmp, который
+    код не трогал, — не повод); «grow» — сумма занятого на всех дисках с начала запуска больше max_grow, и это
+    подтверждает размер папок (рост от других программ — не вина кода: точка отсчёта сдвигается)."""
+
+    def __init__(self, root, tmp, min_free, max_grow):
+        self.root, self.tmp, self.max_grow = root, tmp, max_grow
+        self.d = []                                  # [путь, запас, свободно в начале]
+        seen = set()
+        for i, pth in enumerate((root, tmp)):
+            try:
+                dev = os.stat(pth).st_dev
+                f = shutil.disk_usage(str(pth)).free
+            except OSError:
+                continue
+            if dev in seen:
+                continue
+            seen.add(dev)
+            self.d.append([pth, (min_free if i == 0 else min(min_free, reserve(pth))) if min_free else 0, f])
+
+    def check(self):
+        grow = 0
+        frees = []
+        for pth, res, f0 in self.d:
+            try:
+                f = shutil.disk_usage(str(pth)).free
+            except OSError:
+                frees.append(None)
+                continue
+            frees.append(f)
+            if res and f < res and f < f0 - (64 << 20):
+                return "disk"
+            grow += max(0, f0 - f)
+        if self.max_grow and grow > self.max_grow:
+            cap = self.max_grow
+            used = tree_size(self.root, cap)
+            if used <= cap:
+                used += tree_size(self.tmp, cap - used)
+            if used > cap:
+                return "grow"
+            for x, f in zip(self.d, frees):          # писал не код — считаем заново от нынешнего
+                if f is not None:
+                    x[2] = f
+        return ""
 
 
 def _over(root, tmp, max_bytes):
@@ -1272,12 +1341,13 @@ def _slirp_start(info_r, block_w, base):
 
 
 def run(argv, root, *, grants=(), net=False, timeout=180, env=None, hide=(), protect=(), strict=False, m=None,
-        python=None, cancel=None, tools=(), max_bytes=None):
+        python=None, cancel=None, tools=(), max_bytes=None, min_free=None, max_grow=None):
     """Запустить команду argv в песочнице с текущей папкой root (папка задачи) -> Result. grants — папки, данные человеком
     (только чтение), hide — ещё «личные зоны» (папка ассистента, папки людей в облаке), protect — служебные имена в root
     (только чтение), python — каким Python (для его папок), cancel — threading.Event (остановили задачу — всё гибнет),
     tools — ещё программы (ffmpeg из папки Dewiar), которые можно читать, max_bytes — потолок папки задачи (облако: выросла
-    больше — всё останавливается). Нет нужного режима — SandboxError."""
+    больше — всё останавливается), min_free — сколько байт оставить свободными на диске, max_grow — сколько диска может занять
+    один запуск (компьютер, 1.1.96: код не заполнит диск). Нет нужного режима — SandboxError."""
     m = m or mode(strict)
     if not m or (strict and m != "bwrap"):
         raise SandboxError("песочница недоступна (нужен bubblewrap)")
@@ -1327,6 +1397,8 @@ def run(argv, root, *, grants=(), net=False, timeout=180, env=None, hide=(), pro
     out_f, err_f = open(base / "out", "wb"), open(base / "err", "wb")
     job = sl = None
     timed = stopped = big = False
+    why = ""
+    disks = _Disks(root, tmp, min_free, max_grow) if (min_free or max_grow) else None
     p = None
     try:
         if WIN:
@@ -1352,6 +1424,7 @@ def run(argv, root, *, grants=(), net=False, timeout=180, env=None, hide=(), pro
                     os.close(block_w)
         end = time.monotonic() + timeout
         next_size = time.monotonic() + 3
+        next_disk = time.monotonic() + 1
         while True:
             try:
                 p.wait(timeout=0.25)
@@ -1363,10 +1436,16 @@ def run(argv, root, *, grants=(), net=False, timeout=180, env=None, hide=(), pro
                 if time.monotonic() >= end:
                     timed = True
                     break
+                if disks is not None and time.monotonic() >= next_disk:   # свободное место — дёшево, раз в секунду
+                    next_disk = time.monotonic() + 1
+                    why = disks.check()
+                    if why:
+                        big = True
+                        break
                 if max_bytes and time.monotonic() >= next_size:
                     next_size = time.monotonic() + 3
                     if _over(root, tmp, max_bytes):
-                        big = True
+                        big, why = True, "size"
                         break
     finally:
         if p is not None:
@@ -1376,7 +1455,7 @@ def run(argv, root, *, grants=(), net=False, timeout=180, env=None, hide=(), pro
                 if p.poll() is None:
                     p.kill()
             else:
-                if p.poll() is None:                       # запускатель сам добьёт всех потомков (он их «приёмный отец»)
+                if p.poll() is None and why not in ("disk", "grow"):   # место кончается — сразу SIGKILL, без 3 с ожидания
                     try:
                         os.kill(p.pid, signal.SIGTERM)
                         p.wait(timeout=3)
@@ -1397,10 +1476,10 @@ def run(argv, root, *, grants=(), net=False, timeout=180, env=None, hide=(), pro
         out_f.close()
         err_f.close()
     if max_bytes and not big and _over(root, tmp, max_bytes):
-        big = True
+        big, why = True, "size"
     links = purge_links(root)
     res = Result(p.returncode if p is not None else -1, _read_cap(base / "out"), _read_cap(base / "err"), timed, stopped, m,
-                 big, links)
+                 big, links, why)
     shutil.rmtree(base, ignore_errors=True)
     return res
 

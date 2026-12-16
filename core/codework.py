@@ -496,6 +496,14 @@ class CodeWork:
         # PYTHONDONTWRITEBYTECODE: байткод Python сверяется по времени (до секунды) и размеру файла — правка кода той же длины
         # в ту же секунду брала бы старый .pyc, и тесты шли бы по прежнему коду (замок на тесты моргал: tests_lock1118)
         timeout = max(5, min(900, int(timeout or 180)))
+        try:                                       # защита диска (1.1.96): на почти полном диске команды проекта не запускаем
+            import sandbox as _sbx
+            _f, _r = _sbx.disk_free(self.work), _sbx.reserve(self.work)
+            if _f is not None and _f < _r:
+                return (f"Не запускаю: на диске компьютера свободно меньше {_r >> 30} ГБ — команда могла бы заполнить диск. "
+                        "Скажи человеку в итоге, что нужно освободить место.")
+        except Exception:  # noqa: BLE001
+            pass
         try:
             if os.name == "nt":                    # Windows: PowerShell; вывод переключаем на UTF-8, иначе кириллица — кракозябры
                 ps = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + command

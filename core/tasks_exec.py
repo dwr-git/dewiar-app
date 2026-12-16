@@ -8,7 +8,16 @@ import quality as Q
 import sandbox as SBX
 import snapshots as SNAP
 from tasks_base import log, _NOFOLLOW, _regular, _wr
+
 import tasks_base as TB  # подменяемые в проверках имена — через основу
+
+
+def _gb(n):
+    """Байты -> «2 ГБ» / «1,5 ГБ» / «300 МБ» (от 2 ГБ — целыми)."""
+    if n >= 1 << 30:
+        g = n / (1 << 30)
+        return (f"{round(g)}" if g >= 2 else f"{g:.1f}".replace(".", ",").replace(",0", "")) + " ГБ"
+    return f"{n >> 20} МБ"
 
 
 class ExecMixin:
@@ -137,20 +146,47 @@ class ExecMixin:
                 return "Нужна ссылка http(s)://"
             nm = re.sub(r'[\\/:*?"<>|]', "_", (args.get("name") or url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or "file"))[:120]
             dst = t.dir / "downloads" / nm
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            _wr(dst, b"", root=t.dir)                      # B2: ни ссылки на месте файла, ни папки-ссылки наружу
+            part = dst.with_name("." + nm + ".part")       # качаем рядом; прежний файл с тем же именем цел до конца (ревью 1.1.96)
             got = 0
-            with httpx.stream("GET", url, follow_redirects=True, timeout=httpx.Timeout(20, read=120),
-                              headers={"User-Agent": "Mozilla/5.0 (Dewiar)"}) as r:
-                r.raise_for_status()
-                with os.fdopen(os.open(dst, os.O_WRONLY | os.O_TRUNC | _NOFOLLOW | getattr(os, "O_BINARY", 0)), "wb") as f:
-                    for b_ in r.iter_bytes(1 << 16):
-                        got += len(b_)
-                        if got > 500 << 20:
-                            raise ValueError("файл больше 500 МБ — не качаю")
-                        if t.cancel.is_set():
-                            raise ValueError("задачу остановили")
-                        f.write(b_)
+            if self._disk_low(t):
+                return (f"Не качаю: на диске компьютера осталось меньше {_gb(self._disk_reserve(t))} свободного места. Как исправить: "
+                        "скажи человеку в итоге, что на диске мало места и сколько освободить.")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            _wr(part, b"", root=t.dir)                     # B2: ни ссылки на месте файла, ни папки-ссылки наружу
+            try:
+                with httpx.stream("GET", url, follow_redirects=True, timeout=httpx.Timeout(20, read=120),
+                                  headers={"User-Agent": "Mozilla/5.0 (Dewiar)"}) as r:
+                    r.raise_for_status()
+                    try:
+                        size = int(r.headers.get("content-length") or 0)
+                    except ValueError:
+                        size = 0
+                    if size > 500 << 20:
+                        raise ValueError("файл больше 500 МБ — не качаю")
+                    if size and self._disk_low(t, size):
+                        raise ValueError(f"файлу ({_gb(size)}) не хватит места на диске — нужен запас {_gb(self._disk_reserve(t))}")
+                    nxt = 32 << 20
+                    with os.fdopen(os.open(part, os.O_WRONLY | os.O_TRUNC | _NOFOLLOW | getattr(os, "O_BINARY", 0)), "wb") as f:
+                        for b_ in r.iter_bytes(1 << 16):
+                            got += len(b_)
+                            if got > 500 << 20:
+                                raise ValueError("файл больше 500 МБ — не качаю")
+                            if t.cancel.is_set():
+                                raise ValueError("задачу остановили")
+                            if got >= nxt:          # диск — каждые 32 МБ (1.1.96)
+                                nxt = got + (32 << 20)
+                                if self._disk_low(t):
+                                    raise ValueError("на диске кончается место — скачивание остановлено")
+                            f.write(b_)
+                _wr(dst, b"", root=t.dir)                  # B2: на месте файла — ни ссылки, ни папки-ссылки
+                os.replace(part, dst)
+            except BaseException:
+                try:                                # недокачанный файл не оставляем (1.1.96)
+                    if part.is_file() and not part.is_symlink():
+                        part.unlink()
+                except OSError:
+                    pass
+                raise
             t.journal(f"⬇ Скачал {nm} ({got // 1024} КБ)")
             return f"Скачано: downloads/{nm} ({got // 1024} КБ)."
         return "неизвестный инструмент"
@@ -197,7 +233,7 @@ class ExecMixin:
             return (f"Остановлено по времени ({timeout} с): все процессы кода завершены. Делай работу частями: сохраняй "
                     "прогресс в файл.")
         if r.oversize:
-            return self._oversize(t)
+            return self._oversize(t, r)
         out = (r.out + ("\n[stderr]\n" + r.err if r.err.strip() else "")).strip()
         t.journal(f"🐍 Python (шаг {n}): код {r.code}")
         hint = Q.error_hint(out) if r.code else ""
@@ -239,7 +275,7 @@ class ExecMixin:
         if r.timed_out:
             return f"Остановлено по времени ({timeout} с): все процессы команды завершены. Делай работу частями."
         if r.oversize:
-            return self._oversize(t)
+            return self._oversize(t, r)
         out = (r.out + ("\n[stderr]\n" + r.err if r.err.strip() else "")).strip()
         t.journal(f"⌨ Команда: {self._short(cmd, 120)} — код {r.code}")
         if r.code:
@@ -247,11 +283,37 @@ class ExecMixin:
             q["errors"] = (q["errors"] + [{"tool": "run_shell", "text": (r.err.strip() or out)[-240:]}])[-10:]
         return f"Код выхода {r.code}.\n{out or '(вывода нет)'}"
 
-    def _oversize(self, t):
+    def _oversize(self, t, r=None):
+        why = getattr(r, "why", "") or "size"
+        if why == "disk":
+            res = _gb(self._disk_reserve(t))
+            t.journal(f"🛑 На диске осталось меньше {res} — код остановлен, чтобы не заполнить диск.")
+            return (f"Остановлено: на диске компьютера осталось меньше {res} свободного места — код не запускаю и не продолжаю, "
+                    "чтобы не заполнить диск. Как исправить: не повторяй запуск; закончи тем, что есть, и в итоге скажи "
+                    "человеку, что на диске мало места и сколько освободить (удаление в корзину места не освобождает).")
+        if why == "grow":
+            g = _gb(self.RUN_GROW)
+            t.journal(f"🛑 Код за один запуск занял на диске больше {g} — остановлен.")
+            return (f"Остановлено: код за один запуск занял на диске больше {g} — здесь это предел. Как исправить: работай "
+                    "частями, удаляй промежуточные файлы, делай результат компактнее.")
         lim = self.MAX_BYTES or 0
         t.journal(f"🛑 Папка задачи выросла больше {lim >> 20} МБ — код остановлен.")
         return (f"Остановлено: папка задачи больше {lim >> 20} МБ — здесь это предел. Как исправить: удали лишнее (большие "
                 "промежуточные файлы) и делай результат компактнее.")
+
+    # защита диска (1.1.96): на компьютере у папки задачи нет потолка, зато код не может съесть диск
+    RUN_GROW = 20 << 30                                # один запуск кода занимает на диске не больше
+    DISK_RESERVE = None                                # оставить свободным (None — 5 % диска, от 2 до 10 ГБ)
+
+    def _disk_reserve(self, t):
+        return self.DISK_RESERVE if self.DISK_RESERVE is not None else SBX.reserve(t.dir)
+
+    def _disk_low(self, t, need=0):
+        """Свободного на диске папки задачи меньше запаса (+ need байт)? -> True/False (узнать нельзя — False)."""
+        if self.MAX_BYTES:                             # облако: свой потолок папки
+            return False
+        f = SBX.disk_free(t.dir)
+        return f is not None and f - need < self._disk_reserve(t)
 
     def _git_state(self, t):
         """Задача по коду: файл (или папка) «рабочая копия/.git» до запуска кода — содержимое (B3)."""
@@ -313,10 +375,14 @@ class ExecMixin:
             ws = ""
         prot = self.PROTECT + (("рабочая копия/.git",) if (t.dir / "рабочая копия" / ".git").exists() else ())
         return dict(grants=[str(f) for f in self._folders(t)], net=bool(t.data.get("net")), hide=[ws] if ws else [],
-                    protect=prot, strict=False, max_bytes=self.MAX_BYTES)
+                    protect=prot, strict=False, max_bytes=self.MAX_BYTES,
+                    **({} if self.MAX_BYTES else dict(min_free=self._disk_reserve(t), max_grow=self.RUN_GROW)))
 
     def _sandboxed(self, t, m, argv, timeout, why, env, tools=()):
-        """Снимок outputs/ → запуск в песочнице → служебные файлы задачи как были -> SBX.Result."""
+        """Снимок outputs/ → запуск в песочнице → служебные файлы задачи как были -> SBX.Result. Диск почти полон — не
+        запускаем (и снимок не делаем: он тоже занимает место)."""
+        if self._disk_low(t):
+            return SBX.Result(-1, "", "", m=m, oversize=True, why="disk")
         self._snap(t, why)
         before = self._svc_state(t)
         git0 = self._git_state(t)

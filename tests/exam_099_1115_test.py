@@ -51,8 +51,12 @@ ok("завтра" in brief and Eng(cal).agenda_context(brief) == "", "утрен
 job = ("[Дело по расписанию] Поручение пользователя: «Итог дня: что сделано и что осталось». Выполни его сам прямо сейчас."
        + EM.MusicMixin._routine_note(type("X", (), {"_habits": lambda self, weekly=False: (set(), set())})()))
 ctx = Eng(cal).agenda_context(job)
-ok(f"{today:%d.%m} (сегодня)" in ctx and "Позвонить маме" in ctx, f"итог дня: сегодняшние дела в справке, а не только «завтра»: {ctx[-160:]!r}")
-ok(f"{today + timedelta(days=1):%d.%m} (завтра)" in Eng(cal).agenda_context("Что у меня завтра?"), "«что завтра?» человека — по-прежнему завтра")
+# ночью (до 4 утра) сегодняшняя дата — «сегодня; после сна — «завтра»» (ревью 1.1.90): быстрый круг после полуночи падал
+night = datetime.now().hour < 4
+ok(f"{today:%d.%m} (сегодня" in ctx and "Позвонить маме" in ctx, f"итог дня: сегодняшние дела в справке, а не только «завтра»: {ctx[-160:]!r}")
+tom = Eng(cal).agenda_context("Что у меня завтра?")
+ok((f"{today:%d.%m} (сегодня; после сна" in tom) if night else (f"{today + timedelta(days=1):%d.%m} (завтра)" in tom),
+   f"«что завтра?» человека — по-прежнему завтра (ночью — наступающий после сна день): {tom[-120:]!r}")
 
 # 2. пустой run_command
 src = srctext.text(ROOT, "core/engine_tools.py")
