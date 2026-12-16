@@ -156,11 +156,11 @@ except ImportError:
 if sync_playwright:
     with sync_playwright() as p:
         b = p.chromium.launch(); errors = []
-        st = b.new_page(viewport={"width": 1360, "height": 1000}); st.on("pageerror", lambda e: errors.append(str(e)))
+        st = b.new_page(viewport={"width": 1360, "height": 1000}, device_scale_factor=2 if SHOTS else 1); st.on("pageerror", lambda e: errors.append(str(e)))
         st.route(re.compile(r"^https?://"), lambda r: r.abort())
         st.add_init_script(FAKE_CORE)
         st.goto((ROOT / "ui/settings.html").as_uri() + "?port=1"); st.wait_for_timeout(1500)
-        st.evaluate("""() => { personas = [{ id: "lira", name: "Лира", color: "#5aa9e6", character: "тёплая", knowledge: [] }];
+        st.evaluate("""() => { personas = [{ id: "lira", name: "Лира", color: "#5aa9e6", character: "тёплая", knowledge: [], avatar_url: "../data/avatars/lira.webp" }];
             if (!S) S = {}; S.persona = "lira"; S.features = { clients: false }; featuresApply();
             window.save = async (patch) => { calls.push(["save", patch]); S.features = Object.assign({}, S.features, patch.features || {}); }; }""")
         ok(st.locator('nav button[data-p="sitechat"]').is_visible(), "«Клиенты» выключены — «Консультант по ссылке» всё равно в меню")
@@ -179,6 +179,8 @@ if sync_playwright:
         if SHOTS:
             st.locator("#sc-live").scroll_into_view_if_needed(); st.wait_for_timeout(200)
             st.screenshot(path=str(Path(SHOTS) / "consult-link.png"), full_page=False)
+            st.locator("#sc-live").screenshot(path=str(Path(SHOTS) / "consult-live.png"))
+            st.locator("#sc-prev").screenshot(path=str(Path(SHOTS) / "consult-prev.png"))
         st.click("#sc-cl-on"); st.wait_for_timeout(500)
         sv = [a for c, a in st.evaluate("calls") if c == "save"]
         ok(sv and sv[-1].get("features", {}).get("clients") is True, f"«Включить «Клиенты»» — включает: {sv[-1:]}")

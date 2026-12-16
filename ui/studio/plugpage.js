@@ -162,7 +162,7 @@ function plpTabs() {
   if (p.page && p.installed) tabs.push(["page", (p.ui && p.ui.page_title) || "Своя страница"]);
   if (p.id === "photo" && p.installed) return [["page", "Создать"], ["art", "Все рисунки"]];   // «Рисунки» (1.1.50)
   if (p.id === "artist" && p.installed) tabs.push(["art", "Рисунки"]);
-  if (p.id === "transcribe" && p.installed) tabs.push(["tr", "Расшифровки"]);   // 1.0.33: своя вкладка (ui/studio/transcribe.js)
+  if (p.id === "transcribe" && p.installed) tabs.push(["tr", "Записи"]);   // 1.0.33: своя вкладка (ui/studio/transcribe.js); 1.1.95 — «Диктофон»
   if (p.id !== "transcribe" && (!p.made || r.tools.length || (p.ui && (p.ui.asks || []).length))) tabs.push(["do", "Сделать сейчас"]);
   if (p.made) tabs.push(["edit", "Изменить и версии"]);
   if ((p.data || []).length || p.theme) tabs.push(["access", "Доступ"]);

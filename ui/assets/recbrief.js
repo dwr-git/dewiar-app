@@ -57,7 +57,7 @@
     css();
     if (!x) return "";
     const b = x.brief || null, title = (b && b.title) || x.name || "Запись";
-    const head = `<div class="dwb-head"><b>${esc(title)}</b><small>${esc([x.name && b && b.title ? x.name : "", x.dur ? mins(x.dur) : ""].filter(Boolean).join(" · "))}</small></div>`;
+    const head = `<div class="dwb-head"><b>${esc(title)}</b><small>${esc([x.name && b && b.title && x.name !== b.title ? x.name : "", x.dur ? mins(x.dur) : ""].filter(Boolean).join(" · "))}</small></div>`;
     let body = "";
     if (x.state === "new") {                               // отложили («Позже») — одна кнопка
       body = `<div class="dwb-acts"><button type="button" class="main" data-act="retry">Расшифровать и сделать выжимку</button></div>`;

@@ -5282,7 +5282,7 @@ html.st-light .ch-chip, html.st-light .ch-chip i { background: color-mix(in srgb
 .ldb-back.on { display: grid; }
 .ldb { position: relative; width: min(600px, 100%); max-height: 84vh; overflow-y: auto; padding: 22px 22px 20px; border-radius: 22px;
   background: var(--dwq-bg, var(--sheet, #1b1c27)); color: var(--ink); box-shadow: 0 24px 60px -20px rgba(0,0,0,.55); font-size: 14.5px; }
-body.light .ldb { background: #fff; }
+body.light .ldb, html.st-light .ldb { background: #fff; }   /* 1.1.95: светлые темы студии — html.st-light (окно было тёмным с тёмным текстом) */
 .ldb-x { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--glass); color: var(--ink); cursor: pointer; }
 .ld-f.k-pdf { --k: #e5484d; } .ld-f.k-doc { --k: #3e7bfa; } .ld-f.k-sheet { --k: #2fa36b; } .ld-f.k-slides { --k: #f08c2e; } .ld-f.k-image { --k: #a35cf0; } .ld-f.k-archive { --k: #8d6e4f; }
 .ld-k { align-self: flex-start; padding: 3px 7px; border-radius: 7px; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; color: #fff; background: var(--k); }
@@ -5303,12 +5303,32 @@ body.light .ldb { background: #fff; }
 
 /* ---------- плагин «Расшифровка» (1.0.33, ui/studio/transcribe.js): вкладка «Расшифровки» на странице плагина ---------- */
 .tr { display: flex; flex-direction: column; gap: 14px; max-width: 920px; }
-.tr-drop { display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-radius: 20px; cursor: pointer;
-  border: 1.5px dashed color-mix(in srgb, var(--pc, var(--accent)) 45%, transparent);
-  background: color-mix(in srgb, var(--pc, var(--accent)) 6%, transparent); transition: background .2s, transform .2s; }
+/* «Диктофон» (1.1.95): две равные плитки — «Записать звук» и «Расшифровать файл»; без рамок, мягким тоном цвета плагина */
+.tr-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.tr-recw, .tr-drop { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
+  padding: 26px 22px 22px; border-radius: 24px; background: color-mix(in srgb, var(--pc, var(--accent)) 7%, transparent);
+  transition: background .2s, transform .2s, box-shadow .2s; }
+.tr-recw .tr-dt, .tr-drop .tr-dt { flex: none; align-items: center; max-width: 34ch; }
+.tr-drop { cursor: pointer; }
+.tr-orb { position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin: 6px 0 2px; }
+.tr-orb .tr-dic, .tr-drop > .tr-dic { width: 64px; height: 64px; border-radius: 50%; }
+.tr-orb .tr-dic { background: linear-gradient(145deg, #ff6a8b, #f0435f); box-shadow: 0 14px 30px -12px #f0435f; }
+.tr-orb .tr-dic svg, .tr-drop > .tr-dic svg { width: 28px; height: 28px; }
+.tr-drop > .tr-dic { margin: 10px 0 6px; }
+.tr-recb { display: inline-flex; align-items: center; gap: 9px; padding-inline: 22px; }
+.tr-rdot { width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.28); }
+.tr-recp { width: 100%; display: none; }
+.tr-recw.rec .tr-recp, .tr-recw.saved .tr-recp { display: block; }
+.tr-recw.rec .tr-dt, .tr-recw.rec .tr-recb, .tr-recw.saved .tr-dt, .tr-recw.saved .tr-recb { display: none; }
+.tr-recw.rec { background: color-mix(in srgb, #f0435f 9%, transparent); }
+.tr-recw .dwrec-ring { pointer-events: none; }
+.tr-recw .dwrec-p { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 6px 0 0; width: min(100%, 400px); }
+.tr-recb.btn.primary { background: linear-gradient(135deg, #ff5a6e, #ff8a5c); box-shadow: 0 12px 26px -12px #ff5a6e; color: #fff; }
+@media (max-width: 760px) { .tr-top { grid-template-columns: minmax(0, 1fr); } }
 .tr-drop:hover, .tr-drop:focus-visible { background: color-mix(in srgb, var(--pc, var(--accent)) 11%, transparent); outline: none; }
 .tr-drop:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--pc, var(--accent)) 40%, transparent); }
-.tr-drop.over { transform: scale(1.01); border-style: solid; background: color-mix(in srgb, var(--pc, var(--accent)) 16%, transparent); }
+.tr-drop.over { transform: scale(1.01); background: color-mix(in srgb, var(--pc, var(--accent)) 16%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pc, var(--accent)) 55%, transparent); }
 .tr-dic { flex: none; width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; font-style: normal; color: #fff;
   background: var(--pc, var(--accent)); box-shadow: 0 10px 22px -10px var(--pc, var(--accent)); }
 .tr-dic svg, .tr-ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -5360,7 +5380,7 @@ body.light .ldb { background: #fff; }
 .tr-segs li { display: flex; gap: 16px; padding: 8px 18px; }
 .tr-segs li.hit { background: color-mix(in srgb, var(--pc, var(--accent)) 12%, transparent); }
 .tr-segs p { margin: 0; font-size: 14.5px; line-height: 1.65; max-width: 70ch; -webkit-user-select: text; user-select: text; }
-@media (max-width: 640px) { .tr-drop { flex-wrap: wrap; } .tr-item { flex-wrap: wrap; } .tr-bar { width: 80px; } }
+@media (max-width: 640px) { .tr-item { flex-wrap: wrap; } .tr-bar { width: 80px; } }
 
 /* ---------- «Компания» (пилот 18.11, ui/studio/company.js): «Баланс» в «Мозге» и котёл с местами в «Поручениях» ---------- */
 .cc-co { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; padding: 10px 14px; border-radius: 14px;

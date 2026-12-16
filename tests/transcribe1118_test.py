@@ -175,7 +175,7 @@ with sync_playwright() as p:
         box.style.setProperty('--pc', '#4F8DF7'); box.innerHTML = '<div id="plp-body"></div>'; trPage(document.getElementById('plp-body')); }""")
     pg.wait_for_timeout(400)
     t = pg.inner_text("#plp-body")
-    ok("Перетащите запись сюда" in t and "Созвон с юристом" in t and "Планёрка" in t, "вкладка: поле для файла и список записей")
+    ok("Расшифровать файл" in t and "Записать звук" in t and "Созвон с юристом" in t and "Планёрка" in t, "вкладка «Диктофон»: «Записать звук», «Расшифровать файл» и список записей")
     pg.click("#tr-pick"); pg.wait_for_timeout(300)
     ok(["transcribe_start", {"path": "/home/u/Лекция.mp4"}] in pg.evaluate("calls"), "«Выбрать файл» — расшифровка начата")
     ok(pg.locator(".tr-item.run .tr-bar").count() == 1 and "42%" in pg.inner_text(".tr-item.run") and pg.locator(".tr-item.run [data-stop]").count() == 1,

@@ -604,10 +604,17 @@ class Updater:
                 r.raise_for_status()
                 info = mac_info(r.json(), MAC_DL, mac_arch())
         except Exception as e:  # noqa: BLE001
+            if getattr(getattr(e, "response", None), "status_code", 0) == 404:
+                # №1508 (16.12, Mac: «уже обновиться не может… глючная штука»): выпуск на GitHub появляется раньше, чем
+                # собрана программа для Mac (сборка — 15–40 мин), и «последний» выпуск без Dewiar-mac.json давал 404 —
+                # в виджете красное «Не получилось проверить». Это не ошибка: обновления для Mac просто ещё нет
+                self.last["error"] = ""                  # «available» не трогаем: скачанное прежде обновление ждёт перезапуска
+                log.info("Обновления (Mac): новый выпуск для Mac ещё собирается — проверю позже")
+                return None
             self.last["error"] = f"{MAC_JSON}: {e}"
             log.info("Обновления (Mac): %s", self.last["error"])
             return None
-        if info is None:
+        if info is None:                               # в выпуске нет сборки для этого Mac (Apple Silicon / Intel) — ещё нет
             self.available = None
             return None
         self.last["remote"] = info["version"]

@@ -78,7 +78,7 @@ class Transcripts:
 
     def _need_on(self):
         if not self.on():
-            raise ValueError("включите плагин «Расшифровка» — «Плагины» → «Расшифровка»")
+            raise ValueError("включите «Диктофон» — «Плагины» → «Диктофон»")
 
     # ---------- хранение ----------
     def _path(self, tid):
@@ -427,7 +427,7 @@ class Transcripts:
         r = self.start(p, name, voice=voice)
         ahead = len(self.queue) - 1 if r["id"] in self.queue else 0
         return (f"Начала расшифровку «{r['name']}»" + (f" (в очереди после ещё {ahead})" if ahead > 0 else "")
-                + ". Когда закончу — скажу; текст будет в «Мои файлы» → «Расшифровки» и на странице плагина «Расшифровка».")
+                + ". Когда закончу — скажу; текст будет в «Мои файлы» → «Расшифровки» и в «Диктофоне».")
 
     def tool_find(self, q="", tid="", name=""):
         if tid or name:

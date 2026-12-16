@@ -97,31 +97,10 @@ function cldAudio(f, i) {
     : `<button type="button" data-br="${i}">${x.bstate === "done" ? "Выжимка" : "Открыть"}</button>`;
   return `<span class="ld-au"><button type="button" data-play="${i}" aria-label="Слушать">▶</button>${go}${st ? `<em>${escH(st)}</em>` : ""}</span>`;
 }
-function cldBrief(name) {
-  const x = LDV.tr[name]; if (!x || !window.DewiarBrief) return;
-  LDV.brief = name; LDV.msg = "";
-  let back = document.getElementById("ldb");
-  if (!back) {
-    back = document.createElement("div"); back.id = "ldb"; back.className = "ldb-back";
-    back.innerHTML = `<div class="ldb" role="dialog" aria-modal="true" aria-label="Выжимка записи"><button class="ldb-x" type="button" aria-label="Закрыть">✕</button><div class="ldb-b"></div></div>`;
-    document.body.appendChild(back);
-    back.addEventListener("click", (e) => { if (e.target === back || e.target.closest(".ldb-x")) cldBriefClose(); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && back.classList.contains("on")) cldBriefClose(); });
-    const act = (cmd, then) => core.call(cmd, { id: LDV.tr[LDV.brief].id }).then(r => { then && then(r); cldBriefRender(); }).catch(er => { LDV.msg = er.message; cldBriefRender(); });
-    DewiarBrief.bind(back, {
-      note: () => act("transcribe_note", r => { LDV.tr[LDV.brief].note = r.note; LDV.msg = `Заметка «${r.title}» — в «Заметках», папка «Записи».`; }),
-      open_note: () => { const n = LDV.tr[LDV.brief].note; cldBriefClose(); if (window.ntGoto) ntGoto(n); },
-      remind: () => act("transcribe_remind", r => { const n = (r.set || []).length; LDV.msg = n ? `Поставила напоминаний: ${n}.` : "Сроки не разобрала — задачи остались галочками в заметке."; }),
-      text: () => { const f = (LDV.tr[LDV.brief].files || [])[0]; if (f) core.call("ws_open", { path: f }).catch(er => toast(er.message)); },
-      retry: () => cldTranscribe(LDV.brief),
-      brief: () => act("transcribe_brief", r => { LDV.tr[LDV.brief] = r; }),
-    });
-  }
-  cldBriefRender(); back.classList.add("on");
-  setTimeout(() => { const b = back.querySelector(".ldb-x"); if (b) b.focus({ preventScroll: true }); }, 30);
+function cldBrief(name) {                                       // выжимка — общим окном «Диктофона» (transcribe.js rbOpen)
+  const x = LDV.tr[name]; if (!x || typeof rbOpen !== "function") return;
+  rbOpen(x, { retry: () => cldTranscribe(name) });
 }
-function cldBriefRender() { const b = document.querySelector("#ldb .ldb-b"); if (b && LDV.brief) b.innerHTML = DewiarBrief.html(LDV.tr[LDV.brief], LDV.msg); }
-function cldBriefClose() { const b = document.getElementById("ldb"); if (b) b.classList.remove("on"); LDV.brief = ""; }
 async function cldTranscribe(name) {
   try { const x = await core.call("transcribe_start", { kn: name, name: name.replace(/\.[^.]+$/, ""), brief: true }); LDV.tr[name] = x; cldGrid(); cldBrief(name); }
   catch (e) { toast(e.message, 5000); }
@@ -243,7 +222,6 @@ window.dwNativeDrop = (paths) => {
     if (!e.item) return;
     const n = cldBase(e.item.src); if (!n) return;
     LDV.tr[n] = e.item; if ($("#p-docs") && $("#p-docs").classList.contains("cur")) cldGrid();
-    if (LDV.brief === n) cldBriefRender();
   });
   window.cldLoad = cldLoad; window.cldGrid = cldGrid;
 })();

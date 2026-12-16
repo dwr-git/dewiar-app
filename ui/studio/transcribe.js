@@ -1,8 +1,12 @@
-/* Плагин «Расшифровка» (1.0.33) — вкладка «Расшифровки» на странице плагина (plugpage.js → trPage), раздела в меню нет.
+/* «Диктофон» (до 1.1.95 — плагин «Расшифровка», 1.0.33) — вкладка «Записи» на странице плагина (plugpage.js → trPage).
+   1.1.95 (владелец 16.12: «в Студию Лиры — кнопку диктофон или транскрибация, подумай как лучше»): сверху две плитки —
+   «Записать звук» (то же ядро, что скрепка виджета: rec_start / rec_pause / rec_stop / rec_cancel, событие «rec»; вид —
+   assets/recui.js) и «Расшифровать файл»; у записей — «Выжимка» общим окном (rbOpen, assets/recbrief.js) — тем же, что
+   в «Облаке Лиры».
    Ядро — core/transcribe.py (команды transcribe_*, событие «transcribe» с ходом работы). Здесь: принять файл (кнопка,
    перетаскивание, на Linux — путь от окна), список с ходом и «Стоп», поиск по тексту всех записей, запись целиком:
    метки времени, «Скопировать текст», «Субтитры .srt», «В «Моих файлах»», «Спросить Лиру», переименовать, удалить. */
-const TR = { box: null, items: [], q: "", hits: null, open: null, rec: null, timer: 0, done: new Set() };
+const TR = { box: null, items: [], q: "", hits: null, open: null, rec: null, timer: 0, done: new Set(), ui: null, saved: null };
 const TR_EXT = /\.(mp3|wav|m4a|ogg|oga|opus|flac|aac|wma|amr|webm|mp4|mkv|mov|avi|wmv|m4v|3gp|mpe?g|ts)$/i;
 const trEsc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const trDur = (s) => { s = Math.round(+s || 0); if (!s) return ""; const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
@@ -20,15 +24,26 @@ const trSvg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${TR_IC[k]}</s
 async function trPage(box) {
   TR.box = box; TR.open = null;
   box.innerHTML = `<div class="tr">
-    <div class="tr-drop" id="tr-drop" tabindex="0" role="button" aria-label="Выбрать аудио или видео для расшифровки">
-      <i class="tr-dic" aria-hidden="true">${trSvg("mic")}</i>
-      <div class="tr-dt"><b>Перетащите запись сюда</b><span>Созвон, лекция, интервью, голосовое — аудио или видео. Расшифровка идёт на этом компьютере.</span></div>
-      <button class="btn primary" type="button" id="tr-pick">Выбрать файл</button>
+    <div class="tr-top">
+      <section class="tr-recw" id="tr-recw" aria-label="Диктофон">
+        <span class="tr-orb" id="tr-orb"><i class="tr-dic" aria-hidden="true">${trSvg("mic")}</i></span>
+        <div class="tr-dt"><b>Записать звук</b><span>Встреча, лекция, мысли вслух — любой длины, до 6 часов. После — одним нажатием расшифровка и выжимка.</span></div>
+        <button class="btn primary tr-recb" type="button" id="tr-recb"><i class="tr-rdot" aria-hidden="true"></i>Записать</button>
+        <div class="tr-recp" id="tr-recp"></div>
+      </section>
+      <div class="tr-drop" id="tr-drop" tabindex="0" role="button" aria-label="Выбрать аудио или видео для расшифровки">
+        <i class="tr-dic" aria-hidden="true">${trSvg("film")}</i>
+        <div class="tr-dt"><b>Расшифровать файл</b><span>Созвон, интервью, голосовое — аудио или видео. Перетащите сюда или выберите. Расшифровка идёт на этом компьютере.</span></div>
+        <button class="btn" type="button" id="tr-pick">Выбрать файл</button>
+      </div>
     </div>
     <label class="tr-find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/></svg>
-      <input type="search" id="tr-q" placeholder="Найти в расшифровках: о чём говорили…" autocomplete="off" spellcheck="false" aria-label="Поиск в расшифровках"></label>
+      <input type="search" id="tr-q" placeholder="Найти в записях: о чём говорили…" autocomplete="off" spellcheck="false" aria-label="Поиск в записях"></label>
     <div id="tr-body"></div></div>`;
   $("#tr-pick").onclick = (e) => { e.stopPropagation(); trPick(); };
+  $("#tr-recb").onclick = () => trRecStart();
+  trRecMount();
+  core.call("rec_status").then(st => { if (st && st.active && TR.ui) trRecShow({ sec: st.sec, paused: st.paused }); }).catch(() => {});
   const drop = $("#tr-drop");
   drop.onclick = () => trPick();
   drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); trPick(); } };
@@ -64,7 +79,7 @@ function trList() {
   const b = $("#tr-body"); if (!b) return;
   const q = TR.q, hits = TR.hits;
   if (!TR.items.length && !q) {
-    b.innerHTML = `<div class="plp-none tr-none"><b>Расшифровок пока нет</b><span>Выберите файл выше или скажите Лире: «Расшифруй запись созвона». Готовый текст и субтитры появятся здесь и в «Моих файлах» → «Расшифровки».</span></div>`;
+    b.innerHTML = `<div class="plp-none tr-none"><b>Записей пока нет</b><span>Выберите файл выше или скажите Лире: «Расшифруй запись созвона». Готовый текст и субтитры появятся здесь и в «Моих файлах» → «Расшифровки».</span></div>`;
     return;
   }
   let html = "";
@@ -81,9 +96,10 @@ function trList() {
         <small>${[trDur(x.dur), x.n ? `${x.words} слов` : "", trWhen(x.at)].filter(Boolean).join(" · ")}</small>
         ${x.preview && x.state !== "run" ? `<span class="tr-pv">${trEsc(x.preview)}</span>` : ""}
       </button>
-      <span class="tr-side">${trState(x)}</span></li>`).join("")}</ul>`;
+      <span class="tr-side">${trState(x)}${x.state === "done" ? `<button class="btn small" data-brief="${trEsc(x.id)}">${x.bstate === "run" ? "Выжимка…" : "Выжимка"}</button>` : ""}</span></li>`).join("")}</ul>`;
   b.innerHTML = html;
   $$("#tr-body [data-open]").forEach(el => el.onclick = () => trOpen(el.dataset.open));
+  $$("#tr-body [data-brief]").forEach(el => el.onclick = () => trBrief(el.dataset.brief));
   $$("#tr-body [data-stop]").forEach(el => el.onclick = async () => { try { await core.call("transcribe_stop", { id: el.dataset.stop }); trLoad(); } catch (e) { toast(e.message); } });
   $$("#tr-body [data-hit]").forEach(el => el.onclick = () => { const h = hits[+el.dataset.hit]; trOpen(h.id, h.at_s); });
 }
@@ -98,11 +114,12 @@ async function trOpen(id, at) {
     return (h ? `${h}:${String(m).padStart(2, "0")}` : String(m).padStart(2, "0")) + ":" + String(c).padStart(2, "0"); };
   b.innerHTML = `<article class="tr-rec">
     <header class="tr-rh">
-      <button class="tr-back" type="button" id="tr-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>Все расшифровки</button>
+      <button class="tr-back" type="button" id="tr-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>Все записи</button>
       <h3 id="tr-name" title="Нажмите, чтобы переименовать" tabindex="0">${trEsc(x.name)}</h3>
       <p class="tr-meta">${[trDur(x.dur), `${x.words} слов`, trWhen(x.at)].filter(Boolean).join(" · ")}${x.state === "stop" ? " · " + trEsc(x.err) : ""}</p>
       <div class="tr-acts">
-        <button class="btn primary" id="tr-ask">Спросить Лиру</button>
+        <button class="btn primary" id="tr-brief">Выжимка</button>
+        <button class="btn" id="tr-ask">Спросить Лиру</button>
         <button class="btn" id="tr-copy">Скопировать текст</button>
         ${(x.files || []).length ? `<button class="btn" id="tr-srt">Субтитры .srt</button><button class="btn ghost" id="tr-dir">В «Моих файлах»</button>` : ""}
         <span class="grow"></span><button class="btn ghost danger" id="tr-del">Удалить</button>
@@ -111,7 +128,8 @@ async function trOpen(id, at) {
     <ol class="tr-segs">${segs.map(([a, , t], i) => `<li data-i="${i}"${at != null && a <= at && (segs[i + 1] ? segs[i + 1][0] > at : true) ? ' class="hit"' : ""}><time>${fmt(a)}</time><p>${trMark(t, q)}</p></li>`).join("")}</ol>
   </article>`;
   $("#tr-back").onclick = () => { TR.open = null; TR.openAt = null; trLoad(); };
-  $("#tr-ask").onclick = () => plpAsk(`Сделай выжимку расшифровки «${x.name}»: главное, что решили, и задачи — кто, что, когда.`);
+  $("#tr-brief").onclick = () => trBrief(id);
+  $("#tr-ask").onclick = () => plpAsk(`По записи «${x.name}»: `);
   $("#tr-copy").onclick = async () => { try { const r = await core.call("transcribe_text", { id }); await navigator.clipboard.writeText(r.text); toast("Текст скопирован — с метками времени"); } catch (e) { toast(e.message); } };
   if ($("#tr-srt")) $("#tr-srt").onclick = () => core.call("ws_open", { path: x.files.find(f => f.endsWith(".srt")) }).catch(e => toast(e.message));
   if ($("#tr-dir")) $("#tr-dir").onclick = () => core.call("ws_open", { path: "Расшифровки" }).catch(e => toast(e.message));
@@ -179,3 +197,77 @@ if (window.core) core.on("transcribe", (e) => {
   clearTimeout(TR.timer); TR.timer = setTimeout(trLoad, 150);
 });
 window.trPage = trPage;
+
+/* ---------- запись из студии (1.1.95): то же ядро и тот же вид, что у скрепки виджета ---------- */
+function trRecMount() {
+  if (!window.DewiarRec || !$("#tr-orb")) return;
+  if (TR.ui) TR.ui.hide();                                   // прежняя страница: её цикл рисования кольца — остановить
+  TR.ui = DewiarRec.mount({ ring: $("#tr-orb"), panel: $("#tr-recp"), scale: 1.9, focus: false,
+    onPause: (on) => core.call("rec_pause", { on }).catch(e => toast(e.message)),
+    onStop: () => core.call("rec_stop", {}).then(r => trRecSaved(r && r.path ? r : null, "")).catch(e => { trRecEnd(); toast(e.message); }),
+    onCancel: () => core.call("rec_cancel").then(() => { const w = $("#tr-recw"); if (w && w.classList.contains("rec")) toast("Запись удалена"); trRecEnd(); }).catch(e => toast(e.message)),
+    onBrief: async () => { const r = TR.saved; trRecEnd(); if (!r) return;
+      try { const it = await core.call("transcribe_start", { path: r.path, name: String(r.name || "").replace(/\.[^.]+$/, ""), brief: true }); trLoad(); rbOpen(it); }
+      catch (e) { toast(e.message, 5000); } },
+    onClose: () => { const r = TR.saved; trRecEnd(); if (r) toast(`«${r.name}» — в «Облаке Лиры». Расшифровать можно там же или здесь, когда захотите.`, 5000); },
+  });
+}
+async function trRecStart() {
+  try { const st = await core.call("rec_start"); trRecShow({ sec: (st && st.sec) || 0 }); }
+  catch (e) { trRecEnd(); toast(e.message, 5000); }
+}
+function trRecShow(u) {
+  const w = $("#tr-recw"); if (!w || !TR.ui) return;
+  if (!w.classList.contains("rec")) { w.classList.add("rec"); w.classList.remove("saved"); TR.ui.start(); }
+  TR.ui.update(u);
+}
+function trRecSaved(r, why) {
+  if (!TR.ui) return;
+  TR.saved = r || TR.saved;
+  if (r) { const w = $("#tr-recw"); if (w) { w.classList.remove("rec"); w.classList.add("saved"); } TR.ui.saved(r); if (why) toast("Запись остановлена: " + why, 5000); }
+  else { trRecEnd(); toast(why || "Запись короче секунды — не сохранила.", 4000); }
+}
+function trRecEnd() { if (TR.ui) TR.ui.hide(); const w = $("#tr-recw"); if (w) w.classList.remove("rec", "saved"); }
+if (window.core) core.on("rec", (e) => {
+  if (!TR.ui || !$("#tr-recw") || !$("#tr-recw").isConnected) return;
+  if (e.state === "rec" || e.state === "pause") trRecShow({ level: e.level, sec: e.sec, paused: e.state === "pause", warn: e.warn });
+  else if (e.state === "idle" && $("#tr-recw").classList.contains("rec")) trRecSaved(e.done || null, e.why || "");
+});
+
+/* ---------- выжимка записи — одно окно для «Диктофона» и «Облака Лиры» (карточка — assets/recbrief.js, как в виджете) ---------- */
+const RB = { item: null, msg: "", retry: null };
+async function trBrief(id) {
+  try { const x = await core.call("transcribe_get", { id }); rbOpen(x); } catch (e) { toast(e.message); }
+}
+function rbOpen(item, o = {}) {
+  if (!item || !window.DewiarBrief) return;
+  RB.item = item; RB.msg = ""; RB.retry = o.retry || null;
+  let back = document.getElementById("ldb");
+  if (!back) {
+    back = document.createElement("div"); back.id = "ldb"; back.className = "ldb-back";
+    back.innerHTML = `<div class="ldb" role="dialog" aria-modal="true" aria-label="Выжимка записи"><button class="ldb-x" type="button" aria-label="Закрыть">✕</button><div class="ldb-b"></div></div>`;
+    document.body.appendChild(back);
+    back.addEventListener("click", (e) => { if (e.target === back || e.target.closest(".ldb-x")) rbClose(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && back.classList.contains("on")) rbClose(); });
+    const act = (cmd, then) => { const it = RB.item; if (!it) return;   // ответ ядра — только той записи, что была открыта
+      core.call(cmd, { id: it.id }).then(r => { if (RB.item !== it) return; then && then(r); rbRender(); }).catch(er => { if (RB.item === it) { RB.msg = er.message; rbRender(); } }); };
+    DewiarBrief.bind(back, {
+      note: () => act("transcribe_note", r => { RB.item.note = r.note; RB.msg = `Заметка «${r.title}» — в «Заметках», папка «Записи».`; }),
+      open_note: () => { const n = RB.item.note; rbClose(); if (window.ntGoto) ntGoto(n); },
+      remind: () => act("transcribe_remind", r => { const n = (r.set || []).length; RB.msg = n ? `Поставила напоминаний: ${n}.` : "Сроки не разобрала — задачи остались галочками в заметке."; }),
+      text: () => { const f = (RB.item.files || [])[0]; if (f) core.call("ws_open", { path: f }).catch(er => toast(er.message)); },
+      retry: () => { if (RB.retry) return RB.retry();          // расшифровка не вышла — заново с того же файла
+        const old = RB.item;                                     // упавшую запись — заменить новой, а не плодить
+        core.call("transcribe_start", { path: old.src || "", name: old.name || "", brief: true })
+          .then(r => { RB.item = r; rbRender(); if (old.state === "err" || old.state === "stop") core.call("transcribe_del", { id: old.id }).catch(() => {}); if (TR.box) trLoad(); })
+          .catch(er => { RB.msg = er.message; rbRender(); }); },
+      brief: () => act("transcribe_brief", r => { RB.item = r; }),
+    });
+  }
+  rbRender(); back.classList.add("on");
+  setTimeout(() => { const b = back.querySelector(".ldb-x"); if (b) b.focus({ preventScroll: true }); }, 30);
+}
+function rbRender() { const b = document.querySelector("#ldb .ldb-b"); if (b && RB.item) b.innerHTML = DewiarBrief.html(RB.item, RB.msg); }
+function rbClose() { const b = document.getElementById("ldb"); if (b) b.classList.remove("on"); RB.item = null; }
+if (window.core) core.on("transcribe", (e) => { if (e.item && RB.item && e.item.id === RB.item.id) { RB.item = e.item; rbRender(); } });
+window.rbOpen = rbOpen;

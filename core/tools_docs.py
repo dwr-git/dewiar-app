@@ -394,7 +394,7 @@ def t_lab_run(a, ctx):
 def _transcripts(ctx):
     T = ctx.get("transcripts")
     if T is None or not T.on():
-        raise ToolError("Расшифровка — плагин: включите его в «Плагинах» → «Расшифровка» (студия на компьютере)")
+        raise ToolError("Расшифровка — в «Диктофоне»: включите его в «Плагинах» → «Диктофон» (студия на компьютере)")
     return T
 
 
