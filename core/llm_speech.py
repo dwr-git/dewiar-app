@@ -64,7 +64,7 @@ class CodeFilter:
     _TAG = re.compile(r"^\s*<(?:[!?]|/?(?!(?:b|i|u|s|em|strong|a|span|br|mark|small|sup|sub|code)\b)[A-Za-z])")
     _HTML_ON = re.compile(r"^\s*<(?:!doctype|html|style|script|head|body)\b", re.I)
     _HTML_OFF = re.compile(r"</(?:html|style|script|head|body)\s*>\s*$", re.I)
-    _ACTS = ("[в этом ответе выполнено", "[узнано инструментами")   # пометки истории (engine_answer.team_window)
+    _ACTS = ("[в этом ответе выполнено", "[узнано инструментами", "[ответила программа сама")   # пометки истории (engine_answer.team_window)
 
     def __init__(self):
         self.pend, self.code, self.told, self.skip, self.start = "", False, False, False, True

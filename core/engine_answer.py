@@ -700,7 +700,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 ex_ = _dom.expert_of(ask_core(text), layers=self.s.get("llm", "route_layers") is not False
                                      and "\n\nВложения:" not in text)
                 sub_ = _dom.narrow(specs, ex_) if ex_ else None
-                if ex_ and sub_ is None and ex_ in {g["id"] for g in __import__("modules").PACKS}:
+                if ex_ and sub_ is None and ex_ in {g["id"] for g in __import__("modules").groups()}:   # и модули (музыка, почта; ревью 1.1.99)
                     # пачка направления не попала в ход по словам («почисти Загрузки» — слов задач нет) — берём её явно
                     turn.packs = set(getattr(turn, "packs", None) or ()) | {ex_}
                     sub_ = _dom.narrow(self.toolbox.specs(slim_text, keep=turn.packs), ex_)

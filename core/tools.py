@@ -923,8 +923,18 @@ class Toolbox:
             # копился почти целиком — подсказка короче всего на 1,5 %)
             keep_s = SHORT_RECENT if short else modules.SLIM_RECENT
             fresh = {g for g, t in list(used.items()) + list(offered.items()) if now - t < keep_s}
+            gs = (self.s.get("llm") or {}).get("general_slim") is True
+            short = short or gs                         # и ядро — «Короткой подсказкой»: 13 частых, остальное группами «Мой день» / «Программа»
+            if gs:
+                # 1.2.0 «Каркас хода», шаг 1 (замер tools/turn_weight.py, 17.12): общий путь (вопрос не к эксперту) нёс в среднем
+                # 21 действие, за вечер — 44: группы цеплялись по отдельным словам («удали» — документы, «по плану» — задачи,
+                # «сайт» — сайты, задачи и код) и держались 6 часов. Под переключателем: группы — только те, что модель попросила
+                # (more_tools) или которыми пользовались последние 20 минут; эксперт добирает свою группу сам (engine: turn.packs)
+                fresh = {g for g, t in used.items() if now - t < SHORT_RECENT}
             all_groups = {g: g_t for g, g_t in modules.slim(out, "", {x["id"] for x in modules.groups()})[1].items()}
-            core, extra, _left = modules.slim(out, text, set(keep) | fresh)
+            if gs:                                      # модули (музыка, почта, дом, фото…) — по словам, как было; пачки — нет (ревью 1.1.99)
+                fresh |= modules.wanted(text) - {g["id"] for g in modules.PACKS}
+            core, extra, _left = modules.slim(out, "" if gs else text, set(keep) | fresh)
             if short:
                 core, more = self._short_split(core, text, set(keep) | fresh)
                 for g, xs in more.items():

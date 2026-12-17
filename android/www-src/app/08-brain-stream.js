@@ -381,6 +381,8 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
    справку «пользователь говорил с коллегой Патрик, не продолжай их тему» (отзыв 13.10: обсудила задачу с Патриком,
    переключилась на Лиру — а Лира отвечает про задачу Патрика). Реплика человека относится к тому, кто на неё ответил;
    последняя — к нынешнему. Как team_window в core/engine_answer.py. */
+// ответ программы о сделанном (не отказ и не просьба назвать сумму) — ему пометка «уже сделано» (как answer_rules.QUICK_DONE_RX)
+const QUICK_DONE_RX = /^[^а-яёa-z0-9]*(?:хорошо,?\s+)?(?:записал[аи]?|поставил[аи]?|напомню|буду\s+напоминать|удалил[аи]?|перенес(?:ла|ли)?|отметил[аи]?|добавил[аи]?|вычеркнул[аи]?|включаю|включил[аи]?|выключил[аи]?|отменил[аи]?|сняла?|сохранил[аи]?|по\s+чеку|напоминание\s+«[^»]+»(?:\s+\([^)]*\))?\s+удалено|будильник|таймер|звоню|отправил[аи]?|открываю|готово)/i;
 function chatHistory(hist, text) {
   const out = [], me = persona().id;
   const msgs = hist.filter(m => m && m.content && typeof m.content === "string" && (m.role === "user" || m.role === "assistant"));
@@ -388,7 +390,9 @@ function chatHistory(hist, text) {
   for (let i = msgs.length - 1; i >= 0; i--) { if (msgs[i].role === "assistant") nxt = msgs[i].who || me; owner[i] = nxt; }
   const push = (x) => { const last = out[out.length - 1]; if (last && last.role === x.role) { last.content += "\n\n" + x.content; last.team = x.team; } else out.push(x); };
   for (let i = 0; i < msgs.length;) {
-    if (owner[i] === me) { const m = msgs[i++]; push({ role: m.role, content: (m.role === "assistant" && m.net ? NET_WRAP : "") + String(m.content) + (m.note ? "\n" + m.note : "") }); continue; }
+    // стенд 17.12 (как answer_rules.team_window): ответ программы без модели (не вопрос) — «уже сделано, не повторяй»
+    if (owner[i] === me) { const m = msgs[i++]; push({ role: m.role, content: (m.role === "assistant" && m.net ? NET_WRAP : "") + String(m.content) + (m.note ? "\n" + m.note : "")
+      + (m.role === "assistant" && m.quick && QUICK_DONE_RX.test(String(m.content)) && !/\?\s*$/.test(String(m.content)) ? "\n[ответила программа сама, без модели: сказанное здесь уже сделано — не повторяй это действие]" : "") }); continue; }
     let j = i; const who = owner[i]; while (j < msgs.length && owner[j] === who) j++;
     const lastA = msgs.slice(i, j).reverse().find(m => m.role === "assistant") || {};
     if (lastA.handoff === me) {                      // коллега передал слово — его разговор справкой; иначе не наш разговор
@@ -551,6 +555,8 @@ function sentenceSink() {
       if (mute) return;
       if (probing) { probe += piece; decide(false); return; }
       if (piece) turnTime("word");
+      // пометка истории «[ответила программа сама…]» (chatHistory) — не слова Лиры: модель повторила — не показываем и не читаем
+      if (/\[ответила программа/.test(piece)) piece = piece.replace(/\s*\[ответила программа сама[^\]]*\]?/g, "");
       shown += piece; showBot(gfix(shown)); raw += piece; pending += speakable(false);    // героиня, а модель сбилась на «рад», «понял» — правим сами
       for (;;) {
         const m = pending.match(/^([\s\S]*?[.!?…](?:["»)]?)(?:\s+|$)|[\s\S]*?\n)/);

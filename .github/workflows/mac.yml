@@ -124,3 +124,20 @@ jobs:
           print(json.dumps(out, ensure_ascii=False, indent=1))
           PY
           gh release upload "v$V" dist/Dewiar-mac.json --clobber -R "$GITHUB_REPOSITORY"
+      # 17.12 (владелец: «на маке не скачивается… чрезвычайно медленно»): образы — ещё и в ветку dist-mac частями по 90 МБ
+      # (у GitHub в ветке файл не больше 100 МБ). Сервер сайта берёт её одним архивом codeload («Взять с GitHub»), склеивает,
+      # сверяет sha256 с Dewiar-mac.json и отдаёт Mac обновление с сайта — как Windows (server/dwrapp/cloud/updates.php upd_mac_dist)
+      - name: Быстрый путь для сервера сайта (ветка dist-mac)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          M="$RUNNER_TEMP/dist-mac"; rm -rf "$M"; mkdir -p "$M"
+          cp dist/Dewiar-mac.json "$M/"
+          for f in dist/Dewiar-[0-9]*-mac*.dmg; do
+            [ -f "$f" ] || continue
+            split -b 90m -d -a 2 "$f" "$M/$(basename "$f").part"
+          done
+          cd "$M"
+          git init -q -b dist-mac && git add -A
+          git -c user.name=dewiar-release -c user.email=release@dewiar.pro commit -qm "Mac $(python3 -c 'import json;print(json.load(open("Dewiar-mac.json"))["version"])')"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git" dist-mac || echo "::warning::ветка dist-mac не обновилась — Mac возьмёт образ с GitHub"
