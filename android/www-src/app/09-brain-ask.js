@@ -103,16 +103,25 @@ async function ask(text, opts = {}) {
   // 1.1.65: фото чека + «запиши в расходы» — чек читает программа (receiptQuick), а не модель с записью без суммы
   // №1420 (10.12, второй раз): не только «запиши в расходы» — любые слова о трате при фото (сумма, «чек», «магазин»):
   // «мне 80 коп … магазин 30 руб» уходило модели, та звала запись без суммы, и трата так и не записывалась
-  const receiptAsk = !opts.hidden && pics.length && window.DewiarMoney && window.DewiarMoney.receiptIntent && window.DewiarMoney.receiptIntent(text, CUR);
+  // №1514 (17.12): «по этому чеку добавь в мои расходы» следующей фразой, без фото — фото из прошлого сообщения (20 мин)
+  const prevPics = !opts.hidden && !att.length && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS ? lastPics.urls : null;
+  const rcWords = !opts.hidden && window.DewiarMoney && window.DewiarMoney.receiptIntent && window.DewiarMoney.receiptIntent(text, CUR);
+  // прошлое фото — только если говорят о нём или суммы нет («запиши в расходы 5 руб такси» — по словам, без чтения фото)
+  const receiptAsk = rcWords && (pics.length || (prevPics && (PIC_REF_RX.test(text) || (window.DewiarMoney.parse(text, CUR) || {}).op === "ask")));
+  const rcUrls = pics.length ? pics.map(a => a.url) : prevPics;
+  // фото без просьбы («посмотри», «вот», без слов) — программа сначала смотрит, не чек ли это (№1514)
+  const receiptLook = !opts.hidden && pics.length && !rcWords && photoPlain(text) && !kidsOn();
+  const rcAns = !opts.hidden && !pics.length && receiptWait ? await receiptAnswer(text) : null;   // «да» на «Записать в расходы?»
   const attQuick = () => remindAttQuick(text, att) || (() => { const say = noteQuick(text, att); return say ? { say } : null; })();
   // чек не прочитан программой (нет облака, названная сумма не совпала): слова о сумме — по словам; иначе — как вложение
   // (ревью 1.1.71: quick(text) без вложения терял фото у заметки и напоминания)
   const moneySaid = () => { const c = window.DewiarMoney.parse(text, CUR) || {}; return c.op === "add" || c.op === "ask"; };
-  let fast = opts.hidden || kidsOn() ? null : receiptAsk ? ((await receiptQuick(text, pics.map(a => a.url))) || (moneySaid() ? await quick(text) : attQuick()))
-    : att.length ? attQuick() : await quick(text);
-  if (receiptAsk) lastPics = { urls: pics.map(a => a.url), at: Date.now() };
-  if (cap && (!fast || fast.switchTo)) fast = { say: ideaNote(text, att) };       // не напоминание и не заметка по форме — в «Идеи»
-  if (cap) captureBack();
+  let fast = opts.hidden || kidsOn() ? null : rcAns ? rcAns : receiptAsk ? ((await receiptQuick(text, rcUrls)) || (moneySaid() ? await quick(text) : att.length ? attQuick() : null))
+    : receiptLook ? ((await receiptPropose(rcUrls)) || attQuick()) : att.length ? attQuick() : await quick(text);
+  if (pics.length) lastPics = { urls: pics.map(a => a.url), at: Date.now() };     // и после чека: «а сколько там за хлеб?»
+  const capAsk = cap && !fast && !att.length && captureAsk(text);   // №631: вопрос после «Записать» — ответ, а не «Идея»
+  if (cap && !capAsk && (!fast || fast.switchTo)) fast = { say: ideaNote(text, att) };       // не напоминание и не заметка по форме — в «Идеи»
+  if (cap && !capAsk) captureBack();
   if (fast && fast.switchTo) { setState("idle"); showYou(text); switchPersona(fast.switchTo, fast.question); return; }
   // пакет 27.10 (1437), №356: «звони Дмитрий Коновалов» отвечалось без модели, а в журнале ни слова — что сказали, не видно
   if (fast) { fast.say = trL(gfix(fast.say)); plog("info", `⚡ без модели: ${clip(String(fast.say || "(тихо)"), 120)}`); history.push({ role: "user", content: text }, { role: "assistant", content: fast.say, who: persona().id, t: Date.now() }); saveH(); convAfter(); dayTurn(text, fast.say); answerLocal(fast); return; }
@@ -177,7 +186,10 @@ async function ask(text, opts = {}) {
       + lastDocs.docs.map(d => `\n\n[Файл «${d.name}»${d.cut ? ", начало" : ""}]\n${d.text}`).join("");
     lastDocs.at = Date.now();
     plog("info", "📎 говорят о присланном файле — прикладываю его снова");
-  } else if (!opts.hidden && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS && PIC_REF_RX.test(text)) {
+  } else if (!opts.hidden && !pics.length && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS
+      && (PIC_REF_RX.test(text) || rcWords)) {
+    // №1514 (17.12): фото прислали — следующая фраза о нём («по этому чеку добавь в расходы»: «чек», «этот», слова о трате) —
+    // модель «не видела фото», его не было в истории. Говорят о нём — прикладываем снова; посторонний вопрос — без фото
     // отчёт №110 (19.10): прислал скриншот, спросил — потом «посмотри внимательно, я прикрепил» — а в истории картинки
     // нет (там только текст), и модель честно её не видела. Говорят о присланном фото — прикладываем его снова
     const last = msgs[msgs.length - 1];

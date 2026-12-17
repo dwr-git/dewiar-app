@@ -678,10 +678,12 @@ const examOn = () => typeof EXAM !== "undefined" && !!EXAM;
 function remDrop(id) { if (examOn()) { EXAM.alarms = EXAM.alarms.filter(x => x.id !== id); return; } D.alarmCancel(id); syncSoon(); }
 // совпадение — и хотя бы одно не глаголом: «позвонил маме» ≠ «позвонить в банк» (общий только «позв»), как done._hit_ok
 const VERB_END = /(?:ть|ться|ти|[аеиоуыяю]л|[аеиоуыяю]л[аи]|лся|лась|лись)$/;
-function hitOk(title, said) {
+function hitOk(title, said, raw) {             // raw — сами слова человека: короткие по падежам («воду» ↔ «воды»), как done._hit_ok
+  const sk = (w) => { w = String(w || "").toLowerCase().replace(/ё/g, "\u0435"); return w.length <= 5 && /[аеиоуыэюяйь]$/.test(w) ? w.slice(0, -1) : w; };
+  const keys = new Set((raw || []).filter(r => r && r.length <= 5).map(sk));
   const words = String(title || "").toLowerCase().replace(/ё/g, "е").split(/[^a-zа-я0-9]+/).filter(w => w.length > 2 && !/^(это|как|для|что|все|уже|мне|меня|надо|нужно|сделал[аи]?|сделать)$/.test(w));
   if (!words.length) return 0;
-  const hits = words.filter(w => said.includes(w.slice(0, 4))); if (!hits.length) return 0;
+  const hits = words.filter(w => said.includes(w.slice(0, 4)) || (w.length <= 5 && keys.has(sk(w)))); if (!hits.length) return 0;
   const nouns = words.filter(w => !VERB_END.test(w));
   if (nouns.length && !hits.some(w => nouns.includes(w))) return 0;
   return hits.length / words.length;

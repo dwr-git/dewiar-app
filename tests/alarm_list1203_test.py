@@ -258,7 +258,7 @@ with sync_playwright() as p:
     r = pg.evaluate("""async () => { addAlarm('позвонить врачу', new Date(Date.now() + 7200e3), 'reminder');
       const a = await quick('удали напоминание позвонить врачу');
       return [a && a.say, JSON.parse(D.alarms() || '[]').some(x => x.title === 'позвонить врачу'), (doneStats().today || 0)]; }""")
-    ok(r[0] == "Напоминание «позвонить врачу» удалено." and not r[1] and r[2] == 0,
+    ok(r[0] and r[0].startswith("Напоминание «позвонить врачу» (") and r[0].endswith(") удалено.") and not r[1] and r[2] == 0,
        f"телефон: «удали напоминание позвонить врачу» — снято, а не «сделано»: {r}")
     b.close()
 ok(not errs, f"без ошибок страницы: {errs[:2]}")

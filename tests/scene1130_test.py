@@ -27,7 +27,7 @@ pp = (ROOT / "ui/padpult.js").read_text(encoding="utf-8")
 ok('bc.contains("scene") ? "scene"' in pp and "sceneOpen()" in pp and "sceneLeave()" in pp, "Пульт из «Образов» — на время и обратно в «Образы»; нажатый — закрывает их")
 app = (ROOT / "ui/app.py").read_text(encoding="utf-8")
 ok("def scene_open" in app and '"scene_open"' in app and '"scene_close"' in app and '"scene_show"' in app, "окно во весь экран: открыть, показать, закрыть — в мосте")
-HW = "Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 });"   # в контейнере проверок 2 ядра — сцена бы не запустилась
+HW = "Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 }); window.HOLO_SOFT = 1;"   # в контейнере проверок 2 ядра — сцена бы не запустилась
 CORE = """(() => { const ready = () => { if (!window.core) return setTimeout(ready, 5);
   core.retry = () => {}; core.connect = () => {}; if (core.ws) { core.ws.onclose = null; try { core.ws.close(); } catch (e) {} }
   core.connected = true; window.calls = []; window.VIS = { playing: true, bands: [.9, .7, .5, .4, .3, .2, .1, .05] };

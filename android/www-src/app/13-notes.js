@@ -48,8 +48,38 @@ function factQuick(text) {
 let captureAt = 0, captureHome = 0;
 function captureStart() {
   closeSheets(); captureAt = Date.now(); vCount("capture");
-  showBot("Говорите — запишу в «Идеи». «Напомни завтра в 10…» — поставлю напоминание.");
+  showBot("Говорите — запишу в «Идеи». «Напомни завтра в 10…» — поставлю напоминание, вопрос — отвечу.");
   setTimeout(() => { if (state === "idle" || state === "speaking") listen(); }, 250);
+}
+/* №631 (17.12, Huawei): «нажимаю значок, спрашиваю „Ира, какая будет завтра погода“ — а она записывает в „Идеи“». Вопрос
+   или просьба к Лире — не мысль для записи: отвечаем, как в чате, и остаёмся в приложении. Вопрос — «?» в конце или
+   вопросительное слово / просьба в начале; перед ним может стоять имя, в том числе с огрехом распознавания («Ира», «Лера»
+   вместо «Лира» — одна буква разницы). «Купить как можно больше…» — не вопрос: первое слово не имя; «тема — …», «идея: …» — запись. */
+const CAP_ASK = /^(?:а\s+|ну\s+)?(?:как(?:ой|ая|ое|ие|ую|им|ая-то)?|когда|где|куда|откуда|почему|зачем|сколько|кто|чем|чего|какова|каков|будет\s+ли|есть\s+ли|можно\s+ли|скажи[,\s]+(?:мне|пожалуйста|как|что|сколько|когда|где|кто|какая|какой)|расскажи|подскажи|объясни|включи|переведи|посчитай|сравни)(?![а-яё-])/i;
+// ревью 1.1.98: мысли, похожие на вопрос, — «Когда вернусь из отпуска разобрать шкаф», «Как только получу зарплату…», «Чем больше
+// читаю…», «Кто рано встаёт…», «Найди время на спорт», «Проверь шины» — в «Идеи»: после «когда/как» — я сам (вернусь, получу)
+const CAP_THOUGHT = /^(?:а\s+|ну\s+)?(?:как\s+только|чем\s+(?:больше|меньше|раньше|дольше|чаще)|кто\s+рано|(?:когда|как|где|куда)\s+(?:я\s+|мы\s+)?[а-яё]+(?:у|ю|усь|юсь|ем|им)(?![а-яё]))/i;
+const CAP_ASK_EN = /^(?:so\s+|and\s+)?(?:what(?:'s)?|how(?:'s)?|when|where(?:'s)?|why|who(?:'s)?|which|is\s+(?:it|there)|will\s+it|are\s+there|tell\s+me|show\s+me|find|call|open|translate)(?![a-z'])/i;
+function nameLike(w) {                         // слово — имя персонажа или оно же с одной буквой разницы (огрех распознавания)
+  const a = String(w || "").toLowerCase().replace(/ё/g, "\u0435").replace(/[^а-яa-z]/g, ""), b = String((persona() || {}).name || "").toLowerCase().replace(/ё/g, "\u0435");
+  const lat = [...b].map(c => { const i = "\u0430\u0431\u0432\u0433\u0434\u0435\u0437\u0438\u0439\u043a\u043b\u043c\u043d\u043e\u043f\u0440\u0441\u0442\u0443\u0444\u0445\u0446".indexOf(c); return i < 0 ? c : "abvgdeziyklmnoprstufhc"[i]; }).join("");   // «Lira» по-английски (буквы «а…ц» — кодами)
+  return [b, lat].some(n => near1(a, n));
+}
+function near1(a, b) {
+  if (a.length < 3 || !b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; } }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+function captureAsk(text) {
+  let t = String(text || "").trim(); if (!t) return false;
+  if (/\?\s*$/.test(t)) return true;
+  if (/\s[—–-]\s|:/.test(t)) return false;           // «Как я провёл лето — тема для поста», «идея: …» — запись, не вопрос
+  if (window.DewiarLead) t = window.DewiarLead.strip(t).trim();
+  const m = /^([А-ЯЁа-яёA-Za-z]+)[\s,!]+(.+)$/.exec(t);
+  const q = (x) => !CAP_THOUGHT.test(x) && (CAP_ASK.test(x) || CAP_ASK_EN.test(x));
+  return q(t) || !!(m && nameLike(m[1]) && q(m[2]));
 }
 function captureBack() {
   clearTimeout(captureHome);
@@ -273,14 +303,14 @@ function noteAttSave(list) {
 }
 /* Удалить заметку: всегда спрашиваем, и ещё 8 секунд можно «Вернуть» — вместе с вложениями (отзыв 11.10: одно
    случайное нажатие — и заметки нет). Удалить — только из открытой заметки, крестика в списке нет. */
-function noteDelete(id, ask) {
+function noteDelete(id, ask, undo) {          // undo — без вопроса, но с «Вернуть» (голосом: «удали заметку про…», стенд 17.12)
   const n = notes().find(x => x.id === id); if (!n) return;
   if (noteLocked(n.text)) { toast(NOTE_LOCKED, 3200); return; }      // замок (здесь или с компьютера): не удаляется
   if (ask && !confirm(`Удалить заметку «${n.title}»${(n.att || []).length ? " вместе с вложениями" : ""}?`)) return;
   const keep = (n.att || []).map(a => [a.id, noteAttGet(a.id)]);
   (n.att || []).forEach(a => fileSave("natt-" + a.id, ""));
   saveNotes(notes().filter(x => x.id !== id)); if (noteCur === id) { closeSheets(); renderDay(); openSheet("#sh-day"); } else renderDay();   // №342: не на главный экран
-  if (ask) undoBar("Заметка удалена", () => {
+  if (ask || undo) undoBar("Заметка удалена", () => {
     keep.forEach(([aid, data]) => fileSave("natt-" + aid, data));
     const all = notes(); if (!all.some(x => x.id === n.id)) { all.push(n); saveNotes(all); }
     renderDay(); toast("Заметка возвращена");

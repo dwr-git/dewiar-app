@@ -134,16 +134,48 @@
     // и сумма после — трата (заметкой не становится), как capture._money_ask
     return (rest.split(/\s+/).filter(Boolean).length <= 3 && !/:/.test(rest)) || /\d/.test(rest);
   }
+  // стенд 17.12: «Запиши ещё заметку: …» — «ещё (одну)» у глагола или у «заметки» не часть заметки (как capture.MORE)
+  const MORE = /^((?:(?:а|и|ну)\s+)*(?:запиши|сделай|создай|добавь|сохрани|напиши|заведи)(?:те)?)(?:\s+ещ[её](?:\s+одн[уа])?(?:\s+(?=(?:новую\s+)?заметк)|\s*(?=[:—–-])))/i;
+  const MORE2 = /(заметк[уа])\s+ещ[её](?:\s+одн[уа])?(?=\s*[:—–-])/i;
   function parse(text) {
     const t = String(text || "").trim().replace(/\s+/g, " ");
     if (!t) return null;
-    const one = (x) => { const r = parse1(x); return !r && NAME_LEAD.test(x) ? parse1(x.replace(NAME_LEAD, "")) : r; };
+    const one = (x) => { x = x.replace(MORE2, "$1").replace(MORE, "$1 "); const r = parse1(x); return !r && NAME_LEAD.test(x) ? parse1(x.replace(NAME_LEAD, "")) : r; };
     const r = LEAD.parseWith(one, t);   // «Лира, будь добра, запиши…», «…, пожалуйста» — общий слой
     // 1.1.65 (№1401): «запиши в расходы» — слой «Деньги», не заметка (как capture.MONEY_ASK)
     if (r && (r.op === "note" || r.op === "fact") && moneyAsk(t)) return null;
     return r;
   }
-  const api = { parse, title, listName, items };
+  // ---------- удалить заметку по описанию (стенд 17.12; как capture.parse_del / note_pick) ----------
+  const DEL_VERB = /(^|[^а-яё])(?:удали|убери|сотри|выкинь|удалить|убрать|стереть|выкинуть)(?:те)?(?![а-яё])/g;
+  const DEL_SET = /(^|[^а-яё])(?:запиши|добавь|создай|сделай|напиши|допиши|заведи|напомни|поставь|сохрани)(?![а-яё])/;
+  const DEL_NOTE = /(^|[^а-яё])заметк[а-яё]*/g;
+  const DEL_FILL = /(^|[^а-яё])(?:у\s+меня|там|тут|где-?то|где|была|был|было|были|есть|или|что-?то|какая-?то|е[её]|это|эт[уо]|мою|мо[ия]|ту|та|про|о|об|с\s+названием|под\s+названием|в\s+которой|которая|котор[а-яё]+|пожалуйста|слушай|а|и|ну|так|мне|теперь|лира|в|на|с|по|из|за|к|я|ты|уже|вроде|кажется|помнишь|короче|название|названием)(?![а-яё])/g;
+  const has = (rx, t) => { rx.lastIndex = 0; const r = rx.test(t); rx.lastIndex = 0; return r; };
+  const DEL_PART = /(^|[^а-яё])(?:из|в|во)\s+(?:этой\s+|той\s+|моей\s+)?заметк(?:и|е|ах|ок)(?![а-яё])|(^|[^а-яё])(?:фото|картинк|изображени|файл|слово|строк|пункт|абзац|вложени)/;
+  const DEL_ASK = /^(?:а\s+)?(?:как|можно\s+ли|зачем|почему|где(?!\s*-?\s*то(?![а-яё]))|получится\s+ли|могу\s+ли)(?![а-яё])|(^|[^а-яё])(?:можно\s+ли|как\s+удалить)(?![а-яё])/;
+  function parseDel(text) {
+    const raw = String(text || "").toLowerCase().replace(/ё/g, "е");
+    const t = raw.replace(/[,.!?;:«»"“”—–]/g, " ").replace(/\s+/g, " ").trim();
+    if (!t || DEL_SET.test(t) || !has(DEL_VERB, t) || !has(DEL_NOTE, t)) return null;
+    if (raw.includes("?") || DEL_PART.test(t) || DEL_ASK.test(t)) return null;    // кусок из заметки, вопрос «как удалить…» (ревью 1.1.98)
+    if (/(^|[^а-яё])(?:все|всё|эти|их|последн[а-яё]*|списк[а-яё]*|пункт[а-яё]*)(?![а-яё])/.test(t)) return null;
+    let w = t;
+    for (let i = 0; i < 2; i++) w = w.replace(DEL_VERB, "$1 ").replace(DEL_NOTE, "$1 ").replace(DEL_FILL, "$1 ");
+    w = w.replace(/[^а-яёa-z0-9-]+/g, " ").replace(/\s+/g, " ").trim();
+    return w ? { what: w } : null;
+  }
+  const STOP = /^(это|как|для|что|все|уже|мне|меня|надо|нужно|сделал[аи]?|сделать)$/;
+  // -> индекс единственной подходящей или -1 (как capture.note_pick): ВСЕ названные слова есть в названии (ревью 1.1.98)
+  const sk = (w) => (w.length <= 5 && /[аеиоуыэюяйь]$/.test(w) ? w.slice(0, -1) : w);
+  const words3 = (t) => String(t || "").toLowerCase().replace(/ё/g, "е").split(/[^a-zа-я0-9]+/).filter(x => x.length > 2);
+  function notePick(titles, what) {
+    const words = [...new Set(words3(what).filter(x => !STOP.test(x)))]; if (!words.length) return -1;
+    const has = (tw, w) => tw.some(x => x.slice(0, 4) === w.slice(0, 4) || (Math.min(x.length, w.length) <= 5 && sk(x).slice(0, 3) === sk(w).slice(0, 3) && x.slice(0, 3) === w.slice(0, 3)));
+    const hit = []; titles.forEach((title, i) => { const tw = words3(title); if (tw.length && words.every(w => has(tw, w))) hit.push(i); });
+    return hit.length === 1 ? hit[0] : -1;
+  }
+  const api = { parse, title, listName, items, parseDel, notePick };
   if (typeof window !== "undefined") window.DewiarNotes = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

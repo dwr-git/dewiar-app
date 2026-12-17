@@ -327,7 +327,7 @@ function careLine(x) {
 function careMark(id) { prefSet("care", JSON.stringify(careList().map(x => x.id === id ? Object.assign({}, x, { asked: Date.now() }) : x))); }
 let lastDocs = null;                               // текстовые вложения прошлого хода (№386): спросят о файле — приложим снова
 const DOC_REF_RX = /(прикреп|вложени|файл|документ|json|csv|таблиц|в нём|в нем|в ней|из него|прочита|разбер)/i;
-const PIC_KEEP_MS = 20 * 60e3, PIC_REF_RX = /(картинк|скрин|фото|снимк|снимок|изображени|рисун|прикреп|вложени|на нём|на нем|на ней|на экране|файл)/i;
+const PIC_KEEP_MS = 20 * 60e3, PIC_REF_RX = /(картинк|скрин|фото|снимк|снимок|изображени|рисун|прикреп|вложени|на нём|на нем|на ней|на экране|файл|чек|квитанц|документ|бумаг|этот|эту|этому|этой|этом)/i;
 let modelOnce = "";                               // модель на один запрос (снимок — модели со зрением)
 async function resolveModel() {
   if (modelOnce) return modelOnce;

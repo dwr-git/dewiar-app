@@ -33,7 +33,12 @@
       if (nav.hardwareConcurrency && nav.hardwareConcurrency < 4) return false;
       const c = document.createElement("canvas"), gl = c.getContext("webgl");
       if (!gl) return false;
+      // №1513 (17.12): видеокарты для окна нет (NVIDIA с WebKitGTK без DMABUF, виртуальная машина) — WebGL считает
+      // процессор, и 80 тысяч частиц останавливают всё окно: наведение, ввод. Программный WebGL — образов не показываем
+      const dbg = gl.getExtension("WEBGL_debug_renderer_info"), rn = String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "");
+      const soft = /llvmpipe|softpipe|swiftshader|software|swrast|lavapipe/i.test(rn);
       const lose = gl.getExtension("WEBGL_lose_context"); if (lose) lose.loseContext();
+      if (soft && !root.HOLO_SOFT) return false;       // HOLO_SOFT — проверкам (Chromium без экрана рисует программно)
       okMemo = true;
     } catch (e) { okMemo = false; }
     return okMemo;

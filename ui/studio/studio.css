@@ -2478,6 +2478,10 @@ html.st-light .brainpick .bp.on { background: color-mix(in srgb, var(--accent) 1
   padding: 7px 12px; border-radius: 999px; color: rgba(255,255,255,.62); background: rgb(255 255 255 / 7%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.25); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: color .2s, background .2s; }
 .mm-holo-tg[aria-pressed="true"] { color: #fff; background: rgb(255 255 255 / 14%); }
+/* №1513: компьютер не тянет живой фон — без стекла поверх холста (на программной отрисовке размытие пересчитывается каждый
+   кадр) и без «Образов к песням» */
+.mm-now.lite .mm-holo-tg, .mm-now.lite .mm-ctl button { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.mm-now.lite .mm-holo-tg { display: none; }
 .mm-holo-tg:hover, .mm-holo-tg:focus-visible { color: #fff; background: rgb(255 255 255 / 20%); }
 .mm-now.idle .mm-holo-tg { display: none; }
 .mm-cover, .mm-np { position: relative; }

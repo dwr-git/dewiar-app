@@ -128,6 +128,27 @@ def phrase(rnd):
     return {"say": s, "want": {"kind": "reminder", "text": task[0].upper() + task[1:], "at": at}, "class": cls}
 
 
+# стенд 17.12: «напомни сегодня вечером в 21 полить цветы» — «Вечером полить цветы»; «завтра днём в 2 забрать посылку» — в 02:00.
+# Часть суток словом отдельно от часа — «вечером в 9», «в 9 вечером», «днём в 2», «утром в 8», «ночью в 11»
+DAYWORD = [("утром", 8, 8), ("утром", 7, 7), ("днём", 2, 14), ("днём", 1, 13), ("днём", 11, 11), ("вечером", 9, 21), ("вечером", 7, 19),
+           ("вечером", 21, 21), ("вечером", 6, 18), ("ночью", 11, 23), ("ночью", 2, 2), ("с утра", 9, 9), ("вечером", 10, 22), ("днём", 3, 15)]
+
+
+def dayword(rnd):
+    out = []
+    for w, h, hh in DAYWORD:
+        for ds, d in (("завтра", 1), ("послезавтра", 2)):
+            task = rnd.choice(TASKS)
+            for form in (f"{ds} {w} в {h}", f"{ds} в {h} {w}"):
+                if w == "с утра" and form.endswith(w):
+                    continue
+                s = rnd.choice(["Напомни ", "Лира, напомни ", "напомни мне "]) + rnd.choice([f"{form} {task}", f"{task} {form}"])
+                day = NOW.date() + timedelta(days=d)
+                out.append({"say": s, "want": {"kind": "reminder", "text": task[0].upper() + task[1:], "at": f"{day:%Y-%m-%d} {hh:02d}:00"},
+                            "class": ["часть суток словом"]})
+    return out
+
+
 def main():
     rnd = random.Random(1217)
     seen, out = set(), []
@@ -137,6 +158,7 @@ def main():
             continue
         seen.add(p["say"])
         out.append(p)
+    out += dayword(rnd)
     import sys
     dst = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else ROOT / "data/corpus/dela.json"
     dst.parent.mkdir(parents=True, exist_ok=True)

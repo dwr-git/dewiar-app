@@ -103,7 +103,8 @@ TOPUP_PAGES = (("openrouter.ai", "OpenRouter", "https://openrouter.ai/settings/c
                ("googleapis.com", "Google AI Studio", "https://aistudio.google.com"),
                ("together", "Together AI", "https://api.together.ai"), ("fireworks.ai", "Fireworks", "https://fireworks.ai/account/billing"),
                ("perplexity.ai", "Perplexity", "https://www.perplexity.ai/settings/api"),
-               ("yandex", "Yandex Cloud", "https://console.yandex.cloud"), ("sber", "GigaChat", "https://developers.sber.ru/studio"))
+               ("yandex", "Yandex Cloud", "https://console.yandex.cloud"), ("sber", "GigaChat", "https://developers.sber.ru/studio"),
+               ("vsegpt.ru", "VseGPT", "https://vsegpt.ru/User/Money"))
 NO_MONEY_DEWIAR = "Без своего ключа — в «Мозге» выберите «Dewiar Облако»"
 
 
@@ -171,7 +172,9 @@ NO_MONEY_RX = re.compile(r"insufficient (balance|quota|funds)|no resource packag
                          r"no credits remaining|insufficient credits|can only afford|add (more |usage )?credits|out of credits|"
                          # OpenRouter без денег: «Prompt tokens limit exceeded: 17987 > 17725 … upgrade to a paid account» —
                          # это не окно модели, а предел бесплатного ключа (сбои 18.11: тот же компьютер, тот же час)
-                         r"prompt tokens limit exceeded", re.I)   # №324, OpenRouter
+                         r"prompt tokens limit exceeded|"
+                         # VseGPT (пакет 17.12, два компьютера): «Potentially out of budget … add some money to balance» — по-английски
+                         r"out of budget|add (some )?money to (your )?balance", re.I)   # №324, OpenRouter
 LOCATION_RX = re.compile(r"location is not supported|unsupported_country|not available in your (country|region)", re.I)
 
 

@@ -31,7 +31,10 @@ cases = [("https://openrouter.ai/api/v1", 402, {"error": {"message": "Insufficie
          ("https://api.openai.com/v1", 429, {"error": {"message": "You exceeded your current quota, please check your plan and billing details."}},
           "OpenAI: https://platform.openai.com/settings/organization/billing"),
          ("https://api.deepseek.com/v1", 402, {"error": {"message": "Insufficient Balance"}}, "DeepSeek: https://platform.deepseek.com/top_up"),
-         ("https://my-llm.example.org/v1", 402, {"error": {"message": "insufficient funds"}}, "у сервиса my-llm.example.org")]
+         ("https://my-llm.example.org/v1", 402, {"error": {"message": "insufficient funds"}}, "у сервиса my-llm.example.org"),
+         # пакет 17.12 (два компьютера): VseGPT пишет о нехватке денег по-своему и с кодом 400
+         ("https://api.vsegpt.ru/v1", 400, {"error": {"message": "Potentially out of budget: 44689->700, expected price 2.84934, but you have only 2.618300 "
+          "on account. Please, add some money to balance to proceed: https://vsegpt.ru/User/Money"}}, "VseGPT: https://vsegpt.ru/User/Money")]
 for url, code, body, want in cases:
     t = llm._humanize(resp(code, body, url), url)
     ok(want in t and "«Мозге» выберите «Dewiar Облако»" in t and llm.NO_MONEY_TEXT[:40] in t, f"{url}: {t[:150]}")

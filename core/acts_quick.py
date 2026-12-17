@@ -558,10 +558,15 @@ class QuickMixin:
         t = re.sub(r"[?!.,]+", " ", t)
         t = re.sub(r"^(?:а |скажи |подскажи )+|(?: (?:пожалуйста|подскажи|скажи))+$", "", re.sub(r"\s+", " ", t).strip()).strip()
         m = self.LIST_RX.fullmatch(t)
-        if not m:
-            return False
-        alarm = (m.group("what") or m.group("what2") or "").startswith("будильник")
-        day = m.group("day") or m.group("day2")
+        if m:
+            alarm = (m.group("what") or m.group("what2") or "").startswith("будильник")
+            day = m.group("day") or m.group("day2")
+        else:
+            from when import list_ask           # сбивчиво: «что-то у меня… что там с напоминаниями? есть что-то?» (стенд 17.12)
+            la = list_ask(text)
+            if not la:
+                return False
+            alarm, day = la["alarm"], la["day"]
         from when import human
         now = datetime.now()
         items = []
@@ -590,36 +595,42 @@ class QuickMixin:
         self._say_quick(msg, text, via)
         return True
 
-    REM_DEL_RX = re.compile(r"(?:удали|отмени|убери|сними)(?:те)?\s+(?:мо[её]\s+|это\s+)?напоминани[еяй]\s+(?:(?:про|о|об|что(?:\s+надо)?)\s+)?(?P<what>.+)")
-
     def _rem_del_cmd(self, text, via=None):
-        """«Удали напоминание позвонить врачу», «отмени напоминание про подарок» — снять это напоминание без модели
-        (03.12: «удали» принималось за «сделано» — «Отметила… Сегодня это первое дело»). Одно подходящее по словам —
-        снимаем; ни одного или два равных — решает модель (спросит, какое)."""
+        """«Удали напоминание позвонить врачу», «отмени напоминание про подарок», «удали напоминание, которое было на 18:00»,
+        «напоминание про цветы больше не нужно», «то, что я только что просил, — отмени» — снять без модели (общий слой
+        when.cancel_ask / cancel_pick, как на телефоне; стенд 17.12: модель говорила «отменила» и не отменяла). Одно
+        подходящее — снимаем; на названное время нет ни одного — так и говорим, со списком; иначе (два равных, ничего по
+        словам) — решает модель."""
         import done as D
-        t = re.sub(r"[?!.]+$", "", re.sub(r"\s+", " ", (text or "").strip().lower().replace("ё", "е")))
-        t = re.sub(r"^[а-я]+,?\s+(?=(?:удали|отмени|убери|сними))", "", t)
-        m = self.REM_DEL_RX.fullmatch(t)
-        if not m:
+        from when import cancel_ask, cancel_pick, human
+        ask = cancel_ask(text)
+        if not ask:
             return False
-        w = D.stems(m.group("what"))
-        if not w:
+        items = []
+        for x in self.reminders.items:
+            if x.get("kind") in ("alarm", "timer", "job", "brief") or x.get("paused"):
+                continue
+            try:
+                at = datetime.fromisoformat(x["at"])
+                made = datetime.fromisoformat(x["created"]).timestamp() if x.get("created") else 0
+            except (KeyError, ValueError):
+                continue
+            items.append({"id": x["id"], "text": str(x.get("text") or ""), "at": at, "created": made, "x": x})
+        res, got = cancel_pick(items, ask, lambda title, desc: D._hit_ok(title, D.stems(desc), desc.split()))
+        h, m, sure = ask.get("time") or (0, 0, True)
+        at_time = [y for y in items if y["at"].minute == m and (y["at"].hour == h or (not sure and y["at"].hour % 12 == h % 12))]
+        if res == "none" and ask.get("time") and items and not at_time:       # на это время нет ничего — так и говорим
+            near = "; ".join(f"{human(y['at'])} — {y['text']}" for y in sorted(items, key=lambda y: y["at"])[:3])
+            self._say_quick(f"На {h:02d}:{m:02d} напоминаний нет. Сейчас стоят: {near}.", text, via)
+            return True
+        if res != "one":
             return False
-        sc = sorted(((D._hit_ok(x.get("text"), w), x) for x in self.reminders.items
-                     if x.get("kind") not in ("alarm", "timer", "job", "brief") and not x.get("paused")), key=lambda p: -p[0])
-        if not sc or sc[0][0] < 0.5 or (len(sc) > 1 and sc[1][0] == sc[0][0]):
-            return False
-        x = sc[0][1]
+        x = got["x"]
         self.reminders.remove(x["id"])
-        from when import human
-        try:
-            at = " (" + human(datetime.fromisoformat(x["at"])) + ")"
-        except (KeyError, ValueError):
-            at = ""
-        name = str(x.get("text") or "").strip()
+        name = got["text"].strip()
         self.emit("tool", name="cancel_reminder", title="Напоминание: снять", status="done", args={"text": name}, detail=name, result="снято")
         log.info("🗑 Напоминание снято (без модели): %s", name)
-        self._say_quick(f"Напоминание «{name}»{at} удалено.", text, via, acts=["cancel_reminder"])
+        self._say_quick(f"Напоминание «{name}» ({human(got['at'])}) удалено.", text, via, acts=["cancel_reminder"])
         return True
 
     def _list_read_cmd(self, text, via=None, c=None):
@@ -1055,28 +1066,19 @@ class QuickMixin:
     # стенд 16.12: «Удали заметку «Проверка моста»», «удали заметку про Гродно» — модель звала delete_files (часто без путей) и
     # просила подтвердить; заметки и так уходят в корзину. Одна заметка подходит по названию — в корзину сразу, честно сказав,
     # что её можно вернуть; несколько или ни одной — решает модель (класс — tests/notes1216_test.py)
-    NOTE_DEL_RX = re.compile(r"^(?:(?:а|и|ну|слушай|лира|пожалуйста)\s*,?\s+)*(?:удали|убери|сотри|выкинь)(?:те)?\s+(?:мне\s+)?(?:пожалуйста\s+)?"
-                             r"(?:мою\s+|эту\s+|ту\s+)?заметк[уи]\s*(?:(?:про|о|об|с\s+названием|под\s+названием|где|в\s+которой)\s+)?"
-                             r"(?P<what>[^?]{2,80}?)\s*[.!]*$", re.I)
-
     def _note_del_cmd(self, text, via=None):
-        import done as D
-        m = self.NOTE_DEL_RX.match(re.sub(r"\s+", " ", (text or "").strip()))
-        if not m:
+        """«Удали заметку про Гродно», «у меня где-то была заметка про Гродно… удали её» — общий слой с телефоном
+        (capture.parse_del / note_pick ↔ noteparse.js; стенд 17.12: 0 из 10 у модели). Одна заметка подходит по названию —
+        в корзину сразу, честно сказав, что её можно вернуть; несколько или ни одной — решает модель."""
+        from capture import parse_del, note_pick
+        d = parse_del(text)
+        if not d:
             return False
-        what = re.sub(r"[«»\"“”]", " ", m.group("what")).strip(" .,")
-        words = [w for w in D.stems(what) if w not in ("заме", "мою", "эту")]
-        if not words or re.search(r"(?<![а-яё])(?:все|всё|эти|их|последн\w*)(?![а-яё])", what.lower()):
-            return False                               # «удали все заметки», «удали последнюю» — модели
-        hits = []
-        for n in self.workspace.notes(limit=100000):
-            tw = set(D.stems(str(n.get("title") or "")))
-            if tw and all(w in tw for w in words):    # все названные слова — в названии («про Гродно» ↔ «Поездка в Гродно, …»)
-                hits.append((len(words) / len(tw), n))
-        best = hits
-        if len(best) != 1:
+        notes = self.workspace.notes(limit=100000)
+        k = note_pick([str(n.get("title") or "") for n in notes], d["what"])
+        if k is None:
             return False
-        n = best[0][1]
+        n = notes[k]
         try:
             self.workspace.remove(n["path"])
         except WorkspaceError as e:

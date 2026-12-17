@@ -328,7 +328,22 @@ function ensureP() {
     const t = ED.textContent; ED.innerHTML = "<p>" + (t ? t.replace(/</g, "&lt;") : "<br>") + "</p>";
     if (document.activeElement === ED) { const r = document.createRange(); r.selectNodeContents(ED.firstChild); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
   }
+  tail();
   blank();
+}
+/* 17.12, владелец: «добавил кучу фото, потом хотел дальше печатать — до фото можно, а после нет; с трудом догадался Tab'ом
+   перейти на последнее фото и нажать Enter». В конце листа после картинок, файла, таблицы, схемы или кода всегда есть
+   пустая строка для курсора, а щелчок ниже последнего блока ставит курсор в конец (tail, ED mousedown). */
+const NO_CARET = "table, pre, hr, .dw-diagram, figure";
+function tailNeeded(el) {
+  if (!el) return false;
+  if (el.matches(NO_CARET)) return true;
+  return /^(P|DIV)$/.test(el.tagName) && !el.textContent.replace(/\u200b/g, "").trim() && !!el.querySelector("img, .pfile, .dw-diagram");
+}
+function tail() {
+  const last = ED.lastElementChild;
+  if (tailNeeded(last)) { const p = document.createElement("p"); p.innerHTML = "<br>"; ED.appendChild(p); return true; }
+  return false;
 }
 function blank() { ED.classList.toggle("blank", !ED.textContent.trim() && !ED.querySelector("li, img, table, hr, pre, .dw-diagram")); }
 function paint() {
@@ -344,7 +359,8 @@ function paint() {
 }
 /* ---------- файлы во вкладке (1.1.92, владелец: «прикреплять архивы прямо внутри редактора… нажимаем и скачиваем») ----------
    Файл лежит рядом с картинками («Заметки/Блокнот/Вложения/»), в тексте — плашка «📎 имя · размер» (PadMD: «📎 [имя](…)»).
-   Щелчок — открыть программой системы (исполняемое — только в папке), правая кнопка — показать в папке. */
+   Щелчок — открыть программой системы (исполняемое — только в папке), правая кнопка — меню (17.12: «Открыть», «Показать в
+   папке», «Удалить файл»). */
 const kb = (n) => n < 1024 ? n + " Б" : n < 1048576 ? Math.round(n / 1024) + " КБ" : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace(".", ",") + " МБ";
 // файла ещё нет (едет с другого устройства) — спрашиваем снова не чаще раза в 20 с; ошибка — тоже повторим (ревью 1.1.92)
 function fileSizes() {
@@ -354,7 +370,7 @@ function fileSizes() {
   core.call("pad_info", { links: todo.map(x => x.getAttribute("data-file")) }).then(r => {
     todo.forEach(x => { const f = (r || {})[x.getAttribute("data-file")];
       x.classList.toggle("far", !f); x.querySelector(".pf-s").textContent = !f ? "ещё не здесь" : kb(f.size);
-      x.title = !f ? "Файл ещё едет с другого устройства — появится, когда то будет на связи" : `${f.name} — открыть · правая кнопка — показать в папке`; });
+      x.title = !f ? "Файл ещё едет с другого устройства — появится, когда то будет на связи" : `${f.name} — открыть · правая кнопка — меню: в папке, удалить`; });
   }).catch(() => todo.forEach(x => x.removeAttribute("data-sz")));
 }
 async function fileOpen(el, folder) {
@@ -363,7 +379,26 @@ async function fileOpen(el, folder) {
 }
 // двойной щелчок (привычка файлового менеджера) — открыть один раз, а не два (ревью 1.1.92)
 ED.addEventListener("click", (e) => { const f = e.target.closest && e.target.closest(".pfile"); if (f) { e.preventDefault(); if (e.detail < 2) fileOpen(f, false); } });
-ED.addEventListener("contextmenu", (e) => { const f = e.target.closest && e.target.closest(".pfile"); if (f) { e.preventDefault(); e.stopPropagation(); fileOpen(f, true); } }, true);
+/* 17.12, владелец: «добавил архив — не понимаю, как удалить: правой клавишей сразу открывает папку; у картинок — скачать,
+   удалить, во весь экран». Файл — как картинка: правая кнопка — меню «Открыть», «Показать в папке», «Удалить файл» (padai.js,
+   PadFile); Delete/Backspace рядом с плашкой — как с любой буквой (плашка — один знак). Сам файл во «Вложениях» остаётся
+   до уборки — Ctrl+Z вернёт плашку. */
+function fileRemove(el) {
+  if (!el || !ED.contains(el)) return false;
+  const p = el.closest("p, div:not(#ed), li, td, th");
+  el.remove();
+  if (p && ED.contains(p) && p.tagName === "P" && !p.textContent.trim() && !p.querySelector("img, .pfile")) { p.innerHTML = "<br>"; caretIn(p); }
+  ensureP(); blank(); changed(); status("Файл убран из текста — Ctrl+Z вернёт", "");
+  return true;
+}
+// щелчок ниже последнего блока (пустое поле листа под фото) — курсор в конец, в строку после них
+$("#sheet").addEventListener("mousedown", (e) => {
+  if (e.button !== 0 || (e.target !== ED && e.target !== $("#sheet"))) return;
+  const last = ED.lastElementChild; if (!last || e.clientY <= last.getBoundingClientRect().bottom) return;
+  e.preventDefault(); tail();
+  const end = ED.lastElementChild; ED.focus({ preventScroll: true }); caretIn(end); if (end.textContent) { const s = getSelection(); s.collapseToEnd(); }
+});
+window.PadFile = { open: (el) => fileOpen(el, false), folder: (el) => fileOpen(el, true), remove: fileRemove };
 /* куда вставить (1.1.93, владелец 16.12: «не понятно, куда вставляется, — должно туда, где стоит курсор»): курсор
    запоминаем, когда открывают выбор файла (кнопка, меню правой кнопки, «Из «Облака Лиры»»), и при броске — точка броска;
    перед вставкой возвращаем его (окно выбора файла и долгая загрузка уводят фокус из листа) */

@@ -237,31 +237,62 @@ async function moneyFixQuick(r, text) {
 }
 /* Фото чека + «запиши в расходы» — чек читает программа одним вопросом к модели со зрением (DewiarMoney.RECEIPT_ASK, тот же
    текст — core/money.py) и записывает итог (1.1.65; №1401: модель звала запись без суммы, второй круг — «HTTP 400»). */
-async function receiptQuick(text, urls) {
-  const M = window.DewiarMoney; if (!M || !(urls || []).length) return null;
-  // своя модель или ключ: видит ли она картинки — не знаем; там чек читает модель разговора, как раньше (ревью 1.1.65)
-  if (!S.llm.cloud) return null;
-  plog("info", "🧾 чек — читаю итог программой"); showBot("Читаю чек…", "wait");
+/* Чек на фото — читает программа (облачная модель со зрением, RECEIPT_ASK), записывает — программа (money_add).
+   receiptRead — только прочитать: { rc } | { none } (не чек / итога не видно) | { err }; receiptRecord — записать прочитанное. */
+async function receiptRead(urls) {
+  const M = window.DewiarMoney; if (!M || !(urls || []).length || !S.llm.cloud) return null;   // своя модель или ключ — читает модель разговора
+  plog("info", "🧾 чек — читаю итог программой"); showBot("Смотрю фото…", "wait");
   const keep = modelOnce; let out = "";
   try {
     modelOnce = await visionModel();
     const r = await llmStream([{ role: "system", content: "Ты точно читаешь кассовые чеки." },
       { role: "user", content: [{ type: "text", text: M.RECEIPT_ASK }, { type: "image_url", image_url: { url: urls[0] } }] }], null, null, undefined, { max: 1024, think: false });
     out = String((r && r.text) || "");
-  } catch (e) { plog("warn", "🧾 чек не прочитан: " + e.message); mqWait = Date.now(); return { say: "Не получилось прочитать чек — назовите сумму, и я запишу." }; }
+  } catch (e) { plog("warn", "🧾 чек не прочитан: " + e.message); return { err: e.message }; }
   finally { modelOnce = keep; }
   const rc = M.receiptOf(out, CUR);
-  const said = M.parse(text, CUR) || {};
-  // на фото не чек или итог не тот, что назван («потратил 12, остальное не моё») — по словам человека (ревью 1.1.71)
-  if (said.op === "add" && (!rc || !M.receiptAgrees(rc.amount, said.amount))) return null;
-  if (!rc) { mqWait = Date.now(); plog("info", "🧾 итога на фото не видно: " + clip(out, 80)); return { say: "Не вижу на фото итога чека — назовите сумму, и я запишу." }; }
+  if (!rc) plog("info", "🧾 итога на фото не видно: " + clip(out, 80));
+  return rc ? { rc } : { none: true };
+}
+async function receiptRecord(rc) {
   const res = await runTool("money_add", Object.assign({ kind: "expense", amount: rc.amount, category: rc.category, note: rc.note, date: rc.date },
     rc.currency !== CUR ? { currency: rc.currency } : {}));
   const say = toolSay();
   if (!/^Записано/.test(String(res)) || !say) return { say: "Не получилось записать: " + String(res).replace(/^Ошибка:\s*/, "") };
-  mqLast = { t: Date.now(), kind: "expense", currency: rc.currency, category: rc.category }; mqWait = 0;
+  mqLast = { t: Date.now(), kind: "expense", currency: rc.currency, category: rc.category }; mqWait = 0; receiptWait = null;
   plog("info", `🧾 чек → ${rc.amount} ${rc.currency}, ${clip(rc.note, 40)}`);
   return { say: "По чеку: " + say.charAt(0).toLowerCase() + say.slice(1) };
+}
+async function receiptQuick(text, urls) {
+  const M = window.DewiarMoney; if (!M || !(urls || []).length || !S.llm.cloud) return null;
+  const rd = await receiptRead(urls); if (!rd) return null;
+  if (rd.err) { mqWait = Date.now(); return { say: "Не получилось прочитать чек — назовите сумму, и я запишу." }; }
+  const said = M.parse(text, CUR) || {};
+  // на фото не чек или итог не тот, что назван («потратил 12, остальное не моё») — по словам человека (ревью 1.1.71)
+  if (said.op === "add" && (!rd.rc || !M.receiptAgrees(rd.rc.amount, said.amount))) return null;
+  if (!rd.rc) { mqWait = Date.now(); return { say: "Не вижу на фото итога чека — назовите сумму, и я запишу." }; }
+  return await receiptRecord(rd.rc);
+}
+/* №1514 (17.12, владелец: «если приходит просто фото… Лира должна понять сама, что это чек»): фото без просьбы («посмотри»,
+   «вот», без слов) — программа сначала смотрит, не чек ли это. Чек — называет итог и спрашивает «Записать в расходы?»;
+   «да / запиши / добавь» следом — записывает прочитанное (receiptWait). Не чек — фото уходит модели, как раньше. */
+var receiptWait = null;                                  // { rc, at } — прочитанный чек ждёт «да»
+const PHOTO_PLAIN_RX = /^(?:(?:ну|вот|а|и|лира|смотри|глянь|посмотри|взгляни|оцени|держи|лови|на|это|фото|фотка|снимок|чек|пожалуйста|что\s+(?:это|тут|здесь|скажешь))[\s,.!?]*)*$/i;
+function photoPlain(text) { return PHOTO_PLAIN_RX.test(String(text || "").toLowerCase().replace(/ё/g, "\u0435").trim()); }
+async function receiptPropose(urls) {
+  const rd = await receiptRead(urls); if (!rd || !rd.rc) return null;
+  const rc = rd.rc; receiptWait = { rc, at: Date.now() };
+  return { say: `Это чек${rc.note ? ` — ${rc.note}` : ""}, итого ${moneySayAmt(rc.amount, rc.currency)}. Записать в расходы?` };
+}
+const RECEIPT_YES_RX = /^\s*(?:да|давай|ага|угу|конечно|можно|хорошо|ладно|ок|окей|запиши|записывай|добавь|добавляй|внеси|сохрани)(?![а-яё])/i;
+async function receiptAnswer(text) {                    // ответ на «Записать в расходы?» по прочитанному чеку
+  if (!receiptWait || Date.now() - receiptWait.at > 10 * 60e3) return null;
+  const t = String(text || "").toLowerCase().replace(/ё/g, "\u0435").trim(), M = window.DewiarMoney;
+  if (/^\s*(?:нет|не\s+надо|не\s+нужно|не\s+записывай|отмена|не)(?![а-яё])/.test(t)) { receiptWait = null; return { say: "Хорошо, не записываю." }; }
+  const said = M ? M.parse(text, CUR) || {} : {};
+  if (said.op === "add") return null;                    // назвал другую сумму — по его словам
+  if (!RECEIPT_YES_RX.test(t) && !(M && M.receiptIntent(text, CUR))) return null;
+  return await receiptRecord(receiptWait.rc);
 }
 // №1474 (как engine_base.pasted_input): вставленная переписка («Копировать», «Прослушать», «21:08 Лира») или мои же слова из
 // недавних ответов (50 знаков подряд) — не команда: быстрые пути пропускаем, отвечает модель (она видит разговор)
@@ -320,16 +351,34 @@ async function quick(text) {
   { const pq = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m).replace(/[?!.]+$/, "");
     if (/^(?:(?:а|скажи|подскажи)\s+)*(?:что\s+(?:сейчас\s+|это\s+|у\s+нас\s+)*(?:играет|звучит|за\s+(?:музыка|песня|станция|радио)(?:\s+играет)?)|какая\s+(?:сейчас\s+|это\s+)*(?:станция|радиостанция|музыка|песня)(?:\s+(?:играет|звучит))?|какое\s+(?:сейчас\s+|это\s+)*радио(?:\s+играет)?)(?:\s+сейчас)?$/.test(pq)
         && radio.playing() && radio.current() && radio.current().name) return { say: `Играет «${radio.current().name}».` }; }
-  // «удали напоминание позвонить врачу», «отмени напоминание про врача» — снять без модели (03.12: «удали» кончается на
-  // «-ли» и засчитывалось сделанным делом). Одно подходящее по словам — снимаем; ни одного или два равных — модели
-  { const rd = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m).replace(/[?!.]+$/, "")
-      .match(/^(?:удали|отмени|убери|сними)(?:те)?\s+(?:мо[её]\s+|это\s+)?напоминани[еяй]\s+(?:(?:про|о|об|что(?:\s+надо)?)\s+)?(.+)$/);
-    const w = rd ? stems(rd[1]) : [];
-    if (w.length) {
-      const sc = alarmsNow().filter(x => x.kind !== "alarm" && x.kind !== "timer").map(x => [hitOk(x.title, w), x]).sort((a, b) => b[0] - a[0]);
-      if (sc.length && sc[0][0] >= 0.5 && !(sc[1] && sc[1][0] === sc[0][0])) {
-        const x = sc[0][1]; if (examOn()) remDrop(x.id); else { alarmCancelAll(x.id); syncSoon(); }   // и отложенные копии
-        return { say: `Напоминание «${x.title}» удалено.` };
+  // «удали напоминание позвонить врачу», «удали напоминание, которое было на 18:00», «напоминание про цветы больше не нужно»,
+  // «то, что я только что просил, — отмени» — снять без модели. Понимание — общий слой (whenparse.js cancelAsk / cancelPick,
+  // как when.py на компьютере; стенд 17.12: модель говорила «отменила» и не отменяла). Одно подходящее — снимаем; на
+  // названное время ничего — так и говорим; два равных или ничего по словам — модели
+  { const ask = window.DewiarWhen && window.DewiarWhen.cancelAsk ? window.DewiarWhen.cancelAsk(t) : null;
+    if (ask) {
+      const items = alarmsNow().filter(x => x.kind !== "alarm" && x.kind !== "timer" && !x.paused)
+        .map(x => ({ id: x.id, text: x.title || "", at: +x.at, created: +x.from || 0, x }));
+      const [res, got] = window.DewiarWhen.cancelPick(items, ask, (title, desc) => hitOk(title, stems(desc), desc.split(" ")));
+      const atTime = ask.time ? items.filter(y => { const d = new Date(y.at); return d.getMinutes() === ask.time[1] && (d.getHours() === ask.time[0] || (!ask.time[2] && d.getHours() % 12 === ask.time[0] % 12)); }) : [];
+      if (res === "none" && ask.time && items.length && !atTime.length) {        // на это время нет ничего — так и говорим
+        const near = items.slice().sort((a, b) => a.at - b.at).slice(0, 3).map(y => `${whenText(new Date(y.at))} — ${y.text}`).join("; ");
+        return { say: `На ${String(ask.time[0]).padStart(2, "0")}:${String(ask.time[1]).padStart(2, "0")} напоминаний нет. Сейчас стоят: ${near}.` };
+      }
+      if (res === "one") {
+        const x = got.x; if (examOn()) remDrop(x.id); else { alarmCancelAll(x.id); syncSoon(); }   // и отложенные копии
+        return { say: `Напоминание «${x.title}» (${whenText(new Date(+x.at))}) удалено.` };
+      }
+    } }
+  // «удали заметку про Гродно», «где-то была заметка про Гродно… удали её» — общий слой с компьютером (noteparse.js parseDel /
+  // notePick ↔ capture.parse_del / note_pick; стенд 17.12: у модели 0 из 10). Одна подходит — удаляем с «Вернуть»; иначе — модели
+  { const nd = window.DewiarNotes && window.DewiarNotes.parseDel ? window.DewiarNotes.parseDel(t) : null;
+    if (nd) {
+      const all = notes(), k = window.DewiarNotes.notePick(all.map(x => x.title || ""), nd.what);
+      if (k >= 0) {
+        const n = all[k]; if (noteLocked(n.text)) return { say: `Заметка «${n.title}» заперта — сначала откройте замок.` };
+        noteDelete(n.id, false, true);
+        return { say: `Удалила заметку «${n.title}». Передумали — «Вернуть» внизу экрана.` };
       }
     } }
   // «перенеси напоминание забрать ребёнка на 19:00» — как на компьютере (1.1.33): время цифрами и одно подходящее
@@ -351,15 +400,18 @@ async function quick(text) {
   { const tq = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m);
     // 1.1.31: будильники — отдельно от напоминаний, «на сколько стоит будильник?», «есть ли будильник на завтра?» (как на компьютере)
     const am = tq.replace(/[?!.]+$/, "").match(/^(?:(?:покажи|какие|какой|есть\s+ли|скажи)\s+)?(?:у\s+меня\s+)?(?:мои\s+|все\s+)?будильник(?:и|ов)?(?:\s+(?:у\s+меня|есть|стоят|стоит|поставлены?))*(?:\s+на\s+(сегодня|завтра))?$|^(?:на\s+сколько|во\s+сколько|когда)\s+(?:у\s+меня\s+)?(?:стоит|поставлен|зазвонит|прозвенит)?\s*будильник(?:\s+(?:стоит|поставлен|зазвонит|прозвенит))?(?:\s+на\s+(сегодня|завтра))?$/);
-    if (am) {
-      const dk = am[1] || am[2], d0 = new Date(); d0.setHours(0, 0, 0, 0); if (dk) d0.setDate(d0.getDate() + wordDayShift(dk));
+    // стенд 17.12: сбивчиво («что-то у меня… что там с напоминаниями? есть что-то?») — общий слой whenparse.js listAsk (как when.list_ask)
+    const REM_LIST = /^(?:(?:покажи|открой|прочитай|какие|что|есть ли)\s+)?(?:у\s+меня\s+)?(?:есть\s+)?(?:мои\s+|все\s+)?(?:напоминани[яй]|будильники)(?:\s+(?:у\s+меня|есть|на\s+сегодня|на\s+завтра))?$/;
+    const la = !am && !REM_LIST.test(tq) && window.DewiarWhen && window.DewiarWhen.listAsk ? window.DewiarWhen.listAsk(text) : null;   // со знаками, как на компьютере
+    if (am || (la && la.alarm)) {
+      const dk = am ? am[1] || am[2] : la.day, d0 = new Date(); d0.setHours(0, 0, 0, 0); if (dk) d0.setDate(d0.getDate() + wordDayShift(dk));
       const l = alarmsNow().filter(x => x.kind === "alarm" && x.at > Date.now() && (!dk || (x.at >= +d0 && x.at < +d0 + 864e5))).sort((x, y) => x.at - y.at);
       const on = dk ? " на " + dk : "";
       return { say: !l.length ? `Будильников${on} нет.` : l.length === 1 ? `Будильник — ${whenText(new Date(l[0].at))}.`
         : `Будильников: ${l.length} — ${l.slice(0, 5).map(x => whenText(new Date(x.at))).join("; ")}.` };
     }
-    if (/^(?:(?:покажи|открой|прочитай|какие|что|есть ли)\s+)?(?:у\s+меня\s+)?(?:есть\s+)?(?:мои\s+|все\s+)?(?:напоминани[яй]|будильники)(?:\s+(?:у\s+меня|есть|на\s+сегодня|на\s+завтра))?$/.test(tq)) {
-      const dk = (tq.match(/на\s+(сегодня|завтра)/) || [])[1], d0 = new Date(); d0.setHours(0, 0, 0, 0); if (dk) d0.setDate(d0.getDate() + wordDayShift(dk));
+    if (REM_LIST.test(tq) || la) {
+      const dk = la ? la.day : (tq.match(/на\s+(сегодня|завтра)/) || [])[1], d0 = new Date(); d0.setHours(0, 0, 0, 0); if (dk) d0.setDate(d0.getDate() + wordDayShift(dk));
       // 03.12: «на завтра» — только завтрашние (было: все); таймеры — «сколько осталось»
       const l = alarmsNow().filter(x => x.kind !== "timer" && (!dk || (x.at >= +d0 && x.at < +d0 + 864e5))).sort((x, y) => x.at - y.at), jobs = dk ? [] : (mind().jobs || []).filter(j => !j.paused);
       if (dk && !l.length) return { say: `На ${dk} напоминаний нет.` };

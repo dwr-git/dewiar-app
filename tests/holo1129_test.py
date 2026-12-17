@@ -134,7 +134,7 @@ try:
         b = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
         pg = b.new_page(viewport={"width": 300, "height": 540}); pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.route(re.compile(r"^https?://"), lambda r: r.abort())
-        pg.add_init_script("Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>8})"); pg.add_init_script(CORE)
+        pg.add_init_script("Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>8}); window.HOLO_SOFT = 1"); pg.add_init_script(CORE)
         pg.goto((ROOT / "ui/hud.html").as_uri() + "?port=1&mode=card"); pg.wait_for_timeout(1200)
         pg.evaluate("() => { core.emit('heard', { text: 'Напомни завтра купить хлеб' }); core.emit('answer', { text: 'Поставила напоминание на завтра.', done: true }); }")
         pg.wait_for_timeout(1500)

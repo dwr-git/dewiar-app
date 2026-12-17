@@ -11,7 +11,7 @@ from answer_rules import (
     crash_blocks, _CRASH_RX, DATE_ASK_RX, device_os, DISK_ASK_RX, facts_shown, giveup_answer, honest_rest, IDEA_RULE, INFO_TOOLS, told,
     JOB_ASK_RX, LAW_CODE_RX, LAW_REF_RX, law_unsourced, model_label, _MONTH_NOM, _MONTH_RX, month_year_wrong,
     month_years, MORNING_RX, _no_money, _norm_answer, _plural, POEM_READ_RX, poem_unsourced, PRIVACY_ASK_RX,
-    PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, RESUME_RX, SAY_AGAIN_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, shown_q, SONGS_ASK_RX,
+    PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, RESUME_RX, SAY_AGAIN_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, LIVE_ASK_RX, NOW_AGAIN_RX, LIVE_Q_RX, PIC_REF_RX, shown_q, SONGS_ASK_RX,
     SPEED_RX, TALER_RX, TASK_ASK_RX, TASK_GIVE_RX, team_window, think_ask, _thumb, turn_hints, VISION_HINT, hist_calls)  # noqa: F401 — прежние имена на месте
 from answer_prompt import PromptMixin, prompt_parts, spec_names
 from xray import current as xray_current, turned as xray_turned
@@ -134,6 +134,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         не голосом (Telegram/MAX, см. Turn.via); raw — без быстрых путей и передачи специалисту (дела по расписанию);
         shown — что показать вместо текста; report(ok, text) — чем кончился ход (дела по расписанию: повтор при сбое)."""
         text = text.strip()
+        if images:                                     # №1514: следующая фраза о присланном фото — «по этому чеку добавь в расходы»
+            self._last_pics = (images, time.monotonic())
         if not text and images:
             text = "Что на этой картинке?"
         if not text:
@@ -162,6 +164,19 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 and not __import__("conversation").is_new_conversation(lq[0]):   # «ещё раз» не стирает разговор второй раз
             log.info("🔁 «%s» — повторяю «%s»", text, lq[0])
             text = lq[0]
+        elif fast and not quiet and not images and NOW_AGAIN_RX.match(text) and la and time.monotonic() - la[1] < 600:
+            # стенд 17.12: «Сколько сейчас свободной памяти?» (ответила модель с действием) → «что такое оперативная память?» →
+            # «А сейчас?» — модель отвечала время. Короткое «а сейчас? / а теперь? / ещё раз» — тот же вопрос о живом
+            # состоянии, что задавали недавно (в нём «сейчас», «свободно», «осталось»…): спрашиваем его заново
+            # Лира сама спросила («когда напомнить?») — «сейчас» это ответ, а не повтор
+            last_a = next((str(m.get("content") or "") for m in reversed(self.history or []) if m.get("role") == "assistant"), "")
+            # ревью 1.1.98: только вопрос (не «я сейчас на работе») и только из двух последних реплик человека, за 10 минут
+            live = None if last_a.rstrip().endswith("?") else next((m["content"] for m in [x for x in (self.history or [])
+                         if x.get("role") == "user" and isinstance(x.get("content"), str)][-2:][::-1]
+                         if not REPEAT_RX.match(m["content"]) and LIVE_Q_RX.search(m["content"]) and LIVE_ASK_RX.search(m["content"])), None)
+            if live:
+                log.info("🔁 «%s» — заново спрашиваю «%s»", text, live[:80])
+                text = live
         if fast and not quiet and not images and "\n\nВложения:" not in text:    # «Мои слова» (№1217, core/mywords.py)
             import mywords
             mw = self.s.get("my_words") or []
@@ -243,10 +258,17 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._pay_voice(text, via):
             return                                       # «оплатил газ 47,84, показания 28135», «что не оплачено?» — «Платежи»
+        lp = getattr(self, "_last_pics", None)
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and lp and time.monotonic() - lp[1] < 1200 \
+                and (self._receipt_answer(text, via) or ((PIC_REF_RX.search(text) or (__import__("money").parse(text, self._default_currency())
+                                                                                       or {}).get("op") == "ask") and self._receipt_cmd(text, lp[0], via))):
+            return                                       # №1514: «да» на «Записать в расходы?», «по этому чеку добавь в расходы»
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._money_cmd(text, via):
             return
         if fast and not quiet and images and not K and self._receipt_cmd(text, images, via):
             return                                       # фото чека + «запиши в расходы» — чек читает программа (1.1.65)
+        if fast and not quiet and images and not K and self._receipt_offer(text, images, via):
+            return                                       # №1514: просто фото — не чек ли? чек — «Записать в расходы?»
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._job_cmd(text, via):
             return
         if fast and not quiet and not images and "\n\nВложения:" not in text:
@@ -371,6 +393,13 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         if handoff:
             self.emit("handoff", **{"from": prev, "to": handoff, "name": self.personas.get(handoff)["name"],
                                     "role": self.personas.get(handoff).get("role", "")})
+        # №1514 (17.12): фото прислали — следующая фраза о нём («по этому чеку…», «а что там внизу?») идёт модели без фото, и она
+        # «не видит фото». Говорят о нём (20 мин: «чек», «этот», «фото», слова о трате) — прикладываем его снова
+        if not images and not raw and lp and time.monotonic() - lp[1] < 1200 and "\n\nВложения:" not in text and (
+                PIC_REF_RX.search(text) or __import__("money").receipt_intent(text)):   # посторонний вопрос — без фото
+            images = lp[0]
+            self._last_pics = (images, time.monotonic())
+            log.info("📎 говорят о присланном фото — прикладываю его снова")
         # стенд 29.11 («Из отчётов», обе модели 0 из 3): «Найди курс евро» (модель) → «попробуй ещё раз» — и «Хорошо, начинаем с
         # чистого листа»: повторялась последняя БЫСТРАЯ команда (сброс разговора в начале), хотя после неё отвечала модель.
         # «Ещё раз» — про последний ход; ход модели — забываем быструю команду

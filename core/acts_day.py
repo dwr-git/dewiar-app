@@ -244,6 +244,54 @@ class DayMixin:
                         + (f", {it['note']}" if it["note"] and it["note"].lower() not in it["category"].lower() else "") + ".", text, via)
         return True
 
+    # №1514 (17.12, владелец: «если приходит просто фото… Лира должна понять сама, что это чек»): фото без просьбы — программа
+    # сначала смотрит, не чек ли это; чек — итог и «Записать в расходы?»; «да / запиши / добавь» — запись (как телефон
+    # receiptOffer / receiptAnswer). Не чек — фото уходит модели, как раньше
+    PHOTO_PLAIN_RX = re.compile(r"^(?:(?:ну|вот|а|и|лира|смотри|глянь|посмотри|взгляни|оцени|держи|лови|на|это|фото|фотка|снимок|чек|"
+                                r"пожалуйста|что\s+(?:это|тут|здесь|скажешь|на\s+этой\s+картинке))[\s,.!?]*)*$", re.I)
+    RECEIPT_YES_RX = re.compile(r"^\s*(?:да|давай|ага|угу|конечно|можно|хорошо|ладно|ок|окей|запиши|записывай|добавь|добавляй|внеси|сохрани)(?![а-яё])", re.I)
+
+    def _receipt_offer(self, text, images, via=None):
+        from money import RECEIPT_ASK, fmt, receipt_intent, receipt_of
+        body = (text or "").split("\n\nВложения:")[0].lower().replace("ё", "е").strip()
+        if not images or receipt_intent(body) or not self.PHOTO_PLAIN_RX.match(body):
+            return False
+        try:
+            out = self.vision_ask(images[0], RECEIPT_ASK, "Ты точно читаешь кассовые чеки.")
+        except Exception as e:  # noqa: BLE001
+            log.info("🧾 фото не прочитано: %s", e)
+            return False
+        r = receipt_of(out, self._default_currency())
+        if not r:
+            return False                               # не чек — отвечает модель (она видит фото)
+        self._receipt_wait = (r, time.time())
+        log.info("🧾 на фото чек: %s %s — спрашиваю, записать ли", r["amount"], r["currency"])
+        self._say_quick(f"Это чек{' — ' + r['note'] if r.get('note') else ''}, итого {fmt(r['amount'], r['currency'])}. Записать в расходы?", text, via)
+        return True
+
+    def _receipt_answer(self, text, via=None):
+        from money import parse, receipt_intent
+        w = getattr(self, "_receipt_wait", None)
+        if not w or time.time() - w[1] > 600:
+            return False
+        t = (text or "").lower().replace("ё", "е").strip()
+        if re.match(r"^\s*(?:нет|не\s+надо|не\s+нужно|не\s+записывай|отмена|не)(?![а-яё])", t):
+            self._receipt_wait = None
+            self._say_quick("Хорошо, не записываю.", text, via)
+            return True
+        if (parse(text, self._default_currency()) or {}).get("op") == "add" or not (self.RECEIPT_YES_RX.match(t) or receipt_intent(t)):
+            return False                               # назвал свою сумму или другое — по его словам
+        from money import fmt
+        r = w[0]
+        self._receipt_wait = None
+        it = self.money.add("expense", r["amount"], r["currency"], r["category"], r["note"], r["date"], said=text)
+        self.emit("money_saved", **it)
+        self._money_last = {"ts": time.time(), "kind": it["kind"], "currency": it["currency"], "category": it["category"]}
+        log.info("🧾 чек → %s %s, %s (по «да»)", it["amount"], it["currency"], it["note"])
+        self._say_quick(f"Записал расход по чеку: {fmt(it['amount'], it['currency'])} — {it['category'].lower()}"
+                        + (f", {it['note']}" if it["note"] and it["note"].lower() not in it["category"].lower() else "") + ".", text, via)
+        return True
+
     def care_on(self):
         """«Заботливая память» (care.py) включена? (настройка care.on, по умолчанию — да; в детском режиме — нет)"""
         kids = getattr(self, "kids", None)

@@ -189,6 +189,14 @@ def t_open_path(a, ctx):
     parts = [x for x in re.split(r"[/\\]+", raw) if x]
     if parts and parts[0].lower() in OPEN_ALIASES and not p.exists():
         p = _known_dir(OPEN_ALIASES[parts[0].lower()]).joinpath(*parts[1:])
+    cur = str(a.get("path") or "").strip().strip("«»\"'")
+    if cur and (not p.exists() or THIS_FILE.match(cur)):
+        # прикреплённое в чат («открой этот документ», «открой счёт.pdf в программе») — из «Входящих» папки ассистента
+        try:
+            p = _file_target(a, ctx, "какой файл открыть? Прикрепите его скрепкой или назовите")
+        except ToolError:
+            if THIS_FILE.match(cur):
+                raise
     if not p.exists() and not base.DRY:
         raise ToolError(f"нет такого пути: {p}")
     base.launch(["xdg-open", str(p)])
@@ -196,9 +204,23 @@ def t_open_path(a, ctx):
 
 
 def _print_target(a, ctx):
-    """Что печатать: путь как есть (~, абсолютный), в папке ассистента («Входящие/счёт.pdf» — так подписаны вложения) или
-    в папке системы («загрузки/…»); пусто — последнее вложение «Входящих» за полчаса."""
+    """Что печатать — общий поиск файла (_file_target)."""
+    return _file_target(a, ctx, "что распечатать? Прикрепите файл скрепкой или назовите его")
+
+
+# «этот документ», «его», «файл» — то, что только что прикрепили (17.12, вопрос человека: «Лира умеет открывать документы во
+# внешних программах? Она упорно их пересказывает» — open_path не знал ни «Входящих», ни «этого документа»)
+THIS_FILE = re.compile(r"^(?:(?:этот|это|эту|мой|мою|его|её|ее|последн\w*|прикрепл\w*|присланн\w*)\s*)*(?:документ|файл|вложение|архив|"
+                       r"таблиц[уа]|презентаци[юя]|pdf|пдф)?$", re.I)
+
+
+def _file_target(a, ctx, empty_msg):
+    """Какой файл: путь как есть (~, абсолютный), в папке ассистента («Входящие/счёт.pdf» — так подписаны вложения
+    в папке системы («загрузки/…»); пусто или «этот документ» — последнее вложение «Входящих» за полчаса.
+    Общий для «распечатай» и «открой» (один слой)."""
     want = str(a.get("path") or a.get("file") or "").strip().strip("«»\"'")
+    if THIS_FILE.match(want):
+        want = ""
     ws = ctx.get("workspace")
     root = None
     try:
@@ -210,7 +232,7 @@ def _print_target(a, ctx):
         files = sorted((x for x in inbox.glob("*") if x.is_file()), key=lambda x: x.stat().st_mtime, reverse=True) if inbox.is_dir() else []
         if files and time.time() - files[0].stat().st_mtime < 1800:
             return files[0]
-        raise ToolError("что распечатать? Прикрепите файл скрепкой или назовите его")
+        raise ToolError(empty_msg)
     cands = [Path(os.path.expanduser(want))]
     if root is not None:
         cands.append(root / want)

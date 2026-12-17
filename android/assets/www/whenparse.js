@@ -135,6 +135,16 @@
     if ((part === "утра" || part === "ночи") && h === 12) h = 0;
     return [h, 60 - n, part];
   }
+  const DAYPART_RX = re(B + "(с\\s+утра|утром|днем(?!\\s+(?:рожд|ангел|свадьб|побед|матер|отц|учител|знани|семьи))|вечером|ночью)" + E);
+  // стенд 17.12 (как when._daypart): часть суток словом рядом с часом — «вечером в 9», «днём в 2» (14:00), «ночью в 12» (0:00)
+  function daypart(clk, pm) {
+    const sp = span(pm), w = pm[1];
+    if (clk[2] || !((clk[3][0] - sp[1] >= 0 && clk[3][0] - sp[1] <= 2) || (sp[0] - clk[3][1] >= 0 && sp[0] - clk[3][1] <= 2))) return null;
+    let h = clk[0];
+    if ((w === "вечером" && h < 12) || (w === "днем" && h <= 7) || (w === "ночью" && h >= 6 && h < 12)) h += 12;
+    else if (w === "ночью" && h === 12) h = 0;
+    return [h, clk[1], true, clk[3]];
+  }
   function clock(t) {
     const P = "(?:\\s+(утра|дня|вечера|ночи))?";
     const pats = [
@@ -159,6 +169,7 @@
       if (part === true) return [h, mi, true, span(m)];
       if ((part === "дня" || part === "вечера") && h < 12) h += 12;
       if (part === "ночи" && h >= 6 && h < 12) h += 12;
+      if (part === "ночи" && h === 12) h = 0;                       // «в 12 ночи» — полночь (ревью 1.1.98)
       if (part === "утра" && h === 12) h = 0;
       if (h >= 0 && h <= 23 && mi >= 0 && mi <= 59) return [h, mi, !!part, span(m)];
     }
@@ -400,15 +411,14 @@
       }
     }
     const rel = !rep || rep.kind !== "interval" ? relative(rest) : null;
-    const clk = clock(rest); let dy = day(rest, now);
+    let clk = clock(rest), dy = day(rest, now);
     if (leadDays && evDay && !dy) {                  // «за 2 дня … 28 декабря» — 26 декабря; уже поздно — решает модель
       const d0 = addDays(evDay, -leadDays); if (d0 < dateOnly(now)) return null; dy = [d0, [0, 0]];
     }
     let part = null;
-    if (!clk) {
-      const pm = rest.match(re(B + "(с\\s+утра|утром|днем(?!\\s+(?:рожд|ангел|свадьб|побед|матер|отц|учител|знани|семьи))|вечером|ночью)" + E));   // «с днём рождения» — не «днём»
-      if (pm) { part = DAYPART[pm[1]]; spans.push(span(pm)); }
-    }
+    const pm = rest.match(DAYPART_RX);   // «с днём рождения» — не «днём»
+    if (!clk && pm) { part = DAYPART[pm[1]]; spans.push(span(pm)); }
+    else if (clk && pm && daypart(clk, pm)) { clk = daypart(clk, pm); spans.push(span(pm)); }
     let when = null;
     if (rep && rep.kind === "interval") {
       when = addMin(now, rep.minutes);
@@ -462,7 +472,62 @@
     if (guessed) out.guessed = guessed;
     return out;
   }
-  const api = { parse, nextTime };
+  // ---------- снять напоминание по описанию (стенд 17.12; как when.cancel_ask / cancel_pick) ----------
+  const C_VERB = /(^|[^а-яё])(?:удали|отмени|убери|сними|сотри|удалить|отменить|убрать|снять|стереть)(?:те)?(?![а-яё])/g;
+  const C_SET = /(^|[^а-яё])(?:напомни|напоминай|поставь|создай|сделай|добавь|заведи|запиши|перенеси|передвинь|сдвинь|будильник[а-яё]*|таймер[а-яё]*)(?![а-яё])/;
+  const C_REM = /(^|[^а-яё])напоминани[а-яё]*/g;
+  const C_REMV = /(^|[^а-яё])напомнить(?![а-яё])/;
+  const C_RECENT = /(^|[^а-яё])(?:только\s+что|последнее|последн[а-яё]+\s+напоминани[а-яё]*|(?:я\s+)?(?:тебя\s+)?(?:сейчас|недавно)\s+(?:по)?просил[а-яё]*)/g;
+  const C_NONEED = /(^|[^а-яё])(?:(?:больше\s+|уже\s+)?не\s+(?:нужн[а-яё]*|надо)|можно\s+(?:убрать|удалить|отменить|снять)|отменяется)(?![а-яё])/;
+  const C_FILL = /(^|[^а-яё])(?:которое|которые|котор[а-яё]+|было|были|стоит|стояло|у\s+меня|мо[её]|это|эт[оу]|ты|его|е[её]|то|что|я|тебя|только|сейчас|недавно|просил[а-яё]*|попросил[а-яё]*|про|о|об|на|в|во|к|слушай|а|и|ну|так|теперь|уже|больше|не|нужно|нужн[а-яё]*|надо|пожалуйста|можно)(?![а-яё])/g;
+  const hasRx = (rx, t) => { rx.lastIndex = 0; const r = rx.test(t); rx.lastIndex = 0; return r; };
+  function cancelAsk(text) {
+    let t = norm(String(text || "").replace(/[,!?;«»"]|\s[—–-]\s/g, " "));
+    t = t.replace(/(^|[^\d])[.:]|[.:](?!\d)/g, "$1 ").replace(/\s+/g, " ").trim();
+    for (let i = 0; i < 2; i++) t = lead(t.replace(/^(?:(?:а|и|ну|так|слушай|теперь|эй)\s+)+/, ""));
+    if (!t || C_SET.test(t) || /(^|[^а-яё])все\s+напоминани/.test(t)) return null;
+    const rem = hasRx(C_REM, t), verb = hasRx(C_VERB, t), recent = hasRx(C_RECENT, t);
+    if (!((verb && (rem || (recent && C_REMV.test(t)))) || (rem && C_NONEED.test(t)))) return null;   // ревью 1.1.98: «удали последнее фото» — не сюда
+    let c = clock(t);
+    const pm = c ? t.match(DAYPART_RX) : null;
+    if (pm && daypart(c, pm)) { c = daypart(c, pm); const sp = span(pm); t = t.slice(0, sp[0]) + " ".repeat(sp[1] - sp[0]) + t.slice(sp[1]); }
+    let desc = c ? t.slice(0, c[3][0]) + " " + t.slice(c[3][1]) : t;
+    const sp = (m, pre) => (pre || "") + " ";
+    for (let i = 0; i < 2; i++) desc = desc.replace(C_RECENT, sp).replace(C_VERB, sp).replace(C_REM, sp).replace(C_FILL, sp);
+    desc = desc.replace(/[^а-яёa-z0-9]+/g, " ").trim();
+    return { desc, time: c ? [c[0], c[1], !!c[2] || c[0] >= 12 || c[0] === 0] : null, recent };
+  }
+  // items — [{ id, text, at: Date|ms, created: ms }], hit(текст, описание) -> 0…1  →  ["one", item] | ["none", []] | ["many", [...]]
+  function cancelPick(items, ask, hit) {
+    let c = items.slice();
+    if (ask.time) {
+      const [h, m, sure] = ask.time;
+      c = c.filter(x => { const d = new Date(+x.at); return d.getMinutes() === m && (d.getHours() === h || (!sure && d.getHours() % 12 === h % 12)); });
+    }
+    if (ask.desc) {
+      // ревью 1.1.98: слова названы, а ни одно им не отвечает — не снимаем «любое на 18:00» или «последнее»
+      const sc = c.map(x => [hit(x.text, ask.desc), x]), good = sc.filter(p => p[0] >= 0.5).map(p => p[1]);
+      if (!good.length) return ["none", []];
+      const best = Math.max(...sc.map(p => p[0]));
+      c = ask.time ? good : sc.filter(p => p[0] === best).map(p => p[1]);
+    }
+    if (!c.length) return ["none", []];
+    if (c.length > 1 && ask.recent) { const top = Math.max(...c.map(x => x.created || 0)); c = c.filter(x => (x.created || 0) === top); }
+    return c.length === 1 ? ["one", c[0]] : ["many", c];
+  }
+  // ---------- какие напоминания (стенд 17.12; как when.list_ask) — «что-то у меня… что там с напоминаниями? есть что-то?» ----------
+  const L_ACT = /(^|[^а-яё])(?:став|постав|напомни|напоминай|удал|отмен|перенес|перенос|сним|убер|убра|созда|сдела|добав|измен|выключ|отключ|включ|разбуд|заведи|завест|настро|провер|сотри)/;
+  const L_Q = /\?|(^|[^а-яё])(?:какие|какое|какой|что|чего|есть|покажи|открой|прочитай|назови|перечисли|сколько|список|там)(?![а-яё])/;
+  const L_ABOUT = /(^|[^а-яё])(?:что\s+так[оа]е|зачем|почему|как\s+(?:работа|устро|пользо|сдела|постав)|умеешь|можешь|нужн[ыо]\s+ли|лучше|разниц|отлича|купить|стоит\s+ли|стоимост|цен[аыу]|бывают|функци|значит|у\s+тебя|умн[ыо]|сформулир|написать|пример)/;   // ревью 1.1.98
+  function listAsk(text) {
+    const t = String(text || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
+    const rem = /напоминани/.test(t), alarm = /будильник/.test(t);
+    const price = /(^|[^а-яё])сколько\s+стоит/.test(t) && !/(^|[^а-яё])на\s+сколько\s+стоит/.test(t);   // цена, а не «на сколько стоит будильник»
+    if (!(rem || alarm) || price || L_ACT.test(t) || L_ABOUT.test(t) || !L_Q.test(t)) return null;
+    const d = t.match(/(^|[^а-яё])(сегодня|завтра)(?![а-яё])/);
+    return { alarm: alarm && !rem, day: d ? d[2] : null };
+  }
+  const api = { parse, nextTime, cancelAsk, cancelPick, listAsk };
   if (typeof window !== "undefined") window.DewiarWhen = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

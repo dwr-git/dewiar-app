@@ -34,6 +34,7 @@
     all: '<rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2.4"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/>',
     zoom: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>', save: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>',
     del: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12.5h8L17 7"/>',
+    open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5.5H4.5V6H10"/>', folder: '<path d="M3.5 6.5h6l2 2h9v10.5h-17z"/>',
     file: '<path d="M20.5 11.5 12.6 19.4a5 5 0 0 1-7.1-7.1l8.3-8.3a3.4 3.4 0 0 1 4.8 4.8l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6"/>',
     cloud: '<path d="M7 18.5h10.5a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6-1.4A4.5 4.5 0 0 0 7 18.5z"/><path d="M12 11v5M9.8 13.2 12 11l2.2 2.2"/>',
   };
@@ -79,6 +80,13 @@
     AI.img = img; AI.range = null;
     menu.innerHTML = `<div class="aig">Картинка</div>` + item("imgview", "zoom", "Во весь экран") + item("imgsave", "save", "Скачать")
       + `<i class="aisep"></i>` + item("imgdel", "del", "Удалить картинку") + `<small class="aifoot">Shift + правая кнопка — обычное меню</small>`;
+    place(x, y);
+  }
+  // файл в тексте (17.12): как картинка — своё меню, а не сразу папка
+  function openFileMenu(x, y, el) {
+    AI.file = el; AI.range = null;
+    menu.innerHTML = `<div class="aig">Файл</div>` + item("filopen", "open", "Открыть") + item("fildir", "folder", "Показать в папке")
+      + `<i class="aisep"></i>` + item("fildel", "del", "Удалить файл") + `<small class="aifoot">Shift + правая кнопка — обычное меню</small>`;
     place(x, y);
   }
   function place(x, y) {
@@ -143,6 +151,11 @@
       return;
     }
     if (act === "all") { ED.focus({ preventScroll: true }); const s = getSelection(); s.selectAllChildren(ED); return; }
+    if (act === "filopen" || act === "fildir" || act === "fildel") {
+      const f = AI.file; AI.file = null; if (!f || !window.PadFile) return;
+      if (act === "filopen") PadFile.open(f); else if (act === "fildir") PadFile.folder(f); else PadFile.remove(f);
+      return;
+    }
     if (act === "imgview" || act === "imgsave" || act === "imgdel") {
       const im = AI.img; AI.img = null; if (!im || !window.PadImg) return;
       if (act === "imgview") PadImg.view(im); else if (act === "imgsave") PadImg.save(im); else PadImg.remove(im);
@@ -172,6 +185,8 @@
   ED.addEventListener("contextmenu", (e) => {
     if (e.shiftKey || e.target.closest("a[href]")) return;    // обычное меню и ссылки — как было
     e.preventDefault();
+    const pf = e.target.closest(".pfile");
+    if (pf) { openFileMenu(e.clientX, e.clientY, pf); return; }
     const im = e.target.closest("img");
     if (im) { if (window.PadImg) PadImg.select(im); openImgMenu(e.clientX, e.clientY, im); return; }
     const cur = selRange();

@@ -108,11 +108,35 @@ async function mmPoll() {
   const on = $("#p-music") && $("#p-music").classList.contains("cur") && !document.hidden;
   if (!on) { MMV.timer = 0; return; }                    // раздел закрыт или окно свёрнуто — не спрашиваем; вернутся — mmVisStart
   try { mmVisTake(await core.call("mm_vis")); } catch (e) { /* ядро занято — в следующий раз */ }
-  MMV.timer = setTimeout(mmPoll, MMV.playing ? 120 : 1000);
+  MMV.timer = setTimeout(mmPoll, !MMV.playing ? 1000 : MMV.lite ? 250 : 120);   // упрощённый рисунок — и спрашиваем реже
+}
+/* №1513 (17.12, Manjaro, Wayland, NVIDIA): «ужасно залагивает Студия после запуска музыки — наведение на кнопки, буквы
+   появляются по одной». На NVIDIA с WebKitGTK 2.54 студия рисуется без видеокарты (№1495: без DMABUF), а фон плеера —
+   пятна света и эквалайзер на весь блок 60 раз в секунду — съедал процессор. Теперь рисунок сам подстраивается под
+   компьютер: не чаще 30 кадров в секунду; кадр дороже 6 мс — проще (без пятен, без «ретины», 20 кадров), дороже 12 мс —
+   почти неподвижен (кадр в секунду); раздел закрыт — холст освобождается. Судим и по самому рисунку, и по тому, как
+   часто окно успевает дать кадр (на программной отрисовке дорогое — не наш код, а сборка картинки: стекло-размытие кнопок
+   поверх живого холста, образ из частиц). Упрощённый режим — и без стекла, и без «Образов к песням»; назад не повышаем. */
+const MM_FPS = [30, 20, 1];
+function mmCost(ms, gap) {
+  MMV.cost = MMV.cost == null ? ms : MMV.cost * .9 + ms * .1;
+  // опоздание кадра — только подряд и в разумных пределах: одна заминка (пауза, переход между разделами, окно спало —
+  // > 250 мс) не в счёт (ревью 1.1.98: после одной заминки фон упрощался до конца сеанса)
+  const want = 1000 / MM_FPS[MMV.lite || 0];
+  if (gap > 0 && gap < Math.max(250, want * 4)) { const r = gap / want; MMV.late1 = r > 1.6 ? (MMV.late1 || 0) + 1 : 0; MMV.late3 = r > 3 ? (MMV.late3 || 0) + 1 : 0; }
+  if ((MMV.n = (MMV.n || 0) + 1) < 20) return;           // первые кадры — разгон, не судим
+  const lv = Math.max(MMV.lite || 0, MMV.cost > 12 || MMV.late3 >= 15 ? 2 : MMV.cost > 6 || MMV.late1 >= 15 ? 1 : 0);
+  if (lv !== (MMV.lite || 0)) { MMV.lite = lv; MMV.n = 0; MMV.cost = null; MMV.late1 = MMV.late3 = 0; mmLite(); }
+}
+function mmLite() {
+  const box = $("#mm-now"); if (box) box.classList.toggle("lite", !!MMV.lite);
+  if (MMV.lite && MMH.stop) { MMH.stop.stop(true); MMH.stop = null; }
 }
 function mmDraw(now) {
-  const cv = $("#mm-vis"); if (!cv || !cv.isConnected || !secOn("music")) { MMV.raf = 0; return; }   // не видно — стоим
-  const box = cv.parentElement, dpr = Math.min(2, window.devicePixelRatio || 1), W = box.clientWidth, H = box.clientHeight;
+  const cv = $("#mm-vis"); if (!cv || !cv.isConnected || !secOn("music")) { MMV.raf = 0; MMV.last = 0; if (cv) { cv.width = 0; cv.height = 0; } return; }   // не видно — стоим, холст — пустой
+  if (now - (MMV.last || 0) < 1000 / MM_FPS[MMV.lite || 0] - 2) { MMV.raf = requestAnimationFrame(mmDraw); return; }
+  const gap = MMV.last ? now - MMV.last : 0; MMV.last = now; const t0 = performance.now();
+  const box = cv.parentElement, dpr = MMV.lite ? 1 : Math.min(2, window.devicePixelRatio || 1), W = box.clientWidth, H = box.clientHeight;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   for (let i = 0; i < 8; i++) { const b = MMV.playing ? MMV.bands[i] || 0 : 0; MMV.sm[i] += (b - MMV.sm[i]) * (b > MMV.sm[i] ? .45 : .12); }
@@ -120,9 +144,11 @@ function mmDraw(now) {
   const low = (MMV.sm[0] + MMV.sm[1]) / 2, mid = (MMV.sm[2] + MMV.sm[3] + MMV.sm[4]) / 3, high = (MMV.sm[5] + MMV.sm[6] + MMV.sm[7]) / 3;
   const blob = (x, y, r, c, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${c},${a})`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(0, 0, W, H); };
   g.globalCompositeOperation = "lighter";
+  if (!MMV.lite) {                                        // пятна света — самое дорогое (три градиента на весь блок)
   blob(W * (.30 + .06 * Math.sin(t * .35)), H * (.55 + .12 * Math.cos(t * .27)), H * (.85 + .55 * low), "255,170,90", .16 + .32 * low);
   blob(W * (.62 + .08 * Math.cos(t * .22)), H * (.40 + .15 * Math.sin(t * .31)), H * (.95 + .45 * mid), "124,108,255", .18 + .30 * mid);
   blob(W * (.86 + .05 * Math.sin(t * .41)), H * (.70 + .10 * Math.sin(t * .19)), H * (.65 + .40 * high), "255,127,168", .10 + .30 * high);
+  }
   g.globalCompositeOperation = "source-over";
   /* эквалайзер из светящихся точек (владелец 29.11: «частицы — внутрь, вот там важнее»; прототип «эквалайзер»): столбики
      по настоящему спектру (mm_vis.bands, восемь полос → плавно на все столбики), над каждым — «пик», он медленно опадает;
@@ -136,16 +162,18 @@ function mmDraw(now) {
     MMV.pk[i] = Math.max(MMV.pk[i] - .55, hgt);
     for (let r = 0; r <= rows; r++) {
       const f = r * pitch / maxH, y = base - r * pitch, a = .22 + .5 * f + .2 * v;
-      g.fillStyle = `rgba(${200 + 55 * f | 0},${190 - 60 * f | 0},255,${a * .28})`; g.fillRect(cx - dot * 1.3, y - dot * 1.3, dot * 2.6, dot * 2.6);   // ореол
+      if (!MMV.lite) { g.fillStyle = `rgba(${200 + 55 * f | 0},${190 - 60 * f | 0},255,${a * .28})`; g.fillRect(cx - dot * 1.3, y - dot * 1.3, dot * 2.6, dot * 2.6); }   // ореол
       g.fillStyle = `rgba(${225 + 30 * f | 0},${215 - 70 * f | 0},255,${a})`; g.fillRect(cx - dot / 2, y - dot / 2, dot, dot);
     }
     if (MMV.pk[i] > pitch * 1.5) { g.fillStyle = "rgba(255,255,255,.9)"; g.fillRect(cx - dot / 2, base - MMV.pk[i] - pitch - dot / 2, dot, dot); }
   }
   g.globalCompositeOperation = "source-over";
   if (MMV.playing) mmTime();
+  mmCost(performance.now() - t0, gap);
+  cv.dataset.lite = MMV.lite || 0;
   MMV.raf = still ? 0 : requestAnimationFrame(mmDraw);
 }
-function mmVisStart() { if (!MMV.raf) MMV.raf = requestAnimationFrame(mmDraw); mmPoll(); }
+function mmVisStart() { if (!MMV.raf) { MMV.last = 0; MMV.raf = requestAnimationFrame(mmDraw); } mmPoll(); }
 document.addEventListener("visibilitychange", () => { if (secOn("music")) mmVisStart(); });
 function loadMyMusic() { mmVisStart(); rsTab(); mmRefresh().then(mmLoadList); if (typeof rcLoad === "function") rcLoad(); }
 if ($("#p-music")) {
@@ -370,7 +398,7 @@ function mmHolo(key, title, genre) {
   if (!key || key === MMH.key) return;
   MMH.key = key;
   const box = $("#mm-now");
-  if (!box || !mmHoloOn() || document.hidden || !box.offsetParent || !window.Holo || !Holo.ok()) return;
+  if (!box || !mmHoloOn() || MMV.lite || document.hidden || !box.offsetParent || !window.Holo || !Holo.ok()) return;
   const n = ++MMH.n;
   Holo.ready().then(() => {
     if (n !== MMH.n || !mmHoloOn()) return;
