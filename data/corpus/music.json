@@ -1,0 +1,10481 @@
+{
+"about": "Набор «Музыки» по классам (tools/corpus_music.py — пересобрать; не править руками).",
+"phrases": [
+{
+"say": "Лира, включи музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи музыку, пожалуйста",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, включи радио",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи радио",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи радио",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи радио",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи радио",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи радио",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи радио, пожалуйста",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, давай музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира давай музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, давай музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, давай музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, давай музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, давай музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "давай музыку, пожалуйста",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, включи мне какую-нибудь музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи мне какую-нибудь музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи мне какую-нибудь музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи мне какую-нибудь музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи мне какую-нибудь музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи мне какую-нибудь музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи мне какую-нибудь музыку, пожалуйста",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, что-нибудь послушать",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира что-нибудь послушать",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, что-нибудь послушать",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, что-нибудь послушать",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, что-нибудь послушать",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, что-нибудь послушать",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "что-нибудь послушать, пожалуйста",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, поставь джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира поставь джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, поставь джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, поставь джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, поставь джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, поставь джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "поставь джаз, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, хочу джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира хочу джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, хочу джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, хочу джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, хочу джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, хочу джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "хочу джаз, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, включи что-нибудь спокойное",
+"want": {
+"parse": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи что-нибудь спокойное",
+"want": {
+"parse": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи что-нибудь спокойное",
+"want": {
+"parse": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи что-нибудь спокойное",
+"want": {
+"parse": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи что-нибудь спокойное",
+"want": {
+"parse": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи что-нибудь спокойное",
+"want": {
+"parse": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи что-нибудь спокойное, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "что-нибудь спокойное",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, включи радио рекорд",
+"want": {
+"parse": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи радио рекорд",
+"want": {
+"parse": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи радио рекорд",
+"want": {
+"parse": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи радио рекорд",
+"want": {
+"parse": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи радио рекорд",
+"want": {
+"parse": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи радио рекорд",
+"want": {
+"parse": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи радио рекорд, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "радио рекорд",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, музыку для сна",
+"want": {
+"parse": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира музыку для сна",
+"want": {
+"parse": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, музыку для сна",
+"want": {
+"parse": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, музыку для сна",
+"want": {
+"parse": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, музыку для сна",
+"want": {
+"parse": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, музыку для сна",
+"want": {
+"parse": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "музыку для сна, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "для сна",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, поставь русский рок",
+"want": {
+"parse": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира поставь русский рок",
+"want": {
+"parse": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, поставь русский рок",
+"want": {
+"parse": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, поставь русский рок",
+"want": {
+"parse": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, поставь русский рок",
+"want": {
+"parse": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, поставь русский рок",
+"want": {
+"parse": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "поставь русский рок, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "русский рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, включи Европу плюс",
+"want": {
+"parse": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи Европу плюс",
+"want": {
+"parse": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи Европу плюс",
+"want": {
+"parse": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи Европу плюс",
+"want": {
+"parse": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи Европу плюс",
+"want": {
+"parse": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи Европу плюс",
+"want": {
+"parse": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи Европу плюс, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "включи европу плюс",
+"want": {
+"parse": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "европу плюс",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"огрехи распознавания"
+]
+},
+{
+"say": "Лира, включи песню Кино группа крови",
+"want": {
+"parse": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи песню Кино группа крови",
+"want": {
+"parse": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи песню Кино группа крови",
+"want": {
+"parse": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи песню Кино группа крови",
+"want": {
+"parse": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи песню Кино группа крови",
+"want": {
+"parse": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи песню Кино группа крови",
+"want": {
+"parse": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи песню Кино группа крови, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "включи песню кино группа крови",
+"want": {
+"parse": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "песню кино группа крови",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"огрехи распознавания"
+]
+},
+{
+"say": "Лира, включи электронную музыку в Яндекс Музыке",
+"want": {
+"parse": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи электронную музыку в Яндекс Музыке",
+"want": {
+"parse": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи электронную музыку в Яндекс Музыке",
+"want": {
+"parse": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи электронную музыку в Яндекс Музыке",
+"want": {
+"parse": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи электронную музыку в Яндекс Музыке",
+"want": {
+"parse": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи электронную музыку в Яндекс Музыке",
+"want": {
+"parse": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи электронную музыку в Яндекс Музыке, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "включи электронную музыку в яндекс музыке",
+"want": {
+"parse": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "электронную музыку",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"огрехи распознавания"
+]
+},
+{
+"say": "Лира, поставь джаз через приложение яндекс музыка",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира поставь джаз через приложение яндекс музыка",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, поставь джаз через приложение яндекс музыка",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, поставь джаз через приложение яндекс музыка",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, поставь джаз через приложение яндекс музыка",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, поставь джаз через приложение яндекс музыка",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "поставь джаз через приложение яндекс музыка, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": false,
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, открой Яндекс Музыку",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира открой Яндекс Музыку",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, открой Яндекс Музыку",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, открой Яндекс Музыку",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, открой Яндекс Музыку",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, открой Яндекс Музыку",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "открой Яндекс Музыку, пожалуйста",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "открой яндекс музыку",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"огрехи распознавания"
+]
+},
+{
+"say": "Лира, запусти приложение яндекс музыка",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира запусти приложение яндекс музыка",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, запусти приложение яндекс музыка",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, запусти приложение яндекс музыка",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, запусти приложение яндекс музыка",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, запусти приложение яндекс музыка",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "запусти приложение яндекс музыка, пожалуйста",
+"want": {
+"parse": {
+"op": "app",
+"service": "yandex"
+},
+"active": {
+"op": "app",
+"service": "yandex"
+},
+"asked": {
+"op": "app",
+"service": "yandex"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, можно это как-то поправить",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира можно это как-то поправить",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, можно это как-то поправить",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, можно это как-то поправить",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, можно это как-то поправить",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, можно это как-то поправить",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "можно это как-то поправить, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, давай проверим",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира давай проверим",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, давай проверим",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, давай проверим",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, давай проверим",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, давай проверим",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "давай проверим, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, хочу узнать курс доллара",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира хочу узнать курс доллара",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, хочу узнать курс доллара",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, хочу узнать курс доллара",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, хочу узнать курс доллара",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, хочу узнать курс доллара",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "хочу узнать курс доллара, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, давай заполним расписание",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира давай заполним расписание",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, давай заполним расписание",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, давай заполним расписание",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, давай заполним расписание",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, давай заполним расписание",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "давай заполним расписание, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, можно джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира можно джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, можно джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, можно джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, можно джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, можно джаз",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "можно джаз, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, давай рок",
+"want": {
+"parse": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира давай рок",
+"want": {
+"parse": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, давай рок",
+"want": {
+"parse": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, давай рок",
+"want": {
+"parse": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, давай рок",
+"want": {
+"parse": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, давай рок",
+"want": {
+"parse": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "давай рок, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "рок",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, выключи музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира выключи музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, выключи музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, выключи музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, выключи музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, выключи музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "выключи музыку, пожалуйста",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, выключи, пожалуйста, радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира выключи, пожалуйста, радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, выключи, пожалуйста, радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, выключи, пожалуйста, радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, выключи, пожалуйста, радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, выключи, пожалуйста, радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "выключи, пожалуйста, радио, пожалуйста",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "выключи пожалуйста радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"огрехи распознавания"
+]
+},
+{
+"say": "Лира, хватит музыки",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира хватит музыки",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, хватит музыки",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, хватит музыки",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, хватит музыки",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, хватит музыки",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "хватит музыки, пожалуйста",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, останови радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира останови радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, останови радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, останови радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, останови радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, останови радио",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "останови радио, пожалуйста",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, выруби музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира выруби музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, выруби музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, выруби музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, выруби музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, выруби музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "выруби музыку, пожалуйста",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, ну выключи уже музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира ну выключи уже музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, ну выключи уже музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, ну выключи уже музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, ну выключи уже музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, ну выключи уже музыку",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "ну выключи уже музыку, пожалуйста",
+"want": {
+"parse": {
+"op": "stop"
+},
+"active": {
+"op": "stop"
+},
+"asked": {
+"op": "stop"
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, дальше",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "дальше",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира дальше",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "дальше",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, дальше",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "дальше",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, дальше",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "дальше",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, дальше",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "дальше",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, дальше",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "дальше",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "дальше, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "дальше",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, следующая станция",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая станция",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира следующая станция",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая станция",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, следующая станция",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая станция",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, следующая станция",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая станция",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, следующая станция",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая станция",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, следующая станция",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая станция",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "следующая станция, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая станция",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, другую",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира другую",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, другую",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, другую",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, другую",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, другую",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "другую, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, другое радио поставь",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другое радио поставь",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира другое радио поставь",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другое радио поставь",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, другое радио поставь",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другое радио поставь",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, другое радио поставь",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другое радио поставь",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, другое радио поставь",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другое радио поставь",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, другое радио поставь",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другое радио поставь",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "другое радио поставь, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другое радио поставь",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, не нравится",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "не нравится",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира не нравится",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "не нравится",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, не нравится",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "не нравится",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, не нравится",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "не нравится",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, не нравится",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "не нравится",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, не нравится",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "не нравится",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "не нравится, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "не нравится",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, пропусти трек",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "пропусти трек",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира пропусти трек",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "пропусти трек",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, пропусти трек",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "пропусти трек",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, пропусти трек",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "пропусти трек",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, пропусти трек",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "пропусти трек",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, пропусти трек",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "пропусти трек",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "пропусти трек, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "пропусти трек",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, смени радиостанцию",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "смени радиостанцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира смени радиостанцию",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "смени радиостанцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, смени радиостанцию",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "смени радиостанцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, смени радиостанцию",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "смени радиостанцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, смени радиостанцию",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "смени радиостанцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, смени радиостанцию",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "смени радиостанцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "смени радиостанцию, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "смени радиостанцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, следующая композиция",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая композиция",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира следующая композиция",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая композиция",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, следующая композиция",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая композиция",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, следующая композиция",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая композиция",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, следующая композиция",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая композиция",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, следующая композиция",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая композиция",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "следующая композиция, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующая композиция",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, а давай другую",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "а давай другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира а давай другую",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "а давай другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, а давай другую",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "а давай другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, а давай другую",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "а давай другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, а давай другую",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "а давай другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, а давай другую",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "а давай другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "а давай другую, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "а давай другую",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, некст",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "некст",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира некст",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "некст",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, некст",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "некст",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, некст",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "некст",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, некст",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "некст",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, некст",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "некст",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "некст, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "некст",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, назад",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира назад",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, назад",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, назад",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, назад",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, назад",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "назад, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, предыдущая",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущая",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира предыдущая",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущая",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, предыдущая",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущая",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, предыдущая",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущая",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, предыдущая",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущая",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, предыдущая",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущая",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "предыдущая, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущая",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, верни прошлую станцию",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "верни прошлую станцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира верни прошлую станцию",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "верни прошлую станцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, верни прошлую станцию",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "верни прошлую станцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, верни прошлую станцию",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "верни прошлую станцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, верни прошлую станцию",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "верни прошлую станцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, верни прошлую станцию",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "верни прошлую станцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "верни прошлую станцию, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "верни прошлую станцию",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, прошлая песня",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "прошлая песня",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира прошлая песня",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "прошлая песня",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, прошлая песня",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "прошлая песня",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, прошлая песня",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "прошлая песня",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, прошлая песня",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "прошлая песня",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, прошлая песня",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "прошлая песня",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "прошлая песня, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "прошлая песня",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, обратно",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "обратно",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира обратно",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "обратно",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, обратно",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "обратно",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, обратно",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "обратно",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, обратно",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "обратно",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, обратно",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "обратно",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "обратно, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "обратно",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "играй",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "играй",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "играй",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "играй",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "играй",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "играй",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "играй, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "играй",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, пауза",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "пауза",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира пауза",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "пауза",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, пауза",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "пауза",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, пауза",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "пауза",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, пауза",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "пауза",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, пауза",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "пауза",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "пауза, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "пауза",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, поставь на паузу",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира поставь на паузу",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, поставь на паузу",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, поставь на паузу",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": "pause",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, поставь на паузу",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": "pause",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, поставь на паузу",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "поставь на паузу, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": "pause",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, приостанови",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "приостанови",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира приостанови",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "приостанови",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, приостанови",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "приостанови",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, приостанови",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "приостанови",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, приостанови",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "приостанови",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, приостанови",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "приостанови",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "приостанови, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "приостанови",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, нажми play",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми play",
+"strict": true
+},
+"control": "play",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира нажми play",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми play",
+"strict": true
+},
+"control": "play",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, нажми play",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми play",
+"strict": true
+},
+"control": "play",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, нажми play",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми play",
+"strict": true
+},
+"control": "play",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, нажми play",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми play",
+"strict": true
+},
+"control": "play",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, нажми play",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми play",
+"strict": true
+},
+"control": "play",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "нажми play, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми play",
+"strict": true
+},
+"control": "play",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, нажми на кнопку паузу",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми на кнопку паузу",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира нажми на кнопку паузу",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми на кнопку паузу",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, нажми на кнопку паузу",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми на кнопку паузу",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, нажми на кнопку паузу",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми на кнопку паузу",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, нажми на кнопку паузу",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми на кнопку паузу",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, нажми на кнопку паузу",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми на кнопку паузу",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "нажми на кнопку паузу, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "нажми на кнопку паузу",
+"strict": true
+},
+"control": "pause",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, сними с паузы",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "сними с паузы",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира сними с паузы",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "сними с паузы",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, сними с паузы",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "сними с паузы",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, сними с паузы",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "сними с паузы",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, сними с паузы",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "сними с паузы",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, сними с паузы",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "сними с паузы",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "сними с паузы, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "сними с паузы",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, продолжи",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира продолжи",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, продолжи",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, продолжи",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, продолжи",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, продолжи",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "продолжи, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, продолжай",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира продолжай",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, продолжай",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, продолжай",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, продолжай",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, продолжай",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "продолжай, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, продолжи музыку",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи музыку",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира продолжи музыку",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи музыку",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, продолжи музыку",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи музыку",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, продолжи музыку",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи музыку",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, продолжи музыку",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи музыку",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, продолжи музыку",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи музыку",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "продолжи музыку, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжи музыку",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, включи обратно",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": null,
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи обратно",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": null,
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи обратно",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": null,
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи обратно",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": null,
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи обратно",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": null,
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи обратно",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": null,
+"control": null,
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи обратно, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": null,
+"control": null,
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, верни музыку",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "верни музыку",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира верни музыку",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "верни музыку",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, верни музыку",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "верни музыку",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, верни музыку",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "верни музыку",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, верни музыку",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "верни музыку",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, верни музыку",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "верни музыку",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "верни музыку, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "верни музыку",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, дальше играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "дальше играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира дальше играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "дальше играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, дальше играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "дальше играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, дальше играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "дальше играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, дальше играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "дальше играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, дальше играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "дальше играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "дальше играй, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "дальше играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, следующий трек",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующий трек",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира следующий трек",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующий трек",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, следующий трек",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующий трек",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, следующий трек",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующий трек",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, следующий трек",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующий трек",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, следующий трек",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующий трек",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "следующий трек, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "следующий трек",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, другую песню",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую песню",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира другую песню",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую песню",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, другую песню",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую песню",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, другую песню",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую песню",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, другую песню",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую песню",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, другую песню",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую песню",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "другую песню, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "другую песню",
+"strict": true
+},
+"control": "next",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, предыдущий трек",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущий трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира предыдущий трек",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущий трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, предыдущий трек",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущий трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, предыдущий трек",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущий трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, предыдущий трек",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущий трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, предыдущий трек",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущий трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "предыдущий трек, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "предыдущий трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, назад трек",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира назад трек",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, назад трек",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, назад трек",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, назад трек",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, назад трек",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "назад трек, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "назад трек",
+"strict": true
+},
+"control": "previous",
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, любую",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира любую",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, любую",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, любую",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, любую",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, любую",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "любую, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, на твой вкус",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира на твой вкус",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, на твой вкус",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, на твой вкус",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, на твой вкус",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, на твой вкус",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "на твой вкус, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, без разницы",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира без разницы",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, без разницы",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, без разницы",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, без разницы",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, без разницы",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "без разницы, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "*",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, джаз",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира джаз",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, джаз",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, джаз",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, джаз",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, джаз",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "джаз, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "джаз",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, что-нибудь бодрое",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "что-нибудь бодрое",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира что-нибудь бодрое",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "что-нибудь бодрое",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, что-нибудь бодрое",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "что-нибудь бодрое",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, что-нибудь бодрое",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "что-нибудь бодрое",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, что-нибудь бодрое",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "что-нибудь бодрое",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, что-нибудь бодрое",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "что-нибудь бодрое",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "что-нибудь бодрое, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "что-нибудь бодрое",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, спасибо",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "спасибо",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира спасибо",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "спасибо",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, спасибо",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "спасибо",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, спасибо",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "спасибо",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, спасибо",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "спасибо",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, спасибо",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "спасибо",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "спасибо, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "спасибо",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, какая погода",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "какая погода",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира какая погода",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "какая погода",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, какая погода",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "какая погода",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, какая погода",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "какая погода",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, какая погода",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "какая погода",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, какая погода",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "какая погода",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "какая погода, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "какая погода",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, музыку погромче",
+"want": {
+"parse": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира музыку погромче",
+"want": {
+"parse": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, музыку погромче",
+"want": {
+"parse": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, музыку погромче",
+"want": {
+"parse": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, музыку погромче",
+"want": {
+"parse": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, музыку погромче",
+"want": {
+"parse": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "музыку погромче, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "погромче",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Включи, пожалуйста, радио, пожалуйста",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "включи пожалуйста радио",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"огрехи распознавания"
+]
+},
+{
+"say": "Продолжай, пожалуйста, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "продолжай пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"огрехи распознавания"
+]
+},
+{
+"say": "Лира, продолжай рассказ",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай рассказ",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира продолжай рассказ",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай рассказ",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, продолжай рассказ",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай рассказ",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, продолжай рассказ",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай рассказ",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, продолжай рассказ",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай рассказ",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, продолжай рассказ",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай рассказ",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "продолжай рассказ, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "продолжай рассказ",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, нет, не то",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "нет не то",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира нет, не то",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "нет не то",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, нет, не то",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "нет не то",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, нет, не то",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "нет не то",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, нет, не то",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "нет не то",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, нет, не то",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "нет не то",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "нет, не то, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "нет не то",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "нет не то",
+"want": {
+"parse": null,
+"active": {
+"op": "next"
+},
+"asked": {
+"op": "play",
+"query": "нет не то",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"огрехи распознавания"
+]
+},
+{
+"say": "Лира, вернись назад",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "вернись назад",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира вернись назад",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "вернись назад",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, вернись назад",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "вернись назад",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, вернись назад",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "вернись назад",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, вернись назад",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "вернись назад",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, вернись назад",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "вернись назад",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "вернись назад, пожалуйста",
+"want": {
+"parse": null,
+"active": {
+"op": "prev"
+},
+"asked": {
+"op": "play",
+"query": "вернись назад",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, давай Рекорд",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира давай Рекорд",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, давай Рекорд",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, давай Рекорд",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, давай Рекорд",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, давай Рекорд",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "давай Рекорд, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "давай рекорд",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"огрехи распознавания"
+]
+},
+{
+"say": "Лира, включи снова радио",
+"want": {
+"parse": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи снова радио",
+"want": {
+"parse": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи снова радио",
+"want": {
+"parse": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи снова радио",
+"want": {
+"parse": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи снова радио",
+"want": {
+"parse": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи снова радио",
+"want": {
+"parse": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи снова радио, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "снова радио",
+"strict": false
+},
+"control": null,
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, play",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "play",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира play",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "play",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, play",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "play",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, play",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "play",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, play",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "play",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, play",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "play",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "play, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "play",
+"strict": true
+},
+"control": "play",
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, снова играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "снова играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира снова играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "снова играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, снова играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "снова играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, снова играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "снова играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, снова играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "снова играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, снова играй",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "снова играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "снова играй, пожалуйста",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "снова играй",
+"strict": true
+},
+"control": null,
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "не забудь включить музыку в 7 утра",
+"want": {
+"parse": null,
+"active": null,
+"asked": null,
+"control": null,
+"resume": false
+},
+"class": [
+"не сейчас: «не забудь …»"
+]
+},
+{
+"say": "Лира, не забудь включить радио вечером",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "не забудь включить радио вечером",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"не сейчас: «не забудь …»"
+]
+},
+{
+"say": "не забудь выключить музыку в 11",
+"want": {
+"parse": null,
+"active": null,
+"asked": {
+"op": "play",
+"query": "не забудь выключить музыку в 11",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"не сейчас: «не забудь …»"
+]
+}
+]
+}

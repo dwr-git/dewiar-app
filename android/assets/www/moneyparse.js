@@ -186,7 +186,8 @@
     + "(?:(?:в|во)\\s+(?:мои\\s+|мой\\s+)?доход[а-яё]*|доход(?:ы)?(?![а-яё]))\\s*[:,—-]?\\s*(?:и\\s+|что\\s+)?(.+)$");
   const OTHER_DAY_RX = new RegExp(NW + "(?:позавчера|(?:в|во)\\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|(?:на\\s+)?прошл[а-яё]+\\s+неде[а-яё]+|"
     + "\\d{1,2}\\s+(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря))");
-  const AMT_TOK = "(^|[^\\d.,])(\\d+(?:[.,]\\d{1,2})?\\s*(?:" + CUR_ANY + "))";
+  const AMT_TOK = "(^|[^\\d.,])(\\d+(?:[.,]\\d{1,2})?(?:\\s*(?:" + CUR_ANY + ")|(?=\\s+на\\s)))";   // или без валюты перед «на …» (1.1.97)
+  const AMT_CUR = "(^|[^\\d.,])(\\d+(?:[.,]\\d{1,2})?\\s*(?:" + CUR_ANY + "))";   // только с валютой (доход: «2 на 3 месяца» — не доход)
   function spoken(t) {
     t = t.replace(FILLER_RX, "");
     for (let i = 0; i < 3; i++) {
@@ -299,7 +300,11 @@
     }
     return null;
   }
-  function parse(text, def) {
+  // 1.1.97: обращение и вежливость перед тратой — общий слой leadparse.js (как money.parse → core/lead.py)
+  const POLITE = (typeof window !== "undefined" && window.DewiarLead) || (typeof require === "function" ? require("./leadparse.js")
+    : { strip: (t) => String(t || ""), parseWith: (one, t) => one(t) })   // без leadparse.js (страница с одним разбором) — как раньше;
+  function parse(text, def) { return POLITE.parseWith((x) => parse0(x, def), String(text || "").trim()); }
+  function parse0(text, def) {
     def = def || "BYN";
     const raw = String(text || "").trim();
     if (/\n/.test(raw) || raw.split(/\s+/).length > 30) return null;
@@ -314,7 +319,7 @@
     if (OTHER_DAY_RX.test(t) && (LOG_RX.test(t) || INC_LOG_RX.test(t) || EXP_RX.test(t) || INC_RX.test(t) || FOR_RX.test(t) || EAT_RX.test(t) || bareFor(t))) return null;   // день — модели (№1314)
     let m = INC_LOG_RX.exec(t);
     // сумма — с валютой или одно число; «добавь доходы за 3 месяца» — не доход 3
-    if (m && amountOf(m[1]) && (new RegExp(AMT_TOK).test(thousands(m[1])) || /^[\s—-]*\d[\d\s.,]*$/.test(m[1]))) return addOf("income", "", m[1], t, def);
+    if (m && amountOf(m[1]) && (new RegExp(AMT_CUR).test(thousands(m[1])) || /^[\s—-]*\d[\d\s.,]*$/.test(m[1]))) return addOf("income", "", m[1], t, def);
     m = LOG_RX.exec(t) || FOR_RX.exec(t) || bareFor(t);
     if (m) {
       // «запиши в расходы чек / покупки» — суммы нет: спросить; «запиши расходы на свадьбу: зал, кольца» — список, не трата

@@ -1,0 +1,23 @@
+TITLE
+Lira's voice recorder: record a meeting of any length — and get the gist, agreements and tasks in one tap | Lira's AI Academy, lesson 33
+
+DESCRIPTION
+An hour-long meeting — and a day later nobody remembers who promised what, and by when? Turn Lira into a voice recorder: she records every word and pulls out what matters herself.
+
+How it works:
+• Paper clip → “Record audio” — on computer and phone. One hour or three (up to 6 hours); on the phone it keeps recording even with the screen off.
+• Around Lira — a ring with the wave of your voice, below — the time and a live transcript. While recording, Lira stays quiet and doesn't interrupt.
+• “Stop” — the recording is already in “Lira Cloud” on all your devices. One tap — “Transcribe and summarize”.
+• The summary: the gist of the meeting, what was agreed, and the tasks — who does what, and by when.
+• “To notes” — a note in the “Recordings” folder. “Remind me of the tasks” — reminders are set for the task deadlines (“by Friday”, “tomorrow”).
+• Already have a recording of a call, a lecture or a video? Drag it into the studio's “Voice recorder”: Lira transcribes it right on your computer.
+• Search across all recordings: “where did we talk about deadlines?” — with timestamps. Or ask Lira: “What did we agree on at the stand-up?”
+
+CHAPTERS
+0:00 A familiar picture
+0:20 Recording and “Stop”
+0:46 Summary, notes and reminders
+1:02 An existing recording and search
+1:16 Where the recorder is
+
+#Dewiar #Lira #voicerecorder #transcription #meetingnotes #AI

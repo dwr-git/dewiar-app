@@ -99,8 +99,15 @@ def genre_tag(query):
     return ""
 
 
+def _lead(text):
+    """«Лира, включи музыку», «Будь добра, пауза», «включи, пожалуйста, джаз» — обращение и вежливость снимает общий слой
+    core/lead.py (1.1.97, набор «Музыки»: с ними понималось 9 % — всё уходило модели); телефон — так же (leadparse.js)."""
+    return __import__("lead").strip(text or "")
+
+
 def control(text):
     """«нажми play», «играй», «пауза», «следующий трек», «предыдущий трек» → play/pause/next/previous или None."""
+    text = _lead(text)
     t = " ".join(re.sub(r"[^\w\s-]", " ", (text or "").lower().replace("ё", "е")).split())
     for rx, act in CONTROL:
         if rx.match(t):
@@ -110,7 +117,7 @@ def control(text):
 
 def resume(text):
     """Своё радио на паузе: «продолжай», «включи обратно», «верни музыку» -> True. Звать, только когда на паузе."""
-    return bool(RESUME_RX.match(" ".join(re.sub(r"[^\w\s-]", " ", (text or "").lower().replace("ё", "е")).split())))
+    return bool(RESUME_RX.match(" ".join(re.sub(r"[^\w\s-]", " ", _lead(text).lower().replace("ё", "е")).split())))
 
 
 def _words(text):
@@ -277,7 +284,7 @@ def parse(text, active=False, asked=False):
     | {"op": "app", "service"} | None. strict — играть, только если такое нашлось в своём списке («включи джаз»),
     иначе можно и каталог. active — радио играет или на паузе (только тогда «дальше» — команда);
     asked — только что спросили «какую музыку?», и это ответ (тогда хватает и короткого «джаз»)."""
-    t = re.sub(r"[^\w\s-]", " ", (text or "").lower().replace("ё", "е"))
+    t = re.sub(r"[^\w\s-]", " ", _lead(text).lower().replace("ё", "е"))
     t = " ".join(t.split())
     if not t:
         return None

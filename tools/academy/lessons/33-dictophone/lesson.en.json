@@ -1,0 +1,105 @@
+{
+ "title": "Lesson 33 · Lira's voice recorder",
+ "fps": 30,
+ "gap_in": 0.32,
+ "gap_scene": 1.0,
+ "tail": 2.2,
+ "lead": {
+  "title": 1.2,
+  "problem": 0.5,
+  "rec": 2.4,
+  "stop": 0.7,
+  "brief": 0.7,
+  "keep": 0.7,
+  "file": 0.7,
+  "how": 0.7,
+  "end": 0.7
+ },
+ "lines": [
+  {
+   "id": "s1a",
+   "scene": "title",
+   "who": "lira",
+   "sub": "This is Lira's Academy, lesson thirty-three — “Lira's voice recorder”.",
+   "tts": "This is Lira's Academy, lesson thirty-three — Lira's voice recorder."
+  },
+  {
+   "id": "s2a",
+   "scene": "problem",
+   "who": "patrik",
+   "sub": "An hour-long meeting — and a day later nobody remembers who promised what, and by when.",
+   "tts": "An hour-long meeting — and a day later nobody remembers who promised what, and by when."
+  },
+  {
+   "id": "s2b",
+   "scene": "problem",
+   "who": "lira",
+   "sub": "Turn me into a voice recorder. I'll record every word — and pull out what matters myself.",
+   "tts": "Turn me into a voice recorder. I'll record every word — and pull out what matters myself."
+  },
+  {
+   "id": "s3a",
+   "scene": "rec",
+   "who": "lira",
+   "sub": "Paper clip — “Record audio”. One hour or three: on the phone it keeps recording even with the screen off.",
+   "tts": "Paper clip, record audio. One hour or three: on the phone it keeps recording even with the screen off."
+  },
+  {
+   "id": "s3b",
+   "scene": "rec",
+   "who": "lira",
+   "sub": "Around me is a wave of your voice. While I'm recording, I stay quiet and don't interrupt.",
+   "tts": "Around me is a wave of your voice. While I'm recording, I stay quiet and don't interrupt."
+  },
+  {
+   "id": "s4a",
+   "scene": "stop",
+   "who": "lira",
+   "sub": "Done — “Stop”. The recording is already in “Lira Cloud”. One tap — transcript and summary.",
+   "tts": "Done — stop. The recording is already in Lira Cloud. One tap — transcript and summary."
+  },
+  {
+   "id": "s5a",
+   "scene": "brief",
+   "who": "lira",
+   "sub": "A minute later — the gist of the meeting, what was agreed, and the tasks: who does what, and by when.",
+   "tts": "A minute later — the gist of the meeting, what was agreed, and the tasks: who does what, and by when."
+  },
+  {
+   "id": "s6a",
+   "scene": "keep",
+   "who": "lira",
+   "sub": "“To notes” — and the summary is in your notes. “Remind me of the tasks” — and reminders are set for the deadlines.",
+   "tts": "To notes — and the summary is in your notes. Remind me of the tasks — and reminders are set for the deadlines."
+  },
+  {
+   "id": "s7a",
+   "scene": "file",
+   "who": "lira",
+   "sub": "Already have a recording of a call, a lecture or a video? Drag it into “Voice recorder” — I'll transcribe it right on your computer.",
+   "tts": "Already have a recording of a call, a lecture or a video? Drag it into Voice recorder — I'll transcribe it right on your computer."
+  },
+  {
+   "id": "s7b",
+   "scene": "file",
+   "who": "lira",
+   "sub": "And then I'll find where deadlines came up across all your recordings.",
+   "tts": "And then I'll find where deadlines came up across all your recordings."
+  },
+  {
+   "id": "s8a",
+   "scene": "how",
+   "who": "lira",
+   "sub": "The recorder is under the paper clip on computer and phone, and all recordings are in the studio. Ask me: “What did we agree on at the stand-up?”",
+   "tts": "The recorder is under the paper clip on computer and phone, and all recordings are in the studio. Ask me: what did we agree on at the stand-up?"
+  },
+  {
+   "id": "s9a",
+   "scene": "end",
+   "who": "lira",
+   "sub": "Try it at your next meeting. See you at the Academy!",
+   "tts": "Try it at your next meeting. See you at the Academy!"
+  }
+ ],
+ "lang": "en"
+}

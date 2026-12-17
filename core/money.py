@@ -363,6 +363,12 @@ def _clean_note(rest):
 
 
 def parse(text, default_currency="BYN"):
+    """Обращение и вежливость перед тратой («Лира, будь добра, запиши…», «…, пожалуйста») — общий слой core/lead.py
+    (1.1.97, набор «Денег»: было 39 % с такими вариантами); дальше — _parse."""
+    return __import__("lead").parse_with(lambda x: _parse(x, default_currency), (text or "").strip())
+
+
+def _parse(text, default_currency="BYN"):
     """Фраза -> {"op": "add", "kind", "amount", "currency", "category", "note", "date"} | {"op": "undo"}
     | {"op": "query", "period", "kind", "category"} | None (не про деньги — пусть отвечает модель).
     Суммы больше 50 млн отбрасываются как ошибка распознавания."""
@@ -392,7 +398,7 @@ def parse(text, default_currency="BYN"):
         return None                              # «в среду получил зарплату», «5 декабря купил…» — день считает модель (№1314)
     m = INC_LOG_RX.match(t)                      # «запиши в доход 200 рублей» (из живой речи: 5 раз уходило модели)
     # сумма — с валютой или одно число («запиши в доход 200»); «добавь доходы за 3 месяца» — не доход 3 (ревью 1.1.66)
-    if m and amount_of(m.group("rest")) and (AMT_TOK_RX.search(_thousands(m.group("rest"))) or re.fullmatch(r"[\s—-]*\d[\d\s.,]*", m.group("rest"))):
+    if m and amount_of(m.group("rest")) and (AMT_CUR_RX.search(_thousands(m.group("rest"))) or re.fullmatch(r"[\s—-]*\d[\d\s.,]*", m.group("rest"))):
         return _add_of("income", "", m.group("rest"), t, default_currency)
     m = LOG_RX.match(t) or FOR_RX.match(t) or _bare_for(t)
     if m:
@@ -492,7 +498,9 @@ FIX_RX = re.compile(r"\s*,?\s*(?<![а-яё])не\s+(\d+(?:[.,]\d{1,2})?)\s*(?:р
 PAIR_RX = re.compile(r"(?<![\d.,])(\d{1,4}) (\d{2})(?![\d.,])(?!\s*(?:руб\w*|р(?![а-яё])|коп\w*))")
 LEAD_AMT_RX = re.compile(r"^(?P<lead>(?:(?:а|и|ну|так|слушай|запиши|я)\s+)*)(?P<amt>\d[\d ]*(?:[.,]\d{1,2})?(?:\s*(?:" + CUR_ANY + r")\.?)?)"
                          r"\s+(?P<verb>потратил[аи]?|заплатил[аи]?|оплатил[аи]?|отдал[аи]?|купил[аи]?|расход)\s+(?P<rest>.+)$")
-AMT_TOK_RX = re.compile(r"(?<![\d.,])\d+(?:[.,]\d{1,2})?\s*(?:" + CUR_ANY + ")")
+# сумма с валютой — или без неё перед «на …» («потратил 20 на такси 15 на обед»: распознавание теряет запятые — 1.1.97)
+AMT_TOK_RX = re.compile(r"(?<![\d.,])\d+(?:[.,]\d{1,2})?(?:\s*(?:" + CUR_ANY + r")|(?=\s+на\s))")
+AMT_CUR_RX = re.compile(r"(?<![\d.,])\d+(?:[.,]\d{1,2})?\s*(?:" + CUR_ANY + ")")    # только с валютой (доход: «2 на 3 месяца» — не доход)
 
 
 FILLER_RX = re.compile(r"^(?:(?:э+(?:-э+)*|эм+|отлично|хорошо|окей|ок|ладно|так|ну|слушай)(?:[\s,.!-]+|$))+")

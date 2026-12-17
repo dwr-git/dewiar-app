@@ -1138,7 +1138,7 @@
      "op": "ask"
     },
     "control": null,
-    "resume": false
+    "resume": true
    }
   },
   {
@@ -1148,7 +1148,7 @@
     "active": null,
     "asked": {
      "op": "play",
-     "query": "продолжай пожалуйста",
+     "query": "продолжай",
      "strict": true
     },
     "control": null,

@@ -1,0 +1,31 @@
+# Lesson 33 · Lira's voice recorder
+
+## title
+Лира: This is Lira's Academy, lesson thirty-three — “Lira's voice recorder”. | This is Lira's Academy, lesson thirty-three — Lira's voice recorder.
+
+## problem
+Патрик: An hour-long meeting — and a day later nobody remembers who promised what, and by when.
+Лира: Turn me into a voice recorder. I'll record every word — and pull out what matters myself.
+
+## rec
+Лира: Paper clip — “Record audio”. One hour or three: on the phone it keeps recording even with the screen off. | Paper clip, record audio. One hour or three: on the phone it keeps recording even with the screen off.
+Лира: Around me is a wave of your voice. While I'm recording, I stay quiet and don't interrupt.
+
+## stop
+Лира: Done — “Stop”. The recording is already in “Lira Cloud”. One tap — transcript and summary. | Done — stop. The recording is already in Lira Cloud. One tap — transcript and summary.
+
+## brief
+Лира: A minute later — the gist of the meeting, what was agreed, and the tasks: who does what, and by when.
+
+## keep
+Лира: “To notes” — and the summary is in your notes. “Remind me of the tasks” — and reminders are set for the deadlines. | To notes — and the summary is in your notes. Remind me of the tasks — and reminders are set for the deadlines.
+
+## file
+Лира: Already have a recording of a call, a lecture or a video? Drag it into “Voice recorder” — I'll transcribe it right on your computer. | Already have a recording of a call, a lecture or a video? Drag it into Voice recorder — I'll transcribe it right on your computer.
+Лира: And then I'll find where deadlines came up across all your recordings.
+
+## how
+Лира: The recorder is under the paper clip on computer and phone, and all recordings are in the studio. Ask me: “What did we agree on at the stand-up?” | The recorder is under the paper clip on computer and phone, and all recordings are in the studio. Ask me: what did we agree on at the stand-up?
+
+## end
+Лира: Try it at your next meeting. See you at the Academy!

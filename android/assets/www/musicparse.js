@@ -49,14 +49,18 @@
     for (const w of words(query)) for (const k in GENRE_EN) if (w.startsWith(k) && w.length - k.length <= 4) return GENRE_EN[k];
     return "";
   }
+  // 1.1.97: «Лира, включи музыку», «Будь добра, пауза» — обращение и вежливость снимает общий слой leadparse.js (как music._lead)
+  const POLITE = (typeof window !== "undefined" && window.DewiarLead) || (typeof require === "function" ? require("./leadparse.js")
+    : { strip: (t) => String(t || ""), parseWith: (one, t) => one(t) })   // без leadparse.js (страница с одним разбором) — как раньше;
+  const lead = (text) => POLITE.strip(String(text || ""));
   function control(text) {
-    const t = norm(text);
+    const t = norm(lead(text));
     for (const [rx, act] of CONTROL) if (rx.test(t)) return act;
     return null;
   }
   const MUSIC_WORD = new RegExp("(?:^|[^a-zа-яё0-9_])(?:музык" + W + "*|музычк" + W + "*|радио" + W + "*|песн" + W + "*|станци" + W + "*|трек" + W + "*|плейлист" + W + "*|волн" + W + "*)" + NE);
   function parse(text, active, asked) {
-    let t = norm(text);
+    let t = norm(lead(text));
     if (!t) return null;
     if (STOP_RX.test(t)) return { op: "stop" };
     if (APP_RX.test(t)) return { op: "app", service: "yandex" };
@@ -87,7 +91,7 @@
     return null;
   }
   const RESUME_RX = /^(?:(?:давай|можно|снова|опять|пожалуйста)\s+)*(?:продолжи(?:те)?|продолжай(?:те)?|играй(?:те)?|включи(?:те)?\s+(?:обратно|снова|опять|радио|музыку)|верни\s+(?:радио|музыку)|сними\s+с\s+паузы|дальше\s+играй|play|плей)(?:\s+(?:играть|играй|дальше|радио|музыку|снова|обратно|пожалуйста))*$/;
-  const resume = (text) => RESUME_RX.test(norm(text));       // своё радио на паузе — продолжить (звать, только когда на паузе)
+  const resume = (text) => RESUME_RX.test(norm(lead(text)));       // своё радио на паузе — продолжить (звать, только когда на паузе)
   const api = { parse, control, genreTag, resume };
   if (typeof window !== "undefined") window.DewiarMusic = api;
   if (typeof module !== "undefined") module.exports = api;

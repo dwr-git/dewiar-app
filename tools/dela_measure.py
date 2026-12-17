@@ -7,7 +7,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "core"))
-DATA = json.loads((ROOT / "data/dela_phrases.json").read_text(encoding="utf-8"))
+# --file — другой набор (большой: data/corpus/dela.json, tools/corpus_dela.py); --pc — только компьютер (без браузера)
+SRC = Path(sys.argv[sys.argv.index("--file") + 1]) if "--file" in sys.argv else ROOT / "data/dela_phrases.json"
+DATA = json.loads(SRC.read_text(encoding="utf-8"))
 
 
 def at_of(want, now):
@@ -120,7 +122,9 @@ def main():
     ph = DATA["phrases"]
     nows = [datetime.strptime(p.get("now") or DATA["now"], "%Y-%m-%d %H:%M") for p in ph]
     items = [{"say": p["say"], "now": n.strftime("%Y-%m-%dT%H:%M:00")} for p, n in zip(ph, nows)]
-    got_ph = phone_all(items)
+    got_ph = [None] * len(items) if "--pc" in sys.argv else phone_all(items)
+    quiet = "--quiet" in sys.argv
+    by = {}
     rows, okp, okf, differ = [], 0, 0, 0
     for p, n, gf in zip(ph, nows, got_ph):
         gp = pc(p, n)
@@ -128,13 +132,20 @@ def main():
         okp += not jp; okf += not jf
         same = (gp is None) == (gf is None) and (gp is None or (judge(gf, {"kind": gp["kind"], "text": gp["text"], "at": gp["at"].strftime("%Y-%m-%d %H:%M"), "repeat": gp.get("repeat")}, n) == ""))
         differ += not same
-        rows.append({"say": p["say"], "pc": jp, "phone": jf, "same": same})
-        if jp or jf:
+        rows.append({"say": p["say"], "pc": jp, "phone": jf, "same": same, "class": p.get("class") or []})
+        for c in p.get("class") or []:
+            b = by.setdefault(c, [0, 0, 0])
+            b[0] += 1; b[1] += not jp; b[2] += not jf
+        if (jp or jf) and not quiet:
             print(f"• {p['say']}\n    компьютер: {jp or 'как надо'}\n    телефон:   {jf or 'как надо'}")
     M = len(ph)
-    print(f"\nИТОГ: компьютер {okp} из {M}, телефон {okf} из {M}, расходятся {differ}")
+    if by:
+        print("\nПо классам (компьютер / телефон):")
+        for c, (n, a, b) in sorted(by.items(), key=lambda kv: kv[1][1] / kv[1][0]):
+            print(f"  {c:<24} {a * 100 // n:>3} % / {b * 100 // n:>3} %   ({n})")
+    print(f"\nИТОГ: компьютер {okp} из {M}, телефон {okf if '--pc' not in sys.argv else '—'} из {M}, расходятся {differ}")
     if "--json" in sys.argv:
-        Path(sys.argv[sys.argv.index("--json") + 1]).write_text(json.dumps({"pc": okp, "phone": okf, "n": M, "differ": differ, "rows": rows},
+        Path(sys.argv[sys.argv.index("--json") + 1]).write_text(json.dumps({"pc": okp, "phone": okf, "n": M, "differ": differ, "classes": by, "rows": rows},
                                                                            ensure_ascii=False, indent=1), encoding="utf-8")
 
 
