@@ -77,7 +77,9 @@ ok(not done, "в 18 — два напоминания, какое — не яс�
 import acts_quick as AQ  # noqa: E402
 fri = AQ._day_of_ask("в пятницу", now)[0]
 tmr9 = datetime.combine(d0, datetime.min.time()).replace(hour=9)
-for ph in ("не завтра, а в пятницу", "Напомни не завтра а в пятницу", "нет, не завтра, а лучше в пятницу") if fri != d0 else ():
+# в саму пятницу после 9:00 «в пятницу» — сегодня, уже прошло: перенос в прошлое программа не делает (проверка по дате, 18.12)
+for ph in ("не завтра, а в пятницу", "Напомни не завтра а в пятницу", "нет, не завтра, а лучше в пятницу") \
+        if fri != d0 and datetime.combine(fri, datetime.min.time()).replace(hour=9) > now else ():
     done, at, say = run(ph, [tmr9])
     want = fri
     ok(done and at.date() == want and (at.hour, at.minute) == (9, 0) and "Перенесла" in say, f"«{ph}» — на пятницу в 9:00: {at:%d.%m %H:%M} · {say}")

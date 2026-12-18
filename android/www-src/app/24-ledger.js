@@ -110,6 +110,10 @@ async function lgCheck(ask, answer, acts, call) {
   if (!ans || ans.length > 1500 || !LG_MAYBE.test(ans)) return [];
   if (lgInfoAsk(a) && !(lgSaysDone(ans) && !LG_QUESTION.test(a) && !LG_READ_ASK.test(a))) return [];
   if (lgBacked(ans, acts)) return [];
+  // стенд 18.12 (как core/ledger.check): просьбы сделать сейчас нет, а «сделала» подкреплено сделанным раньше в разговоре
+  // (быстрой командой или моделью) — правда, модель-проверку не спрашиваем
+  if (lgSmallTalk(a)) { const now = Date.now(), old = lgTurns.filter(e => now - e.ts < LG_KEEP_MS).flatMap(e => e.acts);
+    if (old.length && lgSameWhen(ans, lgTurns.filter(e => now - e.ts < LG_KEEP_MS)) && lgBacked(ans, acts.concat(old))) return []; }
   const user = window.t("ledger.user", { ask: a.slice(0, 600), answer: ans, log: lgJournal(acts) }) + lgEarlier();
   try { return lgParse(await call(window.t("ledger.prompt"), user)); } catch (e) { return []; }   // проверка не должна ломать ответ
 }
@@ -124,6 +128,28 @@ function lgHonest(bad, acts, answer) {
   // проверки — только в кавычках; что-то сделано, а сказанное дословно не всё — «часть не сделана», а не «я этого не сделал»
   if (quoted) return window.t((acts || []).some(x => x.ok) ? "ledger.fix_part" : "ledger.fix_short", { fail });
   return window.t("ledger.fix", { what: bad.map(b => String(b).replace(/^[\s«»".]+|[\s«»".]+$/g, "")).join("; "), fail });
+}
+// ревью 1.2.0 (как core/ledger.same_subject): ответ о сделанном — о том же, что сделано раньше (предметные слова)
+const LG_MORE_DO = /(^|[^а-яёa-z])(?:перешл|вычеркн|сдвин|потратил|запомн|перенеси|верни)[а-яёa-z]*/i;
+// реплика без нового дела (привет, спасибо, как дела) — «сделала» может быть только о прошлом (как core/ledger.small_talk)
+const LG_WHEN = /\d{1,2}|(?:сегодня|завтра|послезавтра|понедельник|вторник|сред[ау]|четверг|пятниц|суббот|воскресень)/gi;
+function lgWhens(t) { return new Set((String(t || "").match(LG_WHEN) || []).map(x => x.toLowerCase().slice(0, 6).replace(/^0+/, "") || "0")); }
+function lgSameWhen(answer, turns) {           // дни и числа в ответе о прошлом — те же, что тогда (как core/ledger.same_when)
+  const was = new Set(); turns.forEach(e => { lgWhens(e.q).forEach(x => was.add(x)); e.acts.forEach(a => lgWhens(a.result).forEach(x => was.add(x))); });
+  return [...lgWhens(answer)].every(x => was.has(x));
+}
+const LG_SMALL = /^(?:(?:привет|здравствуй(?:те)?|доброе\s+утро|добрый\s+(?:день|вечер)|спасибо|благодарю|ок|окей|хорошо|отлично|понятно|ясно|супер|класс|ага|угу|да|ну|ну\s+что|ну\s+как|ну\s+что\s+там|как\s+дела|как\s+ты|как\s+у\s+тебя\s+дела|как\s+поживаешь|ты\s+тут|ты\s+здесь|слышишь|лира|молодец|умница|вс[её]|вс[её]\s+понятно)[\s,!.?…)]*)+$/i;
+function lgSmallTalk(a) { a = String(a || "").trim().toLowerCase(); return !!a && LG_SMALL.test(a); }   // белым списком (как core/ledger.small_talk)
+// быстрая команда сделала дело без модели (fast.say «Напомню…», «Записала трату…») — тоже в «Раньше в разговоре»: каким
+// действием модели она была бы (по карточке и словам ответа)
+function lgQuick(ask, fast) {
+  const say = String((fast && fast.say) || ""), card = String((fast && fast.card) || "");
+  if (!say || /\?\s*$/.test(say) || !QUICK_DONE_RX.test(say)) return;
+  const low = say.toLowerCase();
+  const name = /^\W*(?:удалил|отменил|снял|таймер\s+отмен|будильник[а-яё]*\s+сня)/.test(low) || /напоминание\s+«[^»]+»(?:\s+\([^)]*\))?\s+удалено/.test(low) ? "cancel_reminder"
+    : /уже\s+записан|второй\s+раз\s+не/.test(low) ? "" : /[🔔⏰⏱]/u.test(card) || /напомн|будильник|таймер/.test(low) ? "set_reminder" : /трат|расход|доход|по\s+чеку|руб/.test(low) ? "money_add"
+    : /заметк|списо?к/.test(low) ? "save_note" : /включ/.test(low) ? "play_radio" : /отправил/.test(low) ? "close_send" : "";
+  if (name) lgTurns.push({ ts: Date.now(), q: String(ask || ""), acts: [{ name, ok: true, result: clip(say, 200) }] });
 }
 function lgRemember(ask, acts) {                     // сделанное в этом ходе — для «Раньше в разговоре» следующих ходов
   if (acts.some(x => x.ok)) lgTurns.push({ ts: Date.now(), q: String(ask || ""), acts: acts.filter(x => x.ok) });

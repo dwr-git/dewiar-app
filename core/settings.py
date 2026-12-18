@@ -176,7 +176,8 @@ DEFAULTS = {
         "scene_on": None,           # сцена разговора в справке к вопросу (conversation.py): None — у облака Dewiar да (1.0.54)
         "scene_wait": 0,            # сек.: ждать дописанную сцену перед ответом (экзамен; людям — 0, голос не ждёт)
         "lean_prompt": False,       # проба: короткая инструкция — навыки только именами, описания — к подходящему вопросу
-        "general_slim": False,      # 1.2.0, шаг 1: общий путь — без групп по словам (только попрошенные и недавние); стенд: true
+        "gs_v": 1,                  # переключили всем один раз (load): в 1.1.99 «false» сохранялось из умолчаний
+        "general_slim": True,       # 1.2.0: общий путь — без групп по словам (только попрошенные и недавние); стенд 18.12 ×3 — не хуже, подсказка −40 %; false — как раньше
         "think_auto": True,         # сложная просьба (стих, расчёт, анализ, план, код) — модель думает перед ответом (llm.wants_think)
         "tools_modes": {},          # «адрес|модель» → native | prompt | none: как модель вызывает инструменты (проверяется само)
         "history_reset_seconds": 28800,   # новый разговор — после 8 часов тишины; длинный сворачивается в содержание (conversation.py)
@@ -415,6 +416,8 @@ class Settings:
                     self.data["llm"].update(dela=True, money1=True, notes1=True, core2_v=1)
                 if int(((raw.get("llm") or {}).get("big_v")) or 0) < 1:       # 1.1.74: крупные действия — всем (стенд 11.12)
                     self.data["llm"].update(big_all=True, big_v=1)
+                if int(((raw.get("llm") or {}).get("gs_v")) or 0) < 1:        # 1.2.0: лёгкий набор действий — всем (стенд 18.12);
+                    self.data["llm"].update(general_slim=True, gs_v=1)         # в 1.1.99 «false» сохранялось из умолчаний
                 if int(((raw.get("llm") or {}).get("quality_v")) or 0) < 1:    # 1.1.55: стенд 08.12 — «auto» (облако Dewiar)
                     old = raw.get("llm") or {}            # явное True (правили руками, стенд) — оставляем
                     self.data["llm"].update({k: "auto" for k in ("turnlog", "history_native", "force_call", "rules_with_tools")

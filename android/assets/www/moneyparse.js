@@ -337,13 +337,43 @@
       m = rx.exec(t); if (!m) continue;
       const verb = m[1], rest = m[2];
       const amount = amountOf(rest);
+      if (!amount && kind === "expense" && BOUGHT_ASK_RX.test(t) && !String(text || "").includes("?")) return { op: "ask", bought: true };   // «Купил молоко» (стенд 18.12)
       if (!amount || amount <= 0 || amount > 5e7) return null;
       if (kind === "income" && /^(?:получил|пришл|пришел|пришёл|дали|вернули|подарили|поступ)/.test(verb)
           && !new RegExp(CUR_IN).test(rest) && category(rest, "income") === "Другое") return null;   // «получил 5 сообщений»
       if (kind === "expense" && /^(?:купил[аи]?)\s+(?:билет|подарок)?\s*$/.test(t)) return null;
       return splitMany(kind, verb, rest, t, def) || addOf(kind, verb, rest, t, def);
     }
-    return null;
+    return String(text || "").includes("?") ? null : verbless(t, def);   // «вода 1 рубль?» — вопрос (ревью 1.2.0)
+  }
+  /* стенд 18.12 (как money._verbless): «зубная паста две тысячи рублей в категории продукты» — трата без глагола: что, сколько
+     с валютой, категория словами или понятная по названию. Не сюда: «билет стоит 20 рублей», «курс 3 рубля», «зарплата…» */
+  const BOUGHT_ASK_RX = /^(?:(?:а|и|ну|так|слушай)\s+)*(?:я\s+)?(?:сегодня\s+)?(?:купил[аи]?|оплатил[аи]?|заплатил[аи]?\s+за)\s+(?!(?:билет|подарок)\s*$)(?!(?:.*[^а-яё])?(?:вчера|сегодня|давно|недавно|когда|раньше|уже|бы|тебе|ему|ей|им|вам|нам|что|как|ничего|всё|все|это|то|его|её|их|кого|чего|зачем|почему)(?![а-яё]))[а-яёa-z-]+(?:\s+[а-яёa-z-]+)?$/;
+  const VERBLESS_CUR_RX = new RegExp("\\s(?:" + CUR_ANY + ")\\.?(?:\\s+(?:в\\s+категори[июи]|категори[яю])\\s+([а-яё][а-яё ]{1,30}))?$");
+  const VERBLESS_NOT_RX = /(^|[^а-яё])(?:сто[ия]т[а-яё]*|стоил[а-яё]*|цен[аыуе]|курс[а-яё]*|долг[а-яё]*|долж[а-яё]+|зарплат[а-яё]*|получ[а-яё]*|продал[а-яё]*|прода[а-яё]*|скидк[а-яё]*|сколько|почем|бюджет[а-яё]*|кошел[а-яё]*|баланс[а-яё]*|остал[а-яё]*|налог[а-яё]*|штраф[а-яё]*|кредит[а-яё]*|доход[а-яё]*|заработ[а-яё]*|перевод[а-яё]*|на\s+счет[а-яё]*|потрат[а-яё]*|купил[а-яё]*|заплатил[а-яё]*|оплатил[а-яё]*|отдал[а-яё]*|скинул[а-яё]*|спустил[а-яё]*|задонатил[а-яё]*|получил[а-яё]*|подорож[а-яё]*|подешев[а-яё]*|аж|целых|всего|почти|около|примерно|уже|теперь|раньше|обычно|бывает|хочу|хочет[а-яё]*|хочется|хотел[аио]?|нужн[а-яё]*|надо|бы|выигр[а-яё]*|приз[а-яё]*|вчера|позавчера|завтра|послезавтра|недел[а-яё]*|месяц[а-яё]*|год[а-яё]*|утром|вечером|мама|маме|мамы|маму|папа|папе|папы|муж|мужу|мужа|жена|жене|жены|сын|сыну|сына|дочь|дочке|дочери|сосед|соседа|соседу|друг|подруга|коллега|коллеге|брат|брату|сестра|сестре|бабушка|бабушке|дедушка|дедушке|он|она|они|оно|ему|ей|им|мы|ты|вы)(?![а-яё])/;   // ревью 1.2.0 (как money.VERBLESS_NOT_RX)
+  const VERBLESS_BIG_RX = /(^|[^а-яё])(?:машин[а-яё]*|автомобил[а-яё]*|квартир[а-яё]*|дом|дача|дачу|участок|гараж[а-яё]*|телефон[а-яё]*|смартфон[а-яё]*|айфон[а-яё]*|ноутбук[а-яё]*|компьютер[а-яё]*|телевизор[а-яё]*|холодильник[а-яё]*)(?![а-яё])/;
+  const VERBLESS_PREP = new Set(["в", "во", "на", "у", "за", "для", "до", "с", "со", "к", "ко", "по", "от", "из", "под", "над", "о", "об", "про", "или"]);
+  const num1 = (x) => { const n = wordsToNumber(x)[0]; return n ? Number(n) : null; };
+  function verbless(t, def) {                          // как money._verbless: «что — сумма — валюта [в категории X]», и больше ничего
+    const m = VERBLESS_CUR_RX.exec(t);
+    if (!m || VERBLESS_NOT_RX.test(t) || OTHER_DAY_RX.test(t) || (t.match(new RegExp("(?:^|[^а-яёa-z])(?:" + CUR_ANY + ")(?![а-яёa-z])", "g")) || []).length > 1) return null;
+    const w = t.slice(0, m.index).replace(/^[\s,—–-]+|[\s,—–-]+$/g, "").split(/\s+/).filter(Boolean);
+    const whole = num1(w.join(" ")); if (!whole || whole <= 0 || whole > 5e7) return null;
+    let item = null;
+    for (let k = 1; k < Math.min(5, w.length); k++) {
+      const tail = w.slice(-k), it = w.slice(0, -k).join(" ").replace(/^[\s,—–-]+|[\s,—–-]+$/g, "");
+      if (tail.every(x => num1(x) !== null || x === "и") && num1(tail.join(" ")) === whole
+        && /^[а-яёa-z][а-яёa-z -]*$/.test(it) && num1(it) === null && it.split(/\s+/).length <= 4 && !it.split(/\s+/).some(x => VERBLESS_PREP.has(x))) { item = it; break; }
+    }
+    if (item === null) return null;
+    const cw = (m[1] || "").trim();
+    let cat;
+    if (cw) { const c0 = category(cw, "expense"); cat = c0 !== "Другое" && c0.toLowerCase().slice(0, 4) === cw.toLowerCase().slice(0, 4) ? c0 : cw.charAt(0).toUpperCase() + cw.slice(1); }
+    else { const ws = item.split(/\s+/).filter(x => x !== "и");   // каждое слово названия само даёт категорию («кофе там 5 рублей» — нет)
+      cat = ws.length <= 2 && !VERBLESS_BIG_RX.test(item) && ws.every(x => category(x, "expense") !== "Другое") && category(item, "expense") !== "Другое" ? category(item, "expense") : ""; }   // «машина 5000 долларов» — цена (ревью 1.2.0)
+    if (!cat) return null;
+    return { op: "add", kind: "expense", amount: Math.round(whole * 100) / 100, currency: currency(t.slice(m.index), def), category: cat,
+      note: cleanNote(item).slice(0, 80), date: "today" };
   }
   function parseMore(text, last, def) {
     if (!last) return null;
@@ -467,7 +497,7 @@
   function receiptIntent(text, def) {
     const t = String(text || "").trim(); if (!t) return false;
     const c = parse(t, def) || {}; if (NOT_RECEIPT.test(t) || c.kind === "income") return false;   // ревью 1.1.71
-    if (c.op === "ask" || c.op === "add") return true;
+    if ((c.op === "ask" || c.op === "add") && !c.bought) return true;   // «купила продукты» + фото — не обязательно чек
     if (QUESTION_RX.test(t) && !RECORD_WORDS.test(t)) return false;
     return RECEIPT_WORDS.test(t);
   }

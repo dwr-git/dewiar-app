@@ -174,11 +174,21 @@ _FAMILY = (
 )
 
 
+# быстрая команда в журнале — «cmd:имя» (xray.quick_act): какому действию модели она равна по роду (стенд 18.12: «только что
+# записала трату» после быстрой записи — правда)
+QUICK_AS = {"cmd:money_cmd": "money_add", "cmd:timer_cmd": "set_reminder", "cmd:rem_del_cmd": "cancel_reminder",
+            "cmd:rem_move_cmd": "change_reminder", "cmd:alarm_off_cmd": "cancel_reminder", "cmd:list_del_cmd": "update_note",
+            "cmd:mark_cmd": "mark_done", "cmd:music_cmd": "play_music", "cmd:radio_url_cmd": "play_radio", "cmd:mine_cmd": "play_music",
+            "cmd:send_cmd": "close_send", "cmd:call_cmd": "close_call", "cmd:undo_cmd": "cancel_reminder"}
+
+
 def _narrow(a):
     """Действие журнала -> имя того узкого, что сделано («Деньги» op add — money_add): крупное без llm.big_all пишется в
     журнал своим именем, а роды «сделала» (_FAMILY) — по узким (стенд 11.12, money_short: «Записала расход» при удавшемся
     money — проверку спросили, и она назвала запись «не сделано»)."""
     n = str(a.get("name") or "")
+    if n in QUICK_AS:
+        return QUICK_AS[n]
     try:
         import domains
         if n not in domains.BIG_NAMES:
@@ -208,6 +218,60 @@ def backed(answer, acts):
     return True
 
 
+# ревью 1.2.0: просьбы сделать без повелительного из DO_ASK
+MORE_DO_RX = re.compile(r"(?i)(?<![а-яёa-z])(?:перешл|вычеркн|сдвин|потратил|запомн|перенеси|верни)\w*(?![а-яёa-z])")
+# ревью 1.2.0, второй круг: сверка «по предмету» ошибалась в обе стороны («всё отлично, записала» — к модели; «кстати завтра
+# в 10 стоматолог» → «поставила на завтра» — пропускала по слову «завтра»). Признак проще: просьба — короткая реплика без
+# нового дела (привет, спасибо, как дела, ну что) — тогда «сделала» может быть только о прошлом; есть числа, день, время,
+# деньги, просьба — сверяем только с этим ходом
+
+_WHEN_RX = re.compile(r"(?i)\d{1,2}|(?<![а-яё])(?:сегодня|завтра|послезавтра|понедельник|вторник|сред[ау]|четверг|пятниц|суббот|воскресень)")
+
+
+def _whens(text):
+    return {m.group(0).lower()[:6].lstrip("0") or "0" for m in _WHEN_RX.finditer(str(text or ""))}
+
+
+def same_when(answer, earlier):
+    """Дни и числа в ответе о прошлом — те же, что в той просьбе и её итоге («поставила на пятницу», а ставили на завтра — нет)."""
+    was = set()
+    for e in earlier or []:
+        was |= _whens(e.get("q")) | _whens(e.get("answer")) | {x for a in e.get("acts") or [] for x in _whens(a.get("result")) | _whens(a.get("args"))}
+    return _whens(answer) <= was
+
+
+# реплика без нового дела — белым списком (третий круг ревью: «хлеб тоже», «я люблю джаз», «мне скучно» — уже не она)
+_SMALL_RX = re.compile(r"(?i)^(?:(?:привет|здравствуй(?:те)?|доброе\s+утро|добрый\s+(?:день|вечер)|спасибо|благодарю|ок|окей|хорошо|"
+                       r"отлично|понятно|ясно|супер|класс|ага|угу|да|ну|ну\s+что|ну\s+как|ну\s+что\s+там|как\s+дела|как\s+ты|"
+                       r"как\s+у\s+тебя\s+дела|как\s+поживаешь|ты\s+тут|ты\s+здесь|слышишь|лира|молодец|умница|вс[её]|вс[её]\s+понятно)"
+                       r"[\s,!.?…)]*)+$")
+
+
+def small_talk(ask):
+    """Реплика без нового дела: привет, спасибо, как дела, ну что, понятно (и их сочетания) — белым списком."""
+    a = str(ask or "").strip().lower()
+    return bool(a) and bool(_SMALL_RX.match(a))
+
+
+def earlier_acts(earlier):
+    """Сделанное раньше — действия; быстрая команда — только если её ответ о сделанном («Записала…», а не «Какую сумму?»,
+    «уже записана», «осталось 3 минуты»), и род — по её словам (снять — не поставить; ревью 1.2.0)."""
+    from answer_rules import QUICK_DONE_RX
+    out = []
+    for e in earlier or []:
+        for x in e.get("acts") or []:
+            if not (x.get("quick") or str(x.get("name") or "").startswith("cmd:")):
+                out.append(x)
+                continue
+            r = str(x.get("result") or e.get("answer") or "").strip()
+            if not r or r.endswith("?") or not QUICK_DONE_RX.match(r) or re.search(r"уже\s+записан|второй\s+раз\s+не", r, re.I):
+                continue
+            n = "cancel_reminder" if re.match(r"^\W*(?:удалил|отменил|снял|сняла|таймер\s+отмен|будильник\w*\s+сня)", r, re.I) else QUICK_AS.get(str(x.get("name")))
+            if n:
+                out.append({**x, "name": n})
+    return out
+
+
 def check(ask, answer, acts, call, earlier=None):
     """call(system, user) -> текст ответа модели. -> список утверждений без основания ([] — всё сходится или проверка не нужна).
     earlier — сделанное раньше в разговоре (xray.earlier): «ты не поставила?» — «поставила» про прошлый ход — правда (№1303)."""
@@ -215,6 +279,12 @@ def check(ask, answer, acts, call, earlier=None):
     if not need_check(answer) or (info_ask(a) and not (says_done(answer) and not QUESTION.search(a) and not READ_ASK.search(a))):
         return []
     if backed(answer, acts):
+        return []
+    # стенд 18.12 (live_list_tomorrow и ещё 3 сценария): «Напомни завтра в 16…» — поставила быстрая команда, потом «Привет, как
+    # дела?» — «…только что записала тебе напоминание» и поправка «на самом деле не сделано»: модель-проверка не поверила
+    # «Раньше в разговоре». Просьбы сделать сейчас нет, а каждое «сделала» подкреплено удавшимся действием того же рода
+    # раньше в разговоре — правда видна программе, модель не спрашиваем. Просьба сделать есть — сверяем только с этим ходом.
+    if earlier and small_talk(a) and same_when(answer, earlier) and backed(answer, list(acts or []) + earlier_acts(earlier)):
         return []
     user = (f"Просьба человека: {str(ask or '')[:600]}\n\nОтвет ассистента: {answer.strip()[:1500]}\n\nЖурнал хода:\n{journal_text(acts)}"
             + earlier_text(earlier))

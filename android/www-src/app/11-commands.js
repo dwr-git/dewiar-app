@@ -515,7 +515,7 @@ async function quick(text) {
   // прошло, — молча на завтра. №1369: «Запиши на 12:00 спустить яблоки» — дело со временем, тоже напоминание (taskAsRemind).
   {
     const tr = taskAsRemind(t);
-    const w = window.DewiarWhen ? DewiarWhen.parse(tr || t, new Date()) : null;
+    const w = window.DewiarWhen && !DewiarWhen.otherQuestion(text) ? DewiarWhen.parse(tr || t, new Date()) : null;   // t — без «?»: вопрос рядом ищем в сказанном (18.12)
     const rep = w ? repFromDict(w.repeat) : "";
     if (w && (!w.repeat || rep)) {          // повтор, который телефон не хранит («с 9 до 18», «с 15 по 19 число»), — модели
       if (w.kind === "timer") {

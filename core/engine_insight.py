@@ -394,11 +394,11 @@ class Radar:
             return ("\n\nRADAR (the user's own news feed on their field): " + (f"brief of the day — “{h['headline']}”. " if h["headline"] else "")
                     + "Top: " + "; ".join(f"“{x['title']}” — {x['why']}" for x in h["items"])
                     + ". When the user asks what's new or what's interesting, is bored, or the talk is free — you may briefly tell ONE "
-                      "thing from here and offer to open it in Radar. Not unprompted every time; at most once per conversation.")
+                      "thing from here and offer to tell more. Not unprompted every time; at most once per conversation.")
         return ("\n\nРАДАР (своя лента новостей человека по его теме): " + (f"бриф дня — «{h['headline']}». " if h["headline"] else "")
                 + "Главное: " + "; ".join(f"«{x['title']}» — {x['why']}" for x in h["items"])
                 + ". Когда человек спрашивает, что нового или что интересного, скучает или разговор свободный, — можно коротко "
-                  "рассказать ОДНО отсюда и предложить открыть в «Радаре». Не каждый раз и не чаще раза за разговор.")
+                  "рассказать ОДНО отсюда и предложить рассказать подробнее. Не каждый раз и не чаще раза за разговор.")
 
     def urgent(self):
         lg = self.st.load("log", {})

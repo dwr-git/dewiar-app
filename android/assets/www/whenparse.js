@@ -337,16 +337,28 @@
     return what.split(" ").filter(Boolean).map(w => /^\d+$/.test(w) ? w : (orig[w] || w)).join(" ");
   }
 
+  // 18.12: отдельная фраза-вопрос (с «?» и вопросительным словом, без «напомни») рядом с просьбой — две просьбы (как when.other_question)
+  // вопрос до просьбы — всегда второй; после — только обращённый к Лире или о своём («…спросить у шефа. Когда отпуск?» — текст; как when.other_question)
+  function otherQuestion(text) {
+    const parts = String(text || "").toLowerCase().replace(/ё/g, "е").trim().split(/([.?!…])\s+/).reduce((a, x, i, arr) => { if (i % 2 === 0) a.push(x + (arr[i + 1] || "")); return a; }, []);
+    const REM = /напомин|напомни|разбуди|будильник|таймер|засеки/, rem = parts.findIndex(x => REM.test(x));
+    if (parts.length < 2 || rem < 0) return false;
+    return parts.some((x, i) => i !== rem && /\?\s*$/.test(x) && x.trim().split(/\s+/).length >= 2 && /(^|[^а-я])(?:что|какие|какой|какая|какое|когда|где|сколько|как|почему|зачем|кто|чем|есть\s+ли|а\s+ты)(?![а-я])/.test(x)
+      && !REM.test(x) && (i < rem || /(^|[^а-я])(?:а\s+ты|ты\s+как|как\s+ты\s+думаешь)(?![а-я])/.test(x) || (/^(?:а|и)\s|(^|[^а-я])(?:у\s+меня|мне|меня|я|мой|мои|моя|мое|моё|ты|тебе|тебя|сейчас|погод[а-я]*)(?![а-я])|[а-я]{2,}(?:ешь|ишь)(?![а-я])/.test(x)
+        && !(i === rem + 1 && /(^|[^а-я])(?:спрос|узна|уточн|задать\s+вопрос)/.test(parts[rem])))));   // «…узнать у шефа. Когда у меня отпуск?» — текст
+  }
   function parse(text, now) {
     now = new Date(now || Date.now()); now.setMilliseconds(0);
     let guessed = null;
     // сказанное в кавычках — сам текст напоминания, его слова о дне и времени — не время (1.1.54: «напомни мне «завтра
     // скачать отчёт» в 18:00» ставилось на завтра; так же в core/when.py)
+    text = String(text || "").replace(/\s*[,.!]+\s*(?:хорошо|ладно|ок|окей|договорились|пожалуйста|спасибо|плиз|понятно|(?:ты\s+)?(?:поняла|понял|запомнила|запомнил))\s*[?!.…]*\s*$/i, "") || text;   // «…, хорошо?» — не текст (как when._OK_TAIL)
     const quoted = [];
     const src = String(text || "").replace(QUOTED, (x, a, b, c, d) => { quoted.push((a || b || c || d || "").trim()); return " zq" + (quoted.length - 1) + "z "; });
     let t = lead(norm(src));
     t = t.replace(re("(?:(?:^|\\s)(?:еще)\\s+(?:(?:один|одну|1)\\s+)?|(?:^|\\s)(?:второй|третий|новый|другой)\\s+)(?=таймер|будильник)"), " ").trim();
     if (re("(?:^|\\s)(?:если|ежели|в случае|когда будет|если не)\\s").test(t) || re(B + "(?:иначе|а если|если нет)" + E).test(t)) return null;
+    if (otherQuestion(text)) return null;     // «Какие планы на завтра? И напомни в 9…» — две просьбы: модель (как when.other_question)
     let m = t.match(TRIGGER);
     if (!m) {
       const mm = t.match(re(B + "(напомни(?:те)?|напоминай(?:те)?|разбуди(?:те)?)" + E));
@@ -527,7 +539,7 @@
     const d = t.match(/(^|[^а-яё])(сегодня|завтра)(?![а-яё])/);
     return { alarm: alarm && !rem, day: d ? d[2] : null };
   }
-  const api = { parse, nextTime, cancelAsk, cancelPick, listAsk };
+  const api = { parse, nextTime, cancelAsk, cancelPick, listAsk, otherQuestion };
   if (typeof window !== "undefined") window.DewiarWhen = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

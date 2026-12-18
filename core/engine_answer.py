@@ -688,6 +688,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 import talk_lean
                 # просьба к плагину (№507: «Когда ближайшее полнолуние?» — плагин «Луна») — дело, не беседа
                 if talk_lean.talk_turn(ask_core(text), self.history, _mods.wanted(ask_core(text))) and not self._plugin_hint(text):
+                    # лёгкий набор (general_slim) мог не взять «дневник» и «виджет» — беседе они положены всегда (talk_lean.LEAN_KEEP)
+                    have_ = {x.get("name") for x in specs}
+                    specs = specs + [x for x in (self.toolbox.specs(None) or []) if x.get("name") in talk_lean.LEAN_KEEP and x.get("name") not in have_]
                     specs, turn.lean = talk_lean.lean_specs(specs), True
                     log.info("🍃 Просто разговор — подсказка без правил действий (%d действия)", len(specs))
             turn.expert, turn.expert_state = None, ""
@@ -816,6 +819,15 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 ag = self.agenda_context(text)             # «что у нас по плану» — дела и календарь сразу перед моделью
                 if ag.strip():
                     ctx.append(ag.strip())
+                    from ledger import DO_ASK as _DO
+                    from answer_rules import own_plans_ask
+                    if specs and own_plans_ask(ask_core(text)) and not images and not getattr(turn, "via_job", False) \
+                            and not getattr(turn, "raw", False):
+                        # стенд 18.12 (live_list_tomorrow): «А что у меня завтра?» — планы уже перед моделью, а она ещё раз
+                        # вызвала set_reminder (дубль остановила программа). Вопрос о планах без просьбы сделать — ответ по
+                        # данным, без действий: так ничего не тронет
+                        specs, turn.lean = [], False
+                        log.info("📅 Вопрос о планах — отвечаю по данным, без действий")
                 cr = self.care_context(text, turn)         # «Заботливая память»: прошло важное — спросить, как прошло
                 if cr:
                     ctx.append(cr)

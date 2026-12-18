@@ -62,6 +62,11 @@ def talk_turn(text, history=(), packs=()):
         return False
     if packs or DEED.search(t) or TOOLS_ASK.search(t) or ordered(t):
         return False
+    # стенд 18.12 (live_state_again): «Сколько сейчас свободной памяти?» шло как беседа — без system_status, и модель «не могу
+    # открыть терминал». Вопрос о живом состоянии (сейчас, свободно, осталось, заряд, погода, курс…) — не беседа
+    from answer_rules import LIVE_ASK_RX, LIVE_Q_RX
+    if LIVE_Q_RX.search(t) and LIVE_ASK_RX.search(t) and not re.search(r"(?<![а-яё])(?:ты|тебя|тебе|себя)(?![а-яё])", t.lower()):   # «как ты себя чувствуешь?» — беседа
+        return False
     for m in list(history or ())[-4:]:                # идёт работа (действия в последних репликах) — не облегчаем
         if m.get("role") == "tool" or m.get("tool_calls"):
             return False

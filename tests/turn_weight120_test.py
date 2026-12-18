@@ -24,17 +24,24 @@ def run(*extra):
     return json.loads(out.read_text()) if out.exists() else {}
 
 
-new = run("--set", "llm.general_slim=true")
+new = run()                                    # с 1.2.0 — у всех (стенд 18.12)
 s = new.get("scenarios") or {}
-ok(s and s["mean"] <= 8 and s["max"] <= 20 and s["tokens_mean"] <= 1800,
-   f"с переключателем, по сценариям: в среднем {s.get('mean')} действий (≤ 8), максимум {s.get('max')} (≤ 20), "
-   f"токенов {s.get('tokens_mean')} (≤ 1800)")
-old = run()
+ok(s and s["mean"] <= 9 and s["max"] <= 22 and s["tokens_mean"] <= 1900,
+   f"по умолчанию (1.2.0), по сценариям: в среднем {s.get('mean')} действий (≤ 9), максимум {s.get('max')} (≤ 22), "
+   f"токенов {s.get('tokens_mean')} (≤ 1900)")
+old = run("--set", "llm.general_slim=false")
 o = old.get("scenarios") or {}
-ok(o and o["mean"] > s.get("mean", 99), f"без переключателя — как было ({o.get('mean')} в среднем): включается только стендом")
+ok(o and o["mean"] > s.get("mean", 99), f"llm.general_slim=false — как было ({o.get('mean')} в среднем): выключатель для стенда «до/после»")
 src = (ROOT / "core/tools.py").read_text(encoding="utf-8")
 ok('"general_slim") is True' in src and "fresh = {g for g, t in used.items() if now - t < SHORT_RECENT}" in src,
    "группы — только попрошенные и недавние (20 мин), а не по отдельным словам на 6 часов")
+# ревью 1.2.0: в 1.1.99 «general_slim: false» сохранялось из умолчаний — у обновившихся переключаем один раз (gs_v)
+d = tempfile.mkdtemp()
+(Path(d) / "settings.json").write_text(json.dumps({"llm": {"general_slim": False}}), encoding="utf-8")
+r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); import settings; s = settings.Settings(); "
+                    "print(s.get('llm', 'general_slim'), s.get('llm', 'gs_v'))", str(ROOT / "core")],
+                   capture_output=True, text=True, env=dict(os.environ, DEWIAR_CONFIG_DIR=d))
+ok(r.stdout.strip() == "True 1", f"обновившиеся с 1.1.99 («false» из умолчаний) — лёгкий набор включён один раз: {r.stdout.strip()!r} {r.stderr[-200:]}")
 print("—" * 40)
 print("Провалов:", len(fails))
 sys.exit(1 if fails else 0)

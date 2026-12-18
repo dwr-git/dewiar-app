@@ -109,6 +109,7 @@ def S(props, req=()):
 # 40–60 с): в каждом вопросе — 13 частых действий; остальное ядро — двумя группами («Мой день», «Программа»), действия
 # MCP-серверов — группой на сервер: приходят по словам вопроса, недавнему делу или просьбе модели (more_tools).
 # Группа уходит через 20 минут после того, как её предложили или ею пользовались (а не через 6 часов): набор не копится.
+GS_ALWAYS = frozenset({"open_path", "system_status", "save_screenshot", "widget"})   # llm.general_slim: и эти — в ядре (стенд 18.12)
 SHORT_CORE = frozenset({"set_reminder", "list_reminders", "cancel_reminder", "save_note", "find_notes", "remember", "web_search",
                         "read_webpage", "weather", "calc", "world_time", "open_url", "open_app"})
 SHORT_GROUPS = {
@@ -940,7 +941,14 @@ class Toolbox:
                 for g, xs in more.items():
                     extra.setdefault(g, []).extend(xs)
                 all_groups.update({g: 1 for g in SHORT_GROUPS})
-            if short and self.mcp:                       # MCP — группой на сервер, тоже в more_tools
+            if gs:
+                # стенд 18.12 (general_slim): «Сколько сейчас свободной памяти?» — «не могу открыть терминал» (system_status в
+                # группе), «сделай снимок → открой эту папку» — открыла файловый менеджер (open_path в группе). Частые живые
+                # действия — всегда под рукой, без more_tools
+                have = {x["name"] for x in core} | {x["name"] for xs in extra.values() for x in xs}
+                core = core + [x for x in out if x["name"] in GS_ALWAYS and x["name"] not in have]
+            real_short = self._short()                   # general_slim MCP (плагины) не группирует — как было (№507, плагины 1103)
+            if real_short and self.mcp:                  # MCP — группой на сервер, тоже в more_tools
                 for g, xs in self._mcp_groups().items():
                     all_groups[g] = 1
                     if g in set(keep) | fresh or self._mcp_wanted(g, text):
@@ -960,7 +968,7 @@ class Toolbox:
                     "попроси её (packs — id), следующим шагом её действия появятся; не говори «не умею», не попросив: "
                     + "; ".join(f"{g} — {titles[g]}" for g in sorted(all_groups)) + ".")}]
             tail = [x for g in sorted(extra, key=lambda g: (first.get(g, now), g)) for x in extra[g]]
-            mcp_grouped = short
+            mcp_grouped = real_short
         else:
             tail, mcp_grouped = [], False
         if kid_on:

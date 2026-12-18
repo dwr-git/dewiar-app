@@ -422,6 +422,8 @@ def _parse(text, default_currency="BYN"):
             continue
         rest = m.group("rest")
         amount = amount_of(rest)
+        if not amount and kind == "expense" and BOUGHT_ASK_RX.match(t) and "?" not in (text or ""):
+            return {"op": "ask", "bought": True}          # стенд 18.12: «Купил молоко» — спросить сумму, а не «записала» модели
         if not amount or amount <= 0 or amount > 50_000_000:
             return None
         if kind == "income" and re.match(r"получил|пришл|пришел|пришёл|дали|вернули|подарили|поступ", m.group("verb")) \
@@ -433,7 +435,69 @@ def _parse(text, default_currency="BYN"):
         if many:
             return many
         return _add_of(kind, m.group("verb"), rest, t, default_currency)
-    return None
+    return _verbless(t, default_currency) if "?" not in (text or "") else None   # «вода 1 рубль?» — вопрос (ревью 1.2.0)
+
+
+# стенд 18.12 (live_money_words 1/3 → 0/3): «зубная паста две тысячи рублей в категории продукты» — трата без глагола (запись
+# в столбик, как в блокноте): что, сколько с валютой, категория словами или понятная по названию. Модель то «записала» без
+# записи, то ушла искать пасту в интернете. Не сюда: «билет стоит 20 рублей», «курс 3 рубля», «зарплата 2000 рублей», вопросы
+BOUGHT_ASK_RX = re.compile(r"^(?:(?:а|и|ну|так|слушай)\s+)*(?:я\s+)?(?:сегодня\s+)?(?:купил[аи]?|оплатил[аи]?|заплатил[аи]?\s+за)\s+"
+                           r"(?!(?:билет|подарок)\s*$)(?!.*(?<![а-яё])(?:вчера|сегодня|давно|недавно|когда|раньше|уже|бы|тебе|ему|ей|им|вам|нам|что|как|ничего|всё|все|это|то|его|её|их|"
+                           r"кого|чего|зачем|почему)(?![а-яё]))[а-яёa-z-]+(?:\s+[а-яёa-z-]+)?$")
+VERBLESS_CUR_RX = re.compile(r"\s(?:" + CUR_ANY + r")\.?(?:\s+(?:в\s+категори[июи]|категори[яю])\s+(?P<cat>[а-яё][а-яё ]{1,30}))?$")
+VERBLESS_NOT_RX = re.compile(r"(?<![а-яё])(?:сто[ия]т\w*|стоил\w*|цен[аыуе]|курс\w*|долг\w*|долж\w+|зарплат\w*|получ\w*|продал\w*|"
+                             r"прода\w*|скидк\w*|сколько|почем|бюджет\w*|кошел\w*|баланс\w*|остал\w*|налог\w*|штраф\w*|кредит\w*|"
+                             r"доход\w*|заработ\w*|перевод\w*|на\s+счет\w*|потрат\w*|купил\w*|заплатил\w*|оплатил\w*|отдал\w*|скинул\w*|спустил\w*|"
+                             r"задонатил\w*|получил\w*|"
+                             # ревью 1.2.0: цена и рассказ («молоко подорожало до 3 рублей», «раньше хлеб 1 рубль»), чужое и желания
+                             # («мама на лекарства 50», «хочу телефон»), выигрыш, другой день («вчера хлеб 2 рубля») — не запись сейчас
+                             r"подорож\w*|подешев\w*|аж|целых|всего|почти|около|примерно|уже|теперь|раньше|обычно|бывает|хочу|хочет\w*|хочется|хотел[аио]?|нужн\w*|надо|бы|выигр\w*|приз\w*|"
+                             r"вчера|позавчера|завтра|послезавтра|недел\w*|месяц\w*|год\w*|утром|вечером|"
+                             r"мама|маме|мамы|маму|папа|папе|папы|муж|мужу|мужа|жена|жене|жены|сын|сыну|сына|дочь|дочке|дочери|сосед|соседа|соседу|"
+                             r"друг|подруга|коллега|коллеге|брат|брату|сестра|сестре|бабушка|бабушке|дедушка|дедушке|он|она|они|оно|ему|ей|им|мы|ты|вы)(?![а-яё])")   # с глаголом — не «в столбик» (свои правила)
+VERBLESS_BIG_RX = re.compile(r"(?<![а-яё])(?:машин\w*|автомобил\w*|квартир\w*|дом|дача|дачу|участок|гараж\w*|телефон\w*|смартфон\w*|айфон\w*|ноутбук\w*|компьютер\w*|телевизор\w*|холодильник\w*)(?![а-яё])")
+VERBLESS_PREP = {"в", "во", "на", "у", "за", "для", "до", "с", "со", "к", "ко", "по", "от", "из", "под", "над", "о", "об", "про", "или"}
+
+
+def _num(x):
+    r = words_to_number(x)
+    return float(r[0]) if r and r[0] else None
+
+
+def _verbless(t, default_currency):
+    """Так же — moneyparse.js verbless: «что — сумма — валюта [в категории X]» и больше ничего. Сумма — хвост из одних
+    числительных перед валютой («кофе 2 штуки 10 рублей» — не сюда), название — только буквы, без предлогов, до 4 слов; одна
+    валюта на фразу (две траты — не сюда); без категории — название из 1–2 слов с понятной категорией."""
+    m = VERBLESS_CUR_RX.search(t)
+    if not m or VERBLESS_NOT_RX.search(t) or OTHER_DAY_RX.search(t) or len(re.findall(r"(?<![а-яёa-z])(?:" + CUR_ANY + r")(?![а-яёa-z])", t)) > 1:
+        return None
+    w = t[:m.start()].strip(" ,—–-").split()
+    whole = _num(" ".join(w))
+    if not whole or whole <= 0 or whole > 50_000_000:
+        return None
+    item = None
+    for k in range(1, min(5, len(w))):
+        tail, it = w[-k:], " ".join(w[:-k]).strip(" ,—–-")
+        if all(_num(x) is not None or x == "и" for x in tail) and _num(" ".join(tail)) == whole \
+                and re.fullmatch(r"[а-яёa-z][а-яёa-z -]*", it) and _num(it) is None and len(it.split()) <= 4 \
+                and not VERBLESS_PREP & set(it.split()):
+            item = it
+            break
+    if item is None:
+        return None
+    cw = (m.group("cat") or "").strip()
+    if cw:
+        c0 = _category(cw, "expense")
+        cat = c0 if c0 != "Другое" and c0.lower()[:4] == cw.lower()[:4] else cw[:1].upper() + cw[1:]   # названная — как названа
+    else:
+        # без «в категории» — коротко и не крупная вещь: «машина 5000 долларов» — скорее цена, чем запись (ревью 1.2.0)
+        # ревью 1.2.0, второй круг: «кофе там 5 рублей», «ого кофе 5 рублей» — каждое слово названия само даёт категорию
+        ws = [x for x in item.split() if x != "и"]
+        cat = sure_category(item) if len(ws) <= 2 and not VERBLESS_BIG_RX.search(item) and all(sure_category(x) for x in ws) else None
+    if not cat:
+        return None                                   # без категории и непонятно что — модели (вдруг не трата)
+    return {"op": "add", "kind": "expense", "amount": round(whole, 2), "currency": _currency(t[m.start():], default_currency),
+            "category": cat, "note": _clean_note(item)[:80], "date": dt.date.today().isoformat()}
 
 
 KOP_RX = re.compile(r"(\d+)\s*(?:рубл\w*|руб\w*|р\.?)\s*(?:и\s+)?(\d{1,2})\s*коп\w*")
@@ -820,7 +884,7 @@ def receipt_intent(text):
     c = parse(t) or {}
     if NOT_RECEIPT_RX.search(t) or c.get("kind") == "income":
         return False
-    if c.get("op") in ("ask", "add"):
+    if c.get("op") in ("ask", "add") and not c.get("bought"):   # «купила продукты» + фото — не обязательно чек (1.1.71)
         return True                                # сумму назвали — чек сверит её (acts_day: не совпала — по словам)
     if QUESTION_RX.search(t) and not RECORD_WORDS.search(t):
         return False

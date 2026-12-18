@@ -20,6 +20,7 @@ def ok(c, m):
 
 
 s = Settings(tmp / "s.json")
+s.data["llm"]["general_slim"] = False   # здесь — путь «группы по словам»; лёгкий набор 1.2.0 (по умолчанию) меряет turn_weight120
 size = lambda sp: sum(len(json.dumps(x, ensure_ascii=False)) for x in sp)  # noqa: E731
 names = lambda sp: {x["name"] for x in sp}  # noqa: E731
 chat = tools.Toolbox(s, None).specs("Привет, как дела?")
