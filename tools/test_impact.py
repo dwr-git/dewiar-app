@@ -725,6 +725,34 @@ def _changed_lines(f, base):
             old_lines, new_lines)
 
 
+_LIT = re.compile(r"""(?<![\w])[rbuf]{0,2}(?:"((?:[^"\\\n]|\\.){6,})"|'((?:[^'\\\n]|\\.){6,})')""")
+
+
+def src_readers(f, base, tests):
+    """Проверки, читающие исходник f как текст, — только те, чей образец (строка от 6 знаков) есть в изменённых строках."""
+    if not tests:
+        return set()
+    try:
+        old_t, new_t = _changed_lines(f, base)[:2]
+    except Exception:  # noqa: BLE001 — не вышло сравнить: все, как раньше
+        return set(tests)
+    blob = "\n".join(old_t + new_t)
+    out = set()
+    for t in tests:
+        src = (ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace")
+        lits = set()
+        for m in _LIT.finditer(src):
+            x = (m.group(1) or m.group(2)).replace('\\"', '"').replace("\\'", "'").replace("\\\\", "\\")
+            lits.add(x)
+            if "\\" in x:                               # образец-регулярка (ревью 1.2.1: gate_only1125) — без экранирования
+                plain = re.sub(r"\\(.)", r"\1", x)       # и по кускам между «.*», «|», группами
+                lits.add(plain)
+                lits.update(y for y in re.split(r"\.\*\??|\.\+\??|\||\(\?:|[()\[\]]", plain) if len(y.strip()) >= 12)
+        if any(x in blob for x in lits) or Path(f).stem not in src or '"""' in src and "src" in src and "re.S" in src:
+            out.add(t)                                    # не называет файл — читает его целиком иначе: оставляем
+    return out
+
+
 def _rx_words(words):
     return re.compile(r"(?<![\w$-])(?:" + "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True)) + r")(?![\w$-])") if words else None
 
@@ -779,8 +807,20 @@ def text_pick(f, base, deps, have):
     return out, f"{len(out)} {why} ({', '.join(sorted(words - common)[:6])}{' …' if len(words - common) > 6 else ''})"
 
 
+PARSER_TOPICS = {
+    "android/assets/www/moneyparse.js": r"moneyparse|DewiarMoney|corpus_money|трат|расход|потратил|чек\b|money",
+    "android/assets/www/whenparse.js": r"whenparse|DewiarWhen|corpus_dela|напомн|будильник|таймер|перенес",
+    "android/assets/www/noteparse.js": r"noteparse|DewiarNote|corpus_notes|заметк|список|списк",
+    "android/assets/www/leadparse.js": r"leadparse|DewiarLead|corpus_|лира,|обращени",
+}
+BY_UNIT = {}       # проверка -> изменённые функции, которые она покрывает (только выбранные «по функциям»)
+MUST = set()       # выбранные по другим причинам (читают исходник, называют константу, ключ, по файлу) — их не прореживаем
+
+
 def pick(base=None, verbose=True):
     """-> ("ALL", причина) или (список проверок, пояснения)."""
+    BY_UNIT.clear()
+    MUST.clear()
     if not MAP.is_file():
         return "ALL", ["карты проверок нет — tools/test_impact.py build"]
     deps = load()
@@ -802,23 +842,28 @@ def pick(base=None, verbose=True):
     chosen = set(t for t in SMOKE if t in have)
     for t in new:                                   # новые проверки — в карте их ещё нет: гоняем их самих
         chosen.add(t)
+        MUST.add(t)
     chosen |= {t for t in added if t in have}
+    MUST.update(chosen)                          # дымовые, новые и записанные — не прореживаем
     unknown = []
     for f in ch:
         if f in ("tests/run_quick.sh", "tests/run_all.sh", "tests/impact.json", "tests/impact.fn.json.gz"):
             continue                                   # записи проверок — выше; сама карта проверок ничего не задевает
         if f.startswith("tests/") and f.rsplit("/", 1)[-1] in have:
             chosen.add(f.rsplit("/", 1)[-1])
+            MUST.add(f.rsplit("/", 1)[-1])
             why.append(f"{f}: сама проверка")
             continue
         if version_only(f, base or last_tag()):
             vt = [t for t in have if "version" in t]
             chosen.update(vt)
+            MUST.update(vt)
             why.append(f"{f}: только номер версии — проверки номера ({len(vt)})")
             continue
         if i18n_additive(f, base or last_tag()):
             it = [t for t in have if "i18n" in t]
             chosen.update(it)
+            MUST.update(it)
             why.append(f"{f}: переводы только пополнились — проверки переводов ({len(it)})")
             continue
         if f == "android/assets/www/app.js" and "data/skills.json" in ch and app_only_skills(base or last_tag()):
@@ -834,11 +879,13 @@ def pick(base=None, verbose=True):
                                                        (ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace")) for k in ks)}
                 st |= {t for t in ("skills_one1210_test.py", "app_parts_test.py", "core_snap_test.py") if t in have}
                 chosen.update(st)
+                MUST.update(st)
                 why.append(f"{f}: умения {', '.join(sorted(ks)) or '—'} — их проверки ({len(st)})")
                 continue
         if f == "data/whatsnew.json" and whatsnew_prepended(base or last_tag()):
             wt = {t for t in have if re.search(r"whatsnew|Что нового", (ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace"))}
             chosen.update(wt)
+            MUST.update(wt)
             why.append(f"{f}: сверху новая запись, старые те же — проверки «Что нового» ({len(wt)})")
             continue
         if f.endswith(".py") and fnmap:
@@ -858,13 +905,18 @@ def pick(base=None, verbose=True):
                     units |= by_name.get(nm, set())
                     todo |= mod.get(nm, set()) - seen_n
                 ts = {t for t, fs in fnmap.items() if fs & units}
-                ts |= {t for t, d in deps.items() if "src:" + f in d}                   # читают исходник как текст
+                for t in ts:                              # покрытие по функциям — его быстрый круг может проредить (cover)
+                    BY_UNIT.setdefault(t, set()).update(fnmap[t] & units)
+                must_ = set()
+                # читают исходник как текст: только те, чьи строки-образцы есть в изменённых строках (старых или новых) —
+                # проверка текста может упасть, лишь если её образец ушёл или появился (18.12: 473 таких проверки на выпуск)
+                must_ |= src_readers(f, base or last_tag(), {t for t, d in deps.items() if "src:" + f in d})
                 if seen_n:
                     rx = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(n) for n in sorted(seen_n)) + r")(?!\w)")
                     for t in have:                       # проверка сама называет константу («sites_base.TEXT_MAX»)
                         p = ROOT / "tests" / t
                         if f.rsplit("/", 1)[-1][:-3] in (src := p.read_text(encoding="utf-8", errors="replace")) and rx.search(src):
-                            ts.add(t)
+                            must_.add(t)
                 if keys:                                  # проверки, что называют ключ («"scene_on"») или словарь с файлом
                     krx = re.compile(r"""["'](?:""" + "|".join(re.escape(k) for k in sorted(keys)) + r""")["']""")
                     nrx = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(n) for n in sorted(keyof)) + r")(?!\w)") if keyof else None
@@ -872,10 +924,12 @@ def pick(base=None, verbose=True):
                     for t in have:
                         src_t = (ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace")
                         if krx.search(src_t) or (nrx and stem in src_t and nrx.search(src_t)):
-                            ts.add(t)
+                            must_.add(t)
                 # файл открыт процессом с записью — его вызовы записаны; прочитан текстом — «src:» выше. Без записи функций
                 # вовсе (проверка не запускала код проекта под записью) — осторожно, по файлу
-                ts |= {t for t, d in deps.items() if any(hits(f, x) for x in d) and t not in fnmap}
+                must_ |= {t for t, d in deps.items() if any(hits(f, x) for x in d) and t not in fnmap}
+                MUST.update(must_)
+                ts |= must_
                 chosen.update(t for t in ts if t in have)
                 short = sorted(u.split("::", 1)[1] for u in units if u.startswith(f + "::"))
                 why.append(f"{f}: {len(ts)} по функциям ({', '.join(short[:6])}{' …' if len(short) > 6 else ''}"
@@ -887,6 +941,7 @@ def pick(base=None, verbose=True):
             ts, note = js_pick(f, base or last_tag(), deps, fnmap, have, ch)
             if ts is not None:
                 chosen.update(ts)
+                MUST.update(ts)
                 why.append(f"{f}: {note}")
                 continue
             why.append(f"{f}: по файлу — {note}")
@@ -894,9 +949,21 @@ def pick(base=None, verbose=True):
             ts, note = text_pick(f, base or last_tag(), deps, have)
             if ts is not None:
                 chosen.update(ts)
+                MUST.update(ts)
                 why.append(f"{f}: {note}")
                 continue
             why.append(f"{f}: по файлу — {note}")
+        if f in PARSER_TOPICS and (ROOT / f).is_file():
+            # 18.12 (владелец: «выпуски по 3 часа»): разбор фраз телефона (деньги, дела, заметки, обращение) загружают все
+            # проверки телефона — 436 штук; правка его констант задевает только тех, кто о нём говорит, и наборы фраз
+            rx_ = re.compile(PARSER_TOPICS[f], re.I)
+            ts = {t for t, d in deps.items() if t in have and any(hits(f, x) for x in d)
+                  and rx_.search((ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace"))}
+            chosen.update(ts)
+            MUST.update(ts)
+            MUST.update(ts)
+            why.append(f"{f}: разбор фраз — {len(ts)} проверок о нём (слова темы и наборы фраз)")
+            continue
         m = re.match(r"^ui/studio/([\w-]+)\.(?:js|css)$", f)
         if m and (ROOT / f).is_file():
             # страница студии: её проверки (называют страницу) и проверки студии целиком — контраст, темы, переводы,
@@ -909,11 +976,13 @@ def pick(base=None, verbose=True):
                     if STUDIO_WIDE.search(t) or stem.search((ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace")):
                         ts.add(t)
             chosen.update(ts)
+            MUST.update(ts)
             why.append(f"{f}: {len(ts)} — проверки страницы «{m.group(1)}» и студии целиком")
             continue
         ts = [t for t, d in deps.items() if any(hits(f, x) for x in d)]
         if ts:
             chosen.update(t for t in ts if t in have)
+            MUST.update(t for t in ts if t in have)
             why.append(f"{f}: {len(ts)}")
         elif DOCS.search(f) or f.startswith(("data/whatsnew.json", "RELEASE_NOTES", "CHANGELOG")):
             why.append(f"{f}: документ — проверки не нужны")
@@ -921,6 +990,7 @@ def pick(base=None, verbose=True):
             why.append(f"{f}: удалён")
             ts = [t for t, d in deps.items() if any(x.startswith("dir:") and hits(f, x) for x in d)]
             chosen.update(t for t in ts if t in have)
+            MUST.update(t for t in ts if t in have)
         else:
             unknown.append(f)
     if unknown:
@@ -945,6 +1015,29 @@ def fast(res, why):
     return keep, why + [f"быстрый круг: {len(keep)} проверок, тяжёлых (≥ {lim} с) отложено {late} — в полном прогоне после выпуска"]
 
 
+def cover(res, why):
+    """Быстрый круг, прореживание (владелец 18.12: «выпуски по 3 часа… нужно по нескольку в день»): изменённую функцию ядра
+    (engine_answer, tools) покрывают сотни проверок — гонять все не нужно. Каждой изменённой функции — до DEWIAR_COVER самых
+    быстрых проверок, что её задевают (по умолчанию 15); выбранное по другим причинам, дымовые и новые — целиком. Замер на
+    выпуске 1.2.0: 663 проверки (~45 мин) → 185 (~13 мин), и все настоящие провалы того дня (спрячься, беседа, плагины, слова,
+    фото) попали бы в круг. Остальное — полный прогон после выпуска, в фоне."""
+    k = int(os.environ.get("DEWIAR_COVER") or 15)
+    if res == "ALL" or k <= 0 or not BY_UNIT:
+        return res, why
+    try:
+        secs = json.loads(MAP.read_text(encoding="utf-8")).get("secs") or {}
+    except (OSError, ValueError):
+        secs = {}
+    pool = set(res)
+    keep = {t for t in pool if t not in BY_UNIT or t in MUST or t in SMOKE}
+    units = set().union(*BY_UNIT.values())
+    for u in units:
+        cov = sorted((t for t in pool if u in BY_UNIT.get(t, ())), key=lambda t: (secs.get(t, 10), t))
+        keep.update(cov[:k])
+    return sorted(keep), why + [f"покрытие: изменённых функций {len(units)}, по {k} самых быстрых проверок на каждую — "
+                                f"{len(keep)} из {len(pool)} (остальные — в полном прогоне после выпуска)"]
+
+
 def main(argv):
     if len(argv) >= 2 and argv[1] == "build":
         build(argv[2] if len(argv) > 2 else "")
@@ -958,6 +1051,7 @@ def main(argv):
     if len(argv) >= 2 and argv[1] == "pick":
         res, why = pick(argv[2] if len(argv) > 2 else None)
         if os.environ.get("DEWIAR_FAST"):
+            res, why = cover(res, why)
             res, why = fast(res, why)
         for w in why:
             print("# " + w, file=sys.stderr)

@@ -35,7 +35,8 @@ ok(S("перенеси на послезавтра утром") and S("пере�
 ok(S("") is None and S("абракадабра") is None and S("каждый день в 9") is None, "непонятное и повтор — не перенос")
 import types  # noqa: E402
 fake = types.SimpleNamespace(reminders=None)
-pr = AA.AlarmMixin._reminder_cmd(fake, "reminder_parse", {"phrase": "в пятницу в 18:00", "when_only": True})
+# 18.12: в пятницу в 17:32 «в пятницу в 18:00» показывалось «через 28 мин» — день, который никогда не «через час»
+pr = AA.AlarmMixin._reminder_cmd(fake, "reminder_parse", {"phrase": "послезавтра в 18:00", "when_only": True})
 ok(pr and "18:00" in pr["when"] and not pr["repeat_text"], f"подсказка под полем: только «когда» понимается: {pr}")
 ok(not AA.AlarmMixin.MOVE_RX.search("отложи на 10 минут") and AA.AlarmMixin.MOVE_RX.search("отложи на вечер"), "минуты — по-прежнему «отложить», день и время — «перенести»")
 

@@ -663,6 +663,19 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 # это правка по образцу: пачка «Фото» в ход (если облако рисует — modules.ready; нет — модель о ней и не узнает)
                 turn.packs = set(getattr(turn, "packs", None) or ()) | {"photo"}
                 turn.img_edit = True
+            if self.s.get("llm", "general_slim") is True:
+                # у вопроса своё правило «ответь по действию X» — группа X сразу (иначе правило не придёт: X нет в наборе)
+                from answer_rules import needed_tools
+                import modules as _md0_
+                nt_ = needed_tools(ask_core(text))
+                pk_ = {g["id"] for g in _md0_.groups() if nt_ & set(g.get("tools") or ())}
+                if pk_:
+                    turn.packs = set(getattr(turn, "packs", None) or ()) | pk_
+            att_ = self.__dict__.get("_att_read") or {}
+            if "\n\nВложения:" in text or (att_ and time.time() - max(v["t"] for v in att_.values()) < 30 * 60):
+                # 1.2.1, №1520: файл прислали только что — чтение файлов под рукой (лёгкий набор его не прятал бы до more_tools,
+                # а модель шла в плагин файлов с другим каталогом)
+                turn.packs = set(getattr(turn, "packs", None) or ()) | {"docs"}
             specs = (self.toolbox.specs(slim_text, keep=getattr(turn, "packs", None) or ()) if getattr(turn, "packs", None)
                      else self.toolbox.specs(slim_text)) if self.s.get("tools", "enabled_all") is not False else []
             if specs and getattr(turn, "via_job", False) and "[Дело по расписанию]" in text:
@@ -815,6 +828,15 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 ctx.append("Из записей пользователя в твоей папке (нашлось по словам вопроса). Если это отвечает на "
                            "вопрос — ответь по ним и коротко скажи, откуда («в заметке …»). Если не относится — не "
                            "упоминай:\n" + recalled)
+            try:                                         # 1.2.1, №1520: «дочитай» — следующий кусок присланного кладёт программа
+                import att_more
+                more_ = att_more.next_ctx(self.__dict__.get("_att_read") or {}, ask_core(text)) if "\n\nВложения:" not in text else ""
+                if more_:
+                    turn.att_more = True                  # позиции сдвинутся, когда ответ дан (att_more.commit)
+                    ctx.append(more_)
+                    log.info("📎 Дочитываю присланное сама: %s", more_.split("\n", 1)[0][:160])
+            except Exception:  # noqa: BLE001
+                log.debug("дочитать вложения", exc_info=True)
             try:
                 ag = self.agenda_context(text)             # «что у нас по плану» — дела и календарь сразу перед моделью
                 if ag.strip():
@@ -826,7 +848,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         # стенд 18.12 (live_list_tomorrow): «А что у меня завтра?» — планы уже перед моделью, а она ещё раз
                         # вызвала set_reminder (дубль остановила программа). Вопрос о планах без просьбы сделать — ответ по
                         # данным, без действий: так ничего не тронет
-                        specs, turn.lean = [], False
+                        specs, turn.lean, turn.plans_only = [], False, True
                         log.info("📅 Вопрос о планах — отвечаю по данным, без действий")
                 cr = self.care_context(text, turn)         # «Заботливая память»: прошло важное — спросить, как прошло
                 if cr:
@@ -1540,7 +1562,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                             turn.full += " "
                         self.set_state("thinking")
                         continue
-                if not calls and not turn.cancel.is_set() and step < 5 and specs and not deed_checked:
+                if not calls and not turn.cancel.is_set() and step < 5 and (specs or getattr(turn, "plans_only", False)) and not deed_checked:
                     from quality import agenda_invented, council_missing, feature_deny, invented_numbers, open_claim, poem_check, \
                         songs_count, url_unread, writing_missing, agenda_missed, weather_invented, system_invented, plugin_offer_missed, habit_said, \
                         looked_claim, LOOK_TOOLS
@@ -1548,6 +1570,14 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     names_ = {x.get("name") for x in specs or []}
                     if self.s.get("llm", "big_all") is True:   # и узкие за крупными (шаг 4)
                         names_ = __import__("domains").narrow_of_big(names_)
+                    gs_ = self.s.get("llm", "general_slim") is True and not getattr(turn, "plans_only", False) \
+                        and not getattr(turn, "lean", False)       # ревью 1.2.1: «Чистый разговор» — без проверок действий, как было
+                    if gs_:
+                        # полный прогон 1.2.0 (экзамен ПК 0.81.1): «Сколько я написал сегодня?» — лёгкий набор не взял
+                        # writing_today, и проверка «число без инструмента» молчала. Проверки — по всему каталогу; нужное
+                        # действие не в наборе — ниже его группа приходит вместе с переспросом
+                        import tools as _tl_                  # только доступное здесь (детский режим, «ничего в интернет», возможности)
+                        names_ = names_ | {n_ for n_ in _tl_.TOOLS if self.toolbox.policy(n_)[0]}
                     # №1286 (03.12, «два раза утренняя сводка»): в данных сводки — напоминание «…для домена dvr.com», и
                     # проверка «в вопросе ссылка, а страницу не прочитала» заставила переделать ответ. Служебное поручение
                     # (сводка, дело по расписанию) — ссылки ищем только в словах самого человека
@@ -1575,6 +1605,18 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         or (looked_claim(step_text, called) if names_ & LOOK_TOOLS else "")
                     if fix and self.s.get("llm", "big_all") is True:   # «посмотри find_notes» — словами «Заметок», если в ходе крупное
                         fix = __import__("domains").as_big(fix, {x.get("name") for x in specs or []})
+                    if fix and gs_:                          # действие из переспроса не в наборе — его группу в ход
+                        import modules as _md_
+                        have_ = __import__("domains").narrow_of_big({x.get("name") for x in specs or []})
+                        need_ = {g["id"] for g in _md_.groups() for n_ in g.get("tools") or () if n_ not in have_
+                                 and re.search(r"(?<![\w])" + re.escape(n_) + r"(?![\w])", fix)}
+                        if need_:
+                            turn.packs = set(getattr(turn, "packs", None) or ()) | need_
+                            specs = __import__("domains").big_swap(self.toolbox.specs(slim_text, keep=turn.packs), self.s.get,
+                                                                   kids=self._kids_on() or getattr(turn, "via_job", False) or getattr(turn, "raw", False))
+                            self._rule_names = spec_names(specs)
+                            turn.lean = False
+                            log.info("🧰 Переспрос просит действие не из набора — добавляю группу: %s", ", ".join(sorted(need_)))
                     if fix:                                  # экзамен ПК 0.81.1: сказала, но не сделала; числа без инструмента
                         deed_checked = True
                         log.info("✋ %s — прошу переделать", fix.split(" — ")[0].split(":", 1)[-1].strip()[:90])
@@ -2033,6 +2075,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         """Ход разговора, шаг «после ответа» (из _run_turn, чистое ядро 1.0.12): ответ — в историю (с действиями, фактами,
         передачей слова), «Ваша очередь» (окно продолжения разговора), возврат к главному персонажу после специалиста и
         передача слова, если её попросил инструмент. Отменённый ход сюда не доходит — его сказанное бережёт _turn_cut."""
+        if getattr(turn, "att_more", False) and turn.full.strip() and not getattr(turn, "error", ""):
+            import att_more                              # продолжение присланного прочитано — дальше следующий кусок
+            att_more.commit(self.__dict__.get("_att_read") or {})
         if turn.full.strip():
             said = text + (" [к сообщению была приложена картинка]" if images else "")
             acts = list(dict.fromkeys(getattr(turn, "tools_ok", None) or []))

@@ -154,7 +154,8 @@ ok('called_n |= __import__("domains").call_names(calls)' in src and "reminder_mi
    and "money_claim(text, step_text, called_n)" in src and "remind_placed(called, done_calls)" in src,
    "в ходе: проверки «не вызвала» видят и узкие имена крупных; «напоминание стоит» — по итогам, как было (неудачный перенос — не стоит)")
 ok("specs = _dom.big_swap(specs, self.s.get, kids=self._kids_on() or getattr(turn, \"via_job\", False) or getattr(turn, \"raw\", False))" in src
-   and src.count('__import__("domains").big_swap(') == 4 and src.count('getattr(turn, "via_job", False) or getattr(turn, "raw", False))') == 5,
+   # 1.2.1: пятое место — переспрос просит действие не из лёгкого набора (его группа приходит в ход)
+   and src.count('__import__("domains").big_swap(') == 5 and src.count('getattr(turn, "via_job", False) or getattr(turn, "raw", False))') == 6,
    "в ходе: вне эксперта и после more_tools (из беседы, от эксперта, новая группа) — тоже крупные")
 # выключено — «Дела», «Заметки», «Деньги» исполняют свои обработчики (эксперт — как было); «Музыка» — всегда узким
 import engine_answer as EA  # noqa: E402

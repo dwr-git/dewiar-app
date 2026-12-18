@@ -153,8 +153,30 @@ def _ocr_say(p, ctx, pages=None, limit=12000):
     return f"{head}\n{cut}" + ("\n…(дальше обрезано)" if len(cut) < len(text) else "") + tail
 
 
+PART = 12000          # read_file — кусками по столько знаков (part: 1, 2, …)
+
+
 def t_read_file(a, ctx):
-    r = _ws_call(lambda: _ws(ctx).read(a.get("path", ""), limit=12000))
+    try:
+        part = max(1, int(a.get("part") or 1))
+    except (TypeError, ValueError):
+        part = 1
+    try:
+        # ревью 1.2.1: текст читается байтами, а режется знаками — русский текст в UTF-8 до 2–4 байт на знак: берём с запасом
+        r = _ws_call(lambda: _ws(ctx).read(a.get("path", ""), limit=4 * PART * part + 4))
+    except ToolError as e:
+        # №1520: модель сочинила путь (`C:\\Users\\…\\HomeChats\\…`) — подскажем настоящие пути присланного
+        eng = ctx.get("engine")
+        import att_more
+        hint = att_more.paths_hint(getattr(eng, "_att_read", None) or {}) if eng is not None and "нет" in str(e) else ""
+        raise ToolError(f"{e}. Путь не угадывай: присланные файлы — {hint} (part — продолжение)" if hint else str(e)) from e
+    if not r.get("binary"):
+        t = r.get("text") or ""
+        if part > 1 and len(t) <= PART * (part - 1):
+            return f"{r.get('path')}: это уже конец файла — кусков всего {max(1, -(-len(t) // PART))}."
+        if part > 1 or len(t) > PART:
+            piece, more = t[PART * (part - 1):PART * part], len(t) > PART * part or bool(r.get("truncated"))
+            return piece + (f"\n…(кусок {part}; дальше — part {part + 1})" if more else f"\n(кусок {part} — конец файла)")
     rel = str(r.get("path") or "")
     ext = Path(rel).suffix.lower()
     if ext == ".pdf" or (r.get("binary") and ext in OCR_EXTS):     # скан PDF, фото документа — распознать (№68)
@@ -175,7 +197,7 @@ def t_read_file(a, ctx):
                 log.info("read_file: сканы в %s не распознались: %s", rel, e)
     if r.get("binary"):
         return f"{r['path']} — не текстовый файл ({r['size']} байт)."
-    return r["text"] + ("\n…(дальше обрезано)" if r.get("truncated") else "")
+    return r["text"] + ("\n…(дальше обрезано — продолжение: part 2)" if r.get("truncated") else "")
 
 
 OCR_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}

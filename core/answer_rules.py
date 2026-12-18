@@ -764,3 +764,21 @@ def own_plans_ask(text):
     own = bool(_OWN_PLANS_RX.search(t)) or bool(re.search(r"(?<![а-яё])(?:план\w*|дел[ао]?)(?![а-яё])", t))
     return bool(t) and one and q and len(t.split()) <= 10 and own and not _NOT_PLANS_RX.search(t) and not re.search(r"[:—–]", t) \
         and not DO_ASK.search(t) and not MORE_DO_RX.search(t) and not re.search(r"[,;]\s*(?:и\s+|а\s+)?(?:что|какая|какой|как|сколько|где|когда)", t)
+
+
+def needed_tools(ask0):
+    """Вопрос, у которого есть своё правило «ответь по действию X» (turn_hints), -> {X}: лёгкий набор (general_slim) должен
+    взять группу X сразу (полный прогон 1.2.0: «Сколько я написал сегодня?» — writing_today не было, правило не пришло)."""
+    from quality import COUNCIL_ASK, WEATHER_ASK, WRITING_ASK, _READ_ASK, ask_url
+    a, out = str(ask0 or ""), set()
+    if COUNCIL_ASK.search(a):
+        out.add("council")
+    if WRITING_ASK.search(a):
+        out.add("writing_today")
+    if ask_url(a) and _READ_ASK.search(a):
+        out.add("read_webpage")
+    if WEATHER_ASK.search(a):
+        out.add("weather")
+    if RECO_ASK.search(a):
+        out.add("web_search")
+    return out

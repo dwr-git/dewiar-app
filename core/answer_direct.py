@@ -132,7 +132,10 @@ class DirectMixin:
                 cut = body[:max(2000, budget)]
                 budget -= len(cut)
                 parts.append(f"[Файл «{name}», сохранён в папке ассистента: {rel}]\n{cut}" +
-                             ("\n…(дальше файл обрезан — целиком его можно прочитать инструментом read_file)" if len(cut) < len(body) else ""))
+                             (f"\n…(дальше файл обрезан: показано {len(cut)} знаков из {len(body)}; на «дочитай» продолжение даст "
+                              f"программа, или read_file path={rel} part={len(cut) // 12000 + 1})" if len(cut) < len(body) else ""))
+                import att_more                             # 1.2.1, №1520: что не дочитано — помнит программа
+                att_more.record(self.__dict__.setdefault("_att_read", {}), rel, name, body, len(cut))
             elif dst.suffix.lower() in KX | {".xls"} or info.get("scan") or info.get("why"):
                 # №1405 (10.12: скан заявления — модель пересказала выдуманное содержание по названию файла и старым записям):
                 # документ не прочитан — так и пишем модели; все приложенные — нечитаемые документы — отвечает программа
