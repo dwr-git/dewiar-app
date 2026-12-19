@@ -1452,6 +1452,110 @@
     "control": null,
     "resume": false
    }
+  },
+  {
+   "say": "включи-ка музыку",
+   "want": {
+    "parse": {
+     "op": "ask"
+    },
+    "active": {
+     "op": "ask"
+    },
+    "asked": {
+     "op": "ask"
+    },
+    "control": null,
+    "resume": true
+   }
+  },
+  {
+   "say": "поставь-ка Сплин",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "сплин",
+     "strict": true
+    },
+    "active": {
+     "op": "play",
+     "query": "сплин",
+     "strict": true
+    },
+    "asked": {
+     "op": "play",
+     "query": "сплин",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи U2",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "u2",
+     "strict": true
+    },
+    "active": {
+     "op": "play",
+     "query": "u2",
+     "strict": true
+    },
+    "asked": {
+     "op": "play",
+     "query": "u2",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи компьютерную музыку",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "компьютерную музыку",
+     "strict": false
+    },
+    "active": {
+     "op": "play",
+     "query": "компьютерную музыку",
+     "strict": false
+    },
+    "asked": {
+     "op": "play",
+     "query": "компьютерную музыку",
+     "strict": false
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи Не спеши",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "не спеши",
+     "strict": true
+    },
+    "active": {
+     "op": "play",
+     "query": "не спеши",
+     "strict": true
+    },
+    "asked": {
+     "op": "play",
+     "query": "не спеши",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
   }
  ]
 }

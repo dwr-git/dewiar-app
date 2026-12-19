@@ -19,10 +19,11 @@
   const PLEASE_TAIL_COMMA = /\s*,\s*пожалуйста\s*[.!]*$/i;
   const DICTATED = /:|(^|[^а-яё])что\s/i;   // диктовка — «пожалуйста» без запятой из текста не берём
   const MID_PLEASE = /^([а-яё]+)\s*,?\s*пожалуйста\s*,?\s+/i;
+  const KA = /^([а-яё]+)(?:-|\s+)ка(?![а-яё-])[\s,]*/i;   // «включи-ка», «запиши-ка» — вежливость, как «пожалуйста» (как core/lead.py)
   function strip(t) {
     t = t.replace(LEAD_RAW, "");
     const tail = DICTATED.test(t) ? PLEASE_TAIL_COMMA : PLEASE_TAIL;
-    t = t.replace(tail, "").replace(tail, "").replace(MID_PLEASE, "$1 ");
+    t = t.replace(tail, "").replace(tail, "").replace(MID_PLEASE, "$1 ").replace(KA, "$1 ");
     const q = /\?\s*$/.test(t);
     return t.replace(LEAD_MODAL, (x, can, v, me) => {
       v = v.toLowerCase();
@@ -35,7 +36,7 @@
   function parseWith(one, t) {
     const r = one(t), t2 = strip(t).trim();
     if (!t2 || t2 === t) return r;
-    if (PLEASE_TAIL.test(t) || MID_PLEASE.test(t)) return one(t2);   // «…, пожалуйста» — разбор без него главный
+    if (PLEASE_TAIL.test(t) || MID_PLEASE.test(t) || KA.test(t.replace(LEAD_RAW, ""))) return one(t2);   // «…, пожалуйста» — разбор без него главный
     const r2 = one(t2);   // без обращения разобралось — это и есть просьба («Лира, запиши в мои расходы…» — трата, а не вопрос)
     return r2 != null ? r2 : r;
   }

@@ -12099,6 +12099,914 @@
 ]
 },
 {
+"say": "Лира, включи-ка музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи-ка музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи-ка музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи-ка музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи-ка музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи-ка музыку",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи-ка музыку, пожалуйста",
+"want": {
+"parse": {
+"op": "ask"
+},
+"active": {
+"op": "ask"
+},
+"asked": {
+"op": "ask"
+},
+"control": null,
+"resume": true
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, поставь-ка Сплин",
+"want": {
+"parse": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира поставь-ка Сплин",
+"want": {
+"parse": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, поставь-ка Сплин",
+"want": {
+"parse": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, поставь-ка Сплин",
+"want": {
+"parse": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, поставь-ка Сплин",
+"want": {
+"parse": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, поставь-ка Сплин",
+"want": {
+"parse": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "поставь-ка Сплин, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "поставь-ка сплин",
+"want": {
+"parse": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "сплин",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"огрехи распознавания"
+]
+},
+{
+"say": "Лира, включи U2",
+"want": {
+"parse": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи U2",
+"want": {
+"parse": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи U2",
+"want": {
+"parse": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи U2",
+"want": {
+"parse": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи U2",
+"want": {
+"parse": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи U2",
+"want": {
+"parse": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи U2, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "включи u2",
+"want": {
+"parse": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "u2",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"огрехи распознавания"
+]
+},
+{
+"say": "Лира, включи компьютерную музыку",
+"want": {
+"parse": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи компьютерную музыку",
+"want": {
+"parse": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи компьютерную музыку",
+"want": {
+"parse": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи компьютерную музыку",
+"want": {
+"parse": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи компьютерную музыку",
+"want": {
+"parse": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи компьютерную музыку",
+"want": {
+"parse": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи компьютерную музыку, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"active": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"asked": {
+"op": "play",
+"query": "компьютерную музыку",
+"strict": false
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "Лира, включи Не спеши",
+"want": {
+"parse": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "лира включи Не спеши",
+"want": {
+"parse": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Эй, Лира, включи Не спеши",
+"want": {
+"parse": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя в начале"
+]
+},
+{
+"say": "Пожалуйста, включи Не спеши",
+"want": {
+"parse": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Будь добра, включи Не спеши",
+"want": {
+"parse": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"вежливость"
+]
+},
+{
+"say": "Лира, пожалуйста, включи Не спеши",
+"want": {
+"parse": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"имя и вежливость"
+]
+},
+{
+"say": "включи Не спеши, пожалуйста",
+"want": {
+"parse": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"«пожалуйста» в конце"
+]
+},
+{
+"say": "включи не спеши",
+"want": {
+"parse": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"active": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"asked": {
+"op": "play",
+"query": "не спеши",
+"strict": true
+},
+"control": null,
+"resume": false
+},
+"class": [
+"огрехи распознавания"
+]
+},
+{
 "say": "не забудь включить музыку в 7 утра",
 "want": {
 "parse": null,

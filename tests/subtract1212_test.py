@@ -64,11 +64,15 @@ for f, g in (("dela", "reminders"), ("notes", "notes"), ("money", "money"), ("mu
         if f == "music" and not w.get("parse") and x["say"].lower().strip(" .!") in ("дальше", "назад", "вперед", "вперёд", "предыдущая",
                                                                                      "предыдущий", "следующая", "следующий"):
             want = {None}
+        # название исполнителя или станции без слова о музыке («включи U2», «поставь-ка Сплин») — ход не сужаем: решает модель
+        # со всеми действиями (так задумано: «включи мозг» тоже было бы названием); жанр и слово о музыке — к «Музыке»
+        if f == "music" and (w.get("parse") or {}).get("strict") and not domains._MUSIC_W.search(x["say"]):
+            want = want | {None}
         n += 1
         e = domains.expert_of(x["say"], layers=True)
         if e not in want:
             bad.append((e, x["say"]))
-    ok(len(bad) <= (1 if f == "music" else 0), f"«{f}»: эксперт угадан у {n - len(bad)} из {n} фраз набора {bad[:4]}")
+    ok(len(bad) == 0, f"«{f}»: эксперт угадан у {n - len(bad)} из {n} фраз набора {bad[:4]}")
 for q, want in (("Запиши в расходы.", "money"), ("Запиши потраченную 2.000 руб.", "money"), ("поставь джаз", "music"),
                 ("Паузу.", "player"), ("через 15 минут напомни снять чайник", "reminders"), ("запомни: у меня аллергия на орехи", "memory")):
     ok(domains.expert_of(q, layers=True) == want, f"«{q}» → {want}")

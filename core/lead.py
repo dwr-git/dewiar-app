@@ -26,6 +26,9 @@ PLEASE_TAIL = re.compile(r"(?:\s*,\s*|\s+)пожалуйста\s*[.!]*$", re.I) 
 PLEASE_TAIL_COMMA = re.compile(r"\s*,\s*пожалуйста\s*[.!]*$", re.I)
 DICTATED = re.compile(r":|(?<![а-яё])что\s", re.I)       # диктовка («запиши: … пожалуйста») — «пожалуйста» без запятой из текста не берём
 MID_PLEASE = re.compile(r"^([а-яё]+)\s*,?\s*пожалуйста\s*,?\s+", re.I)
+# частица «-ка» после глагола («включи-ка», «запиши-ка», «давай-ка») — вежливость, как «пожалуйста» (ревью 1.2.6: общий слой,
+# а не в каждом разборе); «Ка-тет» — название, не частица
+KA = re.compile(r"^([а-яё]+)(?:-|\s+)ка(?![а-яё-])[\s,]*", re.I)
 
 
 def strip(t):
@@ -33,7 +36,7 @@ def strip(t):
     «записать мне рецепт» — просьба дать рецепт (модель); «запомнить: мне нравится джаз» — факт."""
     t = LEAD_RAW.sub("", t, count=1)
     tail = PLEASE_TAIL_COMMA if DICTATED.search(t) else PLEASE_TAIL
-    t = MID_PLEASE.sub(r"\1 ", tail.sub("", tail.sub("", t)), count=1)
+    t = KA.sub(r"\1 ", MID_PLEASE.sub(r"\1 ", tail.sub("", tail.sub("", t)), count=1), count=1)
     return LEAD_MODAL.sub(_modal, t, count=1)
 
 
@@ -55,7 +58,7 @@ def parse_with(one, t):
     t2 = strip(t).strip()
     if not t2 or t2 == t:
         return r
-    if PLEASE_TAIL.search(t) or MID_PLEASE.match(t):
+    if PLEASE_TAIL.search(t) or MID_PLEASE.match(t) or KA.match(LEAD_RAW.sub("", t, count=1)):
         return one(t2)
     r2 = one(t2)                    # без обращения разобралось — это и есть просьба («Лира, запиши в мои расходы…» — трата,
     return r2 if r2 is not None else r      # а не вопрос о расходах, как выходило с «Лира» впереди)

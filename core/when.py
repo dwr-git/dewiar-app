@@ -169,6 +169,10 @@ def _relative(t):
         m = re.search(rx, t)
         if m:
             return val, (m.start(), m.end())
+    # ревью 1.2.5: «через 1:30», «таймер на 1:30» — полтора часа, а не 01:30 ночи
+    m = re.search(r"\bчерез\s+(\d{1,2}):([0-5]\d)\b(?!:)(?!\s*(?:утра|вечера|ночи|дня))(?:\s*час(?:а|ов)?\b)?", t)
+    if m:
+        return int(m.group(1)) * 60 + int(m.group(2)), (m.start(), m.end())
     m = re.search(r"\bчерез\s+(?:(пару|\d+(?:[.,]\d+)?)\s*)?" + UNIT_RX +
                   r"(?:\s+(?:и\s+)?(\d+)(?:\s*" + UNIT_RX + r")?)?", t)
     if m:
