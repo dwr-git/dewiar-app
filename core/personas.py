@@ -961,7 +961,7 @@ class Personas:
                 f.unlink()
             self.reload()
 
-    def system_prompt(self, pid, user_name="", now_str=""):
+    def system_prompt(self, pid, user_name="", now_str="", short=False):
         """Системная подсказка: характер, правило рода (gender.py), роль, VOICE_RULES, состав команды, имя собеседника
         и текущее время."""
         p =self.get(pid)
@@ -976,7 +976,12 @@ class Personas:
                 "у каждого свои. Если просят то, в чём коллега сильнее, "
                 "можешь ответить сам или позвать его (call_persona) — по ситуации.") if others else ""
         from gender import prompt_rule
-        parts = [p.get("character", ""), TALK_RULES, prompt_rule(p.get("gender")), p.get("focus", ""), VOICE_RULES, team]
+        if short:                                      # короткая подсказка (llm.short_prompt, prompt_short.py)
+            import prompt_short as ps
+            team = ps.team(roster) if others else ""
+            parts = [p.get("character", ""), ps.TALK, ps.GENDER.get(p.get("gender"), ""), p.get("focus", ""), ps.VOICE, team]
+        else:
+            parts = [p.get("character", ""), TALK_RULES, prompt_rule(p.get("gender")), p.get("focus", ""), VOICE_RULES, team]
         if user_name:
             parts.append(f"Собеседника зовут {user_name}.")
         if now_str:

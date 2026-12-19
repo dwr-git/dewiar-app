@@ -40,6 +40,9 @@ def full_prompt(extra=None):
           "tts": {"engine": "off"}, "updates": {"auto_check": False},
           "llm": {"active": "m", "profiles": {"m": {"name": "Мок", "kind": "openai", "base_url": f"http://127.0.0.1:{llm}/v1", "model": "mock"}}}}
     for k, v in (extra or {}).items():
+        if "." not in k:                       # верхний уровень: persona=patrick
+            st[k] = v
+            continue
         sec, key = k.split(".", 1)
         st.setdefault(sec, {})[key] = v
     (cfg / "settings.json").write_text(json.dumps(st), encoding="utf-8")
@@ -76,7 +79,7 @@ def blocks(text):
     out = []
     for i, b in enumerate(x for x in text.split("\n\n") if x.strip()):
         head = b.strip().splitlines()[0][:90]
-        out.append({"n": i + 1, "head": head, "chars": len(b), "tokens": round(len(b) / TOK)})
+        out.append({"n": i + 1, "head": head, "chars": len(b), "tokens": round(len(b) / TOK), "text": b})
     return out
 
 

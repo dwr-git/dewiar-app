@@ -380,6 +380,8 @@ class PromptMixin:
 
     def _system_stable(self, with_tools=False, lean=None, talk=False):
         """Часть подсказки, одинаковая у всех людей с тем же персонажем и настройками — без имени, памяти, путей и счётчиков."""
+        if self._short_prompt():
+            return self._system_short(with_tools, lean, talk)
         base = self.personas.system_prompt(self.s.get("persona"), "", "")
         base += ("\n\nТекущие дата и время — в справке в начале последнего сообщения пользователя; они верные, а время и даты "
                  "из прошлых реплик разговора устарели — не повторяй их. Справка «О пользователе и о тебе» в начале разговора "
@@ -417,6 +419,36 @@ class PromptMixin:
             base += self.skills.prompt_lean() if (lean or self._slim_prompt(with_tools)) else self.skills.prompt()
         return base
 
+    def _short_prompt(self):
+        """Короткая подсказка (веха 1.3, шаг 1.2.3): llm.short_prompt — True/False или "auto" (у облака Dewiar)."""
+        try:
+            return bool(PromptMixin._llm_switch(self, "short_prompt"))
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _system_short(self, with_tools=False, lean=None, talk=False):
+        """То же устройство, что _system_stable, — короткими текстами (prompt_short.py): ≈2 тыс. токенов вместо ≈5 тыс."""
+        import prompt_short as ps
+        from boundaries import RULE, OWN_MATERIAL  # noqa: F401 — обычные тексты остаются на месте
+        base = self.personas.system_prompt(self.s.get("persona"), "", "", short=True) + ps.DATES
+        if not talk:
+            base += ps.device(device_os())
+        base += "\n\n" + ps.BOUNDS + ("" if talk else "\n\n" + ps.OWN)
+        try:
+            base += self.soul.const_prompt()
+        except Exception:  # noqa: BLE001
+            log.debug("конституция: подсказка", exc_info=True)
+        kids = getattr(self, "kids", None)
+        if kids and kids.on():
+            base += kids.prompt()
+        elif getattr(self, "senior", None) is not None and self.senior.on():
+            base += self.senior.prompt()
+        if not talk and not self._slim_prompt(with_tools):
+            base += self._privacy_rule()
+        if with_tools:                                 # «как спрятать виджет» — в справке о программе (app_help), не здесь
+            base += ps.IDEA + self._tool_rules() + ps.skills([sk["name"] for sk in self.skills.enabled()])
+        return base
+
     def _rule_on(self, keys):
         """Опыт 2 (llm.rules_with_tools): идёт ли правило с действиями keys в подсказку этого хода. Выключено, не задано или
         набор действий хода неизвестен (_rule_names — None) — все правила, как раньше."""
@@ -441,14 +473,27 @@ class PromptMixin:
         действия есть в этом ходе (Опыт 2). Одним куском — чтобы пришедшая посреди хода группа (more_tools) заменила его на
         месте, не пересобирая всю подсказку (окно своей модели, справки к роду просьбы)."""
         out = ""
+        short = self._short_prompt()                   # короткая подсказка (prompt_short.py) — те же правила короче
+        if short:
+            import prompt_short as ps
         try:                                           # «Дела»: планы — делами, отметки «сделано» (сколько сегодня — в личном);
             import done as _done                       # с llm.rules_with_tools — каждая часть со своими действиями (1.1.42)
             on_plan, on_done = self._rule_on(("set_reminder",)), self._rule_on(("mark_done", "done_report"))
-            out += _done.rules() if on_plan and on_done else (_done.rules("plan") if on_plan else "") + (_done.rules("done") if on_done else "")
+            if short:
+                out += (ps.DONE_PLAN if on_plan else "") + (ps.DONE_DONE if on_done else "")
+            else:
+                out += _done.rules() if on_plan and on_done else (_done.rules("plan") if on_plan else "") + (_done.rules("done") if on_done else "")
         except Exception:  # noqa: BLE001
             log.debug("дела: подсказка", exc_info=True)
-        out += "".join(text for keys, text in TOOL_RULES if self._rule_on(keys))
+        out += "".join(text for keys, text in (ps.TOOL_RULES if short else TOOL_RULES) if self._rule_on(keys))
         sv = self._music_service()
+        if short:
+            out += ("\n\nМУЗЫКА: " + ps.MUSIC[sv] + ps.MUSIC_TAIL) if self._rule_on(MUSIC_TOOLS) else ""
+            out += (ps.COMPUTER + (ps.SUDO if os.name != "nt" else "")) if self._rule_on(("run_command",)) else ""
+            if self.s.get("llm", "big_all") is not True:
+                return out
+            dom_ = __import__("domains")
+            return dom_.as_big(out, set(getattr(self, "_rule_names", None) or ()) | dom_.big_on(self.s.get))
         out += "" if not self._rule_on(MUSIC_TOOLS) else ("\n\nМУЗЫКА: " + {"yandex": "пользователь слушает Яндекс Музыку — музыку включай там (yandex_music), не открывай YouTube.",
                                      "youtube": "музыку включай в YouTube Music (play_music).",
                                      "radio": "жанры и настроение включай своим радио (play_radio) — оно играет сразу; "
@@ -631,7 +676,7 @@ class PromptMixin:
                 note = (note + " " + self.conv.scene_note()).strip()
         except Exception:  # noqa: BLE001
             note = ""
-        if (self.s.get("llm", "lean_prompt") or self._slim_prompt()) and text:   # описания навыков — к подходящему вопросу
+        if (self.s.get("llm", "lean_prompt") or self._slim_prompt() or self._short_prompt()) and text:   # описания навыков — к подходящему вопросу
             try:
                 hint = self.skills.hint_for(ask_core(text))
             except Exception:  # noqa: BLE001
