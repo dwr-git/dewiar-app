@@ -125,17 +125,10 @@ ok(got == [("dela", {"op": "list"})], f"сервер повторяет id и и
 got = collect([{"index": 0, "id": "x1", "function": fn("dela", '{"op":')}, {"index": 0, "id": "x2", "function": {"arguments": '"list"}'}}])
 ok(got == [("dela", {"op": "list"})], f"прокси даёт каждому куску свой id, без имени — тот же вызов (рецензия 1.1.74): {got}")
 
-# 4. крупные действия — всем, один раз; явный выбор после этого сохраняется
+# 4. крупные действия — всем; с 1.2.8 — в коде, без переключателя и одноразового переноса (big_v)
 import settings  # noqa: E402
 
-with tempfile.TemporaryDirectory() as d:
-    p = Path(d) / "settings.json"
-    p.write_text(json.dumps({"llm": {"big_all": False, "core2_v": 1}}), encoding="utf-8")
-    ok(settings.Settings(p).get("llm", "big_all") is True, "старый файл (big_all: false из умолчаний) — включено один раз")
-    p.write_text(json.dumps({"llm": {"big_all": False, "big_v": 1}}), encoding="utf-8")
-    ok(settings.Settings(p).get("llm", "big_all") is False, "выключили после 1.1.74 (big_v есть) — выбор сохранён")
-exam_src = (ROOT / "core/exam.py").read_text(encoding="utf-8")
-ok('"expert_v": 1, "big_v": 1,' in exam_src, "экзамен пишет big_v — переопределение стенда (big_all=false) не перебивается")
+ok("big_all" not in settings.DEFAULTS["llm"] and "big_v" not in settings.DEFAULTS["llm"], "1.2.8: llm.big_all — в коде")
 
 # 5. стенд хранит подробности каждого слабого прогона (в отчёте сценария целиком — только последний)
 import stand  # noqa: E402

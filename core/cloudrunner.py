@@ -125,6 +125,28 @@ EXAM_BEAT = float(os.environ.get("DEWIAR_EXAM_BEAT") or 10)
 EXAM_CANCELLED = 3                                   # exam.py вышел сам: доступ к модели отозван (экзамен остановлен)
 
 
+def exam_profiles(j, cloud, ext_get):
+    """Задание экзамена -> (кто сдаёт, кто оценивает или None, ошибка или ""). cloud — профиль облака Dewiar с моделью
+    задания; ext_get() — внешний судья исполнителя (если кабинет не прислал его в задании).
+    Владелец 19.12 (кнопка «1.2.4: каркас хода у ключа»: сдаёт внешняя, оценивает DWR Chat): судья из облака строился от
+    профиля ВНЕШНЕЙ модели — адрес Gemini с именем модели облака, «не найдено», экзамен не начинался. Судья-модель облака —
+    всегда от профиля облака."""
+    prof = cloud
+    if j.get("model") == "ext":             # владелец 27.11: «наша модель против сильной» — внешняя (ключ и прокси судьи)
+        mx = j.get("model_ext") if isinstance(j.get("model_ext"), dict) else ext_get()
+        if not mx:
+            return None, None, "Внешняя модель не настроена: кабинет → «Экзамен» → «Внешний судья»."
+        prof = dict(mx, name="Внешняя модель")
+    if j.get("judge") == "ext":             # внешний судья (владелец 25.11) — из задания (кабинет → «Внешний судья»)
+        jx = j.get("judge_ext") if isinstance(j.get("judge_ext"), dict) else ext_get()
+        if not jx:
+            return None, None, "Внешний судья не настроен: кабинет → «Экзамен» → «Внешний судья»."
+        return prof, jx, ""
+    if j.get("judge"):                      # Опыт 0 (аудит 25.11): судья — другая модель облака (кабинет → «Судья»)
+        return prof, dict(cloud, model=str(j["judge"]), title=str(j.get("judge_title") or j["judge"])), ""
+    return prof, None, ""
+
+
 def external_judge():
     """Запасной путь для внешнего судьи — из окружения исполнителя (DEWIAR_JUDGE_URL/KEY/MODEL/PROXY), если задание его не
     принесло. Обычно судью настраивают в кабинете («Экзамен» → «Внешний судья»)."""
@@ -321,25 +343,16 @@ class ExamJob(threading.Thread):
         out.mkdir(parents=True, exist_ok=True)
         rep_f = out / "report.json"
         rep_f.unlink(missing_ok=True)
-        prof = {"name": "Dewiar Облако", "kind": "openai", "base_url": f"{URL}?p=", "api_key": _cred(j["grant"]),
-                "model": j.get("model") or MODEL, "cloud": True, "title": j.get("title") or j.get("model") or MODEL}
-        if j.get("model") == "ext":             # владелец 27.11: «наша модель против сильной» — внешняя (ключ и прокси судьи)
-            mx = j.get("model_ext") if isinstance(j.get("model_ext"), dict) else external_judge()
-            if not mx:
-                self.post("failed", note="Внешняя модель не настроена: кабинет → «Экзамен» → «Внешний судья».")
-                return
-            prof = dict(mx, name="Внешняя модель")
+        cloud = {"name": "Dewiar Облако", "kind": "openai", "base_url": f"{URL}?p=", "api_key": _cred(j["grant"]),
+                 "model": j.get("model") or MODEL, "cloud": True, "title": j.get("title") or j.get("model") or MODEL}
+        prof, jprof, err = exam_profiles(j, cloud, external_judge)
+        if err:
+            self.post("failed", note=err)
+            return
         env = {k: v for k, v in os.environ.items() if k not in ("DEWIAR_RUNNER_KEY",)}
         env.update(DEWIAR_EXAM_LLM=json.dumps(prof, ensure_ascii=False), PYTHONUNBUFFERED="1", HOME=str(self.home))
-        if j.get("judge") == "ext":             # внешний судья (владелец 25.11) — из задания (кабинет → «Внешний судья»)
-            jx = j.get("judge_ext") if isinstance(j.get("judge_ext"), dict) else external_judge()
-            if not jx:
-                self.post("failed", note="Внешний судья не настроен: кабинет → «Экзамен» → «Внешний судья».")
-                return
-            env["DEWIAR_EXAM_JUDGE"] = json.dumps(jx, ensure_ascii=False)
-        elif j.get("judge"):                    # Опыт 0 (аудит 25.11): судья — другая модель облака (кабинет → «Судья»)
-            env["DEWIAR_EXAM_JUDGE"] = json.dumps(dict(prof, model=str(j["judge"]), title=str(j.get("judge_title") or j["judge"])),
-                                                  ensure_ascii=False)
+        if jprof:
+            env["DEWIAR_EXAM_JUDGE"] = json.dumps(jprof, ensure_ascii=False)
         if j.get("big") and not os.environ.get("DEWIAR_EXAM_PYTHON") and self.big_pkgs(py) and not self.cancel:
             env["PLAYWRIGHT_BROWSERS_PATH"] = str(self.browser(py))   # большие задачи: Б5 — в браузере
         args = [str(py), str(Path(__file__).resolve().parent / "exam.py"), "--out", str(out), "--json-out", str(rep_f)]
@@ -536,7 +549,7 @@ class Space:
         return ""
 
     def skills_prompt(self):
-        return skills().prompt()
+        return skills().prompt(chat=False)
 
     def llm_profile(self):
         return {"name": NAME, "kind": "openai", "base_url": URL + "?p=", "api_key": _cred(self.grant), "model": MODEL}

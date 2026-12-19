@@ -443,9 +443,7 @@ class HealthMixin:
             import domains
             offered = list(((rec.get("prompt") or {}).get("tools")) or [])
             called = [a.get("name") for a in rec.get("acts") or [] if a.get("name")]
-            s_ = getattr(self, "s", None)
-            m = domains.measure(rec.get("q") or "", offered, called,
-                                layers=(s_.get("llm", "route_layers") is not False) if s_ is not None else True)
+            m = domains.measure(rec.get("q") or "", offered, called)
             with self._health_lock:
                 d = self._h.setdefault("dom", {})
                 if not m["dom"]:

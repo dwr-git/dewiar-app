@@ -795,7 +795,7 @@ def dela_state(ctx, n=3):
 
 
 def t_dela(a, ctx):
-    """«Дела» без хода (эксперт без llm.big_all): та же таблица op -> узкое, что в ходе (domains.LOWER), и состояние после."""
+    """«Дела» без хода (вызов без хода): та же таблица op -> узкое, что в ходе (domains.LOWER), и состояние после."""
     import domains
     out = domains.run_big("dela", a or {}, ctx)
     if out is None:

@@ -367,7 +367,8 @@ function toolSpecsBase() {
 }
 /* План «Стабильно», шаг 4 на телефоне (1.0.50): «Дела», «Заметки», «Деньги» — крупными действиями, как на компьютере
    (одно описание — data/skills.json). Модель видит крупное, исполняет прежнее узкое (bigLower) со всеми его проверками —
-   суммы из слов человека, «чужое из письма», подтверждения. S.llm.big_all === false (как на компьютере; стенд «до/после» переносит llm.*) и детский режим — как было. */
+   суммы из слов человека, «чужое из письма», подтверждения. Детский режим — как было; переключатель big_all — в коде с
+   1.2.8, как на компьютере («Порядок в переключателях»). */
 const BIG_REPLACES = { dela: ["set_reminder", "list_reminders", "cancel_reminder", "mark_done", "done_report"],
   notes: ["save_note", "find_notes"], money: ["money_add", "money_find", "money_report"],
   close: ["close_send", "close_read", "close_call", "close_where", "close_wave"] };   // «Близкие» (вычитание, 1.1.83)
@@ -375,7 +376,7 @@ const BIG_AS = { set_reminder: "dela (op add)", list_reminders: "dela (op list)"
   mark_done: "dela (op done)", done_report: "dela (op list, when «что сделано»)", save_note: "notes (op new)", find_notes: "notes (op find)",
   money_add: "money (op add)", money_find: "money (op find)", money_report: "money (op report)",
   close_send: "close (op send)", close_read: "close (op read)", close_call: "close (op call)", close_where: "close (op where)", close_wave: "close (op wave)" };
-function bigOn() { return (S.llm || {}).big_all !== false && !kidsOn(); }
+function bigOn() { return !kidsOn(); }
 /* узкие имена тоже «наши»: вызов старым именем текстом или голым JSON исполняется, а не уходит человеку (проверяющий 1.0.50) */
 function knownNames(tools) {
   const k = new Set((tools || []).map(x => x.name));

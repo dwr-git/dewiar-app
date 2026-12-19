@@ -280,7 +280,12 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
         detail = _tool_detail(name, args)
         _temit(name=name, title=title, status="run", args=args, detail=detail)
         try:
-            res = self.toolbox.run(name, args)
+            import tools_base                           # дело по расписанию — «выполни сам»: навык-сценарий отдаёт шаги (Tools.run)
+            tools_base.CALL.job = bool(getattr(turn, "via_job", False) or getattr(turn, "raw", False))
+            try:
+                res = self.toolbox.run(name, args)
+            finally:
+                tools_base.CALL.job = False
             turn.tools_ok = getattr(turn, "tools_ok", []) + [name]
             if name == "show_images" and asked and GEN_IMG_RX.search(asked):
                 # отчёт 70: «сгенерь картинку „Жека-пулемёт“» — показали найденные в интернете и выдали за ответ; рисовать

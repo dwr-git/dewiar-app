@@ -211,10 +211,17 @@ def compare(a, b):
             "render_at": "" if ra == rb else _ctx(ra, cr)}
 
 
+EXPERT_MAX = 12          # у эксперта (domains.expert_of) — свой короткий набор действий; у общего хода — 15 и больше
+
+
 def mode(body):
     """«Чистый разговор» (core/talk_lean.py, 1.0.60): у беседы своя подсказка, у дела — полная. Сервер держит в кэше обе —
-    стабильной должна быть каждая сама по себе, а не одна на все вопросы."""
-    return "lean" if "Сейчас — просто разговор." in str(body["messages"][0]["content"]) else "full"
+    стабильной должна быть каждая сама по себе, а не одна на все вопросы. Эксперт (с 1.2.8 — всегда, без переключателя
+    llm.expert): свой короткий набор действий и своё начало подсказки — «x:» и его действия, сравнивается с тем же экспертом."""
+    if "Сейчас — просто разговор." in str(body["messages"][0]["content"]):
+        return "lean"
+    names = sorted(t["function"]["name"] for t in body.get("tools") or [])
+    return ("x:" + ",".join(names)) if 0 < len(names) <= EXPERT_MAX else "full"
 
 
 def same_mode_pairs(reqs):
@@ -230,8 +237,7 @@ def same_mode_pairs(reqs):
 
 def audit(questions=QUESTIONS, settings_extra=None):
     """-> {"one": [сравнения вопроса с прошлым того же вида у одного человека], "two": сравнение двух людей, "reqs": …}.
-    settings_extra — свои настройки ядра (например, {"llm": {"expert": False, "expert_v": 1}} — без экспертов: у эксперта
-    свой короткий набор действий, и его начало подсказки — своё, общее с прошлыми ходами того же эксперта)."""
+    settings_extra — свои настройки ядра. Ходы эксперта сравниваются с прошлым ходом того же эксперта (mode)."""
     r1, log1 = _run_core("Михаил", "- Живёт в Минске.\n", questions, settings_extra=settings_extra)
     r2, _ = _run_core("Анна", "- Работает учителем.\n- Любит кошек.\n", questions[:1], settings_extra=settings_extra)
     one = [dict(compare(a["body"], b["body"]), q=b["q"], mode=mode(b["body"])) for a, b in same_mode_pairs(r1)]

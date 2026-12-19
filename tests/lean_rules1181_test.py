@@ -43,7 +43,7 @@ ok(lean_a == lean_b, "одинаково в любом ходе (есть ли �
 ok("СЛОВА НЕ ДЕЙСТВУЮТ" in lean_a and "СХЕМЫ:" in lean_a, "общее (слова не действуют, схемы) — на месте")
 full = rules({"set_reminder", "save_note", "money_add", "calc", "show_images"}, lean_rules=False)
 ok(all(x in full for x in (PLAN, NOTE, MONEY, CALC, PIC)), "llm.lean_rules=false — все правила, как раньше")
-ok(all(x in rules({"web_search"}, big_all=False) for x in (PLAN, NOTE, MONEY, CALC)), "big_all выключен — как раньше")
+ok(rules({"web_search"}, big_all=False) == rules({"web_search"}), "1.2.8: сохранённое «big_all: false» не читается — правила те же")
 kids = rules({"set_reminder", "mark_done", "save_note"})
 ok(PLAN in kids and "mark_done" in kids and NOTE in kids, "узкие в ходе (детский режим, дело по расписанию) — их правила остаются")
 ok(len(full) - len(lean_a) > 1200, f"подсказка короче на {len(full) - len(lean_a)} знаков")

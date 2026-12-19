@@ -515,7 +515,7 @@ NOTES_OPS = ("new", "add", "find")
 
 
 def t_notes(a, ctx):
-    """«Заметки» без хода (эксперт без llm.big_all): та же таблица op -> узкое, что в ходе (domains.LOWER)."""
+    """«Заметки» без хода (вызов без хода): та же таблица op -> узкое, что в ходе (domains.LOWER)."""
     import domains
     out = domains.run_big("notes", a or {}, ctx)
     if out is None:

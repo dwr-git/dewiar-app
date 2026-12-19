@@ -51,7 +51,7 @@ ok("money" in T.TOOLS and '"more_tools", "dela", "money"' in (ROOT / "core/tools
 sub = [{"name": n} for n in ("money_add", "money_find", "money_fix", "money_report", "month_summary", "payments")]
 out = [x["name"] for x in D.with_money(sub, {"name": "money"})]
 ok(out == ["money", "money_fix", "month_summary", "payments"], f"у эксперта: одно «Деньги» вместо трёх, исправление — отдельно: {out}")
-ok(S.DEFAULTS["llm"].get("money1") is True and S.DEFAULTS["llm"].get("core2_v") == 1, "переключатель llm.money1 — всем с 1.1.50 (стенд владельца 07.12 ×5 не хуже)")
+ok("money1" not in S.DEFAULTS["llm"], "1.2.8: «Деньги» одним действием — в коде (всем с 1.1.50, стенд 07.12 ×5), переключателя нет")
 ea = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok('ex_ == "money" and self.s.get("llm", "money1") is True' in ea, "в движке: эксперт денег и только с llm.money1")
+ok('if sub_ and ex_ == "money":' in ea, "в движке: эксперт денег — «Деньги» одним действием")
 sys.exit(1 if fails else 0)

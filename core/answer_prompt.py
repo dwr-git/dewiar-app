@@ -446,7 +446,7 @@ class PromptMixin:
         if not talk and not self._slim_prompt(with_tools):
             base += self._privacy_rule()
         if with_tools:                                 # «как спрятать виджет» — в справке о программе (app_help), не здесь
-            base += ps.IDEA + self._tool_rules() + ps.skills([sk["name"] for sk in self.skills.enabled()])
+            base += ps.IDEA + self._tool_rules() + ps.skills([self.skills.label(sk) for sk in self.skills.enabled()])
         return base
 
     def _rule_on(self, keys):
@@ -454,7 +454,7 @@ class PromptMixin:
         набор действий хода неизвестен (_rule_names — None) — все правила, как раньше."""
         names = getattr(self, "_rule_names", None)
         dm = __import__("domains")
-        if (keys and names is not None and self.s.get("llm", "big_all") is True and self.s.get("llm", "lean_rules") is not False
+        if (keys and names is not None and self.s.get("llm", "lean_rules") is not False
                 and (all(k in dm.DESC_RULES for k in keys)
                      or (not any(k in names for k in keys) and dm.rule_in_skill(keys, set(names) | dm.big_on(self.s.get))))):
             # вычитание (1.1.81): правило — в описании самого действия или крупного (skills.json), у любого мозга. Решает
@@ -464,9 +464,7 @@ class PromptMixin:
             return False
         if keys is None or names is None or not PromptMixin._llm_switch(self, "rules_with_tools"):
             return True
-        if self.s.get("llm", "big_all") is True:       # шаг 4: правила узких нужны и крупному, что их заменил
-            names = dm.narrow_of_big(names)
-        return any(k in names for k in keys)
+        return any(k in dm.narrow_of_big(names) for k in keys)   # шаг 4: правила узких нужны и крупному, что их заменил
 
     def _tool_rules(self):
         """Правила действий (TOOL_RULES, музыка, «разобраться с компьютером») — одним куском подсказки: все или только те, чьи
@@ -490,8 +488,6 @@ class PromptMixin:
         if short:
             out += ("\n\nМУЗЫКА: " + ps.MUSIC[sv] + ps.MUSIC_TAIL) if self._rule_on(MUSIC_TOOLS) else ""
             out += (ps.COMPUTER + (ps.SUDO if os.name != "nt" else "")) if self._rule_on(("run_command",)) else ""
-            if self.s.get("llm", "big_all") is not True:
-                return out
             dom_ = __import__("domains")
             return dom_.as_big(out, set(getattr(self, "_rule_names", None) or ()) | dom_.big_on(self.s.get))
         out += "" if not self._rule_on(MUSIC_TOOLS) else ("\n\nМУЗЫКА: " + {"yandex": "пользователь слушает Яндекс Музыку — музыку включай там (yandex_music), не открывай YouTube.",
@@ -512,8 +508,6 @@ class PromptMixin:
                  + (" Нужны права администратора — пиши sudo как обычно: Dewiar сам покажет окно для пароля. Никогда "
                     "не проси пароль в разговоре и не вставляй его в команды (echo … | sudo -S)." if os.name != "nt" else ""))
         # шаг 4 плана: в ходе крупные «Дела», «Музыка»… — в правилах их имена, а не узких, которых у модели нет
-        if self.s.get("llm", "big_all") is not True:
-            return out
         dom_ = __import__("domains")
         return dom_.as_big(out, set(getattr(self, "_rule_names", None) or ()) | dom_.big_on(self.s.get))
 
@@ -925,7 +919,7 @@ class PromptMixin:
         return lines, pages
 
     def skills_prompt(self):
-        return self.skills.prompt()
+        return self.skills.prompt(chat=False)          # подсказка задачи: навык-сценарий — его шаги, без «сразу start_task»
 
     def _fresh_note(self, minutes=30):
         """Заметка, записанная последние minutes минут -> «Заметка: начало текста» для названия напоминания или ""."""

@@ -210,7 +210,7 @@ LIVE_TOOLS = {"system_status", "weather", "world_time", "task_status", "list_rem
               "payments", "read_emails", "close_read", "look_at_screen", "look_through_camera", "app_update", "done_report",
               "month_summary", "smart_home", "tv", "team_status", "mailing_status", "client_list", "client_deals", "writing_today",
               "insight_ask"}
-# крупные (при llm.big_all=false исполняются под своим именем) — живое по op
+# крупные (вызов без хода — под своим именем) — живое по op
 _LIVE_OPS = {"dela": {"list"}, "money": {"report"}, "mail": {"list"}, "tasks": {"status", "list"}}
 # команды, вывод которых меняется сам (память, место, нагрузка, процессы); внешний IP, файлы — нет (facts1022)
 _LIVE_CMD = re.compile(r"(?<![\w-])(?:free|df|du|uptime|top|htop|ps|vmstat|iostat|nvidia-smi|sensors|systemctl\s+status|"

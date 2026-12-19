@@ -193,7 +193,7 @@ def money_state(ctx):
 
 
 def t_money(a, ctx):
-    """«Деньги» без хода (эксперт без llm.big_all): та же таблица op -> узкое, что в ходе (domains.LOWER), и итог месяца."""
+    """«Деньги» без хода (вызов без хода): та же таблица op -> узкое, что в ходе (domains.LOWER), и итог месяца."""
     import domains
     out = domains.run_big("money", a or {}, ctx)
     if out is None:

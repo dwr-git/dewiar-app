@@ -52,9 +52,9 @@ spec = lambda *ns: [{"name": n} for n in ns]  # noqa: E731
 names = lambda sp: [D.spec_name(x) for x in sp]  # noqa: E731
 sw = names(D.big_swap(spec("web_search", "close_send", "calc", "close_read", "close_call"), conf()))
 ok(sw == ["web_search", "close", "calc"], f"три действия «Близких» — одним, на месте первого: {sw}")
-ok(names(D.big_swap(spec("close_send", "close_call"), conf(close1=False))) == ["close_send", "close_call"], "close1 выключен — узкие как были")
+ok(names(D.big_swap(spec("close_send", "close_call"), conf(close1=False))) == ["close"], "старое «close1: false» не читается — «Близкие» одним")
 ok(names(D.big_swap(spec("close_send"), conf(), kids=True)) == ["close_send"], "детский режим и дела по расписанию — без крупных")
-ok(settings.DEFAULTS["llm"].get("close1") is True and "close" in D.VIEW_ONLY and "close" in D.big_on(conf()), "close1 включён; вид для модели")
+ok("close1" not in settings.DEFAULTS["llm"] and "close" in D.VIEW_ONLY and "close" in D.big_on(conf()), "1.2.8: «Близкие» одним — в коде; вид для модели")
 ok({"close_send", "close_call"} <= D.call_names([{"name": "close", "args": {"op": "send", "to": "маме", "text": "x"}},
                                                   {"name": "close", "args": {"op": "call", "to": "маме"}}]),
    "проверки хода видят close_send и close_call за «Близкими» («написала» без отправки, «звоню» без звонка)")

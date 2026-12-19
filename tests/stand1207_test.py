@@ -35,11 +35,6 @@ ok(Q.call_claim("Позвони жене", "Позвонила, она не от
    "«позвони» — по-прежнему: выдуманный звонок ловится")
 
 import settings as ST  # noqa: E402
-ok(all(ST.DEFAULTS["llm"].get(k) is True for k in ("dela", "money1", "notes1")), "«Дела», «Деньги», «Заметки» одним действием — по умолчанию")
-cfg = tmp / "s.json"
-cfg.write_text(json.dumps({"llm": {"dela": False, "money1": False, "notes1": False, "expert_v": 1}}), encoding="utf-8")
-s = ST.Settings(cfg)
-ok(all(s.get("llm", k) is True for k in ("dela", "money1", "notes1")) and s.get("llm", "core2_v") == 1, "у кого «false» из прежних умолчаний — включено один раз")
-s.update({"llm": {"dela": False}})
-ok(ST.Settings(cfg).get("llm", "dela") is False, "выключили сами после — так и остаётся")
+# 1.2.8 «Порядок в переключателях»: «Дела», «Деньги», «Заметки» одним действием — в коде, переключателей нет
+ok(not any(k in ST.DEFAULTS["llm"] for k in ("dela", "money1", "notes1", "core2_v")), "«Дела», «Деньги», «Заметки» одним действием — в коде")
 sys.exit(1 if fails else 0)

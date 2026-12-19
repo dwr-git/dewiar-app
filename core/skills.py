@@ -79,6 +79,16 @@ FOLDER_README = """# Навыки
 """
 
 
+# Навык-сценарий (поле task) — шаги для фоновой задачи; в разговоре — start_task, а не use_skill и шаги сами (19.12)
+TASK_MARK = "фоновой задачей: start_task"
+TASK_NOTE_HEAD = "Навык "      # начало указания task_note: по нему ход добавляет «Задачи» в набор (engine_answer)
+
+
+def is_task_note(text):
+    """Результат use_skill — указание «поставь фоновую задачу» (task_note), а не текст навыка?"""
+    return isinstance(text, str) and text.startswith(TASK_NOTE_HEAD + "«") and "выполняется ФОНОВОЙ ЗАДАЧЕЙ" in text[:200]
+
+
 class Skills:
     def __init__(self, settings):
         self.s = settings
@@ -157,14 +167,21 @@ class Skills:
         return [{"name": n, "title": sk["title"], "description": sk["description"], "builtin": sk["builtin"],
                  "enabled": n not in off, "path": str(sk["dir"]), "plugin": sk.get("plugin", "")} for n, sk in sorted(self.items.items())]
 
-    def prompt(self):
-        """Добавка к системному сообщению: имена и описания включённых навыков (тексты — только через use_skill)."""
+    def prompt(self, chat=True):
+        """Добавка к системному сообщению: имена и описания включённых навыков (тексты — только через use_skill).
+        chat=False — подсказка самой задачи (tasks_plan, облачная задача): там навык-сценарий — его шаги, без пометки."""
         en = self.enabled()
         if not en:
             return ""
-        lines = "\n".join(f"- {sk['name']}: {sk['description']}" for sk in en)
+        lines = "\n".join(f"- {sk['name']}: {sk['description']}" + (" (" + TASK_MARK + ")" if chat and sk.get("task") else "") for sk in en)
         return ("\n\nУ тебя есть навыки — готовые инструкции для особых задач. Если просьба подходит под навык, "
-                "сначала вызови use_skill с его именем и следуй инструкциям.\n" + lines)
+                "сначала вызови use_skill с его именем и следуй инструкциям" + ("; навык с пометкой «фоновой задачей» — сразу "
+                "start_task (задача сама возьмёт навык)" if chat else "") + ".\n" + lines)
+
+    @staticmethod
+    def label(sk):
+        """Имя навыка для списков: у навыка-сценария — с пометкой, что он идёт задачей (start_task)."""
+        return sk["name"] + (" (" + TASK_MARK + ")" if sk.get("task") else "")
 
     # ---- короткая инструкция (llm.lean_prompt) ----
     # В обычной инструкции — имена и описания всех навыков (~5 тысяч знаков к каждому вопросу; локальная модель на
@@ -184,9 +201,9 @@ class Skills:
         en = self.enabled()
         if not en:
             return ""
-        return ("\n\nУ тебя есть навыки — готовые инструкции для особых задач: " + ", ".join(sk["name"] for sk in en)
+        return ("\n\nУ тебя есть навыки — готовые инструкции для особых задач: " + ", ".join(self.label(sk) for sk in en)
                 + ". Если в справке к вопросу назван подходящий навык (или просьба явно под навык по имени), сначала вызови "
-                  "use_skill с его именем и следуй инструкциям.")
+                  "use_skill с его именем и следуй инструкциям; с пометкой «фоновой задачей» — сразу start_task.")
 
     def hint_for(self, text, limit=3):
         """Навыки, похожие на вопрос (по общим словам с именем и описанием) -> строка для справки к вопросу или ""."""
@@ -199,7 +216,7 @@ class Skills:
             words = self._stems(sk.get("description", "")) | name
             n = len(q & words) + len(q & name)          # слово из имени навыка (docx, zip, git) — весомее
             if n >= 2:                                  # одно случайное общее слово — не повод
-                scored.append((n, sk["name"], sk.get("description", "")))
+                scored.append((n, self.label(sk), sk.get("description", "")))
         scored.sort(key=lambda x: (-x[0], x[1]))
         top = scored[:limit]
         if not top:
@@ -207,11 +224,26 @@ class Skills:
         return "Подходящие навыки (use_skill): " + "; ".join(f"{n} — {d[:200]}" for _, n, d in top) + "."
 
     # ---- инструменты для модели ----
-    def use(self, name):
-        """use_skill: текст навыка (до 24000 знаков) + список его файлов (до 40) + путь папки — для скриптов."""
+    @staticmethod
+    def task_note(sk):
+        """Навык-сценарий (поле task) в разговоре -> указание программы: это фоновая задача, а не шаги в разговоре.
+        Стенд 19.12 (pc_dupes1204, 0/3): «Почисти Загрузки от дубликатов» — модель читала навык files-dupes и выполняла
+        его шаги сама (run_command, delete_files без списка). Шаги навыка рассчитаны на задачу: там план, проверка кодом и
+        «да» перед удалением; задача сама возьмёт навык по цели (Tasks.create → for_task)."""
+        return (f"{TASK_NOTE_HEAD}«{sk['name']}» выполняется ФОНОВОЙ ЗАДАЧЕЙ, а не в разговоре: {sk.get('description', '')}\n"
+                "Сейчас вызови start_task: цель — просьба человека его словами; папку, если названа, — в folders "
+                "(«Загрузки», «Документы», «Изображения»…). Задача сама возьмёт этот навык с его планом и проверками. "
+                "Папка не названа — спроси одной фразой, какую. Шаги навыка в разговоре не выполняй (run_command, "
+                "delete_files и т. п.) и не пиши «нашла» или «удалила» — это сделает задача и сообщит.")
+
+    def use(self, name, in_task=True):
+        """use_skill: текст навыка (до 24000 знаков) + список его файлов (до 40) + путь папки — для скриптов.
+        in_task=False (разговор): навык-сценарий (поле task) -> указание поставить фоновую задачу (task_note)."""
         sk = self.items.get(name)
         if not sk or sk not in self.enabled():
             raise SkillError(f"нет навыка {name}")
+        if not in_task and sk.get("task"):
+            return self.task_note(sk)
         files = [p.relative_to(sk["dir"]).as_posix() for p in sorted(sk["dir"].rglob("*"))
                  if p.is_file() and p.name != "SKILL.md"][:40]
         extra = ("\n\nФайлы навыка (read_skill_file): " + ", ".join(files)) if files else ""

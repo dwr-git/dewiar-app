@@ -23,7 +23,8 @@ ok(DM.expert_of("Напомни завтра в 9 позвонить маме") 
 ok(DM.expert_of("Какая погода и поставь будильник на 7") is None, "два направления — без эксперта, как раньше")
 ok(DM.expert_of("как дела?") is None, "разговор — без эксперта")
 ok(DM.expert_of("Напиши Андрею, что опоздаю") == "close" and DM.expert_of("Напиши письмо начальнику, что я на больничном") == "mail"
-   and DM.expert_of("Напиши статью для сайта") is None, "«напиши Андрею» — Близкие, «напиши письмо» — почта, статья — нет")
+   and DM.expert_of("Напиши статью для сайта") is None and DM.expert_of("Напиши стих про осень") is None,
+   "«напиши Андрею» — Близкие, «напиши письмо» — почта, статья и стих — нет")
 
 
 class _M:
@@ -84,12 +85,11 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{UP}/v1"
 
 
-def run(expert, ask):
+def run(ask):
     tmp = Path(tempfile.mkdtemp()); (tmp / "cfg").mkdir()
     PORT = free()
     llm = {"active": "m", "tools_probe_v": 2, "tools_modes": {f"{base}|m": "native"}, "talk_lean": False,
            "profiles": {"m": {"name": "mock", "kind": "openai", "base_url": base, "model": "m"}}}
-    llm["expert"], llm["expert_v"] = bool(expert), 1          # с 1.1.47 эксперт по умолчанию — «без» задаём явно
     (tmp / "cfg/settings.json").write_text(json.dumps({
         "persona": "lira", "stt": {"engine": "vosk"}, "tts": {"engine": "off"}, "audio": {"sounds": False}, "ui": {"intro": "done"},
         "report": {"pulse": False}, "team": {"route": False}, "llm": llm}))
@@ -129,35 +129,27 @@ def run(expert, ask):
 
 
 ASK = "Посмотри мои дела на неделю и скажи, где окно для встречи"
-full, _ = run(False, ASK)
-exp, log = run(True, ASK)
+# 1.2.8: переключателя llm.expert нет — общий ход для сравнения — две просьбы в одной фразе (эксперта нет)
+full, _ = run("Какая погода завтра и поставь будильник на 7")
+exp, log = run(ASK)
 ok(full and exp and len(exp[0]) < len(full[0]) and ("set_reminder" in exp[0] or "dela" in exp[0]) and "more_tools" in exp[0] and "weather" not in exp[0],
    f"с экспертом — только дела ({len(exp[0]) if exp else 0} действий: {exp[0] if exp else []}) вместо {len(full[0]) if full else 0}")
 ok("🎯 Эксперт «reminders»" in log, "в журнале — какой эксперт")
 MODE[0] = "more"
-exp2, log2 = run(True, ASK)
+exp2, log2 = run(ASK)
 ok(len(exp2) >= 2 and len(exp2[1]) > len(exp2[0]) and "weather" in exp2[1], f"эксперт попросил ещё — следующий шаг со всеми ({[len(x) for x in exp2]})")
 # стенд 06.12: «Почисти Загрузки от дубликатов» — 0/6 (просила «да» вместо задачи): эксперт задач — пачка задач явно, без чужих действий
 ok(DM.expert_of("Почисти Загрузки от дубликатов") == "tasks" and DM.expert_of("Собери дайджест по ИИ") is None,
    "«почисти Загрузки» — эксперт задач; «собери дайджест» (плагин) — нет")
 MODE[0] = "plain"
-tk, logk = run(True, "Почисти Загрузки от дубликатов")
+tk, logk = run("Почисти Загрузки от дубликатов")
 ok(tk and ("start_task" in tk[0] or "tasks" in tk[0]) and "run_command" not in tk[0] and "set_reminder" not in tk[0],
    f"эксперт задач видит запуск задачи (с 1.1.76 — крупные «Задачи»), а не терминал и всё подряд: {tk[0] if tk else []}")
-# 1.1.47 (стенд 06.12 ×5 — не хуже): эксперт всем. До 1.1.47 файл настроек хранил «expert: false» из умолчаний —
-# переключаем один раз (expert_v); после этого выбор (стенд, настройки) не трогаем
+# 1.1.47 (стенд 06.12 ×5 — не хуже): эксперт всем; с 1.2.8 — в коде
 os.environ.setdefault("DEWIAR_CONFIG_DIR", tempfile.mkdtemp())
 import settings as ST  # noqa: E402
-
-
-def loaded(llm):
-    d = Path(tempfile.mkdtemp()); (d / "settings.json").write_text(json.dumps({"llm": llm}))
-    s_ = ST.Settings.__new__(ST.Settings); s_._lock = threading.RLock(); s_.path = d / "settings.json"; s_.data = {}
-    s_.load(); return s_.data["llm"].get("expert")
-
-
-ok(ST.DEFAULTS["llm"]["expert"] is True, "новым — эксперт включён")
-ok(loaded({"expert": False}) is True and loaded({}) is True, "у кого «false» из умолчаний — включаем один раз")
-ok(loaded({"expert": False, "expert_v": 1}) is False, "выбор после этого (стенд «без эксперта») — сохраняется")
+# 1.2.8 «Порядок в переключателях»: эксперт — в коде; переключателя и одноразового переноса (expert_v) больше нет
+ok("expert" not in ST.DEFAULTS["llm"] and "expert_v" not in ST.DEFAULTS["llm"], "переключателя llm.expert нет — эксперт в коде")
+ok('get("llm", "expert")' not in (ROOT / "core/engine_answer.py").read_text(encoding="utf-8"), "ход не читает llm.expert")
 print("ИТОГ:", "провалов " + str(len(fails)) if fails else "всё прошло")
 sys.exit(1 if fails else 0)

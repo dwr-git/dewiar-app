@@ -108,9 +108,9 @@ with sync_playwright() as p:
     print("DBG", json.dumps({k: R[k] for k in ("toolMsgs", "bot", "rounds")}, ensure_ascii=False), R["log"][-6:]) if os.environ.get("DBG") else None
     ok(any("🔧 dela → Ошибка: у dela здесь нет op «move»" in x for x in R["log"]) and R["rounds"] == 3,
        f"неизвестный op — ошибка в журнале хода, «Перенесла» идёт на проверку журнала (третий запрос): {R['log'][-3:]}")
-    # выключено и детский режим — как было
-    r = pg.evaluate("() => { S.llm.big_all = false; const a = toolSpecs().map(x => x.name), sys = systemStable(); delete S.llm.big_all; return { a, sys }; }")
-    ok("set_reminder" in r["a"] and "dela" not in r["a"] and "dela (op" not in r["sys"], "llm.big_all = false — узкие как были")
+    # 1.2.8: переключателя нет — сохранённое «false» не читается (детский режим — как было, отдельно)
+    r = pg.evaluate("() => { S.llm.big_all = false; const a = toolSpecs().map(x => x.name); delete S.llm.big_all; return { a }; }")
+    ok("dela" in r["a"] and "set_reminder" not in r["a"], "llm.big_all = false больше не читается — «Дела» одним")
     ok(not errors, f"без ошибок страницы {errors[:2]}")
     b.close()
 print("ALL OK" if not fails else f"ошибок: {len(fails)}")

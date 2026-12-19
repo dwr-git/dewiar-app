@@ -65,9 +65,9 @@ spec = lambda *ns: [{"name": n} for n in ns]  # noqa: E731
 names = lambda sp: [D.spec_name(x) for x in sp]  # noqa: E731
 sw = names(D.big_swap(spec("web_search", "start_task", "task_status", "calc", "tell_task", "read_file", "ocr", "delete_files", "open_path"), conf()))
 ok(sw == ["web_search", "tasks", "calc", "files", "open_path"], f"шесть действий задач — «Задачи», семь файловых — «Файлы», на месте первого узкого: {sw}")
-ok(names(D.big_swap(spec("start_task", "read_file"), conf(tasks1=False))) == ["start_task", "files"], "«Задачи» выключены (tasks1) — узкие как были")
+ok(names(D.big_swap(spec("start_task", "read_file"), conf(tasks1=False))) == ["tasks", "files"], "старое «tasks1: false» не читается")
 ok(names(D.big_swap(spec("start_task", "read_file"), conf(), kids=True)) == ["start_task", "read_file"], "детский режим и дела по расписанию — без крупных")
-ok(settings.DEFAULTS["llm"].get("tasks1") is True and settings.DEFAULTS["llm"].get("files1") is True, "переключатели tasks1 и files1 — включены")
+ok("tasks1" not in settings.DEFAULTS["llm"] and "files1" not in settings.DEFAULTS["llm"], "1.2.8: «Задачи», «Файлы» одним — в коде, без переключателей")
 ok({"tasks", "files"} <= D.VIEW_ONLY and D.big_on(conf()) >= {"tasks", "files"}, "вид для модели — опускаются всегда; в правилах — их имена")
 ok(D.narrow_of_big({"tasks"}) >= D.TASKS_REPLACES and "start_task" in D.call_names([{"name": "tasks", "args": {"op": "start", "goal": "x"}}]),
    "проверки хода видят start_task за «Задачами» (called_n, «просили готовую вещь — задача запущена?»)")
@@ -91,7 +91,7 @@ ok("tasks (op start)" in msgs[2]["content"] and msgs[3]["content"] == "обра�
    and msgs[1]["content"] == "start_task" and msgs[4]["content"][0]["text"] == "прочитай read_file" and msgs[4]["content"][1]["type"] == "image_url",
    "проверка программы «запусти start_task» — именами крупных; слова модели, итоги и слова человека — как были")
 s2, _ = EA._viewed(lambda *k: None, "start_task", [], [])
-ok(s2 == "start_task", "llm.big_all выключен — тексты как были")
+ok(s2 == "tasks (op start)", "без переключателя llm.big_all — тексты программы всегда именами крупных")
 s3, _ = EA._viewed(g, "запусти start_task", [], [{"name": "start_task"}])
 ok(s3 == "запусти start_task", "узкое в наборе хода (детский режим) — его имя остаётся")
 s4, _ = EA._viewed(g, "запусти start_task", [], [{"name": "remember"}])

@@ -210,7 +210,7 @@ TOOLS = {
                 "items": {"type": "array", "items": {"type": "string"}}, "undo": {"type": "boolean"}, "only_new": {"type": "boolean"}}, ["op"]),
              "safe", t_dela, "Дела"),
     # «Музыка» одним действием (шаг 4 плана, 1.2.0) — вид для модели: исполняют узкие (domains.lower в ходе); в общий список
-    # не идёт — его ставит llm.big_all вместо узких
+    # не идёт — его ставит ход вместо узких (domains.big_swap)
     "music": ("Музыка и звук — одним действием. op: radio — включить радио прямо здесь, в Dewiar (query — станция, жанр или "
               "настроение, пусто — на свой вкус; url — ссылка на поток, если её дали); song — песня или исполнитель в YouTube "
               "Music (query); video — ролик на YouTube (query); yandex — поиск в Яндекс Музыке (query); play, pause, next, "
@@ -1313,7 +1313,10 @@ class Toolbox:
                 raise ToolError(f"«{m['title']}» выключено в студии → «Возможности» — включите там, и можно")
             raise ToolError(f"инструмент {name} выключен или неизвестен")
         if name == "use_skill":
-            return self.skills.use(str(args.get("name", "")))
+            import tools_base                           # в разговоре навык-сценарий -> «поставь задачу» (skills.task_note)
+            # в задаче и в деле по расписанию («выполни сам», CALL.job) — шаги навыка, как раньше
+            return self.skills.use(str(args.get("name", "")), in_task=bool(getattr(tools_base.CALL, "task", False)
+                                                                            or getattr(tools_base.CALL, "job", False)))
         if name == "read_skill_file":
             return self.skills.read_file(str(args.get("name", "")), str(args.get("path", "")))
         if self.mcp and self.mcp.has(name):

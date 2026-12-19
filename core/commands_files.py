@@ -68,7 +68,7 @@ class FilesCommands:
                     "model": {k: act.get(k) for k in ("name", "kind", "model", "cloud", "title", "economy", "disable_thinking",
                                                       "max_tokens", "temperature") if act.get(k) not in (None, "")},
                     "base_host": (act.get("base_url") or "").split("/")[2] if "://" in (act.get("base_url") or "") else "",
-                    "switches": {k: llm_.get(k) for k in ("talk_lean", "lean_prompt", "ledger", "scene", "xray", "think_auto", "recall_past", "expert",
+                    "switches": {k: llm_.get(k) for k in ("talk_lean", "lean_prompt", "ledger", "scene", "xray", "think_auto", "recall_past",
                                                          "turnlog", "history_native", "force_call", "rules_with_tools")},
                     "tools_slim": (self.s.get("tools") or {}).get("slim", True), "history_turns": len(getattr(self, "history", []) or [])}
             folder = self.workspace.root / "Рентген"

@@ -39,7 +39,7 @@ def turn_specs(tb, s, text):
     specs = tb.specs(text)
     if talk_lean.talk_turn(text, [], modules.wanted(text)):
         return domains.big_swap(talk_lean.lean_specs(specs), s.get, kids=False), "разговор"
-    ex = domains.expert_of(text, layers=s.get("llm", "route_layers") is not False)
+    ex = domains.expert_of(text, layers=True)
     sub = domains.narrow(specs, ex) if ex else None
     if ex and sub is None and ex in {g["id"] for g in modules.groups()}:   # как engine: группа эксперта — явно (turn.packs)
         sub = domains.narrow(tb.specs(text, keep={ex}), ex)

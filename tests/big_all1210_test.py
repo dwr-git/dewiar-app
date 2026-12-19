@@ -1,5 +1,5 @@
 """План «Стабильно», шаг 4 (1.2.0): крупные действия в каждом ходе, а не только у эксперта. Пакет 10.12: слова угадывают
-направление в 25 % ходов с действиями, остальным модель видела в среднем 48 действий. Переключатель llm.big_all (пока
+направление в 25 % ходов с действиями, остальным модель видела в среднем 48 действий. Переключатель llm.big_all (с 1.2.8 — в коде; пока
 выключен — включится после стенда ×5): вне эксперта узкие «Дел», «Заметок» и «Денег» заменяются крупными «Дела», «Заметки»,
 «Деньги»; беседа и другие направления — как были."""
 import json, os, sys, tempfile
@@ -42,9 +42,9 @@ narrow = sorted(D.DELA_REPLACES | D.NOTES_REPLACES | D.MONEY_REPLACES)
 other = ["weather", "web_search", "open_app", "remember", "money_fix", "calendar_list", "schedule_job", "more_tools"]
 full = [spec(n) for n in narrow + other]
 
-ok(settings.DEFAULTS["llm"].get("big_all") is True and settings.DEFAULTS["llm"].get("big_v") == 1,
-   "1.1.74: по умолчанию включено (стенд владельца 11.12 — не хуже на своей модели и Gemini)")
-ok(names(D.big_swap(full, conf(big_all=False))) == names(full), "выключено — действия хода те же")
+ok("big_all" not in settings.DEFAULTS["llm"] and "big_v" not in settings.DEFAULTS["llm"],
+   "1.2.8: переключателя llm.big_all нет — крупные в коде (всем с 1.1.74, стенд 11.12)")
+ok(names(D.big_swap(full, conf(big_all=False))) == names(D.big_swap(full, conf())), "сохранённое прежде «false» больше не читается")
 got = names(D.big_swap(full, conf()))
 ok(not set(got) & set(narrow), f"включено — узких «Дел», «Заметок», «Денег» нет: {sorted(set(got) & set(narrow))}")
 ok({"dela", "notes", "money"} <= set(got) and set(other) <= set(got), "крупные — есть; остальные действия хода — на месте")
@@ -53,7 +53,7 @@ ok(len(got) == len(other) + 3, f"действий меньше: {len(full)} → 
 mus = [spec(n) for n in sorted(D.MUSIC_REPLACES) + ["weather"]]
 g = names(D.big_swap(mus, conf()))
 ok(g == ["music", "weather"], f"музыка и звук — одно «Музыка»: {g}")
-ok(names(D.big_swap(mus, conf(music1=False))) == names(mus), "«Музыка» выключена — узкие как были")
+ok(names(D.big_swap(mus, conf(music1=False))) == g, "старое «music1: false» не читается")
 ok(names(D.big_swap(full + mus, conf(), kids=True)) == names(full + mus), "детский режим — набор как был (крупное умеет больше)")
 ok('"more_tools", "dela", "money", "notes", "music", "mail"' in (ROOT / "core/tools.py").read_text(encoding="utf-8"),
    "«Музыка» не идёт в общий список сама — только заменой")
@@ -126,9 +126,9 @@ ok(L({"name": "weather", "args": {}})["name"] == "weather", "остальные 
 ok(D.call_names([{"name": "music", "args": {"op": "stop"}}]) == {"music", "media_control"}, "для проверок хода «Музыка» stop — это и media_control")
 size = lambda sp: len(json.dumps(sp, ensure_ascii=False))
 ok(size(D.big_swap(full, conf())) < size(full) - 2500, f"описаний меньше: {size(full)} → {size(D.big_swap(full, conf()))} знаков")
-# каждое крупное — под своим переключателем
+# 1.2.8: своих переключателей у крупных больше нет — старое «money1: false» не читается
 g = names(D.big_swap(full, conf(money1=False)))
-ok("money" not in g and "money_add" in g and "dela" in g, "«Деньги» выключены — узкие денег остаются, «Дела» — крупные")
+ok("money" in g and "money_add" not in g and "dela" in g, "старое «money1: false» не читается — «Деньги» и «Дела» крупные")
 # узких нет (беседа, другое направление) — крупное не добавляется
 g = names(D.big_swap([spec(n) for n in ("weather", "more_tools")], conf()))
 ok(g == ["weather", "more_tools"], f"узких нет — ничего не добавлено: {g}")
@@ -160,8 +160,8 @@ ok("specs = _dom.big_swap(specs, self.s.get, kids=self._kids_on() or getattr(tur
 # выключено — «Дела», «Заметки», «Деньги» исполняют свои обработчики (эксперт — как было); «Музыка» — всегда узким
 import engine_answer as EA  # noqa: E402
 dc = {"name": "dela", "args": {"op": "add", "text": "x"}}
-ok(EA._dom_lower(dc, conf(big_all=False)) is dc and EA._dom_lower(dc, conf())["name"] == "set_reminder",
-   "«Дела» опускаются в узкое только при llm.big_all")
+ok(EA._dom_lower(dc, conf(big_all=False))["name"] == "set_reminder" and EA._dom_lower(dc, conf())["name"] == "set_reminder",
+   "«Дела» опускаются в узкое всегда (1.2.8: без переключателя)")
 ok(EA._dom_lower({"name": "music", "args": {"op": "stop"}}, conf(big_all=False))["name"] == "media_control"
    and EA._dom_lower({"name": "mail", "args": {"op": "list"}}, conf(big_all=False))["name"] == "read_emails", "«Музыка», «Почта» — всегда узким")
 # история между ходами — вызов модели («music»), а не невидимое ей узкое

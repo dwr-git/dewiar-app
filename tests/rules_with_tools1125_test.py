@@ -18,7 +18,15 @@ def ok(c, m):
 
 class S:
     def __init__(self, on): self.on = on
-    def get(self, *k, default=None): return {("llm", "rules_with_tools"): self.on}.get(k, default)
+    # 1.2.8: крупные — в коде (llm.big_all нет); здесь — правила в подсказке (lean_rules=false), именами крупных (as_big)
+    def get(self, *k, default=None): return {("llm", "rules_with_tools"): self.on, ("llm", "lean_rules"): False}.get(k, default)
+
+
+import domains as DM  # noqa: E402
+
+
+def big(t, names=()):
+    return DM.as_big(t, set(names or ()) | DM.big_on(None))
 
 
 class E(A.PromptMixin):
@@ -32,7 +40,7 @@ import done as D  # noqa: E402 — «Дела» (1.1.42) — в начале п�
 ok(full.startswith("\n\nУ тебя есть инструменты") and "СЧЁТ:" in full and full.rstrip().endswith("«запомни пароль от …: …»."),
    "куски склеиваются в прежний текст правил (начало, середина, конец)")
 e.s, e._rule_names = S(False), {"web_search"}
-ok(e._tool_rules().startswith(D.rules() + full) and "МУЗЫКА" in e._tool_rules() and "разобраться с компьютером" in e._tool_rules() and e._rule_on(A.MUSIC_TOOLS) and e._rule_on(("run_command",)), "выключено — все правила, как раньше")
+ok(e._tool_rules().startswith(big(D.rules() + full, {"web_search"})) and "МУЗЫКА" in e._tool_rules() and "разобраться с компьютером" in e._tool_rules() and e._rule_on(A.MUSIC_TOOLS) and e._rule_on(("run_command",)), "выключено — все правила, как раньше")
 e.s = S(True)
 part = e._tool_rules()
 ok("СЛОВА НЕ ДЕЙСТВУЮТ" in part and "Пароли, пин-коды" in part and "СХЕМЫ:" in part, "общее — всегда (схемы; картинки — с show_images)")
@@ -42,13 +50,13 @@ ok(not e._rule_on(A.MUSIC_TOOLS) and not e._rule_on(("run_command",)), "музы
 e._rule_names = A.spec_names([{"name": "calc"}, {"type": "function", "function": {"name": "play_radio"}}])
 ok("СЧЁТ:" in e._tool_rules() and e._rule_on(A.MUSIC_TOOLS), "с calc — «СЧЁТ», с play_radio — «МУЗЫКА» (описания обоих видов)")
 e._rule_names = None
-ok(e._tool_rules().startswith(D.rules() + full) and "МУЗЫКА" in e._tool_rules(), "набор действий неизвестен — все правила")
+ok(e._tool_rules().startswith(big(D.rules() + full)) and "МУЗЫКА" in e._tool_rules(), "набор действий неизвестен — все правила")
 # 1.1.42: «Дела» по частям — планы делами идут с напоминаниями, отметки «сделано» — с mark_done / done_report
 e._rule_names = {"web_search", "set_reminder"}
 r = e._tool_rules()
 ok("ДЕЛА. «Запланируй" in r and "mark_done" not in r, "с напоминаниями — правило «планы — делами», без отметок «сделано»")
 e._rule_names = {"web_search", "set_reminder", "mark_done"}
-ok(e._tool_rules().startswith(D.rules()), "с mark_done — «Дела» целиком, прежним текстом (кэш начала запроса)")
+ok(e._tool_rules().startswith(big(D.rules(), e._rule_names)), "с mark_done — «Дела» целиком, прежним текстом (кэш начала запроса)")
 e._rule_names = {"web_search"}
 ok("ДЕЛА. «Запланируй" not in e._tool_rules() and "ОТМЕТКИ" not in e._tool_rules(), "без действий дел — без правил дел")
 e._rule_names = None
