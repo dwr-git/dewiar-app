@@ -9,7 +9,7 @@
   const K = { pdf: "PDF", doc: "DOC", sheet: "XLS", slides: "PPT", image: "IMG", text: "TXT", archive: "ZIP" };
   const EXT = /\.(pdf|docx|odt|xlsx|pptx|txt|md|csv|html?|jpe?g|png|webp|zip|7z|rar|tar|gz|tgz)$/i;
   const mb = (b) => !b ? "0 МБ" : b >= 1048576 ? (b / 1048576).toFixed(b >= 10485760 ? 0 : 1).replace(".", ",") + " МБ" : Math.max(1, Math.round(b / 1024)) + " КБ";
-  const CL = { active: false, st: null, msg: "", ask: null };
+  const CL = { active: false, st: null, msg: "", ask: null, gone: new Set() };   // gone — убираются прямо сейчас (19.12)
 
   const tab = document.createElement("button");
   tab.id = "cl-tab"; tab.className = "tab cl"; tab.type = "button"; tab.setAttribute("role", "tab"); tab.setAttribute("aria-selected", "false");
@@ -40,7 +40,8 @@
   (el("#pult") || el("#play")).after(box);
 
   function render() {
-    const st = CL.st || { files: [] };
+    // убираемые — вычеркнуты при каждой отрисовке: ни ответ, ни событие «drive» со старым списком их не вернут
+    const st0 = CL.st || { files: [] }, st = CL.gone.size && Array.isArray(st0.files) ? Object.assign({}, st0, { files: st0.files.filter(f => !CL.gone.has(f.name)) }) : st0;
     // выключено — короткая строка с одной кнопкой, а поле приёма остаётся (владелец 17.11: «когда пусто — понятный блок
     // загрузки нажатием или перетаскиванием»): файл ляжет здесь и уйдёт в облако, как только его включат
     el("#cl-off").hidden = !st.why; box.classList.toggle("off", !!st.why);
@@ -184,8 +185,11 @@
     if (e.target.closest("[data-yes]")) {
       const name = e.target.closest("[data-ask]").dataset.ask;
       CL.ask = null;
-      try { CL.st = await core.call("drive_remove", { name }); render(); say(`«${name}» убран из облака`); }
-      catch (er) { render(); say(er.message); }
+      // 19.12, владелец: «жму „Убрать“ — ничего не происходит, жму ещё раз… ощущение, что тормозит». Плитка уходит сразу,
+      // ответ облака — следом; не вышло — плитка возвращается со словами почему
+      CL.gone.add(name); render(); say(`«${name}» убран из облака`);
+      try { CL.st = await core.call("drive_remove", { name }); setTimeout(() => { CL.gone.delete(name); if (CL.active) render(); }, 5000); render(); }
+      catch (er) { CL.gone.delete(name); render(); say(er.message); }     // не вышло — возвращается только этот файл
       return;
     }
     const b = e.target.closest("[data-f]"); if (!b) return;

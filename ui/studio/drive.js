@@ -3,7 +3,7 @@
    (команды drive_status, drive_sync, drive_remove, drive_open, drive_add_path; событие "drive"), сервер — cloud/drive.php.
    Сверху — облако и шкала места, ниже — свои устройства, зона «перетащите сюда» и плитки файлов. Плитки — все файлы
    «Моих файлов»: из облака и те, что пока только здесь (облако выключено, файл больше 25 МБ, отправляется). */
-const LDV = { st: null, adding: [], tr: {}, brief: "" };
+const LDV = { st: null, adding: [], tr: {}, brief: "", gone: new Set() };   // gone — убираются прямо сейчас (19.12)
 const LDV_K = { pdf: "PDF", doc: "DOC", sheet: "XLS", slides: "PPT", image: "IMG", text: "TXT", archive: "ZIP", audio: "AUDIO" };
 const LDV_EXT = /\.(pdf|docx|odt|xlsx|pptx|txt|md|csv|html?|jpe?g|png|webp|zip|7z|rar|tar|gz|tgz|ogg|oga|opus|m4a|mp3|aac|amr)$/i;
 const LDV_AUDIO = /\.(ogg|oga|opus|m4a|mp3|aac|amr)$/i;            // 1.1.93: записи диктофона и аудиофайлы — до 120 МБ
@@ -49,8 +49,9 @@ function cldRender(st) {
 /* плитки: облако + то, что пока только здесь (DC.files — «Мои файлы» этого компьютера, links.js) */
 function cldGrid() {
   const g = $("#ld-grid"); if (!g) return;
-  const st = LDV.st || { files: [] }, cloud = st.files || [], names = new Set(cloud.map(f => f.name));
-  const local = (typeof DC === "object" ? DC.files : []).filter(f => !String(f.path).includes("/") && !names.has(f.path));
+  // убираемые — вычеркнуты и из облака, и из «пока только здесь»: иначе плитка тут же возвращалась «отправляется в облако…»
+  const st = LDV.st || { files: [] }, cloud = (st.files || []).filter(f => !LDV.gone.has(f.name)), names = new Set(cloud.map(f => f.name));
+  const local = (typeof DC === "object" ? DC.files : []).filter(f => !String(f.path).includes("/") && !names.has(f.path) && !LDV.gone.has(f.path));
   const busy = String(st.busy || "");
   const tiles = LDV.adding.map(n => ({ name: n, fly: true }))
     .concat(cloud.map(f => Object.assign({ cloud: true }, f)))
@@ -199,7 +200,13 @@ window.dwNativeDrop = (paths) => {
       e.stopPropagation();
       const f = LDV.tiles[+x.dataset.x]; if (!f) return;
       if (!await ask(`Убрать «${f.name}» из облака? Файл пропадёт на всех ваших устройствах (здесь — в корзину).`, { ok: "Убрать" })) return;
-      try { cldRender(await core.call("drive_remove", { name: f.name })); if (typeof loadDocs === "function") loadDocs(); } catch (er) { toast(er.message); }
+      const name = f.name;                                   // плитка уходит сразу, не дожидаясь облака (19.12; как в блокноте)
+      LDV.gone.add(name); cldGrid();
+      try {
+        cldRender(await core.call("drive_remove", { name }));
+        try { if (typeof loadDocs === "function") loadDocs(); } catch (e) { }   // «Мои файлы» — следом; удаление уже прошло
+        setTimeout(() => { LDV.gone.delete(name); cldGrid(); }, 5000);
+      } catch (er) { LDV.gone.delete(name); cldGrid(); toast(er.message); }   // не вышло — возвращается только этот файл
       return;
     }
     const au = e.target.closest("[data-play],[data-tr],[data-br]");

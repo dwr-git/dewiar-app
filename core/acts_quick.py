@@ -1177,7 +1177,7 @@ class QuickMixin:
         if via:
             via["done"](msg)
             # из мессенджера — тоже в разговор: иначе на «а теперь?» модель не знает, о чём речь (24.10)
-            self.history += [{"role": "user", "content": said}, {"role": "assistant", "content": msg, "who": self.s.get("persona"), "quick": True}]
+            self.history += [{"role": "user", "content": said, "t": time.time()}, {"role": "assistant", "content": msg, "who": self.s.get("persona"), "quick": True}]
             self._conv_after()
             return
         self.emit("heard", text=said)
@@ -1193,7 +1193,7 @@ class QuickMixin:
         if keep:                                         # keep=False — ход игры («Морской бой»): в разговор не пишем
             # в разговор — сразу, а не после озвучки (экзамен ПК 0.81.1: «17% от 2350 — 399,5», следующий вопрос «объясни, как
             # посчитал» пришёл раньше, чем фраза договорилась, — и модель ответила «я ничего не считал, мы только начали»)
-            self.history += [{"role": "user", "content": said}, {"role": "assistant", "content": msg + (f" (Расчёт: {note}.)" if note else ""),
+            self.history += [{"role": "user", "content": said, "t": time.time()}, {"role": "assistant", "content": msg + (f" (Расчёт: {note}.)" if note else ""),
                                                              "who": self.s.get("persona"), "quick": True, **({"acts": list(acts)} if acts else {})}]
             self._conv_after()
 

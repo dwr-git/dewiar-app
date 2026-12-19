@@ -163,7 +163,7 @@ class EchoMixin:
                 if mine:
                     self.turn = None
             if not turn.cancel.is_set() and q:
-                self.history += [{"role": "user", "content": q},
+                self.history += [{"role": "user", "content": q, "t": time.time()},
                                  {"role": "assistant", "content": full, "who": snap["persona"]}]
             if mine:
                 self.set_state("idle")

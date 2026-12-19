@@ -124,7 +124,7 @@ async function ask(text, opts = {}) {
   if (cap && !capAsk) captureBack();
   if (fast && fast.switchTo) { setState("idle"); showYou(text); switchPersona(fast.switchTo, fast.question); return; }
   // пакет 27.10 (1437), №356: «звони Дмитрий Коновалов» отвечалось без модели, а в журнале ни слова — что сказали, не видно
-  if (fast) { fast.say = trL(gfix(fast.say)); plog("info", `⚡ без модели: ${clip(String(fast.say || "(тихо)"), 120)}`); history.push({ role: "user", content: text }, { role: "assistant", content: fast.say, who: persona().id, t: Date.now(), quick: 1 }); saveH(); try { lgQuick(text, fast); } catch (e) { } convAfter(); dayTurn(text, fast.say); answerLocal(fast); return; }
+  if (fast) { fast.say = trL(gfix(fast.say)); plog("info", `⚡ без модели: ${clip(String(fast.say || "(тихо)"), 120)}`); history.push({ role: "user", content: text, t: Date.now() }, { role: "assistant", content: fast.say, who: persona().id, t: Date.now(), quick: 1 }); saveH(); try { lgQuick(text, fast); } catch (e) { } convAfter(); dayTurn(text, fast.say); answerLocal(fast); return; }
   if (!S.llm.base_url && loggedIn()) showBot("Подключаюсь к мозгу — секунду…", "wait");
   await ensureBrain();                             // вошли аккаунтом, а мозг не выбран — модели Dewiar по аккаунту сами
   if (!S.llm.base_url) {
@@ -266,13 +266,15 @@ async function ask(text, opts = {}) {
     const doneCalls = []; let numChecked = false, drew = false;   // вызовы с результатами — сверить числа ответа (numberMismatch); схема
     let remindAsked = false;                         // пообещала напомнить без set_reminder — попросили поставить (19.10)
     let xAsked = false;                              // экзамен 0.9.18: одна дополнительная проверка за ход (xfix)
+    let cut = false;                                    // круги сокращены после трёх отказов — «руки» их больше не продлевают
+    const refused = {}, blocked = new Set();           // №1522: тот же отказ действия по кругу (шесть раз) — второй раз прямо, третий — без этого действия
     for (let round = 0; round < maxRounds; round++) {
       let r;
       if (round && lean && !leanKeep) {               // понадобилось дело (more_tools или поправка) — дальше полная подсказка и все действия
         lean = false; msgs[0].content = systemStable(); plog("info", "🍃 → полная подсказка: нужны действия");
       }
       leanKeep = false;
-      const specs = () => round < maxRounds - 1 ? (lean ? talkLeanSpecs() : toolSpecs()) : null;
+      const specs = () => round < maxRounds - 1 ? (lean ? talkLeanSpecs() : toolSpecs()).filter(t => !blocked.has(t.function ? t.function.name : t.name)) : null;
       if (round) sink.round();                       // №435: следующий круг не повторяет уже сказанное
       if (moneyDo) sink.holdAll(true);
       const actHold = actTurn && !moneyDo && !actChanged(doneCalls);   // изменений ещё не было — «сделала» не звучит до проверки
@@ -390,7 +392,7 @@ async function ask(text, opts = {}) {
       leanKeep = r.calls.every(c => TALK_LEAN_KEEP.has(c.name));   // только «запомнить» и «коллега» — беседа продолжается налегке
       msgs.push({ role: "assistant", content: (r.fromNet ? NET_WRAP : "") + (r.text || ""), tool_calls: r.calls.map(c => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(safeJSON(c.args)) } })) });   // ровный JSON: оборванные аргументы сервер отклонял (400)
       const shots = [];
-      if (r.calls.some(c => HANDS_SET.has(c.name))) maxRounds = 30;
+      if (r.calls.some(c => HANDS_SET.has(c.name)) && !cut) maxRounds = 30;   // круги уже сокращены (тот же отказ по кругу) — не продлеваем
       const once = new Set();                       // один и тот же вызов несколько раз в одном ответе — делаем один раз
       const roundSays = [];
       for (const c0 of r.calls) {                   // (экзамен 0.6.40: remember «бюджет 70/65/50» девять раз подряд)
@@ -412,9 +414,21 @@ async function ask(text, opts = {}) {
           res = `Ошибка: не записано — суммы ${safeJSON(c.args).amount} нет в словах человека, трату по памяти о прошлом не записываю. Не говори «записала». Спроси человека, какую сумму и за что записать; если речь о чеке на фото — попроси прислать его снова.`;
           plog("warn", "💸 money_add: суммы нет в словах человека — не записано"); called.add("money_refused");
         } else if (!lw && BIG_REPLACES[c0.name] && bigOn()) res = bigBadOp(c0.name, safeJSON(c0.args));
+        else if (blocked.has(c.name)) {               // убранное после трёх отказов, а модель зовёт его всё равно — не исполняем, круги короче
+          res = "Не вызвано: это действие в этом ответе уже трижды отказано. Ответь человеку словами."; maxRounds = Math.min(maxRounds, round + 2); cut = true;
+        }
         else try { res = await runTool(c.name, safeJSON(c.args)); } catch (e) { res = "Ошибка: " + e.message; }
         roundSays.push(toolSay());                  // итог для человека от самого действия (или пусто — скажет модель)
         plog("info", `🔧 ${c.name} → ${clip(String((res && res.text) || res || "").split("\n")[0], 90)}`);   // что сделано — видно в отчёте (№56)
+        { const rs_ = String((res && res.text) || res || "");
+          if (REFUSE_RX.test(rs_)) {
+            refused[c.name] = (refused[c.name] || 0) + 1;
+            if (refused[c.name] >= 2 && typeof res === "string") res = rs_ + ` (Это уже ${refused[c.name]}-й такой отказ в этом ответе — больше не вызывай ${c0.name}: скажи человеку прямо, что не сделано и почему, или спроси, что именно сделать. Не обещай «делаю».)`;
+            if (refused[c.name] >= 3) {                // крупное целиком не убираем: в нём и другие дела — тогда круги короче
+              if (c === c0) blocked.add(c.name); else { maxRounds = Math.min(maxRounds, round + 2); cut = true; }
+              plog("warn", `✋ ${c.name}: третий отказ подряд — дальше без этого действия`);
+            }
+          } }
         if (c.name === "calendar_add" && /^Записано/.test(String(res))) called.add("calendar_write");   // правда записано, а не только спросили
         if (c.name === "call_persona" && res && res.switchTo) { switchTo = res.switchTo; res = res.text; }
         if (res && res.image) { shots.push(res.image); res = res.text; }
@@ -536,7 +550,7 @@ async function ask(text, opts = {}) {
       quiet = gfix(quiet); showBot(quiet); say(quiet);
     }
     plog("info", `💬 ответ ${((sink.text() || final).trim() || quiet).length} симв.${quiet ? " (сам: " + clip(quiet) + ")" : ""} за ${((Date.now() - t0) / 1000).toFixed(1)} с`);
-    if (!opts.hidden) history.push({ role: "user", content: text + (att.length ? ` [приложено: ${att.map(a => a.kind === "image" ? "фото" : "файл «" + a.name + "»").join(", ")}]` : "") });
+    if (!opts.hidden) history.push({ role: "user", content: text + (att.length ? ` [приложено: ${att.map(a => a.kind === "image" ? "фото" : "файл «" + a.name + "»").join(", ")}]` : ""), t: Date.now() });
     history.push(Object.assign({ role: "assistant", content: (sink.text() || final).trim() || quiet, who: persona().id, t: Date.now() },
       ranTools ? { acts: [...called].filter(n => !TALK_LEAN_KEEP.has(n) && n !== "more_tools").slice(0, 8) } : {},
       photoTurn ? { note: "[снимок с камеры показан на экране; показать снова — show_photo, новый — take_photo]" } : {}, netTurn ? { net: true } : {},

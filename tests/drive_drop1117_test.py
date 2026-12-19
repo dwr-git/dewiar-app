@@ -120,6 +120,19 @@ with sync_playwright() as p:
     pg.evaluate("() => { WR.d = { files: 2, today: 40, goal: 0, days: [], week: 40, total: 900, touched: [] }; wrRender(); }")
     gap = pg.evaluate("(() => { const a = document.querySelector('#dc-try').getBoundingClientRect(), c = document.querySelector('#wr-card').getBoundingClientRect(); return c.top - a.bottom; })()")
     ok(gap >= 12, f"кнопки «Попробуйте спросить» не наезжают на карточку «Пишу»: зазор {gap:.0f}px")
+    # 19.12 (владелец): «жму „Убрать“ — ничего не происходит… ощущение, что тормозит»; ревью 1.2.2: в студии плитка тут же
+    # возвращалась «отправляется в облако…» (локальная копия) и со старым списком из ответа и события «drive»
+    pg.evaluate("""() => { const F = { name: "Акт.pdf", kind: "pdf", size: 10, here: true }, stale = Object.assign({}, ST, { files: [F] });
+      window.__stale = stale; DC.files = [{ path: "Акт.pdf", size: 10 }]; window.__ask0 = window.ask; window.ask = async () => true; const c0 = window.__c0 = core.call;
+      core.call = async (c, a) => { if (c === "drive_remove") { calls.push([c, a]); await new Promise(r => setTimeout(r, 800)); return stale; }
+        if (c === "knowledge_list") return { files: [{ path: "Акт.pdf", size: 10 }] }; return c0(c, a); };
+      cldRender(stale); }""")
+    ok("Акт.pdf" in pg.inner_text("#ld-grid"), "студия: файл в облаке — плитка есть")
+    pg.click("#ld-grid .ld-x"); pg.wait_for_timeout(120)
+    ok("Акт.pdf" not in pg.inner_text("#ld-grid"), f"студия: «Убрать» — плитка уходит сразу: {pg.inner_text('#ld-grid')[:80]}")
+    pg.wait_for_timeout(1000); pg.evaluate("core.emit('drive', __stale)"); pg.wait_for_timeout(150)
+    ok("Акт.pdf" not in pg.inner_text("#ld-grid") and pg.evaluate("calls.some(c => c[0] === 'drive_remove' && c[1].name === 'Акт.pdf')"),
+       "студия: ответ и событие со старым списком, локальная копия — плитка не возвращается")
     pg.close()
     # 22:04 (владелец): «Всё облако — в студии» из блокнота открывало «Мои файлы» пустыми — раздел нажимался до связи с ядром
     import copy, settings as SET  # noqa: E401

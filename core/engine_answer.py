@@ -1674,6 +1674,22 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     seen_calls[key] = True
                     if c.get("name") == "write_diary":
                         seen_calls["write_diary"] = True
+                    if isinstance(r_raw, str) and REFUSE_RX.match(r_raw):
+                        # №1522: тот же отказ по кругу (шесть раз «записывать не нужно», между ними «делаю») — второй раз прямо,
+                        # третий — это действие из хода убираем. Счёт — по узкому действию (save_note, а не крупные «Заметки»)
+                        nm_ = c_run.get("name")
+                        turn.refused = dict(getattr(turn, "refused", None) or {})
+                        turn.refused[nm_] = turn.refused.get(nm_, 0) + 1
+                        if turn.refused[nm_] >= 2:
+                            r_ += (f" (Это уже {turn.refused[nm_]}-й такой отказ в этом ответе — больше не вызывай {c.get('name')}: скажи "
+                                   "человеку прямо, что не сделано и почему, или спроси, что именно сделать. Не обещай «делаю».)")
+                        if turn.refused[nm_] >= 3:
+                            if c_run is c:
+                                specs = [x for x in specs or [] if x.get("name") != nm_]
+                                log.warning("✋ %s: третий отказ подряд — дальше без этого действия", nm_)
+                            else:                     # крупное целиком не убираем (в нём и другие дела) — ход дальше словами
+                                specs = []
+                                log.warning("✋ %s (%s): третий отказ подряд — дальше без действий", nm_, c.get("name"))
                     results.append(r_)
                     if c.get("name") in ("web_search", "read_webpage", "search_documents", "ask_knowledge"):
                         turn.searched = True                 # ответ после поиска — по найденному (unfound_facts)
@@ -2066,7 +2082,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         if not said_ and not acts:
             return
         said = text + (" [к сообщению была приложена картинка]" if images else "")
-        self.history += [{"role": "user", "content": said},
+        self.history += [{"role": "user", "content": said, "t": time.time()},
                          {"role": "assistant", "content": (said_ + " " if said_ else "") + "(остановлено)", "who": self.s.get("persona"),
                           **({"acts": acts} if acts else {}), "cut": True}]
         self.last_turn_time = time.monotonic()
@@ -2086,7 +2102,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             # передал слово явно (call_persona) или специалист, позванный на вопрос, возвращает слово главному — тому
             # его разговор справкой; просто переключились — нет
             hand = getattr(turn, "switch_to", None) or getattr(turn, "back_to", None)
-            self.history += [{"role": "user", "content": said},
+            self.history += [{"role": "user", "content": said, "t": time.time()},
                              {"role": "assistant", "content": turn.full.strip(), "who": self.s.get("persona"),
                               **({"acts": acts} if acts else {}), **({"facts": facts} if facts else {}), **({"handoff": hand} if hand else {}),
                               **({"calls": calls} if calls else {}),

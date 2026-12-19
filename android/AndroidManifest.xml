@@ -113,6 +113,9 @@
         <provider android:name=".UpdateProvider" android:authorities="pro.dewiar.app.update" android:exported="false" android:grantUriPermissions="true"/>
         <!-- «📎 → Сфотографировать»: снимок камеры — сюда, только по выданному разрешению (ShotProvider) -->
         <provider android:name=".ShotProvider" android:authorities="pro.dewiar.app.shot" android:exported="false" android:grantUriPermissions="true"/>
+        <!-- 19.12: метка сборки с «руками» — по ней приложение знает, что руки в нём есть, даже когда Android после обновления
+             ещё не отдаёт службу (handsState) или выключил её; в основной сборке её нет вместе со службой (build_apk.sh) -->
+        <meta-data android:name="pro.dewiar.hands" android:value="1"/>
         <service android:name=".Hands" android:exported="true" android:label="@string/app_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>

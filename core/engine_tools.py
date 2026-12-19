@@ -89,6 +89,16 @@ TASK_JOB_RX = re.compile(r"(?:запуст|начн|начина|постав|с
 class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
     # ---------- инструменты ----------
 
+    def _note_asked(self, asked):
+        """Просили записать — этой фразой или переспросом о недавней просьбе (№1522: три прошлые фразы, за 20 минут)."""
+        from acts_base import note_asked
+        # 20 минут — от самой просьбы (ревью 1.2.2: не от последнего хода — болтовня не продлевает старую просьбу);
+        # у записи без времени (после перезапуска: conv.save хранит не всё) — по последнему ходу
+        now, fresh = time.time(), time.monotonic() - (getattr(self, "last_turn_time", 0) or 0) < 20 * 60
+        prev = [m.get("content") for m in (getattr(self, "history", None) or [])[-8:] if m.get("role") == "user"
+                and (now - m["t"] < 20 * 60 if isinstance(m.get("t"), (int, float)) else fresh)]
+        return note_asked(asked, prev)
+
     def _use_tool(self, turn, call, sentences):  # noqa: C901
         """Выполнить вызов инструмента от модели: политика (выключен / спросить), защита от опасного, подтверждение,
         запуск. Шлёт события «tool» в окно. -> результат инструмента или текст для модели (отказ, ошибка, защита)."""
@@ -148,7 +158,7 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
             if appt_ask(asked):                        # дело со временем — в «Дела», а не в заметки (отчёт №94, 19.10)
                 log.info("📝 дело со временем — не в заметки, а напоминанием")
                 return APPT_NOTE
-        if name in ("save_note", "update_note") and asked is not None and not NOTE_ASK_RX.search(asked) \
+        if name in ("save_note", "update_note") and asked is not None and not self._note_asked(asked) \
                 and not (name == "update_note" and UPDATE_ASK_RX.search(asked)):
             # стихи, список идей, ответ на вопрос — в чат, а не в заметки без спроса (экзамен 11.10: «записала это в
             # заметку», хотя просили просто четверостишие)

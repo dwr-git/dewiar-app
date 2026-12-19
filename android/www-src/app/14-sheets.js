@@ -402,6 +402,8 @@ async function drvAdd(files) {
 async function drvDel(id) {
   const f = ((DRV.st || {}).files || []).find(x => x.id === id); if (!f) return;
   if (!confirm(`Убрать «${f.name}» из облака? Файл пропадёт на всех ваших устройствах.`)) return;
+  // 19.12 (владелец, компьютер: «жму „Убрать“ — ничего не происходит… ощущение, что тормозит»): плитка уходит сразу
+  DRV.st = Object.assign({}, DRV.st, { files: DRV.st.files.filter(x => x.id !== id) }); renderDay();
   try { await drvReq("POST", "/drive/del", { body: { id }, headers: { "Content-Type": "application/json" } }); } catch (e) { toast("Облако: " + e.message, 4000); }
   await drvLoad().catch(() => {}); renderDay();
 }

@@ -406,6 +406,16 @@ class Drive:
         p = self.local().get(name)
         if p is not None:
             self._trash(p)
+        # 1.2.2 (ревью): ответ «Убрать» — список уже без файла; иначе окно рисовало плитку обратно до следующего обмена
+        gone = 0
+        for d in (self.last, self.st.get("view") if isinstance(self.st.get("view"), dict) else {}):
+            if isinstance(d.get("files"), list):     # и запомненный список (после перезапуска — до обмена с облаком)
+                gone = max(gone, sum(int(f.get("size") or 0) for f in d["files"] if f.get("name") == name))
+                d["files"] = [f for f in d["files"] if f.get("name") != name]
+        for d in (self.last, self.st.get("view") or {}):
+            if isinstance(d.get("used"), (int, float)) and gone:
+                d["used"] = max(0, d["used"] - gone)
+        self._save()
         self.kick.set()
         return True
 

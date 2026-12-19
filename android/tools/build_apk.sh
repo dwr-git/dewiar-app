@@ -37,6 +37,9 @@ import re, sys
 t = open(sys.argv[1], encoding="utf-8").read()
 t2 = re.sub(r'\s*<service android:name="\.Hands".*?</service>', "", t, flags=re.S)
 assert t2 != t, "в манифесте не нашлась служба .Hands"
+t2b = re.sub(r'\s*<!-- 19\.12: метка сборки с «руками».*?-->\s*<meta-data android:name="pro\.dewiar\.hands"[^>]*/>', "", t2, flags=re.S)
+assert t2b != t2 and "pro.dewiar.hands" not in t2b, "в манифесте не нашлась метка pro.dewiar.hands"
+t2 = t2b
 open(sys.argv[2], "w", encoding="utf-8").write(t2)
 t3 = re.sub(r'\s*<uses-permission android:name="android\.permission\.REQUEST_INSTALL_PACKAGES"/>', "", t2)
 t3 = re.sub(r'\s*<provider android:name="\.UpdateProvider"[^>]*/>', "", t3)

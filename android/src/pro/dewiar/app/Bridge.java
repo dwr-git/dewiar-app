@@ -517,9 +517,28 @@ public final class Bridge {
      *  (основной Dewiar.apk без службы специальных возможностей: такие приложения Android при установке не с магазина
      *  блокирует или пугает предупреждением; руки — в Dewiar-hands.apk, см. android/tools/build_apk.sh). */
     @JavascriptInterface public String handsState() {
+        // 19.12 (человек: «с десяток раз ставил версию с руками — после обновлений „у тебя не установлена версия с руками“»):
+        // сборку узнаём по метке в манифесте, а не по ответу Android о службе — сразу после обновления он отвечал «службы
+        // нет» (№1501), выключенную службу тоже не отдаёт; три таких запуска — и телефон забывал руки, следующее обновление
+        // ставило обычную сборку. Служба выключена — включаем свою же службу обратно (разрешение в «Спец. возможностях» — человеку)
+        android.content.ComponentName cn = new android.content.ComponentName(a, Hands.class);
+        android.content.pm.PackageManager pm = a.getPackageManager();
+        boolean built = false;
         try {
-            a.getPackageManager().getServiceInfo(new android.content.ComponentName(a, Hands.class), 0);
-        } catch (Exception e) { return "none"; }
+            android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(a.getPackageName(), android.content.pm.PackageManager.GET_META_DATA);
+            built = ai.metaData != null && ai.metaData.get("pro.dewiar.hands") != null;
+        } catch (Exception ignored) { }
+        try {
+            pm.getServiceInfo(cn, 0);
+        } catch (Exception e) {
+            if (!built) {
+                try { pm.getServiceInfo(cn, 0x200 /* MATCH_DISABLED_COMPONENTS */); built = true; } catch (Exception e2) { return "none"; }
+            }
+            try {
+                if (pm.getComponentEnabledSetting(cn) == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
+                    pm.setComponentEnabledSetting(cn, android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, android.content.pm.PackageManager.DONT_KILL_APP);
+            } catch (Throwable ignored) { }
+        }
         return Hands.on() ? "on" : Hands.enabledInSettings(a) ? "pending" : "";
     }
 

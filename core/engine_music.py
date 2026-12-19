@@ -626,7 +626,7 @@ class MusicMixin:
         log.info("🎛 %s → %s", text, msg)
         self.emit("heard", text=text)
         self.emit("answer", text=msg + ".", done=True)          # без голоса — музыку и так слышно
-        self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": msg + ".", "who": self.s.get("persona")}]
+        self.history += [{"role": "user", "content": text, "t": time.time()}, {"role": "assistant", "content": msg + ".", "who": self.s.get("persona")}]
         self.set_state("idle")
         return True
 
