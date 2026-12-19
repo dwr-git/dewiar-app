@@ -1260,6 +1260,198 @@
     "control": null,
     "resume": true
    }
+  },
+  {
+   "say": "включи тогда звук на телевизор на HD-разъём",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи мозг",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи по",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "поставь, пожалуйста",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": {
+     "op": "play",
+     "query": "поставь",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи не мою музыку",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи камеру",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи звук",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи свет в зале",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи громкость на максимум",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи вайфай",
+   "want": {
+    "parse": null,
+    "active": null,
+    "asked": null,
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "поставь на воспроизведение мою волну",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "мою волну",
+     "strict": true
+    },
+    "active": {
+     "op": "play",
+     "query": "мою волну",
+     "strict": true
+    },
+    "asked": {
+     "op": "play",
+     "query": "мою волну",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи звуки природы",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "звуки природы",
+     "strict": true
+    },
+    "active": {
+     "op": "play",
+     "query": "звуки природы",
+     "strict": true
+    },
+    "asked": {
+     "op": "play",
+     "query": "звуки природы",
+     "strict": true
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи камерную музыку",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "камерную музыку",
+     "strict": false
+    },
+    "active": {
+     "op": "play",
+     "query": "камерную музыку",
+     "strict": false
+    },
+    "asked": {
+     "op": "play",
+     "query": "камерную музыку",
+     "strict": false
+    },
+    "control": null,
+    "resume": false
+   }
+  },
+  {
+   "say": "включи интернет радио",
+   "want": {
+    "parse": {
+     "op": "play",
+     "query": "интернет радио",
+     "strict": false
+    },
+    "active": {
+     "op": "play",
+     "query": "интернет радио",
+     "strict": false
+    },
+    "asked": {
+     "op": "play",
+     "query": "интернет радио",
+     "strict": false
+    },
+    "control": null,
+    "resume": false
+   }
   }
  ]
 }
