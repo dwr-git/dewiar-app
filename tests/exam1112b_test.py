@@ -54,7 +54,7 @@ ok(not Q.found_pics_claim(pic, "Нарисовала.", {"show_images", "artist-
 ok(not Q.found_pics_claim("покажи котов-космонавтов", "Показала.", {"show_images"}), "просили показать, а не нарисовать — не трогаем")
 
 ea = srctext.text(ROOT, "core/engine_answer.py")
-for name in ("weather_invented(text", "call_claim(text", "found_pics_claim(text"):
+for name in ("weather_invented(text", "call_claim(ask_said", "found_pics_claim(ask_said"):
     ok(name in ea, f"проверка {name.split('(')[0]} — в цепочке проверок ответа")
 
 # --- снимок экрана в экзамене

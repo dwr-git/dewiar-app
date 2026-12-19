@@ -80,7 +80,7 @@ cls = next(c for c in vars(answer_prompt).values() if isinstance(c, type) and ha
 line = cls.rules_line(host)
 ok("Всегда считай в долларах" in line and "важнее характера" in line, f"к вопросу: {line[:100]}")
 ea = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok("rule = memrules.rule_of(text)" in ea and 'self.workspace.remember(memrules.mark(rule), who="", dates=False, mark_ok=True)' in ea
+ok('rule = memrules.rule_of(user_words(text, getattr(turn, "raw", False)))' in ea and 'self.workspace.remember(memrules.mark(rule), who="", dates=False, mark_ok=True)' in ea
    and 'called_n.add("remember")' in ea, "ядро: правило пишет программа (с меткой), в общую «Обо мне»; «просили запомнить» не дублирует")
 
 # телефон: правило пишет программа после хода; к каждому вопросу — строкой; файл подключён

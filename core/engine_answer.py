@@ -9,7 +9,7 @@ from engine_base import *  # noqa: F401,F403 — общие импорты и п
 from answer_rules import (
     ACTS_RX, APPT_RX, APPT_TIME_RX, ATT_DEFAULT_Q, ATT_PATH_RX, ATT_REF_RX, BIG_PC_RX, CORE_TOOLS, COURSE_RX,
     crash_blocks, _CRASH_RX, DATE_ASK_RX, device_os, DISK_ASK_RX, facts_shown, giveup_answer, honest_rest, IDEA_RULE, INFO_TOOLS, told,
-    JOB_ASK_RX, LAW_CODE_RX, LAW_REF_RX, law_unsourced, model_label, _MONTH_NOM, _MONTH_RX, month_year_wrong,
+    JOB_ASK_RX, user_words, LAW_CODE_RX, LAW_REF_RX, law_unsourced, model_label, _MONTH_NOM, _MONTH_RX, month_year_wrong,
     month_years, MORNING_RX, _no_money, _norm_answer, _plural, POEM_READ_RX, poem_unsourced, PRIVACY_ASK_RX,
     PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, RESUME_RX, SAY_AGAIN_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, LIVE_ASK_RX, NOW_AGAIN_RX, LIVE_Q_RX, PIC_REF_RX, shown_q, SONGS_ASK_RX,
     SPEED_RX, TALER_RX, TASK_ASK_RX, TASK_GIVE_RX, team_window, think_ask, _thumb, turn_hints, VISION_HINT, hist_calls)  # noqa: F401 — прежние имена на месте
@@ -1441,7 +1441,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 if not calls and not turn.cancel.is_set() and not style_saved:
                     style_saved = True
                     import memrules
-                    rule = memrules.rule_of(text)
+                    rule = memrules.rule_of(user_words(text, getattr(turn, "raw", False)))
                     if rule:                                 # №651, 1.1.85: «говори короче», «всегда считай в долларах» — правило
                         try:                                 # пишет программа, не модель: в «Обо мне» (видно, синхронизируется)
                             self.workspace.remember(memrules.mark(rule), who="", dates=False, mark_ok=True)   # общая «Обо мне», с меткой
@@ -1456,15 +1456,17 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     _names = {x.get("name") for x in specs or []}
                     if self.s.get("llm", "big_all") is True:   # шаг 4: «Заметки» в ходе — проверка «сохранила без записи» тоже
                         _names = __import__("domains").narrow_of_big(_names)
-                    _checks = (("reminder", lambda: reminder_missing(text, turn.full, called_n)), ("money", lambda: money_claim(text, step_text, called_n)),
-                               ("saved", lambda: saved_claim(text, step_text, called_n)),
-                               ("note", lambda: note_claim(text, step_text, called_n) if "save_note" in _names else ""),
-                               ("call", lambda: call_claim(text, step_text, called_n)),
-                               ("mail", lambda: mail_claim(text, step_text, self._mail_on(), called_n)),
-                               ("mail_fresh", lambda: mail_fresh_missing(text, step_text, self._mail_on(), set(called_n) | set(getattr(turn, "mail_fetched", ()) or ()))
+                    ask_said = user_words(text, getattr(turn, "raw", False))   # слова человека, а не обёртка дела (пакет 19.12)
+                    # дело по расписанию — уже наступивший срок: «напомни…» в поручении не просит ставить ещё одно напоминание
+                    _checks = (("reminder", lambda: "" if getattr(turn, "via_job", False) else reminder_missing(ask_said, turn.full, called_n)), ("money", lambda: money_claim(ask_said, step_text, called_n)),
+                               ("saved", lambda: saved_claim(ask_said, step_text, called_n)),
+                               ("note", lambda: note_claim(ask_said, step_text, called_n) if "save_note" in _names else ""),
+                               ("call", lambda: call_claim(ask_said, step_text, called_n)),
+                               ("mail", lambda: mail_claim(ask_said, step_text, self._mail_on(), called_n)),
+                               ("mail_fresh", lambda: mail_fresh_missing(ask_said, step_text, self._mail_on(), set(called_n) | set(getattr(turn, "mail_fetched", ()) or ()))
                                 if "read_emails" in _names else ""),
-                               ("pics", lambda: found_pics_claim(text, step_text, called_n)), ("action", lambda: action_claim(text, step_text, called_n)),
-                               ("done", lambda: bare_done(text, step_text, called_n)),
+                               ("pics", lambda: found_pics_claim(ask_said, step_text, called_n)), ("action", lambda: action_claim(ask_said, step_text, called_n)),
+                               ("done", lambda: bare_done(ask_said, step_text, called_n)),
                                ("task", lambda: task_claim(step_text, called_n) if "start_task" in _names else ""))
                     fix, fired = "", ""
                     for fired, fn_ in _checks:
@@ -1806,10 +1808,10 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 turn.full = giveup_answer(text, turn.full, giveup)
                 sentences.put(giveup)
             if saved_checked and not called and not turn.cancel.is_set() and not nudged \
-                    and (action_claim(text, turn.full, called) or saved_claim(text, turn.full, called)):
+                    and (action_claim(user_words(text, getattr(turn, "raw", False)), turn.full, called) or saved_claim(user_words(text, getattr(turn, "raw", False)), turn.full, called)):
                 # №573: «открой эту папку» — «открыла», проверка попросила сделать, а модель снова «открыла» без действия
                 from quality import PROMISE_GIVEUP, self_fact
-                fact = self_fact(text, turn.full)
+                fact = self_fact(user_words(text, getattr(turn, "raw", False)), turn.full)
                 saved_fact = False
                 if fact:                                 # №675/677/678: человек учил — факт в память кладёт программа
                     try:
@@ -1838,7 +1840,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 # «Включила радио «Groove Salad»» — тишина, человек трижды просил и не понимал почему. Без действий ничего
                 # не включено, не поставлено и не отправлено — так и говорим, с причиной и что сделать
                 from quality import NO_TOOLS_GIVEUP, no_tools_claim
-                if no_tools_claim(text, turn.full):
+                if no_tools_claim(user_words(text, getattr(turn, "raw", False)), turn.full):
                     honest = NO_TOOLS_GIVEUP[turn.no_tools]
                     log.warning("✋ Действия недоступны, а ответ говорит «включила / поставила» — говорю правду")
                     turn.full = honest
@@ -1919,7 +1921,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                             out_ += val_
                     return out_
                 from xray import earlier as _earlier_
-                bad_ = ledger.check(text, turn.full, acts_, _ask_, [e for e in _earlier_() if e.get("ts") != (xr_ or {}).get("ts")])
+                # слова человека (у дела — поручение); у сводки — с её данными: по ним модель-проверка понимает ответ
+                bad_ = ledger.check(user_words(text), turn.full, acts_, _ask_, [e for e in _earlier_() if e.get("ts") != (xr_ or {}).get("ts")])
                 if bad_ and not turn.cancel.is_set():
                     fix_ = self._g(ledger.honest(bad_, acts_, turn.full))
                     log.warning("✋ Ответ утверждает сделанное, которого нет в журнале хода (%s) — говорю правду", "; ".join(bad_))

@@ -22,7 +22,7 @@ fc = re.search(r"not failed_checked and getattr\(turn, \"tools_err\", None\)[^\n
 ok(bool(fc), "failed_claim при gate_only молчит")
 ok("if saved_checked and not called" in src and "if failed_checked and not turn.cancel.is_set()" in src,
    "честные замены после хода — только если каскад сработал (при gate_only — нет)")
-ok("bad_ = ledger.check(text, turn.full, acts_, _ask_" in src, "ворота журнала на месте")
+ok("bad_ = ledger.check(user_words(text), turn.full, acts_, _ask_" in src, "ворота журнала на месте")
 ok('"gate_only": "auto"' in (ROOT / "core/settings.py").read_text(encoding="utf-8"), "1.1.68 (стенд 10.12 ×5): по умолчанию — где включён «Каркас хода»")
 sys.path.insert(0, str(ROOT / "core"))
 import ledger as _L  # noqa: E402

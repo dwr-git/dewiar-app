@@ -47,11 +47,11 @@ ok("Как со мной говорить: Говори короче" in Q.talk_
 
 src = srctext.text(ROOT, "core/engine_answer.py") + (ROOT / "core/answer_prompt.py").read_text(encoding="utf-8")
 # 1.1.85: правило — общим слоем memrules (компьютер и телефон), в «Обо мне»; прежние правила из «Уроков» тоже читаются
-ok("rule = memrules.rule_of(text)" in src and 'self.workspace.remember(memrules.mark(rule), who="", dates=False, mark_ok=True)' in src
+ok('rule = memrules.rule_of(user_words(text, getattr(turn, "raw", False)))' in src and 'self.workspace.remember(memrules.mark(rule), who="", dates=False, mark_ok=True)' in src
    and 'called.add("remember")' in src, "ядро: правило пишет программа (в «Обо мне»), «записала» — правда")
 ok("sty = self.rules_line()" in src and "Q.STYLE_PREFIX" in src, "ядро: правило — к каждому вопросу (_turn_context), и прежние из «Уроков»")
 ok("тот же «записала» второй раз — в тексте не повторяем" in src, "ядро: повтор «записала» после просьбы — не в тексте")
-i, j = src.find("style_saved = True"), src.find('("reminder", lambda: reminder_missing(')
+i, j = src.find("style_saved = True"), src.find('("reminder", lambda: "" if getattr(turn, "via_job", False) else reminder_missing(')
 ok(0 < i < j, "правило записывается до проверки «записала без действия»")
 
 sc = {x["id"]: x for x in json.loads((ROOT / "data/exam/scenarios.json").read_text(encoding="utf-8"))["scenarios"]}

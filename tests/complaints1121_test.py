@@ -85,7 +85,7 @@ ok(not no_tools_claim("как дела?", "Включила бы музыку, �
 ok(not no_tools_claim("включи музыку", "Сейчас не могу ничего включить — действия недоступны."), "честное «не могу» — не трогаем")
 ok("16384" in NO_TOOLS_GIVEUP["ctx"] and "ничего не сделано" in NO_TOOLS_GIVEUP["ctx"], "честный ответ — с причиной и что сделать")
 src = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok("turn.no_tools =" in src and "no_tools_claim(text, turn.full)" in src, "ответ без действий проверяется на «включила» в конце хода")
+ok("turn.no_tools =" in src and "no_tools_claim(user_words(text, getattr(turn, \"raw\", False)), turn.full)" in src, "ответ без действий проверяется на «включила» в конце хода")
 
 co = (ROOT / "ui/studio/council.js").read_text(encoding="utf-8")
 ok('openFile(b.dataset.f)' in co and 'core.call("ws_open", { path: b.dataset.f })' not in co,

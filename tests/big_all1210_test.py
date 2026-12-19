@@ -150,8 +150,8 @@ ok("c_run = _dom_lower(c, self.s.get)" in src and "r_ = self._use_tool(turn, c_r
    and '__import__("domains").after(c_run, r_, self.toolbox.ctx())' in src and '"as": {"name": c.get("name")' in src
    and "called |= {_dom_lower(c, self.s.get).get(\"name\") for c in calls}" in src,
    "в ходе: исполняет узкое, журнал и быстрое подтверждение — по узкому, история модели — как она звала")
-ok('called_n |= __import__("domains").call_names(calls)' in src and "reminder_missing(text, turn.full, called_n)" in src
-   and "money_claim(text, step_text, called_n)" in src and "remind_placed(called, done_calls)" in src,
+ok('called_n |= __import__("domains").call_names(calls)' in src and "reminder_missing(ask_said, turn.full, called_n)" in src
+   and "money_claim(ask_said, step_text, called_n)" in src and "remind_placed(called, done_calls)" in src,
    "в ходе: проверки «не вызвала» видят и узкие имена крупных; «напоминание стоит» — по итогам, как было (неудачный перенос — не стоит)")
 ok("specs = _dom.big_swap(specs, self.s.get, kids=self._kids_on() or getattr(turn, \"via_job\", False) or getattr(turn, \"raw\", False))" in src
    # 1.2.1: пятое место — переспрос просит действие не из лёгкого набора (его группа приходит в ход)

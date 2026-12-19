@@ -30,7 +30,7 @@ ok(not Q.self_fact("Запомни, я потратил 500 рублей на т
 ok(not Q.self_fact("Что у меня в среду?", "Записала."), "вопрос — не факт")
 ok(not Q.self_fact("Открой эту папку", "Открыла."), "просьба сделать — не факт")
 src = srctext.text(ROOT, "core/engine_answer.py")
-ok("fact = self_fact(text, turn.full)" in src and "self.workspace.remember(fact)" in src, "ядро: после второй неудачи — сама в память")
+ok('fact = self_fact(user_words(text, getattr(turn, "raw", False)), turn.full)' in src and "self.workspace.remember(fact)" in src, "ядро: после второй неудачи — сама в память")
 ok("elif not saved_fact:" in src and "giveup_answer(text, turn.full, PROMISE_GIVEUP)" in src, "не факт — честное «пока ничего не сделано», как раньше")
 sc = {x["id"]: x for x in json.loads((ROOT / "data/exam/scenarios.json").read_text(encoding="utf-8"))["scenarios"]}
 ok("teach_fact675" in sc and any(s.get("new") for s in sc["teach_fact675"]["steps"]), "сценарий экзамена: научил → новый разговор → помнит")
