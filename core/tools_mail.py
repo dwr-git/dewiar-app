@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from tools_base import ToolError
+from outcome import Done     # 1.2.7: фраза о письме — из настоящего итога (кому ушло; отклонённые — говорит модель)
 
 
 def _mail(ctx):
@@ -23,7 +24,9 @@ def t_send_email(a, ctx):
     try:
         if str(a.get("reply_to") or "").strip():          # ответ на письмо: кому, тема и цитата — сами (03.11)
             r = _mail(ctx).reply(a["reply_to"], a.get("body", ""), files)
-            return f"Ответ на письмо «{r['replied']}» отправлен: {', '.join(r['to'])}" + (f"; вложения: {', '.join(r['attachments'])}" if r["attachments"] else "") + _refused(r)
+            t_ = f"Ответ на письмо «{r['replied']}» отправлен: {', '.join(r['to'])}" + (f"; вложения: {', '.join(r['attachments'])}" if r["attachments"] else "") + _refused(r)
+            return Done(t_, cap="mail", op="reply", state={"to": r["to"]},
+                        say=None if r.get("refused") else f"Ответил на письмо «{r['replied']}»: {', '.join(r['to'])}.")
         if not str(a.get("subject") or "").strip():
             raise ToolError("нужна тема письма (subject) — или reply_to, если это ответ на письмо")
         import idem                                       # шаг 3 плана: то же письмо тому же — уже ушло
@@ -36,7 +39,9 @@ def t_send_email(a, ctx):
             idem.mark("mail", a.get("to", ""), body_)
     except MailError as e:
         raise ToolError(str(e)) from e
-    return f"Письмо «{r['subject']}» отправлено: {', '.join(r['to'])}" + (f"; вложения: {', '.join(r['attachments'])}" if r["attachments"] else "") + _refused(r)
+    t_ = f"Письмо «{r['subject']}» отправлено: {', '.join(r['to'])}" + (f"; вложения: {', '.join(r['attachments'])}" if r["attachments"] else "") + _refused(r)
+    return Done(t_, cap="mail", op="send", state={"to": r["to"], "subject": r["subject"]},
+                say=None if r.get("refused") else f"Отправил письмо «{r['subject']}»: {', '.join(r['to'])}.")
 
 
 def _refused(r):

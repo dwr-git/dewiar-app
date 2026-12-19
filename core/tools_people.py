@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from tools_base import ToolError
+from outcome import Done     # 1.2.7 «Ответ строит программа»: фраза о сделанном — из настоящего итога (say), не от модели
 
 
 def t_close_send(a, ctx):
@@ -21,8 +22,9 @@ def t_close_send(a, ctx):
             if not w or not w.get("at"):
                 raise ToolError(f"не понял, когда напомнить: «{rw}» — спроси у пользователя день и время")
             it = c.gsend(g["gid"], a.get("text") or "", files, remind_at=w["at"])
-            return (f"Отправлено {it['to']}: у каждого участника (и у тебя) встанет напоминание на {w['at'].strftime('%d.%m %H:%M')}."
-                    " Скажи коротко, что напомнишь всем.")
+            return Done(f"Отправлено {it['to']}: у каждого участника (и у тебя) встанет напоминание на {w['at'].strftime('%d.%m %H:%M')}."
+                        " Скажи коротко, что напомнишь всем.", cap="close", op="group_remind", state={"to": it["to"]},
+                        say=f"Отправил {it['to']}: у каждого встанет напоминание на {w['at'].strftime('%d.%m в %H:%M')}.")
         import idem                                  # шаг 3 плана: то же сообщение тому же — уже ушло, второй раз не шлём
         hm = idem.seen("close", a.get("to") or "", a.get("text") or "", str((ctx.get("turn_text") or (lambda: ""))() or "")) if not files else ""
         if hm:
@@ -43,7 +45,16 @@ def t_close_send(a, ctx):
     except OSError as e:
         raise ToolError(str(e)) from e
     to = it.get("to") or c.person(a.get("to") or "")["name"]          # группа («Группы своих») — «в группу «Семья»»
-    return f"Отправлено {to}" + (f" (файлов: {len(it.get('f') or [])})" if it.get("f") else "") + ". Скажи коротко, что отправила."
+    nf = len(it.get("f") or [])
+    return Done(f"Отправлено {to}" + (f" (файлов: {nf})" if nf else "") + ". Скажи коротко, что отправила.", cap="close", op="send",
+                state={"to": to, "files": nf}, say=_sent_say(to, nf))
+
+
+def _sent_say(to, nf=0):
+    """«Отправил: Мама.» — имя, как оно в «Близких» (именительный: склонять имя на лету — ошибаться; ревью 1.2.7), группа —
+    «Отправил в группу «Семья».»; так же на телефоне (12-tools.js close_send) и в быстрой команде телефона."""
+    to = str(to or "").strip()
+    return ("Отправил " + to if to.startswith("в группу") else "Отправил: " + to) + (f", файлов: {nf}" if nf else "") + "."
 
 
 def t_close_call(a, ctx):
@@ -55,7 +66,8 @@ def t_close_call(a, ctx):
         r = c.call(a.get("to") or "", bool(a.get("video")))
     except CloseError as e:
         raise ToolError(str(e)) from e
-    return f"Открыла окно звонка: звоню {r['name']}. Скажи одной фразой, что звонишь."
+    return Done(f"Открыла окно звонка: звоню {r['name']}. Скажи одной фразой, что звонишь.", cap="close", op="call",
+                state={"to": r["name"]}, say=f"Звоню: {r['name']}.")
 
 
 def t_close_read(a, ctx):

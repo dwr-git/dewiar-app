@@ -545,7 +545,7 @@ function renderSettings() {
       <button class="btn w" id="cl-pair" style="margin-top:10px">Подключить ещё устройство</button>
       <div class="cl-foot">${loggedIn() && !S.llm.account ? `<button class="lnk" id="cl-acc">Думать по аккаунту</button>` : ""}<button class="lnk" id="cl-other">Подключить другой мозг</button>${S.llm.account ? "" : `<button class="lnk" id="cl-forget">Забыть ключ</button>`}</div></div>`);
     // приглашения друзей (cloud.php ?p=/ref): одна строка и «Пригласить»; список и чужой код — свёрнуты (refFill)
-    if (S.llm.cloud) h.push(`<div class="card refc" id="ref-card"><div class="row2"><div style="flex:1"><b>Пригласить друга</b><small class="hint" id="ref-sub" style="margin:2px 0 0;display:block">Подарки вам и другу — талерами</small></div>
+    if (refCred()) h.push(`<div class="card refc" id="ref-card"><div class="row2"><div style="flex:1"><b>Пригласить друга</b><small class="hint" id="ref-sub" style="margin:2px 0 0;display:block">Подарки вам и другу — талерами</small></div>
       <button class="btn p" id="ref-share">Пригласить</button></div><div id="ref-more"></div></div>`);
     if (S.join && S.join.id && !on) h.push(`<div class="card"><b>Заявка №${esc(S.join.id)} отправлена</b><p class="hint" style="margin:4px 0 10px">Как только её одобрят, всё подключится само — ничего вводить не нужно, я скажу. Можно закрыть приложение: проверю при следующем открытии.</p>
       <div class="row2"><button class="btn p" id="jn-check" style="flex:1">Проверить</button><button class="btn" id="jn-cancel" style="flex:1">Забыть заявку</button></div><div class="res" id="jn-res"></div></div>`);

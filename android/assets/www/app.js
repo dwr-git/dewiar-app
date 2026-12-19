@@ -6577,6 +6577,7 @@ async function runTool(name, a) {
         const g = grOf(a.to) || grMatch(a.to); if (!g) return "Ошибка: напомнить всем можно только в группе своих — назови группу («в группу Семья»).";
         const w = parseWhen(String(a.remind_when)); if (!w || !w.at || isNaN(w.at)) return `Ошибка: не понял, когда напомнить («${a.remind_when}») — спроси день и время.`;
         await grSend(g.gid, a.text || "", [], { rem: { at: w.at.getTime(), t: String(a.text || "").slice(0, 300) } });
+        TOOL_SAY = gfix(`Отправил в группу «${g.name}»: у каждого встанет напоминание ${whenText(w.at)}.`);   // 1.2.7: ответ строит программа (как core)
         return `Отправлено в группу «${g.name}»: у каждого участника (и у тебя) встанет напоминание ${whenText(w.at)}. Скажи коротко, что напомнишь всем.`;
       }
       // шаг 3 плана (как core/idem.py): то же сообщение тому же за 3 минуты — уже ушло, второй раз не шлём; «отправь ещё раз» — шлём
@@ -6588,7 +6589,9 @@ async function runTool(name, a) {
           TOOL_SAY = `Это сообщение ${a.to || ""} уже ушло в ${hm} — второй раз не отправляю. Нужно ещё раз — скажите «отправь ещё раз».`.replace(/\s+/g, " ");
           return `Не отправлено повторно: это же сообщение ${a.to || ""} уже ушло в ${hm}. Скажи человеку, что оно уже отправлено (не «отправила сейчас»).`;
         } }
-      const it = await clSend(a.to || "", a.text || ""); SENT_RECENT[sentKey(a.to, a.text)] = Date.now(); return `Отправлено ${it.to}. Скажи коротко, что отправила.`; }
+      const it = await clSend(a.to || "", a.text || ""); SENT_RECENT[sentKey(a.to, a.text)] = Date.now();
+      TOOL_SAY = gfix(/^в группу/.test(String(it.to)) ? `Отправил ${it.to}.` : `Отправил: ${it.to}.`);   // 1.2.7: из итога (как core _sent_say)
+      return `Отправлено ${it.to}. Скажи коротко, что отправила.`; }
     case "close_read": return clRecent(a.who || "");
     case "work_tasks": case "work_act": return await wkTool(name, a || {});
     case "client_note": case "client_info": case "client_next": case "client_list": case "deal_add": case "deal_stage": case "deals_list": return await cliTool(name, a || {});
@@ -6600,7 +6603,7 @@ async function runTool(name, a) {
     case "scan_code": scanCode(); return window.t("tool.scan_code.opened");
     case "app_help": return guideAnswer(a.query || "");
     case "app_update": return await updateSay(a.action === "install");
-    case "close_call": { const p = await clCall(a.to || "", !!a.video); return `Звоню ${p.name}. Ничего не говори — идёт звонок.`; }
+    case "close_call": { const p = await clCall(a.to || "", !!a.video); return `Звоню ${p.name}. Ничего не говори — идёт звонок.`; }   // звонок идёт — вслух ничего
     case "call_persona": {
       const p = findPersona(a.name);
       if (!p) return "Такого персонажа нет.";
@@ -10030,7 +10033,7 @@ function renderSettings() {
       <button class="btn w" id="cl-pair" style="margin-top:10px">Подключить ещё устройство</button>
       <div class="cl-foot">${loggedIn() && !S.llm.account ? `<button class="lnk" id="cl-acc">Думать по аккаунту</button>` : ""}<button class="lnk" id="cl-other">Подключить другой мозг</button>${S.llm.account ? "" : `<button class="lnk" id="cl-forget">Забыть ключ</button>`}</div></div>`);
     // приглашения друзей (cloud.php ?p=/ref): одна строка и «Пригласить»; список и чужой код — свёрнуты (refFill)
-    if (S.llm.cloud) h.push(`<div class="card refc" id="ref-card"><div class="row2"><div style="flex:1"><b>Пригласить друга</b><small class="hint" id="ref-sub" style="margin:2px 0 0;display:block">Подарки вам и другу — талерами</small></div>
+    if (refCred()) h.push(`<div class="card refc" id="ref-card"><div class="row2"><div style="flex:1"><b>Пригласить друга</b><small class="hint" id="ref-sub" style="margin:2px 0 0;display:block">Подарки вам и другу — талерами</small></div>
       <button class="btn p" id="ref-share">Пригласить</button></div><div id="ref-more"></div></div>`);
     if (S.join && S.join.id && !on) h.push(`<div class="card"><b>Заявка №${esc(S.join.id)} отправлена</b><p class="hint" style="margin:4px 0 10px">Как только её одобрят, всё подключится само — ничего вводить не нужно, я скажу. Можно закрыть приложение: проверю при следующем открытии.</p>
       <div class="row2"><button class="btn p" id="jn-check" style="flex:1">Проверить</button><button class="btn" id="jn-cancel" style="flex:1">Забыть заявку</button></div><div class="res" id="jn-res"></div></div>`);
@@ -11707,9 +11710,23 @@ async function cloudConnect(key, base, opts = {}) {
    дни — ему подарок сразу, вам — когда он попользуется облаком несколько дней. Код из ссылки, пока облако не подключено, ждёт
    в S.refPending и вводится сам после подключения (refPendingUse). */
 let refInfo = null;
+/* №1530 (19.12, Юрий: «куда-то исчез мой реферал», телефон с мозгом по чужому ключу): приглашения — у человека (вход аккаунтом
+   или ключ Dewiar синхронизации, syncCred), а не у мозга. С мозгом не Dewiar карточка пропадала, а /ref спрашивался чужим ключом */
+function refCred() {
+  const c = typeof syncCred === "function" ? syncCred() : null;
+  return c && !c.home ? c : (S.llm.cloud && S.llm.api_key ? { token: S.llm.api_key, base: cloudBase().split("?")[0], link: "" } : null);
+}
+async function refReq(method, path, body) {
+  const c = refCred(); if (!c) throw new Error("Приглашения — у аккаунта Dewiar: войдите в аккаунт (Настройки → Аккаунт) — и код появится.");
+  if (method === "GET") return cloudGet(c.base, c.token, path);
+  const r = await http(method, c.base.split("?")[0] + "?p=" + path, { headers: { Authorization: "Bearer " + c.token, "Content-Type": "application/json" }, body, timeout: 40000 });
+  let d = {}; try { d = JSON.parse(r.body || "{}"); } catch (e) { }
+  if (r.status >= 400) throw new Error((d.error && d.error.message) || ("облако ответило " + r.status));
+  return d;
+}
 const talers = (x) => String(Math.round((+x || 0) * 100) / 100).replace(".", ",");
 async function refLoad() {
-  try { refInfo = await cloudGet(cloudBase(), S.llm.api_key, "/ref"); } catch (e) { return; }
+  try { refInfo = await refReq("GET", "/ref"); } catch (e) { return; }
   const d = refInfo, sub = $("#ref-sub"), more = $("#ref-more"); if (!sub || !more) return;
   sub.textContent = (d.bonus > 0 ? `Вам +${talers(d.bonus)} тал. за каждого, кто попользуется ${d.days} дн.` : "Поделитесь Dewiar с друзьями")
     + (d.bonus_new > 0 ? `, другу — +${talers(d.bonus_new)} сразу` : "") + ".";
@@ -11747,7 +11764,7 @@ async function refTab() {
   if (!S.llm.cloud && !syncCred()) { box.innerHTML = `<div class="card"><b>Нужен Dewiar</b><p class="hint" style="margin:6px 0 10px">Приглашения работают через облако Dewiar: подключите мозг Dewiar или войдите аккаунтом dewiar.pro.</p><button class="btn p w" id="rf-brain">Подключить</button></div>`;
     $("#rf-brain").onclick = () => openSettings("brain"); return; }
   if (refInfo) refDraw(); else box.innerHTML = `<p class="hint" style="text-align:center;margin:30px 0">Загружаю созвездие…</p>`;
-  try { refInfo = await cloudGet(cloudBase(), S.llm.api_key, "/ref"); } catch (e) { if (!refInfo) box.innerHTML = `<div class="card"><b>Не получилось</b><p class="hint" style="margin:4px 0 0">${esc(e.message)}</p></div>`; return; }
+  try { refInfo = await refReq("GET", "/ref"); } catch (e) { if (!refInfo) box.innerHTML = `<div class="card"><b>Не получилось</b><p class="hint" style="margin:4px 0 0">${esc(e.message)}</p></div>`; return; }
   const rids = (refInfo.invited || []).map(x => x.rid).concat(refInfo.by ? [refInfo.by.rid] : []).filter(Boolean);
   if (rids.length && syncCred()) { try { refMap = (await clReq("POST", "/close/refs", { rids })).map || {}; } catch (e) { } }
   if ($("#rf-body")) { refDraw(); refFresh(refInfo); }
@@ -11816,7 +11833,7 @@ const refEmpty = (d) => d.opened > 0 ? `Ссылку открыли ${refPeople(
   : "Нажмите «Пригласить» — ссылка с вашим кодом уйдёт в любой мессенджер. Друг, который поставит Dewiar по ней, появится здесь сам; каждый засчитанный — новая звезда.";
 const refShareText = (d) => `Попробуй Dewiar — помощницу Лиру для телефона и компьютера: слышит по имени, отвечает голосом, помнит и напоминает. ${d.link}\nКод приглашения: ${d.code}`;
 async function refShare() {
-  let d = refInfo && refInfo.link && refInfo.code ? refInfo : await cloudGet(cloudBase(), S.llm.api_key, "/ref");
+  let d = refInfo && refInfo.link && refInfo.code ? refInfo : await refReq("GET", "/ref");
   // №1418 (10.12): сайт ответил без ссылки и кода (вход не прошёл, связь) — в мессенджер уходило «undefined Код приглашения:
   // undefined». Нет кода — не делимся, а говорим, что сделать
   if (!d || !d.link || !d.code) { refInfo = null; throw new Error("Не получилось получить ваш код приглашения — проверьте вход в аккаунт Dewiar и связь, потом нажмите ещё раз."); }
@@ -11826,10 +11843,10 @@ async function refShare() {
 async function refUse(code) {
   code = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (code.length < 4) throw new Error("Введите код из приглашения — 6 букв и цифр.");
-  const u = await cloudPost("/ref/use", { code }); S.refPending = ""; saveS(); return u;
+  const u = await refReq("POST", "/ref/use", { code }); S.refPending = ""; saveS(); return u;
 }
 async function refPendingUse() {
-  if (!S.refPending || !S.llm.cloud) return;
+  if (!S.refPending || !refCred()) return;
   try { const u = await refUse(S.refPending); if (u.gift > 0) { showBot(`Код приглашения принят — вам подарок +${talers(u.gift)} тал.`); } }
   catch (e) { if (!/сети|интернет|network/i.test(e.message)) { S.refPending = ""; saveS(); } }
 }

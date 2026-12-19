@@ -476,8 +476,12 @@ def as_big(text, names):
         return text
     # рецензия 1.1.76: путь, ссылка, имя файла — не вызов («Входящие/ocr.pdf», «tesseract-ocr», «~/ocr/»); точка в конце
     # фразы («вызови start_task.») — по-прежнему имя
-    return re.sub(r"(?<![\w/\\.\-])(" + "|".join(sorted(map(re.escape, big), key=len, reverse=True)) + r")(?![\w]|[./\\\-][\w])",
-                  lambda m: big[m.group(1)], text)
+    new = re.sub(r"(?<![\w/\\.\-])(" + "|".join(sorted(map(re.escape, big), key=len, reverse=True)) + r")(?![\w]|[./\\\-][\w])",
+                 lambda m: big[m.group(1)], text)
+    if new == text:
+        return text                                   # итог действия (outcome.Done) с данными — как есть (1.2.7)
+    o = getattr(text, "out", None)
+    return __import__("outcome").Done(new, **o) if isinstance(o, dict) else new
 
 
 _DELA_MISS = ("Не нашёл", "Подходит несколько", "Что изменить")

@@ -853,6 +853,7 @@ async function runTool(name, a) {
         const g = grOf(a.to) || grMatch(a.to); if (!g) return "Ошибка: напомнить всем можно только в группе своих — назови группу («в группу Семья»).";
         const w = parseWhen(String(a.remind_when)); if (!w || !w.at || isNaN(w.at)) return `Ошибка: не понял, когда напомнить («${a.remind_when}») — спроси день и время.`;
         await grSend(g.gid, a.text || "", [], { rem: { at: w.at.getTime(), t: String(a.text || "").slice(0, 300) } });
+        TOOL_SAY = gfix(`Отправил в группу «${g.name}»: у каждого встанет напоминание ${whenText(w.at)}.`);   // 1.2.7: ответ строит программа (как core)
         return `Отправлено в группу «${g.name}»: у каждого участника (и у тебя) встанет напоминание ${whenText(w.at)}. Скажи коротко, что напомнишь всем.`;
       }
       // шаг 3 плана (как core/idem.py): то же сообщение тому же за 3 минуты — уже ушло, второй раз не шлём; «отправь ещё раз» — шлём
@@ -864,7 +865,9 @@ async function runTool(name, a) {
           TOOL_SAY = `Это сообщение ${a.to || ""} уже ушло в ${hm} — второй раз не отправляю. Нужно ещё раз — скажите «отправь ещё раз».`.replace(/\s+/g, " ");
           return `Не отправлено повторно: это же сообщение ${a.to || ""} уже ушло в ${hm}. Скажи человеку, что оно уже отправлено (не «отправила сейчас»).`;
         } }
-      const it = await clSend(a.to || "", a.text || ""); SENT_RECENT[sentKey(a.to, a.text)] = Date.now(); return `Отправлено ${it.to}. Скажи коротко, что отправила.`; }
+      const it = await clSend(a.to || "", a.text || ""); SENT_RECENT[sentKey(a.to, a.text)] = Date.now();
+      TOOL_SAY = gfix(/^в группу/.test(String(it.to)) ? `Отправил ${it.to}.` : `Отправил: ${it.to}.`);   // 1.2.7: из итога (как core _sent_say)
+      return `Отправлено ${it.to}. Скажи коротко, что отправила.`; }
     case "close_read": return clRecent(a.who || "");
     case "work_tasks": case "work_act": return await wkTool(name, a || {});
     case "client_note": case "client_info": case "client_next": case "client_list": case "deal_add": case "deal_stage": case "deals_list": return await cliTool(name, a || {});
@@ -876,7 +879,7 @@ async function runTool(name, a) {
     case "scan_code": scanCode(); return window.t("tool.scan_code.opened");
     case "app_help": return guideAnswer(a.query || "");
     case "app_update": return await updateSay(a.action === "install");
-    case "close_call": { const p = await clCall(a.to || "", !!a.video); return `Звоню ${p.name}. Ничего не говори — идёт звонок.`; }
+    case "close_call": { const p = await clCall(a.to || "", !!a.video); return `Звоню ${p.name}. Ничего не говори — идёт звонок.`; }   // звонок идёт — вслух ничего
     case "call_persona": {
       const p = findPersona(a.name);
       if (!p) return "Такого персонажа нет.";

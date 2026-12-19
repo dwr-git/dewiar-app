@@ -3,6 +3,7 @@
 import re
 from pathlib import Path
 from tools_base import ToolError
+from outcome import Done     # 1.2.7: «взялся за задачу» — из настоящего итога (say)
 
 
 def _tm(ctx):
@@ -111,7 +112,6 @@ def t_start_task(a, ctx):
     except Exception:  # noqa: BLE001 — нет менеджера задач (проверки) — как раньше
         twin = None
     if twin is not None:
-        from outcome import Done
         if twin.status == "waiting":
             q_ = str(twin.data.get("question") or "").strip()
             return Done(f"Такая задача уже есть: «{twin.title}» — она ждёт ответа человека" + (f": «{q_[:300]}»" if q_ else "") +
@@ -136,9 +136,11 @@ def t_start_task(a, ctx):
         t = _tm(ctx).create(a.get("title") or goal[:50], goal, a.get("project") or "", **kw)
     except ValueError as e:
         raise ToolError(str(e)) from e
-    return (f"Задача «{t.title}» запущена в фоне. План и журнал — в папке «Задачи» и в студии. Результата ЕЩЁ НЕТ — он "
-            "появится через несколько минут или дольше. Скажи пользователю одной фразой, что взялся и сообщишь, когда будет "
-            "готово; не говори «готово», «сделал», «вот презентация» — это неправда, пока задача не закончилась.")
+    return Done(f"Задача «{t.title}» запущена в фоне. План и журнал — в папке «Задачи» и в студии. Результата ЕЩЁ НЕТ — он "
+                "появится через несколько минут или дольше. Скажи пользователю одной фразой, что взялся и сообщишь, когда будет "
+                "готово; не говори «готово», «сделал», «вот презентация» — это неправда, пока задача не закончилась.",
+                cap="task", op="start", state={"title": t.title},
+                say=f"Взялся за задачу «{t.title}» — сообщу, когда будет готово.")
 
 
 def _start_ask(a, ctx, goal):
