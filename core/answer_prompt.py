@@ -243,10 +243,10 @@ class PromptMixin:
         self.history = []
         self.__dict__.pop("_opened_sites", None)           # «открой ещё раз» — про этот разговор (acts_quick)
         self.conv.reset()
-        # «Короткая подсказка» (tools.short): новый разговор — и набор действий с чистого листа. Стенд 05.12: группы прошлых
+        # новый разговор — и набор действий с чистого листа. Стенд 05.12: группы прошлых
         # разговоров держались 20 минут, и за экзамен копились почти все — 54 действия вместо ядра, подсказка короче на 4 %
         tb = getattr(self, "toolbox", None)
-        if tb is not None and getattr(tb, "_short", None) and (tb._short() or (tb.s.get("llm") or {}).get("general_slim") is True):
+        if tb is not None:
             for k in ("_used", "_offered", "_first"):
                 tb.__dict__.pop(k, None)
         self.emit("conversation", **self.conv.public(self.history))

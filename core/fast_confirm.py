@@ -101,10 +101,33 @@ def more_asked(ask, n):
     return len({m.group(1).lower() for m in IMP_RX.finditer(a)}) + len(ASK2_RX.findall(a)) > max(1, n)
 
 
+# 1.2.16: на компьютере, дома, с файлами и задачами одно действие часто — только шаг дела («открой папку и разложи файлы», «погаси свет и
+# телевизор», «почисти от дубликатов», «останови все задачи»): итог программы закрыл бы ход, а остальное потерялось бы молча. Поэтому
+# программа говорит сама, только когда просьба — одно действие с одним предметом: начинается с его глагола, а дальше ни «и», ни
+# запятой, ни «все», ни вопроса. Всё прочее договаривает модель, как раньше
+ONE_DEED = {("pc", "app"): r"открой|запусти", ("pc", "open"): r"открой", ("pc", "url"): r"открой|зайди на|перейди на",
+            ("pc", "shot"): r"(?:сделай|сохрани)\s+(?:скриншот|снимок)|сними\s+экран", ("files", "trash"): r"удали|убери|сотри|выброси|выкинь",
+            ("tasks", "stop"): r"останови|прекрати|прерви", ("tasks", "resume"): r"продолжи|возобнови", ("tasks", "remove"): r"удали|убери|сотри",
+            ("home", ""): r"включи|выключи|отключи|зажги|погаси|потуши|запусти|сделай\s+(?:свет|ярче|темнее|потемнее|поярче|теплее|потеплее|прохладнее)|поставь\s+(?:яркость|температуру|свет)"}
+ONE_DEED = {k: re.compile(r"(?:" + v + r")(?:те)?(?![а-яё])", re.I) for k, v in ONE_DEED.items()}
+NOT_ONE = re.compile(r"[,;:?]|[.!]\s+\S|(?<![а-яё])(?:и|а|но|да|потом|затем|после|чтобы|если|когда|пока|кроме|все|всё|всех|весь|всю|везде|кажд[а-яё]+|оба|обе|что|как|сколько|где|какой|какая|какие|кто|зачем|почему|о\s+ч[её]м)(?![а-яё])", re.I)
+
+
+def one_deed(ask, out):
+    """Просьба — ровно это действие с одним предметом? Для действий, у которых шаг дела бывает не всем делом (ONE_DEED)."""
+    cap = (out or {}).get("cap")
+    rx = ONE_DEED.get((cap, (out or {}).get("op"))) or ONE_DEED.get((cap, ""))
+    if rx is None:
+        return True
+    from lead import strip
+    t = re.sub(r"«[^»]*»|\"[^\"]*\"", " это ", strip(str(ask or "").strip())).strip(" .!")
+    return bool(rx.match(t)) and not NOT_ONE.search(t)
+
+
 def confirm_log(ask, calls, results):
     """«Журнал хода»: фразы о сделанном — из данных действий (say). -> фраза или "" (у какого-то действия данных нет,
     ошибка, или просьба ждёт ещё и слов — говорит модель, как раньше)."""
-    from outcome import say_of
+    from outcome import out_of, say_of
     ask = str(ask or "").split("\n\nВложения:")[0].strip()
     if not calls or len(calls) > 4 or len(calls) != len(results or []) or not ask or len(ask.split()) > 40 or INFO_RX.search(ask) \
             or more_asked(ask, len(calls)):
@@ -112,7 +135,7 @@ def confirm_log(ask, calls, results):
     out = []
     for r in results:
         s = say_of(r)
-        if not s:
+        if not s or len(calls) == 1 and not one_deed(ask, out_of(r)) or len(calls) > 1 and (out_of(r) or {}).get("cap") in ("pc", "files", "home", "tasks"):
             return ""
         if s not in out:
             out.append(s)

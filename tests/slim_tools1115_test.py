@@ -1,7 +1,7 @@
 """Харнесс, шаг 1 (владелец 15.11: «давай делать» — облегчить вопрос). Каждый вопрос нёс описания всех ~74 действий (≈15 тыс.
 токенов из ≈20 тыс.). Теперь: ядро действий — всегда и всегда первым, в одном порядке (кэш начала запроса); модули и пачки
-(деньги, близкие, файлы, компьютер, маршруты…) — когда вопрос про них (их слова в core/modules.py), ими пользовались
-последние 15 минут, или модель попросила сама (more_tools — в его описании список отложенного). tools.slim false — как раньше."""
+(деньги, близкие, файлы, компьютер, маршруты…) — по направлению вопроса (engine: turn.packs → keep), ими пользовались
+последние 20 минут (1.2.0), или модель попросила сама (more_tools — в его описании список отложенного). tools.slim false — как раньше."""
 import srctext  # noqa: E402 — текст исходника вместе с частями (tests/srctext.py)
 import json, os, re, sys, time
 from pathlib import Path
@@ -42,8 +42,10 @@ names = lambda sp: [x["name"] for x in sp]  # noqa: E731
 hi = tb.specs("Привет, как дела?")
 ok(size(hi) < size(full) * 0.55, f"«Привет» — вопрос легче почти вдвое: {size(hi)} из {size(full)} знаков")
 ok("more_tools" in names(hi) and "money" in [x for x in hi if x["name"] == "more_tools"][0]["description"], "отложенное — списком в more_tools")
-for q, want in (("Купил хлеб за 50 рублей", "money_add"), ("Напиши маме, что опоздаю", "close_send"), ("Сколько места на диске?", "system_status"),
-                ("Сделай сайт для кофейни", "site_create"), ("Проверь почту", "read_emails"), ("Как доехать до вокзала?", "route"),
+for q, pk, want in (("Купил хлеб за 50 рублей", "money", "money_add"), ("Напиши маме, что опоздаю", "close", "close_send"), ("Как доехать до вокзала?", "route", "route")):
+    ok(want in names(tb.specs(q, keep={pk})), f"«{q}» — направление «{pk}» добирает {want}")
+for q, want in (("Сколько места на диске?", "system_status"),
+                ("Сделай сайт для кофейни", "site_create"), ("Проверь почту", "read_emails"),
                 ("Включи Цоя", "play_music"), ("Поставь напоминание на 9", "set_reminder"), ("Поясни главу 39 ГК РФ", "web_search")):
     ok(want in names(tb.specs(q)), f"«{q}» — есть {want}")
 ok("money_add" not in names(hi) and "site_create" not in names(hi) and "send_email" not in names(hi), "«Привет» — без денег, сайтов и почты")
@@ -58,10 +60,10 @@ try:
 finally:
     T.TOOLS["money_report"] = real
 ok("money_add" in names(tb.specs("а за неделю?")), "пользовались деньгами — «а за неделю?» тоже с ними (6 часов)")
-tb.__dict__["_used"]["money"] = tb.__dict__["_offered"]["money"] = time.time() - 3600
-ok("money_add" in names(tb.specs("Привет")), "через час после денег — набор тот же (кэш начала запроса, отчёт 830)")
-tb.__dict__["_used"]["money"] = tb.__dict__["_offered"]["money"] = time.time() - modules.SLIM_RECENT - 1
-ok("money_add" not in names(tb.specs("а за неделю?")), "через 6 часов — снова по словам")
+tb.__dict__["_used"]["money"] = tb.__dict__["_offered"]["money"] = time.time() - 600
+ok("money_add" in names(tb.specs("Привет")), "через 10 минут после денег — набор тот же (кэш начала запроса)")
+tb.__dict__["_used"]["money"] = tb.__dict__["_offered"]["money"] = time.time() - T.SHORT_RECENT - 1
+ok("money_add" not in names(tb.specs("а за неделю?")), "через 20 минут — уходят (с 6 часами за вечер копилось 44 действия)")
 tb.s = Sett({"slim": False})
 ok(names(tb.specs("Привет")) == names(full), "tools.slim false — весь набор, как раньше")
 ea = srctext.text(ROOT, "core/engine_answer.py")

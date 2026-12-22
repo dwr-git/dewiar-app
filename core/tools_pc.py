@@ -9,6 +9,7 @@ import time
 
 from datetime import datetime
 from pathlib import Path
+from outcome import count, Done                 # 1.2.16: о сделанном на компьютере и дома говорит программа, а не модель
 from tools_base import desktop_env, log, ToolError
 import tools_base as base          # DRY, EXAM_LAUNCH, MAC, WIN, launch, macsys, winsys — через основу: проверки подменяют их там
 
@@ -151,7 +152,8 @@ def t_open_app(a, ctx):
     base.launch(["gio", "launch", app["path"]] if shutil.which("gio") or base.DRY or base.MAC or base.WIN else ["gtk-launch", app["id"]])
     if ctx.get("music_app") and re.search(r"yandex.?music|яндекс.?музык", f"{app.get('id', '')} {app['name']} {app['ru']}".lower()):
         ctx["music_app"]("yandex")                  # запомнить: следующие «включи электронную», «играй» — в ней
-    return f"Запустил {app['ru'] or app['name']}"
+    nm = app["ru"] or app["name"]
+    return Done(f"Запустил {nm}", cap="pc", op="app", say=f"Запустил «{nm}».", state={"app": nm})
 
 
 OPEN_ALIASES = {"загрузки": "Downloads", "документы": "Documents", "рабочий стол": "Desktop", "музыка": "Music",
@@ -169,6 +171,13 @@ def _known_dir(name):
         ru = {v: k for k, v in OPEN_ALIASES.items() if not k.isascii()}
         cand = [Path.home() / name, Path.home() / ru.get(name, name).capitalize()]
     return next((c for c in cand if c and c.exists()), cand[0])
+
+
+def _dir_say(p):
+    """«папку „Загрузки“», «рабочий стол» — как папку зовут люди, а не Desktop или Downloads."""
+    back = {v: k for k, v in OPEN_ALIASES.items() if not k.isascii()}
+    ru = back.get(p.name, "") if p.parent == Path.home() else ""
+    return "рабочий стол" if ru == "рабочий стол" or p.name == "Рабочий стол" else f"папку «{ru.capitalize() if ru else p.name or p}»"
 
 
 _LAST_SAVED = {"path": "", "at": 0.0}             # что Лира только что сохранила (снимок) — «открой эту папку»
@@ -203,7 +212,7 @@ def t_open_path(a, ctx):
     if not p.exists() and not base.DRY:
         raise ToolError(f"нет такого пути: {p}")
     base.launch(["xdg-open", str(p)])
-    return f"Открыл {p}"
+    return Done(f"Открыл {p}", cap="pc", op="open", say=f"Открыл {_dir_say(p)}." if p.is_dir() else f"Открыл «{p.name or p}».", state={"path": str(p)})
 
 
 def _print_target(a, ctx):
@@ -313,7 +322,6 @@ def human_error(e):
 def t_volume(a, ctx):
     """Громкость: percent (0–150, выше 100 — усиление PulseAudio), change (±), mute. 1.1.64 «Действия возвращают состояние»:
     итог — настоящая громкость после изменения (была «Громкость +10%» — сколько прибавили, а не сколько стало) данными (Done)."""
-    from outcome import Done
     out = _volume(a, ctx)
     m = re.match(r"^Громкость (\d{1,3})%$", out)
     if m:
@@ -577,7 +585,8 @@ def t_save_screenshot(a, ctx):
         data = buf.getvalue()
     f.write_bytes(data)
     _LAST_SAVED.update(path=str(f), at=time.time())
-    return f"Снимок экрана сохранён: {f}. Скажи пользователю коротко, что сохранил в «Изображения/Снимки экрана»."
+    return Done(f"Снимок экрана сохранён: {f}. Скажи пользователю коротко, что сохранил в «Изображения/Снимки экрана».",
+                cap="pc", op="shot", say="Снимок экрана сохранил — он в «Изображения», папка «Снимки экрана».", state={"path": str(f)})
 
 
 def t_look_screen(a, ctx):
@@ -674,7 +683,10 @@ def t_delete_files(a, ctx):
         raise ToolError(f"защита Dewiar: {e}. Это удалять нельзя — объясни пользователю почему") from e
     except OSError as e:
         raise ToolError(f"не получилось удалить: {e}") from e
-    return "Перемещено в корзину: " + ", ".join(done) + ". Восстановить можно из корзины."
+    names = [Path(str(x)).name or str(x) for x in done]
+    what = f"«{names[0]}»" if len(names) == 1 else ", ".join(f"«{x}»" for x in names) if len(names) <= 3 else f"{count(len(names), 'файл', 'файла', 'файлов')} — «{names[0]}», «{names[1]}» и другие"
+    return Done("Перемещено в корзину: " + ", ".join(done) + ". Восстановить можно из корзины.", cap="files", op="trash",
+                say=f"Убрал в корзину: {what}. Вернуть можно оттуда." if names else None, state={"files": names[:20]})
 
 
 def t_smart_home(a, ctx):
@@ -690,12 +702,21 @@ def t_smart_home(a, ctx):
             sc = h.scenario(target)
             if not sc:
                 raise ToolError(f"нет сценария «{target}». " + h.summary())
-            return f"Запущен сценарий «{h.run_scenario(sc)}»"
+            nm = h.run_scenario(sc)
+            return Done(f"Запущен сценарий «{nm}»", cap="home", op="scenario", say=f"Запустил сценарий «{nm}».")
         devs = h.match(target)
         if not devs:
             raise ToolError(f"не нашёл «{target}». " + h.summary())
         n = h.act(devs, act, a.get("value"))
-        return f"Готово: {', '.join(d['name'] for d in devs)} ({n} из {len(devs)} ответили)"
+        uniq = list(dict.fromkeys(str(d["name"]) for d in devs))            # три лампы с одним именем — «Лампа (3)»
+        cnt = {u: sum(1 for d in devs if str(d["name"]) == u) for u in uniq}
+        names = ", ".join(u + (f" ({cnt[u]})" if cnt[u] > 1 else "") for u in uniq[:4]) + (f" и ещё {len(uniq) - 4}" if len(uniq) > 4 else "")
+        val = a.get("value")
+        val = f" — {val:g} %" if act == "brightness" and isinstance(val, (int, float)) else f" — {val:g}°" if act == "temperature" and isinstance(val, (int, float)) else ""
+        # ответили не все или никто — модель скажет по итогу, а не «готово»
+        say = f"{ {'on': 'Включил', 'off': 'Выключил'}.get(act, 'Готово') }: {names}{val}." if n == len(devs) else None
+        return Done(f"Готово: {', '.join(d['name'] for d in devs)} ({n} из {len(devs)} ответили)", cap="home", op=act, say=say,
+                    state={"ok": n, "of": len(devs)})
     except HomeError as e:
         raise ToolError(str(e)) from e
 

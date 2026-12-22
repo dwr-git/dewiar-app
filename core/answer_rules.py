@@ -782,7 +782,7 @@ def own_plans_ask(text):
 
 
 def needed_tools(ask0):
-    """Вопрос, у которого есть своё правило «ответь по действию X» (turn_hints), -> {X}: лёгкий набор (general_slim) должен
+    """Вопрос, у которого есть своё правило «ответь по действию X» (turn_hints), -> {X}: лёгкий набор должен
     взять группу X сразу (полный прогон 1.2.0: «Сколько я написал сегодня?» — writing_today не было, правило не пришло)."""
     from quality import COUNCIL_ASK, WEATHER_ASK, WRITING_ASK, _READ_ASK, ask_url
     a, out = str(ask0 or ""), set()

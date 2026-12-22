@@ -20,7 +20,6 @@ def ok(c, m):
 
 
 s = Settings(tmp / "s.json")
-s.data["llm"]["general_slim"] = False   # здесь — путь «группы по словам»; лёгкий набор 1.2.0 (по умолчанию) меряет turn_weight120
 size = lambda sp: sum(len(json.dumps(x, ensure_ascii=False)) for x in sp)  # noqa: E731
 names = lambda sp: {x["name"] for x in sp}  # noqa: E731
 chat = tools.Toolbox(s, None).specs("Привет, как дела?")
@@ -29,7 +28,7 @@ chat = tools.Toolbox(s, None).specs("Привет, как дела?")
 ok(size(chat) <= 12800, f"простой разговор — описаний действий до 12,8 тыс. знаков (было ~19 тыс.): {size(chat)}")
 ok(not names(chat) & {"start_task", "play_radio", "yandex_music", "media_control", "show_page", "show_images", "save_link", "suggest_idea", "writing_today"},
    "в простом разговоре — без задач, музыки, плеера, страниц, идей")
-ok({"set_reminder", "web_search", "weather", "calc", "save_note", "find_notes", "app_help", "more_tools"} <= names(chat), "главное — на месте")
+ok({"set_reminder", "web_search", "save_note", "find_notes", "more_tools"} <= names(chat), f"главное — на месте: {sorted(names(chat))}")
 mt = next(x for x in chat if x["name"] == "more_tools")["description"]
 ok(all(g in mt for g in ("tasks — Фоновые задачи", "music — Музыка и радио", "web — Картинки, ссылки, страницы", "ideas —", "player —")),
    "more_tools называет новые группы — модель может их попросить")
@@ -44,12 +43,16 @@ EXAM = {"Расскажи в двух словах про руническую �
         "Проанализируй мой компьютер, папки, диски, покажи, что есть, и предложи структуру.": {"start_task"},
         "Что сейчас играет?": {"media_control", "play_music"}, "стоп": {"media_control"}, "Поставь Кино": {"play_music"},
         "Хочу предложить идею: тёмная тема": {"suggest_idea"}, "Как там моя задача?": {"task_status"}}
+# с 1.2.16 путь один — лёгкий набор: нужное действие либо уже в вопросе, либо его группу эксперт или модель (more_tools) берёт по имени
+import re  # noqa: E402
 for q, need in EXAM.items():
-    got = names(tools.Toolbox(s, None).specs(q))
-    ok(need <= got, f"«{q[:48]}» — есть {sorted(need)}")
+    sp = tools.Toolbox(s, None).specs(q)
+    ids = set(re.findall(r"(?:: |; )([a-z_]+) — ", next(x for x in sp if x["name"] == "more_tools")["description"]))
+    lack = need - names(sp)
+    got = names(tools.Toolbox(s, None).specs(q, keep=ids))
+    ok(need <= got, f"«{q[:48]}» — {sorted(need)}: {'сразу' if not lack else 'по группе'}")
 tb = tools.Toolbox(s, None)
-tb.specs("включи радио")
-again = names(tb.specs("а теперь расскажи анекдот"))
-ok("play_radio" in again, "предложенная группа остаётся (6 часов) — начало запроса не меняется, кэш живёт")
+tb.specs("включи радио"); tb.__dict__.setdefault("_used", {})["music"] = __import__("time").time()
+ok("play_radio" in names(tb.specs("а теперь расскажи анекдот")), "группа, которой пользовались, остаётся (20 минут) — кэш начала запроса живёт")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

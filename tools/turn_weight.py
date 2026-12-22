@@ -7,7 +7,7 @@
     python3 tools/turn_weight.py                 # по сценариям: каждый — свой разговор
     python3 tools/turn_weight.py --session       # и все фразы подряд одним разговором (как у человека за вечер)
     python3 tools/turn_weight.py --json out.json # цифры в файл (сравнить два прогона)
-    python3 tools/turn_weight.py --set llm.general_slim=true   # с переключателем"""
+    python3 tools/turn_weight.py --set tools.slim=false   # с переключателем"""
 import json
 import os
 import statistics
@@ -88,7 +88,7 @@ def report(rows, title):
 
 
 def main():
-    if "--set" in sys.argv:                       # --set llm.general_slim=true — как у стенда
+    if "--set" in sys.argv:                       # --set tools.slim=false — как у стенда
         import settings
         k, v = sys.argv[sys.argv.index("--set") + 1].split("=", 1)
         sec, key = k.split(".", 1)

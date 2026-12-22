@@ -653,14 +653,13 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 # это правка по образцу: пачка «Фото» в ход (если облако рисует — modules.ready; нет — модель о ней и не узнает)
                 turn.packs = set(getattr(turn, "packs", None) or ()) | {"photo"}
                 turn.img_edit = True
-            if self.s.get("llm", "general_slim") is True:
-                # у вопроса своё правило «ответь по действию X» — группа X сразу (иначе правило не придёт: X нет в наборе)
-                from answer_rules import needed_tools
-                import modules as _md0_
-                nt_ = needed_tools(ask_core(text))
-                pk_ = {g["id"] for g in _md0_.groups() if nt_ & set(g.get("tools") or ())}
-                if pk_:
-                    turn.packs = set(getattr(turn, "packs", None) or ()) | pk_
+            # у вопроса своё правило «ответь по действию X» — группа X сразу (иначе правило не придёт: X нет в наборе)
+            from answer_rules import needed_tools
+            import modules as _md0_
+            nt_ = needed_tools(ask_core(text))
+            pk_ = {g["id"] for g in _md0_.groups() if nt_ & set(g.get("tools") or ())}
+            if pk_:
+                turn.packs = set(getattr(turn, "packs", None) or ()) | pk_
             att_ = self.__dict__.get("_att_read") or {}
             if "\n\nВложения:" in text or (att_ and time.time() - max(v["t"] for v in att_.values()) < 30 * 60):
                 # 1.2.1, №1520: файл прислали только что — чтение файлов под рукой (лёгкий набор его не прятал бы до more_tools,
@@ -687,7 +686,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 import talk_lean
                 # просьба к плагину (№507: «Когда ближайшее полнолуние?» — плагин «Луна») — дело, не беседа
                 if talk_lean.talk_turn(ask_core(text), self.history, _mods.wanted(ask_core(text))) and not self._plugin_hint(text):
-                    # лёгкий набор (general_slim) мог не взять «дневник» и «виджет» — беседе они положены всегда (talk_lean.LEAN_KEEP)
+                    # лёгкий набор мог не взять «дневник» и «виджет» — беседе они положены всегда (talk_lean.LEAN_KEEP)
                     have_ = {x.get("name") for x in specs}
                     specs = specs + [x for x in (self.toolbox.specs(None) or []) if x.get("name") in talk_lean.LEAN_KEEP and x.get("name") not in have_]
                     specs, turn.lean = talk_lean.lean_specs(specs), True
@@ -1525,7 +1524,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         songs_count, url_unread, writing_missing, agenda_missed, weather_invented, system_invented, plugin_offer_missed, habit_said, \
                         looked_claim, LOOK_TOOLS
                     names_ = __import__("domains").narrow_of_big({x.get("name") for x in specs or []})   # и узкие за крупными
-                    gs_ = self.s.get("llm", "general_slim") is True and not getattr(turn, "plans_only", False) \
+                    gs_ = not getattr(turn, "plans_only", False) \
                         and not getattr(turn, "lean", False)       # ревью 1.2.1: «Чистый разговор» — без проверок действий, как было
                     if gs_:
                         # полный прогон 1.2.0 (экзамен ПК 0.81.1): «Сколько я написал сегодня?» — лёгкий набор не взял

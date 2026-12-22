@@ -8,6 +8,7 @@ import os
 import re
 import urllib.parse
 
+from outcome import Done
 from tools_base import browser_cmd, log, ToolError, UA
 import tools_base as base          # launch — через основу: проверки подменяют их там
 
@@ -19,7 +20,12 @@ def t_open_url(a, ctx):
     if not re.match(r"^https?://[^\s/$.?#].[^\s]*$", url):
         raise ToolError("это не похоже на адрес сайта")
     base.launch(browser_cmd(url))
-    return f"Открыл в браузере: {url}"
+    host = re.sub(r"^(?:www|m)\.(?=[^.]+\.)", "", urllib.parse.urlsplit(url).hostname or url)
+    try:
+        host = host.encode("ascii").decode("idna")       # xn--… — по-русски, как в адресе у людей
+    except (UnicodeError, ValueError):
+        pass
+    return Done(f"Открыл в браузере: {url}", cap="pc", op="url", say=f"Открыл {host} в браузере.", state={"url": url})
 
 
 def t_route(a, ctx):

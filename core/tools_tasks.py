@@ -233,7 +233,8 @@ def t_remove_task(a, ctx):
         raise ToolError(f"{e}. Задачи: " + ", ".join(f"«{x['title']}»" for x in tm.list()[:8])) from e
     title = t.title
     tm.delete(t.id)
-    return f"Задача «{title}» удалена — напоминаний о ней больше не будет."
+    r = f"Задача «{title}» удалена — напоминаний о ней больше не будет."
+    return Done(r, cap="tasks", op="remove", say=r)
 
 
 def t_tell_task(a, ctx):
@@ -279,7 +280,8 @@ def t_stop_task(a, ctx):
         t = _tm(ctx).stop(a.get("name") or "")
     except KeyError as e:
         raise ToolError(str(e)) from e
-    return f"Задача «{t.title}» остановлена."
+    r = f"Задача «{t.title}» остановлена."
+    return Done(r, cap="tasks", op="stop", say=r)
 
 
 def t_resume_task(a, ctx):
@@ -287,7 +289,8 @@ def t_resume_task(a, ctx):
         t = _tm(ctx).start(a.get("name") or "")
     except KeyError as e:
         raise ToolError(str(e)) from e
-    return f"Продолжаю задачу «{t.title}»."
+    r = f"Продолжаю задачу «{t.title}»."
+    return Done(r, cap="tasks", op="resume", say=r)
 
 
 def t_call_persona(a, ctx):

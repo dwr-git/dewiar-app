@@ -104,12 +104,10 @@ def S(props, req=()):
     return {"type": "object", "properties": props, "required": list(req)}
 
 
-# «Короткая подсказка» (1.0.70, план 24.11, за переключателем tools.short — стенд до/после; пакет 24.11: описания действий —
-# 8 846 ток. на ход в среднем, у людей с подключёнными MCP — до 78 действий и 11 тыс. ток., первые слова своей модели через
-# 40–60 с): в каждом вопросе — 13 частых действий; остальное ядро — двумя группами («Мой день», «Программа»), действия
-# MCP-серверов — группой на сервер: приходят по словам вопроса, недавнему делу или просьбе модели (more_tools).
-# Группа уходит через 20 минут после того, как её предложили или ею пользовались (а не через 6 часов): набор не копится.
-GS_ALWAYS = frozenset({"open_path", "system_status", "save_screenshot", "widget"})   # llm.general_slim: и эти — в ядре (стенд 18.12)
+# Лёгкий набор (1.0.70 — проба, 1.2.0 — у всех; пакет 24.11: описания действий — 8 846 ток. на ход в среднем): в каждом вопросе —
+# частые действия; остальное ядро — группами «Мой день» и «Программа»: по словам вопроса, недавнему делу или просьбе модели
+# (more_tools). Пользовались — группа остаётся 20 минут, а не 6 часов: набор за вечер не копится.
+GS_ALWAYS = frozenset({"open_path", "system_status", "save_screenshot", "widget"})   # и эти — в ядре (стенд 18.12)
 SHORT_CORE = frozenset({"set_reminder", "list_reminders", "cancel_reminder", "save_note", "find_notes", "remember", "web_search",
                         "read_webpage", "weather", "calc", "world_time", "open_url", "open_app"})
 SHORT_GROUPS = {
@@ -123,7 +121,7 @@ SHORT_GROUPS = {
 }
 SHORT_OF = {n: g for g, (_t, _rx, names) in SHORT_GROUPS.items() for n in names}
 SHORT_RECENT = 20 * 60
-EXTRA_GROUPS = {}            # id -> название: группы «Короткой подсказки» и MCP-серверов — для more_tools
+EXTRA_GROUPS = {}            # id -> название: «Мой день», «Программа» — для more_tools
 
 
 # имя: (описание для модели, схема, риск, обработчик, название в студии)
@@ -133,7 +131,7 @@ def t_more_tools(args, ctx):
     ids = [str(x) for x in (args.get("packs") or []) if str(x)]
     known = {g["id"]: g["title"] for g in modules.groups()}
     known["core"] = "главные действия"           # «Чистый разговор» (talk_lean): из беседы — к делу
-    known.update(EXTRA_GROUPS)                  # «Короткая подсказка» (1.0.70): «Мой день», «Программа», MCP-серверы
+    known.update(EXTRA_GROUPS)                  # «Мой день», «Программа»
     got = [known[i] for i in ids if i in known]
     if not got:
         raise ToolError("таких групп нет — смотри список в описании more_tools")
@@ -907,7 +905,7 @@ class Toolbox:
     def specs(self, text=None, keep=()):
         """Описания включённых инструментов для модели: [{name, description, parameters}]. text — вопрос: облегчённый набор
         (харнесс, шаг 1, 15.11; настройка tools.slim, по умолчанию включено): ядро — всегда, модули и пачки действий
-        (modules.groups) — когда вопрос про них, их предлагали или ими пользовались последние 6 часов (SLIM_RECENT) или модель попросила (keep, more_tools);
+        (modules.groups) — по словам вопроса (модули), ими пользовались последние 20 минут или модель попросила (keep, more_tools);
         отложенные — списком в описании more_tools. text None — весь набор (большие задачи, проверки, справка)."""
         out = [{"name": n, "description": d, "parameters": p} for n, (d, p, *_rest) in TOOLS.items()
                if n not in ("more_tools", "dela", "money", "notes", "music", "mail", "tasks", "files", "close") and self.policy(n)[0]]
@@ -920,40 +918,23 @@ class Toolbox:
             # группа остаётся 6 часов — набор в разговоре только растёт, и сервер не перечитывает разговор заново
             now = time.time()
             used, offered = self.__dict__.setdefault("_used", {}), self.__dict__.setdefault("_offered", {})
-            short = self._short()
-            # «Короткая подсказка»: и группа, которой пользовались, уходит через 20 минут (стенд 25.11: с 6 часами за сессию набор
-            # копился почти целиком — подсказка короче всего на 1,5 %)
-            keep_s = SHORT_RECENT if short else modules.SLIM_RECENT
-            fresh = {g for g, t in list(used.items()) + list(offered.items()) if now - t < keep_s}
-            gs = (self.s.get("llm") or {}).get("general_slim") is True
-            short = short or gs                         # и ядро — «Короткой подсказкой»: 13 частых, остальное группами «Мой день» / «Программа»
-            if gs:
-                # 1.2.0 «Каркас хода», шаг 1 (замер tools/turn_weight.py, 17.12): общий путь (вопрос не к эксперту) нёс в среднем
-                # 21 действие, за вечер — 44: группы цеплялись по отдельным словам («удали» — документы, «по плану» — задачи,
-                # «сайт» — сайты, задачи и код) и держались 6 часов. Под переключателем: группы — только те, что модель попросила
-                # (more_tools) или которыми пользовались последние 20 минут; эксперт добирает свою группу сам (engine: turn.packs)
-                fresh = {g for g, t in used.items() if now - t < SHORT_RECENT}
+            # 1.2.0 «Каркас хода», шаг 1 (замер tools/turn_weight.py, 17.12): общий путь (вопрос не к эксперту) нёс в среднем 21 действие,
+            # за вечер — 44: группы цеплялись по отдельным словам («удали» — документы, «сайт» — сайты, задачи и код) и держались
+            # 6 часов. Теперь группы — только те, что модель попросила (more_tools) или которыми пользовались последние 20 минут;
+            # эксперт добирает свою группу сам (engine: turn.packs). С 1.2.16 — единственный путь (были tools.short, llm.general_slim)
+            fresh = {g for g, t in used.items() if now - t < SHORT_RECENT}
             all_groups = {g: g_t for g, g_t in modules.slim(out, "", {x["id"] for x in modules.groups()})[1].items()}
-            if gs:                                      # модули (музыка, почта, дом, фото…) — по словам, как было; пачки — нет (ревью 1.1.99)
-                fresh |= modules.wanted(text) - {g["id"] for g in modules.PACKS}
-            core, extra, _left = modules.slim(out, "" if gs else text, set(keep) | fresh)
-            if short:
-                core, more = self._short_split(core, text, set(keep) | fresh)
-                for g, xs in more.items():
-                    extra.setdefault(g, []).extend(xs)
-                all_groups.update({g: 1 for g in SHORT_GROUPS})
-            if gs:
-                # стенд 18.12 (general_slim): «Сколько сейчас свободной памяти?» — «не могу открыть терминал» (system_status в
-                # группе), «сделай снимок → открой эту папку» — открыла файловый менеджер (open_path в группе). Частые живые
-                # действия — всегда под рукой, без more_tools
-                have = {x["name"] for x in core} | {x["name"] for xs in extra.values() for x in xs}
-                core = core + [x for x in out if x["name"] in GS_ALWAYS and x["name"] not in have]
-            real_short = self._short()                   # general_slim MCP (плагины) не группирует — как было (№507, плагины 1103)
-            if real_short and self.mcp:                  # MCP — группой на сервер, тоже в more_tools
-                for g, xs in self._mcp_groups().items():
-                    all_groups[g] = 1
-                    if g in set(keep) | fresh or self._mcp_wanted(g, text):
-                        extra.setdefault(g, []).extend(xs)
+            # модули (музыка, почта, дом, фото…) — по словам, пачки — нет (ревью 1.1.99)
+            fresh |= modules.wanted(text) - {g["id"] for g in modules.PACKS}
+            core, extra, _left = modules.slim(out, "", set(keep) | fresh)
+            core, more = self._short_split(core, text, set(keep) | fresh)
+            for g, xs in more.items():
+                extra.setdefault(g, []).extend(xs)
+            all_groups.update({g: 1 for g in SHORT_GROUPS})
+            # стенд 18.12: «Сколько сейчас свободной памяти?» — «не могу открыть терминал» (system_status в группе), «сделай снимок →
+            # открой эту папку» — открыла файловый менеджер (open_path в группе). Частые живые действия — всегда, без more_tools
+            have = {x["name"] for x in core} | {x["name"] for xs in extra.values() for x in xs}
+            core = core + [x for x in out if x["name"] in GS_ALWAYS and x["name"] not in have]
             first = self.__dict__.setdefault("_first", {})
             for g in extra:
                 if now - offered.get(g, 0) >= modules.SLIM_RECENT:
@@ -969,14 +950,13 @@ class Toolbox:
                     "попроси её (packs — id), следующим шагом её действия появятся; не говори «не умею», не попросив: "
                     + "; ".join(f"{g} — {titles[g]}" for g in sorted(all_groups)) + ".")}]
             tail = [x for g in sorted(extra, key=lambda g: (first.get(g, now), g)) for x in extra[g]]
-            mcp_grouped = real_short
         else:
-            tail, mcp_grouped = [], False
+            tail = []
         if kid_on:
             return out + tail                   # детский режим: ни навыков, ни подключённых MCP — только KIDS_TOOLS
         if self.skills and self.skills.enabled():
             out += [{"name": n, "description": d, "parameters": p} for n, (d, p) in SKILL_TOOLS.items()]
-        if self.mcp and not mcp_grouped:                # «Короткая подсказка»: MCP уже в группах (в хвосте — нужные)
+        if self.mcp:                                     # подключённые программы — целиком: в группах плагины терялись (№507)
             out += self.mcp.specs()
         out = out + tail                        # подобранное к вопросу — в самом конце (кэш начала запроса)
         # одна функция — одно место (1.1.48): облако рисует — «Фото» ядра; «как фото» у «Художника» тогда не предлагаем
@@ -987,10 +967,6 @@ class Toolbox:
             out = [x for x in out if not str(x.get("name", "")).endswith("_art_photo")
                    and (vec or not str(x.get("name", "")).endswith(("_art_draw", "_art_animate")))]
         return out
-
-    def _short(self):
-        """«Короткая подсказка» включена? (tools.short, 1.0.70 — проба за переключателем, стенд: --set tools.short=true)"""
-        return (self.s.get("tools") or {}).get("short") is True
 
     def _short_split(self, core, text, want):
         """Ядро -> (13 частых, {группа «Короткой подсказки»: действия, которые нужны этому вопросу})."""
@@ -1005,23 +981,6 @@ class Toolbox:
             elif g in want or SHORT_GROUPS[g][1].search(text or ""):
                 more.setdefault(g, []).append(x)
         return keep, more
-
-    def _mcp_groups(self):
-        """Действия MCP по серверам: {"mcp:<сервер>": [действия]}; названия — в EXTRA_GROUPS."""
-        out = {}
-        for x in self.mcp.specs():
-            srv = self.mcp.server_of(x["name"]) or "?"
-            out.setdefault("mcp:" + srv, []).append(x)
-        for g, xs in out.items():
-            EXTRA_GROUPS[g] = f"подключённая программа «{g[4:]}» ({len(xs)} действий)"
-        return out
-
-    @staticmethod
-    def _mcp_wanted(g, text):
-        """Вопрос называет сервер (слово из его имени длиной от 4 букв)."""
-        words = [w for w in re.split(r"[^\wа-яё]+", g[4:].lower()) if len(w) >= 4]
-        t = (text or "").lower()
-        return any(w in t for w in words)
 
     def off_note(self):
         """Что человек сам выключил в студии («Руки» → «Умения») — чтобы модель не говорила «не умею» (№144, 20.10:
@@ -1321,7 +1280,6 @@ class Toolbox:
         if name == "read_skill_file":
             return self.skills.read_file(str(args.get("name", "")), str(args.get("path", "")))
         if self.mcp and self.mcp.has(name):
-            self.__dict__.setdefault("_used", {})["mcp:" + self.mcp.server_of(name)] = time.time()   # «Короткая подсказка»
             try:
                 r = self._fused("mcp:" + self.mcp.server_of(name), lambda: self.mcp.call(name, args or {}))
             except Exception as e:  # noqa: BLE001
