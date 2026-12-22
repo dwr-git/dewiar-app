@@ -289,8 +289,15 @@
   #rem .rt { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 12.5px; line-height: 1.3; }
   #rem .rt b { color: #FFC978; font-weight: 600; }
   #rem .rt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #rem button { border: 0; border-radius: 10px; padding: 6px 10px; cursor: pointer; background: rgba(255,255,255,.1); color: #fff; font: 600 12px/1 inherit; }
-  #rem button:hover { background: rgba(255,255,255,.18); }
+  /* 22.12: действия — ровной строкой под напоминанием, как на телефоне, а не двумя плашками сбоку */
+  #rem.see { flex-wrap: wrap; gap: 10px 12px; padding: 12px 14px 0; }
+  #rem.see .rb { display: flex; flex-basis: 100%; margin: 0 -4px; border-top: 1px solid rgba(255,255,255,.1); }
+  body.light #rem.see .rb { border-top-color: rgba(20,20,40,.1); }
+  #rem.see .rb button { flex: 1; padding: 12px 6px; background: none; font-size: 12.5px; } #rem.see #rem-undo { opacity: .7; }
+  #rem.see .rt b { font-size: 13.5px; } #rem.see .rt span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  #rem button { border: 0; border-radius: 10px; padding: 6px 10px; cursor: pointer; background: rgba(255,255,255,.1); color: #fff; font: 600 12px/1 inherit; font-family: inherit; font-size: 12px; font-weight: 600; }
+  #rem button:hover { background: rgba(255,255,255,.18); } #rem.see .rb button:hover, body.light #rem.see .rb button:hover { background: none; opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
+  body.light #rem.see .rb button { background: none; }
   /* Таймер с обратным отсчётом (как у Алисы: «поставь таймер на 5 минут» — цифры на экране, потом звонок): строка на
      каждый таймер (до трёх) — круг-прогресс, крупные цифры, название, ✕; вокруг облика — дуга ближайшего таймера,
      у значка — цифры поверх круга. Данные — напоминания вида timer (снимок hello и событие reminders), тик раз в секунду. */
@@ -778,7 +785,7 @@
         <button data-say="Уго, расскажи что-нибудь интересное: почему так бывает?"><img src="assets/emoji/img/1f52d.webp" alt="" draggable="false">Почему?</button></div></div>
     <!-- первый вопрос (0.74): новичку, пока он ничего не спросил, — три фразы-кнопки; спросил — пропадают навсегда -->
     <div id="fq" aria-label="С чего начать"><div class="fqt">Спросите меня — например:</div><div class="fqb" id="fq-b"></div></div>
-    <div id="rem"><span class="ri" id="rem-ico">⏰</span><span class="rt"><b id="rem-when"></b><span id="rem-text"></span></span><button id="rem-undo" title="Отменить напоминание">Отменить</button></div>
+    <div id="rem"><span class="ri" id="rem-ico">⏰</span><span class="rt"><b id="rem-when"></b><span id="rem-text"></span></span><span class="rb"><button id="rem-see" hidden></button><button id="rem-undo">Отменить</button></span></div>
     <div id="task"></div>
     <div id="upd"></div>
     <div id="cloudlow"></div>
@@ -1168,9 +1175,15 @@ document.getElementById("rem-undo").onclick = async () => {
     setTimeout(() => el.classList.remove("show"), 1500); return;
   }
   if (!id) return;
+  if (el.classList.contains("moved")) {                 // перенесла — вернуть прежнее время, а не снять напоминание
+    try { const r = await core.call("rem_move_back", {}); document.getElementById("rem-when").textContent = r && r[0] ? r[0].when : window.t("hud.rem_del"); document.getElementById("rem-undo").hidden = true; } catch (e) {}
+    setTimeout(() => el.classList.remove("show", "moved"), 3000); return;
+  }
   try { await core.call("reminder_cancel", { id }); document.getElementById("rem-when").textContent = window.t("hud.rem_del"); }
   catch (e) {} setTimeout(() => el.classList.remove("show"), 1500);
 };
+// 22.12 (владелец: «ставлю напоминание, а потом лезу проверять, точно ли оно установилось»): «Посмотреть» — эта самая запись в «Делах»
+document.getElementById("rem-see").onclick = () => { const id = document.getElementById("rem").dataset.id, a = api(); if (id && a && a.open_settings) a.open_settings("rem:" + id); };
 /* в подписи — без разметки: код коротко «⟨код⟩» (целиком — «Открыть целиком») */
 function capText(t) {
   return String(t || "").replace(/```\s*mermaid[\s\S]*?(```|$)/g, " ⟨схема — «Открыть целиком»⟩ ").replace(/```[\s\S]*?(```|$)/g, (m) => window.DewiarRich && DewiarRich.isDiagram(m.replace(/^```\w*\n?/, "")) ? " ⟨схема — «Открыть целиком»⟩ " : " ⟨код⟩ ").replace(/`([^`\n]+)`/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1")
@@ -1665,7 +1678,7 @@ core.on("hello", d => {
   $("rem-ico").textContent = { list: "🛒", fact: "🧠" }[e.kind] || "📝";
   $("rem-when").textContent = { list: "В список · " + e.title, fact: window.t("hud.remembered") }[e.kind] || window.t("hud.noted");
   $("rem-text").textContent = e.kind === "note" ? e.title : e.text; $("rem").dataset.id = ""; $("rem").dataset.path = e.path || "";
-  $("rem-undo").textContent = window.t("hud.open"); $("rem").classList.remove("money", "power"); $("rem").classList.add("note", "show");
+  $("rem-undo").textContent = window.t("hud.open"); $("rem-see").hidden = true; $("rem-undo").hidden = false; $("rem").classList.remove("see"); $("rem").classList.remove("money", "power", "moved"); $("rem").classList.add("note", "show");
   clearTimeout($("rem")._t); $("rem")._t = setTimeout(() => $("rem").classList.remove("show"), 12000);
 })
 .on("money_saved", e => {
@@ -1674,7 +1687,7 @@ core.on("hello", d => {
   $("rem-ico").textContent = e.kind === "income" ? "💰" : "💸";
   $("rem-when").textContent = `${sign}${Number(e.amount).toLocaleString("ru-RU")} ${cur} · ${e.category}`;
   $("rem-text").textContent = e.note || (e.kind === "income" ? "доход" : "расход"); $("rem").dataset.id = ""; $("rem").dataset.mid = e.id;
-  $("rem-undo").textContent = window.t("hud.cancel"); $("rem").classList.remove("note", "power"); $("rem").classList.add("money", "show");
+  $("rem-undo").textContent = window.t("hud.cancel"); $("rem-see").hidden = true; $("rem-undo").hidden = false; $("rem").classList.remove("see"); $("rem").classList.remove("note", "power", "moved"); $("rem").classList.add("money", "show");
   clearTimeout($("rem")._t); $("rem")._t = setTimeout(() => $("rem").classList.remove("show"), 12000);
 })
 .on("power", e => {
@@ -1685,13 +1698,14 @@ core.on("hello", d => {
   let left = e.seconds; $("rem-ico").textContent = "⏻"; $("rem-text").textContent = "Скажите «отмени выключение» или нажмите";
   const tick = () => { $("rem-when").textContent = `${what} через ${left} с`; if (left-- <= 0) { clearInterval(el._cd); el.classList.remove("show", "power"); } };
   tick(); el._cd = setInterval(tick, 1000);
-  $("rem-undo").textContent = window.t("hud.cancel"); el.dataset.id = ""; el.classList.remove("note", "money"); el.classList.add("power", "show");
+  $("rem-undo").textContent = window.t("hud.cancel"); el.dataset.id = ""; $("rem-see").hidden = true; $("rem-undo").hidden = false; $("rem").classList.remove("see"); el.classList.remove("note", "money", "moved"); el.classList.add("power", "show");
 })
 .on("reminder_set", e => {
   const it = e.item || {};
   if (it.kind === "timer") return;                 // таймер — живым отсчётом (#tmr), а не карточкой
   $("rem-when").textContent = it.when + (it.repeat_text ? " · " + it.repeat_text : "") + (it.att ? ` · 📎 ${it.att}` : "");   // №480: строка была склеена с комментарием — «когда» не обновлялось
-  $("rem-ico").textContent = it.kind === "timer" ? "⏱" : it.kind === "job" ? "🗓" : "⏰"; $("rem-undo").textContent = window.t("hud.cancel"); $("rem").classList.remove("note", "money", "power"); clearInterval($("rem")._cd);
+  $("rem-ico").textContent = it.kind === "timer" ? "⏱" : it.kind === "job" ? "🗓" : "⏰"; $("rem-undo").textContent = window.t(e.moved ? "hud.back" : "hud.cancel"); $("rem-undo").hidden = false; $("rem").classList.remove("note", "money", "power");
+  $("rem").classList.toggle("moved", !!e.moved); $("rem-see").textContent = window.t("hud.see"); $("rem-see").hidden = !it.id; $("rem").classList.toggle("see", !!it.id); clearInterval($("rem")._cd);
   $("rem-text").textContent = it.text || ""; $("rem").dataset.id = it.id || ""; $("rem").classList.add("show");
   clearTimeout($("rem")._t); $("rem")._t = setTimeout(() => $("rem").classList.remove("show"), 14000);
 })

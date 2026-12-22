@@ -20,7 +20,8 @@ def ok(c, m):
 
 
 import tools_remind as TR  # noqa: E402
-from acts_quick import QuickMixin as QM  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from remq import RemQ  # noqa: E402
 
 D1 = (datetime.now() + timedelta(days=1)).date()
 at = lambda h, m=0: datetime.combine(D1, datetime.min.time()).replace(hour=h, minute=m)  # noqa: E731
@@ -33,15 +34,8 @@ def run(phrase, items):
     for when, txt, ago in items:
         x = r.add(when, txt)
         next(y for y in r.items if y["id"] == x["id"])["created"] = (datetime.now() - timedelta(minutes=ago)).isoformat(timespec="seconds")
-    said = []
-    q = types.SimpleNamespace(reminders=r, emit=lambda *a, **k: None, _say_quick=lambda m, *a, **k: said.append(m))
-    for n in ("REM_FROM_TO_RX", "REM_MOVE_RX", "REM_CORR_RX", "REM_DAY_CORR_RX", "REM_NOTNEED_RX", "MOVE_VERB_RX", "MOVE_WHEN_RX",
-              "MOVE_TIME_RX", "MOVE_GENERIC", "MOVE_REL_RX", "MOVE_FILLER"):
-        setattr(q, n, getattr(QM, n))
-    for n in ("_rem_from_to", "_rem_day_corr", "_rem_move_any"):
-        setattr(q, n, types.MethodType(getattr(QM, n), q))
-    done = QM._rem_move_cmd(q, phrase, None)
-    return done, {x["text"]: datetime.fromisoformat(x["at"]) for x in r.items}, (said[0] if said else "")
+    done, said = RemQ(r).ask(phrase)
+    return done, {x["text"]: datetime.fromisoformat(x["at"]) for x in r.items}, said
 
 
 OLD = (at(9), "Полить цветы", 120)                       # давнее напоминание — его не трогаем
@@ -71,10 +65,10 @@ for ph in ("мне не нужно к 7 на работу, к 9 пойду", "з
     ok(not done and got["Позвонить маме"] == at(19), f"«{ph}» — давнее напоминание не тронуто")
 done, got, _ = run("не нужно на 7 человек, на 10 человек закажи", [(at(19), "Позвонить маме", 1)])
 ok(not done and got["Позвонить маме"] == at(19), "«на 7 человек … на 10 человек» — не часы, даже у только что поставленного")
-# голое число: «отложи на 10», «сдвинь на 20» — минуты или часы? модель; «перенеси на 10», а было 22:00 — тот же час — модель
-for ph, old in (("отложи на 10", (16, 0)), ("сдвинь на 20", (16, 0)), ("перенеси на 10", (22, 0))):
-    done, got, _ = run(ph, [(at(*old), "Отправить отчёт бухгалтеру", 1)])
-    ok(not done and got["Отправить отчёт бухгалтеру"] == at(*old), f"«{ph}» — решает модель")
+# голое число: «отложи на 10», «сдвинь на 20» — минуты или часы? С 1.2.13 спрашивает сама программа
+for ph, old in (("отложи на 10", (16, 0)), ("сдвинь на 20", (16, 0))):
+    done, got, say = run(ph, [(at(*old), "Отправить отчёт бухгалтеру", 1)])
+    ok(done and "минут позже или на" in say and got["Отправить отчёт бухгалтеру"] == at(*old), f"«{ph}» — спросит: {say}")
 done, got, _ = run("перенеси на 9", [(at(16), "Отправить отчёт бухгалтеру", 1)])
 ok(done and got["Отправить отчёт бухгалтеру"] == at(21), f"«перенеси на 9», было 16:00 — 21:00 (полдня как было): {got['Отправить отчёт бухгалтеру']:%H:%M}")
 

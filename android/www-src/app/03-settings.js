@@ -254,7 +254,8 @@ async function reportSend(note, auto, summary, extra) {
   // в отчёт не попадает секретное: ключи, токены, пароли, прокси (в нём бывает логин) — звёздочками; ниже то же для текста журнала
   // номера установки (inst — по нему сайт возвращает прежний ключ, 0.82.1) и пульса (dev) — тоже: по ним узнают это устройство
   const mask = (o) => JSON.parse(JSON.stringify(o, (k, v) => (/key|token|pass|secret|auth|cookie|proxy/i.test(k) || /^(inst|dev)$/.test(k)) && v && typeof v !== "object" ? "***" : v));
-  const st = Object.assign({}, S, { memory: `(записей: ${(S.memory || []).length})` });
+  const st = Object.assign({}, S, { memory: `(записей: ${(S.memory || []).length})`, memsrc: undefined,      // факты и фразы, из которых они взяты, — личное (1.2.13)
+    pmem: S.pmem ? { own: (S.pmem.own || []).length, facts: Object.values(S.pmem.facts || {}).reduce((n, x) => n + (x || []).length, 0) } : undefined });
   // пакет 04.11 (№529): «Дома по Wi-Fi» — ключ шифрования (k), токен (t) и номер связки (h) уходили в отчёт как есть
   if (S.sync && S.sync.home) st.sync = Object.assign({}, S.sync, { home: Object.assign({}, S.sync.home, { k: "***", t: "***", h: "***" }) });
   const errs = PLOG.filter(l => /^\S+ (ERROR|WARNING) /.test(l));

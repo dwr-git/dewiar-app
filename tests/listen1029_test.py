@@ -41,10 +41,13 @@ with sync_playwright() as p:
     n = pg.locator("#hlist .msg.a .mlisten").count()
     pg.click("#hlist .msg.a .mlisten"); pg.wait_for_timeout(100)
     R = {"n": n, "said": pg.evaluate("_said"), "lab": pg.inner_text("#hlist .mlisten")}
-    pg.wait_for_timeout(900)
+    try:                                                   # под нагрузкой «дочитал» приходит не через 0,9 с — ждём сам итог
+        pg.wait_for_function("() => document.querySelector('#hlist .mlisten').innerText.trim() === 'Прослушать'", timeout=12000)
+    except Exception:  # noqa: BLE001
+        pass
     R["after"] = pg.inner_text("#hlist .mlisten")
     pg.click("#hlist .mlisten"); pg.wait_for_timeout(50)
-    pg.click("#hlist .mlisten"); pg.wait_for_timeout(50)
+    pg.click("#hlist .mlisten"); pg.wait_for_timeout(250)
     R["stopped"] = pg.inner_text("#hlist .mlisten")
     R["tm"] = pg.evaluate("S.textMode")
     ok(R["n"] == 1, "под ответом в «Разговоре» — «Прослушать» (под вопросом — нет)")

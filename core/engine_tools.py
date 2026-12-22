@@ -479,8 +479,7 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
         return [{"kind": "file", "name": x["name"], "key": x["key"], "label": x["label"]} for x in hit[:4]]
 
 
-    TASK_DEL_RX = re.compile(r"^(?:[\w-]+,\s*)?(?:удали|удалите|убери|уберите|сотри)\s+(?:фонов\w+\s+)?задач[уи]\s+"
-                             r"[«\"“„']?(?P<name>[^»\"”'.,!?]{2,60}?)[»\"”']?\s*(?:[,.!—–-].*)?$", re.I)
+
 
 
     MAIL_TABLE_RX = re.compile(r"(?=.*(?:excel|эксел|ексел|xlsx|таблиц))(?=.*(?:почт|письм|ящик|inbox))"

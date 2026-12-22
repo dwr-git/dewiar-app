@@ -120,6 +120,11 @@ with sync_playwright() as p:
     pg.click('#rt-tabs [data-rt="do"]'); pg.wait_for_timeout(300)
     vis = lambda sel: pg.evaluate(f"() => {{ const e = document.querySelector('{sel}'); return !!e && !!e.offsetParent; }}")
     ok(vis("#td-list") and not vis("#r-list") and not vis("#j-pre") and vis("#d-head"), "«Дела»: список дел и сводка, без напоминаний и готовых дел")
+    # 22.12: «Посмотреть» в виджете — эта запись, подсвечена; с любой вкладки
+    pg.evaluate("studioGo('rem:r2')"); pg.wait_for_timeout(1000)
+    see = pg.evaluate("[...document.querySelectorAll('.ritem.see')].filter(e => e.offsetParent).map(e => e.querySelector('.rtext').textContent)")
+    ok(see == ["Отправить отчёт"], f"«Посмотреть» — та самая запись: {see}")
+    if SHOTS: pg.screenshot(path=SHOTS + "/studio-rem1222.png")
     rows = pg.locator("#td-list .ritem.td")
     texts = [rows.nth(i).locator(".rtext").inner_text() for i in range(rows.count())]
     ok(texts == ["Отправить отчёт", "Позвонить маме", "Полить цветы"], f"открытые дела по времени, ниже — сделанное сегодня: {texts}")

@@ -366,6 +366,10 @@ def _note_out(op, rel, size=None, top=False):
 def t_update_note(a, ctx):
     """№516/№517: дописать в существующую заметку (по пути из find_notes или по названию). Ответ однозначный: записано,
     куда и сколько — модель не должна гадать, получилось ли (Лира говорила «не смогла сохранить», а заметка уже была)."""
+    if a.get("edit") or a.get("old"):
+        rel, n, size = _ws_call(lambda: _ws(ctx).update_note(a.get("note") or a.get("title") or a.get("path") or "", a.get("text", ""), "edit", a.get("old") or ""))
+        return Done(f"Готово, сохранено: в заметке «{Path(rel).stem}» ({rel}) кусок заменён, остальное как было. Повторно не вызывай — скажи коротко, "
+                    "что изменено.", **_note_out("add", rel, size, False))
     mode = "top" if str(a.get("where") or "").lower() in ("top", "начало", "вверх", "сверху") else "append"
     rel, n, size = _ws_call(lambda: _ws(ctx).update_note(a.get("note") or a.get("title") or a.get("path") or "", a.get("text", ""), mode))
     title = Path(rel).stem

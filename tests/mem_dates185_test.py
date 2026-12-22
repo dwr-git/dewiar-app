@@ -75,7 +75,7 @@ ok(len(re.findall(r"remember\([^)]*dates=False", src)) >= 2, "синхрониз
 
 # телефон: memAdd пропускает факт через DewiarMemDates; файл подключён в index.html
 app = (ROOT / "android/www-src/app/05-talk.js").read_text(encoding="utf-8")
-ok(re.search(r"function memAdd\(f\)[^\n]*DewiarMemDates\.absolute", app) is not None, "телефон: memAdd ставит даты")
+ok(re.search(r"function memAdd\(f[^)]*\)[^\n]*DewiarMemDates\.absolute", app) is not None, "телефон: memAdd ставит даты")
 ok('<script src="memdates.js"></script>' in (ROOT / "android/assets/www/index.html").read_text(encoding="utf-8"), "memdates.js подключён")
 
 if fails:

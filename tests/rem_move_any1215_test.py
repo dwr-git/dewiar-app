@@ -19,7 +19,8 @@ def ok(c, m):
 
 
 import tools_remind as TR  # noqa: E402
-from acts_quick import QuickMixin as QM  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from remq import RemQ  # noqa: E402
 
 MON = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"]
 now = datetime.now()
@@ -33,17 +34,9 @@ def run(phrase, items=None):
     r = TR.Reminders(lambda *a: None)
     r.items = []
     made = [r.add(at, txt) for at, txt in (items or [(A, "Сегодня привезут столик"), (B, "Сегодня привезут диван")])]
-    said = []
-    q = types.SimpleNamespace(reminders=r, emit=lambda *a, **k: None, _say_quick=lambda m, *a, **k: said.append(m),
-                              REM_FROM_TO_RX=QM.REM_FROM_TO_RX, REM_MOVE_RX=QM.REM_MOVE_RX, REM_CORR_RX=QM.REM_CORR_RX,
-                              REM_DAY_CORR_RX=QM.REM_DAY_CORR_RX, MOVE_VERB_RX=QM.MOVE_VERB_RX, MOVE_WHEN_RX=QM.MOVE_WHEN_RX,
-                              MOVE_TIME_RX=QM.MOVE_TIME_RX, MOVE_GENERIC=QM.MOVE_GENERIC,
-                              MOVE_REL_RX=QM.MOVE_REL_RX, MOVE_FILLER=QM.MOVE_FILLER, REM_NOTNEED_RX=QM.REM_NOTNEED_RX)
-    for n in ("_rem_from_to", "_rem_day_corr", "_rem_move_any"):
-        setattr(q, n, types.MethodType(getattr(QM, n), q))
-    done = QM._rem_move_cmd(q, phrase, None)
+    done, said = RemQ(r).ask(phrase)
     at = {x["text"]: datetime.fromisoformat(x["at"]) for x in r.items}
-    return done, at, (said[0] if said else "")
+    return done, at, said
 
 
 # класс фраз: тот же перенос разными словами
@@ -68,11 +61,13 @@ ok(done and at["Сегодня привезут диван"].date() == T.date() 
 for ph in (f"нужно перенести на {ds(T)}",                                # какое — не сказано
            f"перенеси файл столик в папку Архив",                         # файлы
            f"перенести встречу в календаре на {ds(T)}",                    # календарь
-           "сегодня привезут — перенеси, пожалуйста"):                     # куда — не сказано
+           ):
     done, at, _ = run(ph)
     ok(not done and at["Сегодня привезут столик"] == A and at["Сегодня привезут диван"] == B, f"неясно — модели: «{ph}»")
-done, at, _ = run(f"перенеси столик на {ds(T)}", [(A, "Сегодня привезут столик"), (B, "Забрать столик из мастерской")])
-ok(not done, "два «столика» — спросит модель")
+done, at, say = run(f"перенеси столик на {ds(T)}", [(A, "Сегодня привезут столик"), (B, "Забрать столик из мастерской")])
+ok("Какое перенести?" in say and at["Сегодня привезут столик"] == A, "два «столика» — спросит: " + say)
+done, at, say = run("сегодня привезут — перенеси, пожалуйста")
+ok("?" in say and at["Сегодня привезут столик"] == A and at["Сегодня привезут диван"] == B, "куда — не сказано: вопрос, ничего не тронуто")
 if fails:
     sys.exit(1)
 print("ALL OK")

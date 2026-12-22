@@ -94,7 +94,7 @@ class ME:
 e = ME()
 tn = types.SimpleNamespace()
 ctx = e._mail_prefetch("Проверь почту List.ru", tn)
-ok(e.toolbox.calls == [("read_emails", {"limit": 8, "box": "List.ru"})] and "свежие данные" in ctx and "«Счёт»" in ctx,
+ok(e.toolbox.calls == [("read_emails", {"limit": 8, "box": "list.ru"})] and "свежие данные" in ctx and "«Счёт»" in ctx,
    f"«Проверь почту List.ru» — программа сама вызвала read_emails (ящик назван): {e.toolbox.calls}")
 t = exam.tools_of(e.events)
 ok(t and t[0]["name"] == "read_emails" and t[0].get("ok", True) and "Счёт" in str(t[0].get("result")), f"действие видно в ходе (и экзамену): {t[:1]}")

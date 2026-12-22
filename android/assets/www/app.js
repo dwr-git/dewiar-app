@@ -8,7 +8,7 @@
    (общая с core/sync.py и cloud.php ?p=/sync), облако, аккаунт, мессенджеры, запуск.
    В браузере вместо D — заглушка с теми же методами: на ней страницу проверяют тесты tests/android_*. */
 "use strict";
-const SKILLS = {"set_reminder":{"text":"Поставить напоминание, будильник или таймер, в том числе повторяющееся. when — когда, словами человека: «через 10 минут», «завтра в 9», «в пятницу в 18:30», «28 числа в 10», «каждый день в 8», «по будням, кроме пятницы, в 17:50», «каждые 2 часа» — время посчитает программа по своим часам, сам не считай. Дни недели и повтор — только в when, не в text. text — о чём напомнить, коротко. Напоминание — ЧЕЛОВЕКУ: в срок он сам что-то сделает.","pc":"Если делать должен ТЫ («проверяй почту», «присылай курс», «сообщай о важном», «следи за…») — это schedule_job, а не напоминание.","phone":"at — дата и время ISO (ГГГГ-ММ-ДДTЧЧ:ММ, местное) — только если when не подходит. kind: reminder | alarm (будильник) | timer. repeat: '' | daily | weekdays | weekly — а «по будням, кроме пятницы», «пн-чт» — словами в when."},"list_reminders":{"text":"Какие напоминания и будильники стоят."},"cancel_reminder":{"text":"Отменить напоминание или будильник: id из list_reminders или слова из текста."},"mark_done":{"text":"Отметить дела сделанными — только когда человек сам сказал, что сделал («я позвонил Игорю и сделал тренировку», «отметь как исполненное», «готово, купил хлеб»); на «что по плану?» — НЕ вызывать. items — каждое дело отдельно и коротко, как оно называется («Позвонить Игорю», «Тренировка»); подходящее напоминание на сегодня закроется само. undo: true — снять отметку, если отметили по ошибке."},"money_add":{"text":"Записать уже сделанный расход или полученный доход («купил продукты на 40», «получил зарплату»). Бюджет, лимит, план («бюджет на мебель — 50 тысяч», «заложим 70») — НЕ расход и не доход: это remember. kind — expense|income; amount — число; currency — код (BYN, RUB, USD, EUR; «у.е.», «баксы» — USD), пусто — {CUR}; category — по-русски («Продукты», «Транспорт», «Зарплата»); note — что именно; date — ГГГГ-ММ-ДД, пусто — сегодня («вчера», «в среду» — тот день). Несколько покупок — несколько вызовов. Сумму называет человек — по памяти о старом разговоре не записывай."},"money_find":{"text":"Найти записи о деньгах, чтобы удалить или исправить («удали вчерашний кофе», «такси записалось дважды», «это было в гривнах»). date или from/to — ГГГГ-ММ-ДД (пусто — последний месяц); amount — сумма; text — слова из заметки или категории; currency — код (UAH, RUB, BYN…). Потом — money_fix с id найденного.","pc":"kind — expense|income."},"money_fix":{"text":"Удалить (action delete) или исправить (action update: amount, currency — код UAH, RUB, BYN…, category, note, date — ГГГГ-ММ-ДД, «это было вчера») записи о деньгах по id из money_find.","pc":"kind — expense|income (расход ↔ доход). Человек подтверждает сам — программа спросит его.","phone":"Первый вызов ничего не меняет — скажет, о чём спросить; после «да» пользователя — тот же вызов с confirmed: true."},"save_note":{"text":"Записать заметку или список, когда просят записать, запомнить текст, составить список, план, конспект. title — коротко; text — содержимое; folder — папка, только если её назвали («в папку Работа»).","pc":"Заметка — Markdown в папке ассистента; append=true — дописать в существующую."},"find_notes":{"text":"Найти в заметках по словам — что записывали раньше.","pc":"Ищет и в дневнике и памяти; если подключён Obsidian — и в его заметках (пути «obsidian:…»)."},"remember":{"text":"Запомнить надолго факт о человеке: имя, близкие, работа, предпочтения, привычки, важные даты. Одна короткая фраза в третьем лице («Любит крепкий чай», «Дочь зовут Аня»); предпочтение — вместе с тем, о чём шла речь («В сериалах любит детективы», а не «Любит детективы»). Узнал полезное надолго — запоминай сразу, без лишних вопросов; в том числе как он любит, чтобы ты работал: длина и стиль ответов, форматы файлов, оформление, любимые сервисы и что ему не нравится.","pc":"Исправляешь неверную запись («не Харламент, а Харламенко», «уже не работает там») — fact: верный факт целиком, replace: часть старой записи; старая заменится, а не останется рядом."},"play_radio":{"text":"Включить радио онлайн прямо здесь, в Dewiar: query — название станции («Европа Плюс», «Маяк», «Рекорд»), жанр или настроение («джаз», «рок», «классика», «что-нибудь спокойное»), пусто — на свой вкус. Только чтобы ВКЛЮЧИТЬ: «выключи радио», «хватит» — не этот инструмент; не говори «выключила», ничего не выключив. На «включи радио» или «включи музыку» — только этот инструмент: не открывай сайты, Яндекс Музыку и другие приложения.","pc":"Выключить — media_control с action stop.","phone":"Выключить и переключить станцию — radio_control."},"media_control":{"text":"Кнопки плеера, который уже открыт (Яндекс Музыка, Spotify, VK Музыка, браузер…) — как на наушниках: play — играть, pause — пауза, следующий и предыдущий трек.","pc":"next / previous; stop — выключить радио Dewiar. Всегда этим, а не кликами по экрану и не командами терминала.","phone":"next / prev. Это плеер ДРУГОГО приложения; радио здесь, в приложении, — radio_control."},"set_volume":{"text":"Громкость звука.","pc":"percent (0–150), или change (+/-), или mute (true/false).","phone":"action up|down|set|mute|unmute, percent — для set."},"dela":{"text":"Дела: напоминания, будильники, таймеры и отметки «сделано» — одним действием. op: add — поставить (text — о чём, коротко; when — когда обычными словами: «через 10 минут», «завтра в 9», «по будням в 8:30» — время посчитает программа, сам не считай), cancel — отменить (find — какое, словами или id), done — отметить сделанным, только когда человек сам сказал, что сделал (items — каждое дело коротко), list — показать (when: «сегодня», «завтра», «что сделано»). Напоминание — ЧЕЛОВЕКУ: в срок он сам что-то сделает. В ответе — что сделано: говори по нему, коротко. План на день — каждое дело отдельным add со своим временем. Встреча, запись к мастеру, любое дело со временем («запиши встречу с Ирой на вторник в 12») — тоже add, а не заметка; «напомни за день / за час» — ещё один add на то время. В календарь — только если прямо сказали «в календарь». Подтверди одной фразой только это дело — другие вслух не перечисляй, пока не спросят: рядом могут быть чужие. Отметил по ошибке — done с undo: true.","pc":"move — перенести или изменить (find; when и/или new_text). В ответе на add — и что теперь впереди. Делать должен ТЫ («проверяй почту») — не это, а schedule_job. У дела по расписанию move с only_new=true — «молчи, если нового нет», false — «сообщай каждый раз».","phone":"kind — alarm (будильник), timer или reminder; at — дата и время ISO, только если when не подходит."},"notes":{"text":"Заметки — одним действием. op: new — новая заметка или список, когда просят записать, составить список, план, конспект (title — короткое название, text — содержимое; folder — папка, только если её назвали); find — найти в заметках по словам (query). Ответ «Готово, сохранено» или «Записано» — значит записано: так и скажи, повторно не вызывай. Записала — вслух коротко, что и куда, без пересказа. В тексте заметки связывай мысли: [[Название другой заметки]], темы — #тег.","pc":"add — дописать в СУЩЕСТВУЮЩУЮ (note — название или путь из find, text, where — end по умолчанию или top: сразу под заголовком). Заметка — Markdown в папке ассистента; find ищет и в дневнике и памяти."},"money":{"text":"Деньги — одним действием. op: add — записать уже сделанный расход или доход («купил продукты на 40», «получил зарплату»; бюджет, лимит, план — НЕ это, а remember): kind — expense|income, amount — число, currency — код (BYN, RUB, USD, EUR; «у.е.», «баксы» — USD; пусто — {CUR}), category — по-русски («Продукты», «Транспорт»), note — что именно, date — ГГГГ-ММ-ДД (пусто — сегодня); несколько покупок — несколько вызовов; сумму называет человек — по памяти о старом разговоре не записывай. find — найти запись, чтобы удалить или исправить (date или from/to, amount, text), потом money_fix с её id. report — итоги за период.","pc":"report: from/to (пусто — месяц). В ответе на add — что записано и итог месяца: говори по нему, коротко.","phone":"report: period — today|week|month|year."},"close":{"text":"Близкие — люди из раздела «Близкие» (переписка и звонки между помощниками Dewiar, сообщения шифруются) — одним действием. Имя может быть в любой форме («Люде» = Людмила, «Исаевой Людмиле» = Людмила Исаева); людям из «Близких» — всегда этим, в первую очередь, остальным — как обычно, мессенджерами. op: send — написать, только когда прямо просят написать, передать или сказать: to — имя, как сказал человек («Андрею», «маме»), или группа своих («в группу Семья», «напиши семье», если так называется группа) — получат все; text — само сообщение от лица пользователя, как он сказал бы сам («Задержусь на полчаса»), без «передай»; «напомни всем в группе Семья в субботу в 10 про дачу» — text: о чём («Едем на дачу»), remind_when: когда («в субботу в 10») — напоминание встанет у всех. read — последние сообщения от близких и мои им («что мне писали», «что ответила мама», «что ответили в группе Семья»; who — имя, группа или пусто — все; «кто что берёт?» — собери ответы по людям). call — позвонить через Dewiar, только когда прямо просят (to; video true — «по видео»). Не говори «написала», «передала», «звоню», не вызвав.","pc":"send: files — пути файлов к сообщению (необязательно). call откроет окно звонка.","phone":"where — где сейчас близкий по «Рядом» (who; только если он сам показывает вам своё место; сколько до него и в какую сторону, адресов не называй; «что в радаре?» — НЕ это: «Радар» — лента новостей); wave — помахать 👋 (to): у него на экране волны и голос «… машет вам»."}};   // data/skills.json
+const SKILLS = {"set_reminder":{"text":"Поставить напоминание, будильник или таймер, в том числе повторяющееся. when — когда, словами человека: «через 10 минут», «завтра в 9», «в пятницу в 18:30», «28 числа в 10», «каждый день в 8», «по будням, кроме пятницы, в 17:50», «каждые 2 часа» — время посчитает программа по своим часам, сам не считай. Дни недели и повтор — только в when, не в text. text — о чём напомнить, коротко. Напоминание — ЧЕЛОВЕКУ: в срок он сам что-то сделает.","pc":"Если делать должен ТЫ («проверяй почту», «присылай курс», «сообщай о важном», «следи за…») — это schedule_job, а не напоминание.","phone":"at — дата и время ISO (ГГГГ-ММ-ДДTЧЧ:ММ, местное) — только если when не подходит. kind: reminder | alarm (будильник) | timer. repeat: '' | daily | weekdays | weekly — а «по будням, кроме пятницы», «пн-чт» — словами в when."},"list_reminders":{"text":"Какие напоминания и будильники стоят."},"cancel_reminder":{"text":"Отменить напоминание или будильник: id из list_reminders или слова из текста."},"mark_done":{"text":"Отметить дела сделанными — только когда человек сам сказал, что сделал («я позвонил Игорю и сделал тренировку», «отметь как исполненное», «готово, купил хлеб»); на «что по плану?» — НЕ вызывать. items — каждое дело отдельно и коротко, как оно называется («Позвонить Игорю», «Тренировка»); подходящее напоминание на сегодня закроется само. undo: true — снять отметку, если отметили по ошибке."},"money_add":{"text":"Записать уже сделанный расход или полученный доход («купил продукты на 40», «получил зарплату»). Бюджет, лимит, план («бюджет на мебель — 50 тысяч», «заложим 70») — НЕ расход и не доход: это remember. kind — expense|income; amount — число; currency — код (BYN, RUB, USD, EUR; «у.е.», «баксы» — USD), пусто — {CUR}; category — по-русски («Продукты», «Транспорт», «Зарплата»); note — что именно; date — ГГГГ-ММ-ДД, пусто — сегодня («вчера», «в среду» — тот день). Несколько покупок — несколько вызовов. Сумму называет человек — по памяти о старом разговоре не записывай."},"money_find":{"text":"Найти записи о деньгах, чтобы удалить или исправить («удали вчерашний кофе», «такси записалось дважды», «это было в гривнах»). date или from/to — ГГГГ-ММ-ДД (пусто — последний месяц); amount — сумма; text — слова из заметки или категории; currency — код (UAH, RUB, BYN…). Потом — money_fix с id найденного.","pc":"kind — expense|income."},"money_fix":{"text":"Удалить (action delete) или исправить (action update: amount, currency — код UAH, RUB, BYN…, category, note, date — ГГГГ-ММ-ДД, «это было вчера») записи о деньгах по id из money_find.","pc":"kind — expense|income (расход ↔ доход). Человек подтверждает сам — программа спросит его.","phone":"Первый вызов ничего не меняет — скажет, о чём спросить; после «да» пользователя — тот же вызов с confirmed: true."},"save_note":{"text":"Записать заметку или список, когда просят записать, запомнить текст, составить список, план, конспект. title — коротко; text — содержимое; folder — папка, только если её назвали («в папку Работа»).","pc":"Заметка — Markdown в папке ассистента; append=true — дописать в существующую."},"find_notes":{"text":"Найти в заметках по словам — что записывали раньше.","pc":"Ищет и в дневнике и памяти; если подключён Obsidian — и в его заметках (пути «obsidian:…»)."},"remember":{"text":"Запомнить надолго факт о человеке: имя, близкие, работа, предпочтения, привычки, важные даты. Одна короткая фраза в третьем лице («Любит крепкий чай», «Дочь зовут Аня»); предпочтение — вместе с тем, о чём шла речь («В сериалах любит детективы», а не «Любит детективы»). Узнал полезное надолго — запоминай сразу, без лишних вопросов; в том числе как он любит, чтобы ты работал: длина и стиль ответов, форматы файлов, оформление, любимые сервисы и что ему не нравится.","pc":"Исправляешь неверную запись («не Харламент, а Харламенко», «уже не работает там») — fact: верный факт целиком, replace: часть старой записи; старая заменится, а не останется рядом."},"play_radio":{"text":"Включить радио онлайн прямо здесь, в Dewiar: query — название станции («Европа Плюс», «Маяк», «Рекорд»), жанр или настроение («джаз», «рок», «классика», «что-нибудь спокойное»), пусто — на свой вкус. Только чтобы ВКЛЮЧИТЬ: «выключи радио», «хватит» — не этот инструмент; не говори «выключила», ничего не выключив. На «включи радио» или «включи музыку» — только этот инструмент: не открывай сайты, Яндекс Музыку и другие приложения.","pc":"Выключить — media_control с action stop.","phone":"Выключить и переключить станцию — radio_control."},"media_control":{"text":"Кнопки плеера, который уже открыт (Яндекс Музыка, Spotify, VK Музыка, браузер…) — как на наушниках: play — играть, pause — пауза, следующий и предыдущий трек.","pc":"next / previous; stop — выключить радио Dewiar. Всегда этим, а не кликами по экрану и не командами терминала.","phone":"next / prev. Это плеер ДРУГОГО приложения; радио здесь, в приложении, — radio_control."},"set_volume":{"text":"Громкость звука.","pc":"percent (0–150), или change (+/-), или mute (true/false).","phone":"action up|down|set|mute|unmute, percent — для set."},"dela":{"text":"Дела: напоминания, будильники, таймеры и отметки «сделано» — одним действием. op: add — поставить (text — о чём, коротко; when — когда обычными словами: «через 10 минут», «завтра в 9», «по будням в 8:30» — время посчитает программа, сам не считай), move — перенести или изменить то, что уже стоит (find — какое; when — новое время словами: только день — час прежний, только час — день прежний; new_text — новый текст); перенос — ТОЛЬКО move, не cancel и add, cancel — отменить (find — какое, словами или id), done — отметить сделанным, только когда человек сам сказал, что сделал (items — каждое дело коротко), list — показать (when: «сегодня», «завтра», «что сделано»). Напоминание — ЧЕЛОВЕКУ: в срок он сам что-то сделает. В ответе — что сделано: говори по нему, коротко. План на день — каждое дело отдельным add со своим временем. Встреча, запись к мастеру, любое дело со временем («запиши встречу с Ирой на вторник в 12») — тоже add, а не заметка; «напомни за день / за час» — ещё один add на то время. В календарь — только если прямо сказали «в календарь». Подтверди одной фразой только это дело — другие вслух не перечисляй, пока не спросят: рядом могут быть чужие. Отметил по ошибке — done с undo: true.","pc":"В ответе на add — и что теперь впереди. Делать должен ТЫ («проверяй почту») — не это, а schedule_job. У дела по расписанию move с only_new=true — «молчи, если нового нет», false — «сообщай каждый раз».","phone":"kind — alarm (будильник), timer или reminder; at — дата и время ISO, только если when не подходит."},"notes":{"text":"Заметки — одним действием. op: new — новая заметка или список, когда просят записать, составить список, план, конспект (title — короткое название, text — содержимое; folder — папка, только если её назвали); add — дописать в существующую (note — её название, text, where — end или top), edit — поправить в ней (note, old — прежний кусок слово в слово из find, text — чем заменить), find — найти в заметках по словам (query). Ответ «Готово, сохранено» или «Записано» — значит записано: так и скажи, повторно не вызывай. Записала — вслух коротко, что и куда, без пересказа. В тексте заметки связывай мысли: [[Название другой заметки]], темы — #тег.","pc":"note — название или путь из find. Заметка — Markdown в папке ассистента; find ищет и в дневнике и памяти."},"money":{"text":"Деньги — одним действием. op: add — записать уже сделанный расход или доход («купил продукты на 40», «получил зарплату»; бюджет, лимит, план — НЕ это, а remember): kind — expense|income, amount — число, currency — код (BYN, RUB, USD, EUR; «у.е.», «баксы» — USD; пусто — {CUR}), category — по-русски («Продукты», «Транспорт»), note — что именно, date — ГГГГ-ММ-ДД (пусто — сегодня); несколько покупок — несколько вызовов; сумму называет человек — по памяти о старом разговоре не записывай. find — найти запись, чтобы удалить или исправить (date или from/to, amount, text), потом money_fix с её id. report — итоги за период.","pc":"report: from/to (пусто — месяц). В ответе на add — что записано и итог месяца: говори по нему, коротко.","phone":"report: period — today|week|month|year."},"close":{"text":"Близкие — люди из раздела «Близкие» (переписка и звонки между помощниками Dewiar, сообщения шифруются) — одним действием. Имя может быть в любой форме («Люде» = Людмила, «Исаевой Людмиле» = Людмила Исаева); людям из «Близких» — всегда этим, в первую очередь, остальным — как обычно, мессенджерами. op: send — написать, только когда прямо просят написать, передать или сказать: to — имя, как сказал человек («Андрею», «маме»), или группа своих («в группу Семья», «напиши семье», если так называется группа) — получат все; text — само сообщение от лица пользователя, как он сказал бы сам («Задержусь на полчаса»), без «передай»; «напомни всем в группе Семья в субботу в 10 про дачу» — text: о чём («Едем на дачу»), remind_when: когда («в субботу в 10») — напоминание встанет у всех. read — последние сообщения от близких и мои им («что мне писали», «что ответила мама», «что ответили в группе Семья»; who — имя, группа или пусто — все; «кто что берёт?» — собери ответы по людям). call — позвонить через Dewiar, только когда прямо просят (to; video true — «по видео»). Не говори «написала», «передала», «звоню», не вызвав.","pc":"send: files — пути файлов к сообщению (необязательно). call откроет окно звонка.","phone":"where — где сейчас близкий по «Рядом» (who; только если он сам показывает вам своё место; сколько до него и в какую сторону, адресов не называй; «что в радаре?» — НЕ это: «Радар» — лента новостей); wave — помахать 👋 (to): у него на экране волны и голос «… машет вам»."}};   // data/skills.json
 if (typeof window.t !== "function") window.t = (k) => k;   // словари языков (i18n.js) не подключены — например, в проверках: ключ вместо текста, без ошибки
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -713,7 +713,8 @@ async function reportSend(note, auto, summary, extra) {
   // в отчёт не попадает секретное: ключи, токены, пароли, прокси (в нём бывает логин) — звёздочками; ниже то же для текста журнала
   // номера установки (inst — по нему сайт возвращает прежний ключ, 0.82.1) и пульса (dev) — тоже: по ним узнают это устройство
   const mask = (o) => JSON.parse(JSON.stringify(o, (k, v) => (/key|token|pass|secret|auth|cookie|proxy/i.test(k) || /^(inst|dev)$/.test(k)) && v && typeof v !== "object" ? "***" : v));
-  const st = Object.assign({}, S, { memory: `(записей: ${(S.memory || []).length})` });
+  const st = Object.assign({}, S, { memory: `(записей: ${(S.memory || []).length})`, memsrc: undefined,      // факты и фразы, из которых они взяты, — личное (1.2.13)
+    pmem: S.pmem ? { own: (S.pmem.own || []).length, facts: Object.values(S.pmem.facts || {}).reduce((n, x) => n + (x || []).length, 0) } : undefined });
   // пакет 04.11 (№529): «Дома по Wi-Fi» — ключ шифрования (k), токен (t) и номер связки (h) уходили в отчёт как есть
   if (S.sync && S.sync.home) st.sync = Object.assign({}, S.sync, { home: Object.assign({}, S.sync.home, { k: "***", t: "***", h: "***" }) });
   const errs = PLOG.filter(l => /^\S+ (ERROR|WARNING) /.test(l));
@@ -1205,7 +1206,15 @@ function rulesNow() {
   const all = (S.memory || []).concat(memArr() === S.memory ? [] : memArr());
   return all.filter(f => DewiarMemRules.isRule(f));
 }
-function memAdd(f) { try { if (window.DewiarMemDates) f = window.DewiarMemDates.absolute(f); } catch (e) { } const m = memArr(); if (m.includes(f)) return false; m.push(f); if (m.length > 300) m.splice(0, m.length - 300); saveS(); syncSoon(); return true; }
+/* источник факта (1.2.13, как core/workspace.py fact_sources): из какой просьбы взят — для «откуда ты это знаешь?». Забыли факт —
+   уходит и источник. S.memsrc = {factId: {at, said}} */
+function memSrc(f, said) {
+  const d = S.memsrc || (S.memsrc = {}), all = (S.memory || []).concat(...Object.values((S.pmem || {}).facts || {})), alive = new Set(all.map(factId));
+  for (const k in d) if (!alive.has(k)) delete d[k];
+  said = String(said || "").split("\n\nВложения:")[0].replace(/\s+/g, " ").trim().slice(0, 200);
+  if (f && said) d[factId(f)] = { at: Date.now(), said };
+}
+function memAdd(f, said) { try { if (window.DewiarMemDates) f = window.DewiarMemDates.absolute(f); } catch (e) { } const m = memArr(); if (m.includes(f)) return false; m.push(f); memSrc(f, said || (typeof turnAsk === "string" ? turnAsk : "")); if (m.length > 300) m.splice(0, m.length - 300); saveS(); syncSoon(); return true; }
 const pmemId = (name, t) => "m" + sha1hex(String(name).trim().toLowerCase()).slice(0, 8) + "-" + (t ? factId(t) : "");
 function memPick(text, limit = 8) {
   const mem = memArr();
@@ -1621,7 +1630,7 @@ function holoAfter(q, text) {
   }).catch(() => {});
 }
 let holoQ = "";
-function toast(t, ms = 2200) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), ms); }
+function toast(t, ms = 2200) { const el = $("#toast"); el.textContent = t; el.classList.toggle("top", !!$(".sheet.on, #card .remcard")); el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), ms); }
 /* Версия движка страниц (Android System WebView / Chrome): у части планшетов (Huawei без сервисов Google) он старый,
    и новое оформление может выглядеть иначе — в жалобе и пульсе видно, какой. -> " · WebView 99" или "" */
 function webviewVer() { const m = /(?:Chrome|Chromium)\/(\d+)/.exec(navigator.userAgent || ""); return m ? " · WebView " + m[1] : ""; }
@@ -2116,6 +2125,7 @@ function volCard() {
   };
 }
 function say(text, retry = 0) {
+  memSaid(text);
   if (tgTurn) return;
   text = trL(text);                                         // ответ в Telegram за выключенный компьютер — молча (tgHandle)
   const t = speechText(text); if (!t) return;
@@ -3488,16 +3498,17 @@ async function ask(text, opts = {}) {
   const prevPics = !opts.hidden && !att.length && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS ? lastPics.urls : null;
   const rcWords = !opts.hidden && window.DewiarMoney && window.DewiarMoney.receiptIntent && window.DewiarMoney.receiptIntent(text, CUR);
   // прошлое фото — только если говорят о нём или суммы нет («запиши в расходы 5 руб такси» — по словам, без чтения фото)
-  const receiptAsk = rcWords && (pics.length || (prevPics && (PIC_REF_RX.test(text) || (window.DewiarMoney.parse(text, CUR) || {}).op === "ask")));
+  const receiptAsk = rcWords && (pics.length || (prevPics && (PIC_REF_RX.test(text) || window.DewiarMoney.receiptFollow(text, CUR) || (window.DewiarMoney.parse(text, CUR) || {}).op === "ask")));
   const rcUrls = pics.length ? pics.map(a => a.url) : prevPics;
   // фото без просьбы («посмотри», «вот», без слов) — программа сначала смотрит, не чек ли это (№1514)
   const receiptLook = !opts.hidden && pics.length && !rcWords && photoPlain(text) && !kidsOn();
-  const rcAns = !opts.hidden && !pics.length && receiptWait ? await receiptAnswer(text) : null;   // «да» на «Записать в расходы?»
+  const remAns = !opts.hidden && !att.length && !kidsOn() ? remReply(text) : null;   // «второе», «на пятницу», «да» — на «Какое перенести?»; «верни» после переноса
+  const rcAns = !remAns && !opts.hidden && !pics.length && receiptWait ? await receiptAnswer(text) : null;   // «да» на «Записать в расходы?»
   const attQuick = () => remindAttQuick(text, att) || (() => { const say = noteQuick(text, att); return say ? { say } : null; })();
   // чек не прочитан программой (нет облака, названная сумма не совпала): слова о сумме — по словам; иначе — как вложение
   // (ревью 1.1.71: quick(text) без вложения терял фото у заметки и напоминания)
   const moneySaid = () => { const c = window.DewiarMoney.parse(text, CUR) || {}; return c.op === "add" || c.op === "ask"; };
-  let fast = opts.hidden || kidsOn() ? null : rcAns ? rcAns : receiptAsk ? ((await receiptQuick(text, rcUrls)) || (moneySaid() ? await quick(text) : att.length ? attQuick() : null))
+  let fast = opts.hidden || kidsOn() ? null : remAns ? remAns : rcAns ? rcAns : receiptAsk ? ((await receiptQuick(text, rcUrls)) || (moneySaid() ? await quick(text) : att.length ? attQuick() : null))
     : receiptLook ? ((await receiptPropose(rcUrls)) || attQuick()) : att.length ? attQuick() : await quick(text);
   if (pics.length) lastPics = { urls: pics.map(a => a.url), at: Date.now() };     // и после чека: «а сколько там за хлеб?»
   const capAsk = cap && !fast && !att.length && captureAsk(text);   // №631: вопрос после «Записать» — ответ, а не «Идея»
@@ -3505,7 +3516,7 @@ async function ask(text, opts = {}) {
   if (cap && !capAsk) captureBack();
   if (fast && fast.switchTo) { setState("idle"); showYou(text); switchPersona(fast.switchTo, fast.question); return; }
   // пакет 27.10 (1437), №356: «звони Дмитрий Коновалов» отвечалось без модели, а в журнале ни слова — что сказали, не видно
-  if (fast) { fast.say = trL(gfix(fast.say)); plog("info", `⚡ без модели: ${clip(String(fast.say || "(тихо)"), 120)}`); history.push({ role: "user", content: text, t: Date.now() }, { role: "assistant", content: fast.say, who: persona().id, t: Date.now(), quick: 1 }); saveH(); try { lgQuick(text, fast); } catch (e) { } convAfter(); dayTurn(text, fast.say); answerLocal(fast); return; }
+  if (fast) { fast.say = trL(gfix(fast.say)); plog("info", `⚡ без модели: ${fast.secret ? "(о памяти)" : clip(String(fast.say || "(тихо)"), 120)}`); history.push({ role: "user", content: text, t: Date.now() }, { role: "assistant", content: fast.say, who: persona().id, t: Date.now(), quick: 1 }); saveH(); try { lgQuick(text, fast); } catch (e) { } convAfter(); dayTurn(text, fast.say); answerLocal(fast); return; }
   if (!S.llm.base_url && loggedIn()) showBot("Подключаюсь к мозгу — секунду…", "wait");
   await ensureBrain();                             // вошли аккаунтом, а мозг не выбран — модели Dewiar по аккаунту сами
   if (!S.llm.base_url) {
@@ -4009,7 +4020,8 @@ function switchPersona(id, question) {             // «позови Патри�
   ask(question || "(Тебя позвали в разговор. Откликнись одной-двумя фразами от себя и спроси, чем помочь.)", { hidden: !question });
 }
 function answerLocal(r) {
-  showBot(r.say); if (r.card) showCard(r.card);
+  memSaid(r.say);
+  showBot(r.card && r.show ? trL(gfix(r.show)) : r.say); if (r.card) showCard(r.card);      // show — коротко: день, час и дело уже в карточке
   if (r.silent) { setState("idle"); return; }
   say(r.say);
   if (sayLeft === 0) setState("idle");
@@ -4268,9 +4280,112 @@ function addAlarm(title, at, kind, repeat, note) {
   needPerm(NOTIF); syncSoon();
   return x;
 }
-function alarmCard(x) {
-  return `<div class="pill"><span>${x.kind === "alarm" ? "⏰" : x.kind === "timer" ? "⏱" : "🔔"}</span><span><b>${esc(whenText(new Date(x.at)))}</b>${x.repeat ? " · " + repRu(x.repeat) : ""}${x.note ? " · 📎" : ""}<br>${esc(x.title)}</span><button onclick="cancelAlarm('${esc(x.id)}', this)">Отменить</button></div>`;
+/* Карточка напоминания (22.12, владелец: «смотрится ужасно, не аккуратно… нужно красиво»): листок календаря — какой день, рядом — о чём и во
+   сколько, после переноса — что было; внизу два ровных действия. moved — прежняя запись, если перенесли */
+const RC_WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"], RC_MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+const rcHm = (d) => `${d.getHours()}:${pad(d.getMinutes())}`;
+function rcDay(d) {                                      // «сегодня», «завтра», «послезавтра», дальше — день недели (число — на листке)
+  const z = new Date(), n = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(z.getFullYear(), z.getMonth(), z.getDate())) / 864e5);
+  return n === 0 ? "сегодня" : n === 1 ? "завтра" : n === 2 ? "послезавтра" : ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"][d.getDay()];
 }
+function alarmCard(x, moved) {
+  const d = new Date(+x.at), w = moved ? new Date(+moved.at) : null, tm = x.kind === "timer";
+  const was = w && +w !== +d ? `<s>${esc(trL(rcDay(w)))}, ${rcHm(w)}</s>` : "";
+  return `<div class="remcard"><div class="rc-top">${tm ? `<span class="rc-leaf tm" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.6M9.5 3h5"/></svg></span>`
+    : `<span class="rc-leaf" aria-hidden="true"><i>${trL(RC_WD[d.getDay()])}</i><b>${d.getDate()}</b><small>${trL(RC_MON[d.getMonth()])}</small></span>`}
+    <span class="rc-t"><b>${esc(x.title)}</b><span class="rc-w">${was}<em>${tm ? esc(whenText(d)) : `${esc(trL(rcDay(d)))}, ${rcHm(d)}`}</em>${x.repeat ? `<span>${esc(repRu(x.repeat))}</span>` : ""}${x.note ? "<span>📎</span>" : ""}</span></span></div>
+    <div class="rc-act">${x.id ? `<button class="go" onclick="remSee('${esc(x.id)}')">Посмотреть</button>` : ""}${moved ? `<button onclick="remBackTap(this)">Вернуть</button>`
+    : `<button onclick="cancelAlarm('${esc(x.id)}', this)">Отменить</button>`}</div></div>`;
+}
+/* «Посмотреть» (22.12, владелец: «ставлю напоминание, а потом лезу проверять, точно ли оно установилось»): открывается сама запись,
+   прочитанная из «Дел» телефона, — время, текст, повтор; тут же можно поправить */
+window.remSee = (id) => { if (alarmsNow().some(x => x.id === id)) remEdit(id); else toast("Этого напоминания уже нет.", 2500); };
+/* ---------- перенос напоминаний: понимание — remmove.js, один слой с компьютером (core/rem_move.py); здесь — записать, перечитать,
+   сказать, что было и что стало. Вопрос («Какое?», «На когда?») живёт, пока это последнее, что сказано (memSaid). */
+let remWait = null, remMoved = null;
+const remItems = () => alarmsNow().filter(x => x.kind !== "timer" && !x.paused && +x.at > Date.now() - 12 * 36e5)
+  .map(x => ({ id: x.id, text: x.title || "", at: new Date(+x.at), repeat: x.repeat || null, alarm: x.kind === "alarm" }));
+function remLast() {                                     // о каком говорили только что: [id, мс назад] | [null, 0]; два сразу — неясно
+  const now = Date.now(), l = alarmsNow().filter(x => x.kind !== "timer" && !x.paused && now - (+x.from || 0) < 9e5).map(x => [+x.from || 0, x.id]);
+  if (remMoved && remMoved.back.length === 1 && now - remMoved.at < 9e5) l.push([remMoved.at, remMoved.back[0].id]);
+  l.sort((a, b) => a[0] - b[0]); const z = l[l.length - 1], y = l[l.length - 2];
+  return !z || (y && y[1] !== z[1] && z[0] - y[0] < 5000) ? [null, 0] : [z[1], now - z[0]];
+}
+const saidLast = () => { const m = [...history].reverse().find(m => m && m.role === "assistant" && typeof m.content === "string"); return m ? m.content : ""; };
+function remReply(text) {                                // ответ на вопрос о переносе и «верни» — раньше остальных команд
+  const M = window.DewiarRemMove, w = remWait, mv = remMoved; if (!M || (!w && !mv)) return null;
+  remWait = null; const said = saidLast();
+  if (w && said === w.shown && Date.now() - w.at < 3e5) { const r = M.plan(text, remItems(), new Date(), whenText, null, w.wait, false); if (r) return remDo(r); }
+  if (mv && said === mv.shown && Date.now() - mv.at < 9e5 && M.back(text)) return remBackDo();
+  return null;
+}
+function remMoveQuick(text) {
+  const M = window.DewiarRemMove; if (!M) return null;
+  const [last, ago] = remLast(), u = [...history].reverse().find(m => m && m.role === "user" && m.t);
+  // поправка без глагола — только если последнее, что сказано, и было о напоминании (как acts_quick._rem_move_cmd)
+  const fresh = !!last && ago < 18e4 && M.about(saidLast()) && (!u || ago < Date.now() - u.t + 25e3), r = M.plan(text, remItems(), new Date(), whenText, last, null, fresh); return r ? remDo(r) : null;
+}
+function remPut(x, patch) {                              // записать и не поверить себе на слово: вернуть то, что стоит на самом деле
+  const y = Object.assign({}, x, patch);
+  if (examOn()) { EXAM.alarms = EXAM.alarms.filter(a => a.id !== x.id); EXAM.alarms.push(y); } else { alarmCancelAll(x.id); D.alarmSet(JSON.stringify(y)); syncSoon(); }
+  const z = alarmsNow().find(a => a.id === x.id); return z && +z.at === +y.at ? z : null;
+}
+function remDo(r) {
+  if (r.say) { if (r.op === "ask") { receiptWait = null; remWait = { wait: r.wait, shown: trL(gfix(r.say)), at: Date.now() }; } return { say: r.say }; }
+  const M = window.DewiarRemMove, done = [];
+  for (const m of r.op === "all" ? r.moves : [r]) {
+    const x = alarmsNow().find(a => a.id === m.id); if (!x) continue;
+    let at = m.at ? m.at.getTime() : 0;
+    if (r.op === "series") { if (!/^(?:daily|weekdays|weekly|d:.+)$/.test(String(x.repeat))) return null;   // «каждые 2 часа» — не время дня: решает модель
+      const d = new Date(+x.at); d.setHours(r.h, r.m, 0, 0); at = +rollRepeat(d, x.repeat); }
+    const z = remPut(x, { at });
+    if (!z) { plog("warn", "⏰ перенос не записался: " + x.id); return { say: `Не получилось перенести «${x.title}» — напоминание по-прежнему ${whenText(new Date(+x.at))}.` }; }
+    done.push([x, z]);
+  }
+  if (!done.length) return null;
+  const [x, z] = done[done.length - 1], at = new Date(+z.at); lastMade = null;   // «отмени» теперь — вернуть прежнее время, а не снять
+  plog("info", "⏰ перенос (без модели): " + done.map(([a, b]) => `${clip(a.title, 40)} ${whenText(new Date(+a.at))} → ${whenText(new Date(+b.at))}`).join("; "));
+  const say = r.op === "all" ? `Перенёс ${done.length}: ${done.slice(0, 6).map(([, b]) => `${whenText(new Date(+b.at))} — «${b.title}»`).join("; ")}.`
+    : r.op === "series" ? `Теперь ${repRu(z.repeat)} в ${at.getHours()}:${pad(at.getMinutes())}: «${z.title}». Ближайшее — ${whenText(at)}.` : M.movedSay(z.title, new Date(+x.at), at, whenText);
+  remMoved = { back: done.map(([a]) => a), shown: trL(gfix(say)), at: Date.now() };
+  return { say, card: done.length === 1 ? alarmCard(z, x) : "", show: done.length === 1 ? "Перенёс." : "" };
+}
+function remBackDo() {                                   // «верни», «Вернуть» — прежнее время
+  const mv = remMoved; remMoved = null; const got = [];
+  for (const x of (mv && mv.back) || []) { const now = alarmsNow().find(a => a.id === x.id), z = now && remPut(now, { at: +x.at, repeat: x.repeat || "" }); if (z) got.push(z); }
+  return { say: got.length ? `Вернул: ${got.slice(0, 6).map(z => `«${z.title}» — ${whenText(new Date(+z.at))}`).join("; ")}.` : "Возвращать нечего: этих напоминаний уже нет." };
+}
+/* какое напоминание названо словами или id: id | "" (нет или несколько) */
+function remWhich(q, all) {
+  const M = window.DewiarRemMove, l = remItems(), s = String(q || "").trim(), t = s.toLowerCase(); if (!s) return all ? [] : "";
+  const x = l.find(i => i.id === s) || l.find(i => String(i.id).length > 5 && t.includes(String(i.id).toLowerCase())); let maybe = null, got = x ? [x] : l.filter(i => i.text.toLowerCase().includes(t));
+  if (got.length !== 1 && M) for (const alarm of [false, true]) {
+    const [k, g] = M.pick({ alarm, old: [], new: [], words: M.norm(s).split(" ").filter(w => w.length > 2 && !/^напоминани/.test(w)), rem: true, corr: false }, got.length ? got : l);
+    if (k === "one") { got = [g]; break; } if (k === "maybe" && !got.length && all) maybe = g; if (k === "many") { got = g; break; }
+  }
+  return all ? (got.length || !maybe ? got : { maybe }) : got.length === 1 ? got[0].id : "";
+}
+/* действие модели «перенести / изменить» (dela op move): время — относительно этого напоминания, в ответе — что стоит на самом деле */
+function remChange(a) {
+  const M = window.DewiarRemMove, got = remWhich(a.id || a.text, true), text = String(a.new_text || "").trim().slice(0, 1000);
+  if (got.maybe) return `Не изменено: точно такого нет, похоже — «${got.maybe.text}» (${whenText(got.maybe.at)}, id ${got.maybe.id}). Спроси, его ли, — и тогда укажи id.`;
+  if (!got.length) return "Ошибка: не нашла такого напоминания — посмотри list_reminders и назови его словами оттуда или по id.";
+  if (got.length > 1) return "Не изменено: подходит несколько — " + got.slice(0, 6).map(x => `${x.id}: ${x.text} (${whenText(x.at)})`).join("; ") + ". Спроси, какое, или укажи id.";
+  const x = alarmsNow().find(i => i.id === got[0].id), was = new Date(+x.at), patch = text ? { title: text } : {};
+  if (String(a.when || "").trim()) {
+    const w = M.byWhen(a.when, { at: was, repeat: x.repeat || null });
+    if (w && w.err === "past") return `Не перенесено: ${whenText(w.at)} уже прошло. Спроси, на когда перенести «${x.title}» (сейчас — ${whenText(was)}).`;
+    if (w && w.err === "repeat") return `Не перенесено: «${x.title}» повторяется (${repRu(x.repeat)}). Спроси: поменять время или дни для всех раз или поставить отдельное напоминание на этот день.`;
+    if (w && w.at) patch.at = +w.at;
+    else if (w) { const d = new Date(was); d.setHours(w.h, w.m, 0, 0); patch.at = +rollRepeat(d, x.repeat); }
+    else { const p = parseWhen(" " + String(a.when) + " "); if (!p || !p.at) return "Ошибка: не поняла время — скажи словами: «на пятницу», «в 10», «по будням в 9»."; patch.at = +(p.repeat ? rollRepeat(p.at, p.repeat) : p.at); if (p.repeat) patch.repeat = p.repeat; }
+  }
+  if (!Object.keys(patch).length) return "Ошибка: что изменить? Нужны when (новое время) или new_text.";
+  const z = remPut(x, patch); if (!z) return "Ошибка: изменить не получилось — напоминание прежнее.";
+  remMoved = { back: [x], shown: "", at: Date.now() }; lastMade = null; showCard(alarmCard(z, x));
+  return `Изменено: «${z.title}» — ${whenText(new Date(+z.at))}${z.repeat ? ", " + repRu(z.repeat) : ""}` + (patch.at ? `, было ${whenText(was)}` : "") + ` (id ${z.id}). Так и скажи.`;
+}
+window.remBackTap = (btn) => { const r = remBackDo(), p = btn && btn.closest(".remcard"); if (p) { p.className = "remcard remdone"; p.textContent = trL(gfix(r.say)); } };
 /* Правка напоминания руками (отзыв 17.10: «напоминания можно редактировать только голосом»): текст, дата, время,
    повтор; «Сохранить» — то же напоминание (тот же id) с новым временем, и на компьютер — синхронизацией. */
 function remEdit(id) {
@@ -4278,17 +4393,25 @@ function remEdit(id) {
   const d = new Date(+x.at), iso = (v) => `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`;
   $("#rm-h").textContent = x.kind === "alarm" ? "Будильник" : x.kind === "timer" ? "Таймер" : "Напоминание";
   // №556 (05.11): «малое поле, мало символов — хочется как в заметках, с пунктами»: поле растёт, до 1000 знаков, «• Пункт»
-  $("#rem-body").innerHTML = `<div class="rmhead"><label for="rm-text">Что напомнить</label><div class="ntmd rmmd" role="toolbar" aria-label="Оформление"><button type="button" data-md="li">• Пункт</button></div></div>
-    <textarea id="rm-text" class="rmtext" maxlength="1000" rows="3" aria-label="Что напомнить">${esc(x.title || "")}</textarea>
-    <div class="rmrow"><label>Дата<input type="date" id="rm-date" value="${iso(d)}"></label><label>Время<input type="time" id="rm-time" value="${pad(d.getHours())}:${pad(d.getMinutes())}"></label></div>
-    <label>Повторять<select id="rm-rep">${[["", "не повторять"], ["daily", "каждый день"], ["weekdays", "по будням"], ["weekly", "каждую неделю"], ["d", "по дням недели…"]]
-      .map(([v, t]) => `<option value="${v}"${((x.repeat || "").startsWith("d:") ? "d" : x.repeat || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+  // 22.12 (владелец: «нет эстетики и дизайна»): поля — вогнутые, дата и время — словами («чт, 24 декабря», «9:00»), а не как их пишет
+  // система («12/23/2026», «09:00 AM»); под словами — настоящие поля выбора. Главное действие одно, остальные — тихой строкой
+  $("#rem-body").innerHTML = `<div class="rm-box rm-what"><textarea id="rm-text" class="rmtext" maxlength="1000" rows="2" placeholder="О чём напомнить" aria-label="Что напомнить">${esc(x.title || "")}</textarea>
+      <div class="ntmd rmmd" role="toolbar" aria-label="Оформление"><button type="button" data-md="li">• Пункт</button></div></div>
+    <div class="rmrow"><label class="rm-box rm-pick"><small id="rm-dl"></small><b id="rm-dv"></b><input type="date" id="rm-date" aria-label="Дата" value="${iso(d)}"></label>
+      <label class="rm-box rm-pick"><small>Время</small><b id="rm-tv"></b><input type="time" id="rm-time" aria-label="Время" value="${pad(d.getHours())}:${pad(d.getMinutes())}"></label></div>
+    <label class="rm-box rm-rep"><span>Повтор</span><select id="rm-rep" aria-label="Повторять">${[["", "нет"], ["daily", "каждый день"], ["weekdays", "по будням"], ["weekly", "каждую неделю"], ["d", "по дням недели…"]]
+      .map(([v, t]) => `<option value="${v}"${((x.repeat || "").startsWith("d:") ? "d" : x.repeat || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></label>
     <div class="rmdays" id="rm-days" role="group" aria-label="Дни повтора"${(x.repeat || "").startsWith("d:") ? "" : " hidden"}>${["пн", "вт", "ср", "чт", "пт", "сб", "вс"].map((n, i) =>
       `<button type="button" class="rmd${repDays(x.repeat || "", x.at).includes(i) ? " on" : ""}" data-d="${i}" aria-pressed="${repDays(x.repeat || "", x.at).includes(i)}">${n}</button>`).join("")}</div>
-    ${x.note ? `<div class="rmatt"><button class="btn" id="rm-note">📎 Вложения</button></div>` : ""}
-    ${x.kind === "timer" ? "" : `<button class="btn rmdone" id="rm-done">✓ Выполнено</button>`}
-    <div class="row2"><button class="btn p" id="rm-save" style="flex:1">Сохранить</button><button class="btn" id="rm-del">Удалить</button></div>
-    <div class="res" id="rm-res"></div>`;
+    <div class="res" id="rm-res"></div>
+    <button class="btn p rm-save" id="rm-save">Сохранить</button>
+    <div class="rm-more">${x.kind === "timer" ? "" : `<button class="rmdone" id="rm-done">Выполнено</button>`}${x.note ? `<button id="rm-note">Вложения</button>` : ""}<button class="del" id="rm-del">Удалить</button></div>`;
+  const words = () => {                                   // дата и время — словами, пока выбирают
+    const v = new Date(`${$("#rm-date").value}T${$("#rm-time").value || "09:00"}`), ok = !isNaN(v);
+    $("#rm-dl").textContent = ok ? ((t) => t.charAt(0).toUpperCase() + t.slice(1))(trL(rcDay(v))) : trL("Дата"); $("#rm-dv").textContent = ok ? `${v.getDate()} ${trL(MON[v.getMonth()])}` + (v.getFullYear() !== new Date().getFullYear() ? " " + v.getFullYear() : "") : "—";
+    $("#rm-tv").textContent = ok ? rcHm(v) : "—"; };
+  words();
+  ["#rm-date", "#rm-time"].forEach(q => { const i = $(q); i.oninput = i.onchange = words; i.onclick = () => { try { i.showPicker(); } catch (e) { } }; });   // на компьютере окно выбора открывал только значок
   const back = () => { closeSheets(true); openSheet("#sh-day"); renderDay(); };
   remTextWire($("#rm-text"), $(".rmmd button[data-md=li]"));
   // «по дням недели…» (30.10): кнопки дней — как в календаре студии; выбрали «по будням» и т. п. — кнопки прячутся
@@ -4325,7 +4448,7 @@ function remEdit(id) {
    Enter в пункте — следующий пункт, Enter в пустом пункте — пункт снимается. */
 function remTextWire(ta, li) {
   if (!ta) return;
-  const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(Math.max(ta.scrollHeight + 2, 84), innerHeight * 0.5) + "px"; };
+  const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(Math.max(ta.scrollHeight + 2, 62), innerHeight * 0.5) + "px"; };
   ta.addEventListener("input", grow); setTimeout(grow, 0);
   ta.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.shiftKey) return;
@@ -4349,7 +4472,7 @@ function alarmCancelAll(id) {
   const base = String(id).replace(/-s\d*$/, "");
   [id, ...list.map(x => x.id).filter(x => x !== id && (x === base || String(x).startsWith(base + "-s")))].forEach(x => D.alarmCancel(x));
 }
-window.cancelAlarm = (id, btn) => { alarmCancelAll(id); syncSoon(); tmrShow(); if (btn) btn.closest(".pill").innerHTML = "<span>Отменено</span>"; };
+window.cancelAlarm = (id, btn) => { alarmCancelAll(id); syncSoon(); tmrShow(); const p = btn && btn.closest(".remcard"); if (p) { p.className = "remcard remdone"; p.textContent = trL("Отменено"); } };
 /* ---------- «Напоминания вовремя» (0.87, владелец 11.11: «задачи ко времени иногда приходят на час позже, как будто
    телефон спал; разблокирую — не могу найти напоминание, музыка звучит») ----------
    Телефон говорит, что мешает звонить в срок (Dewiar.alarmHealth, Bridge.java): точные будильники, окно поверх
@@ -4866,11 +4989,13 @@ async function receiptRead(urls) {
   const M = window.DewiarMoney; if (!M || !(urls || []).length || !S.llm.cloud) return null;   // своя модель или ключ — читает модель разговора
   plog("info", "🧾 чек — читаю итог программой"); showBot("Смотрю фото…", "wait");
   const keep = modelOnce; let out = "";
-  try {
+  for (let go = 0; go < 2; go++) try {                     // «{"receipt": true, "tot» — ответ оборвался раньше итога (№1563): прочитать ещё раз
     modelOnce = await visionModel();
     const r = await llmStream([{ role: "system", content: "Ты точно читаешь кассовые чеки." },
       { role: "user", content: [{ type: "text", text: M.RECEIPT_ASK }, { type: "image_url", image_url: { url: urls[0] } }] }], null, null, undefined, { max: 1024, think: false });
     out = String((r && r.text) || "");
+    if (go || M.receiptOf(out, CUR) || !/^[^{]*\{[^}]*$/.test(out)) break;
+    plog("info", "🧾 ответ о чеке оборвался — читаю ещё раз");
   } catch (e) { plog("warn", "🧾 чек не прочитан: " + e.message); return { err: e.message }; }
   finally { modelOnce = keep; }
   const rc = M.receiptOf(out, CUR);
@@ -4881,6 +5006,7 @@ async function receiptRecord(rc) {
   const res = await runTool("money_add", Object.assign({ kind: "expense", amount: rc.amount, category: rc.category, note: rc.note, date: rc.date },
     rc.currency !== CUR ? { currency: rc.currency } : {}));
   const say = toolSay();
+  if (/^Не записано повторно/.test(String(res))) { receiptWait = null; return { say: `Этот чек уже записан: ${moneySayAmt(rc.amount, rc.currency)} — ${String(rc.category).toLowerCase()}.` }; }
   if (!/^Записано/.test(String(res)) || !say) return { say: "Не получилось записать: " + String(res).replace(/^Ошибка:\s*/, "") };
   mqLast = { t: Date.now(), kind: "expense", currency: rc.currency, category: rc.category }; mqWait = 0; receiptWait = null;
   plog("info", `🧾 чек → ${rc.amount} ${rc.currency}, ${clip(rc.note, 40)}`);
@@ -4907,14 +5033,14 @@ async function receiptPropose(urls) {
   const rc = rd.rc; receiptWait = { rc, at: Date.now() };
   return { say: `Это чек${rc.note ? ` — ${rc.note}` : ""}, итого ${moneySayAmt(rc.amount, rc.currency)}. Записать в расходы?` };
 }
-const RECEIPT_YES_RX = /^\s*(?:да|давай|ага|угу|конечно|можно|хорошо|ладно|ок|окей|запиши|записывай|добавь|добавляй|внеси|сохрани)(?![а-яё])/i;
 async function receiptAnswer(text) {                    // ответ на «Записать в расходы?» по прочитанному чеку
   if (!receiptWait || Date.now() - receiptWait.at > 10 * 60e3) return null;
   const t = String(text || "").toLowerCase().replace(/ё/g, "\u0435").trim(), M = window.DewiarMoney;
   if (/^\s*(?:нет|не\s+надо|не\s+нужно|не\s+записывай|отмена|не)(?![а-яё])/.test(t)) { receiptWait = null; return { say: "Хорошо, не записываю." }; }
   const said = M ? M.parse(text, CUR) || {} : {};
   if (said.op === "add") return null;                    // назвал другую сумму — по его словам
-  if (!RECEIPT_YES_RX.test(t) && !(M && M.receiptIntent(text, CUR))) return null;
+  if (/(?:^|[^а-яё])не\s+(?:[а-яё]+\s+)?(?:пиши|записывай|добавляй|вноси|заноси|надо|нужно)(?![а-яё])/.test(t)) { receiptWait = null; return { say: "Хорошо, не записываю." }; }
+  if (!(M && (M.receiptYes(t) || M.receiptFollow(text, CUR)))) return null;
   return await receiptRecord(receiptWait.rc);
 }
 // №1474 (как engine_base.pasted_input): вставленная переписка («Копировать», «Прослушать», «21:08 Лира») или мои же слова из
@@ -4933,6 +5059,7 @@ function pastedInput(text) {
 const WX_CITY_RX = /^[^а-яa-z0-9]*(?:[а-я]+,\s*)?(?:смени|поменяй|измени|выбери|укажи|настрой|поправь|исправь)(?:те)?\s+(?:мне\s+)?(?:мой\s+|свой\s+)?(?:город|место)(?:\s+(?:для|в)\s+(?:погод[а-я]*|прогноз[а-я]*))?[^а-яa-z0-9]*$|^[^а-яa-z0-9]*(?:ты\s+)?(?:показываешь|говоришь|берешь)\s+(?:погоду\s+)?не\s+(?:тот|того|в\s+том)\s+(?:город|города|городе|регион|место)[^а-яa-z0-9]*$/;
 async function quick(text) {
   if (pastedInput(text)) return null;
+  { const u = memUndo(text); if (u) return u; }               // «верни», «отмена» сразу после «Забыла…»
   { const mw = myWordsQuick(text); if (mw) return mw; }
   // 15.12: «смени город для погоды», «показываешь погоду не того города» — поиск города с областью (как WX_CITY_RX на компьютере)
   if (WX_CITY_RX.test(String(text || "").toLowerCase().replace(/ё/g, "\u0435").trim())) {
@@ -5004,20 +5131,9 @@ async function quick(text) {
         return { say: `Удалила заметку «${n.title}». Передумали — «Вернуть» внизу экрана.` };
       }
     } }
-  // «перенеси напоминание забрать ребёнка на 19:00» — как на компьютере (1.1.33): время цифрами и одно подходящее
-  // напоминание; иначе — модели. У телефона инструмента правки нет — модель снимала и ставила заново (или говорила «готово»)
-  { const mv = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m).replace(/[?!.]+$/, "")
-      .match(/^(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?\s+(?:мо[её]\s+)?(?:напоминание\s+)?(?:(?:про|о|об)\s+)?(.+?)\s+((?:на|в|во|к)\s+.*\d.*)$/);
-    const w = mv ? stems(mv[1]) : [];
-    if (w.length) {
-      const sc = alarmsNow().filter(x => x.kind !== "alarm" && x.kind !== "timer").map(x => [hitOk(x.title, w), x]).sort((a, b) => b[0] - a[0]);
-      const nw = sc.length && sc[0][0] >= 0.5 && !(sc[1] && sc[1][0] === sc[0][0]) ? parseWhen(" " + mv[2].replace(/^на\s+(?=\d)/, "в ") + " ") : null;
-      if (nw && !nw.repeat && nw.at > new Date()) {
-        const x = sc[0][1], y = Object.assign({}, x, { at: nw.at.getTime() });
-        if (examOn()) { remDrop(x.id); EXAM.alarms.push(y); } else { alarmCancelAll(x.id); D.alarmSet(JSON.stringify(y)); syncSoon(); }
-        return { say: `Перенесла: «${x.title}» — ${whenText(nw.at)}.` };
-      }
-    } }
+  // «перенеси врача на пятницу», «завтрашнее — на час позже», «нет, лучше в 10» — общий слой с компьютером (remmove.js); неясно —
+  // вопрос, а не догадка. Было: один образец «перенеси X на 19:00», остальное — модели, а действия «перенести» у неё не было (22.12)
+  { const mv = remMoveQuick(text.replace(/^\s*([А-ЯЁA-Z][а-яёa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m)); if (mv) return mv; }
   // «покажи напоминания», «какие у меня напоминания» — открыть и сказать, сколько (модель иногда отвечала «чистый лист»,
   // не посмотрев, — отзыв 11.10)
   { const tq = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m);
@@ -5168,7 +5284,7 @@ async function quick(text) {
       const x = addAlarm(what, w.at, "reminder", rep);
       if (x.exists) return { say: `Уже стоит: ${what[0].toLowerCase() + what.slice(1)} — ${whenText(new Date(x.at))}.`, card: alarmCard(x) };   // шаг 3 плана
       const shown = what.length > 1 && what[1] === what[1].toLowerCase() ? what[0].toLowerCase() + what.slice(1) : what;
-      return { say: `Напомню ${repRu(rep) ? repRu(rep) + ", " : ""}${whenText(x.at ? new Date(x.at) : w.at)}: ${shown}.${half}`, card: alarmCard(x) };
+      return { say: `Напомню ${repRu(rep) ? repRu(rep) + ", " : ""}${whenText(x.at ? new Date(x.at) : w.at)}: ${shown}.${half}`, card: alarmCard(x), show: half ? "" : "Хорошо, напомню." };
     }
   }
   // «напиши в телеграм: …» и «напиши Ане в телеграм: …» (идея №4: получатель — из контактов, «Отправить» нажимает человек)
@@ -5196,6 +5312,7 @@ async function quick(text) {
     if (r.ok && lastCall) { relRemember(rel, lastCall); lastCall.rel = rel; return { say: `${r.text} Запомнил${persona().gender === "female" ? "а" : ""}: ${REL_RU[rel]} — «${lastCall.name || m[1]}».` }; }
     if (r.final) return { say: r.text };
   }
+  { const r = memoryQuick(text); if (r) return r; }           // «забудь, что я люблю джаз», «откуда ты это знаешь?» — из самой памяти
   { const r = await peopleQuick(text); if (r) return r; }     // «напиши маме и папе, что…», «позвони Людмиле по видео» — близким через Dewiar
   // «перезвони», «позвони ей ещё раз», «набери снова» — тому же, кому звонили (и через Dewiar — тоже через Dewiar)
   if (/^(?:перезвони|повтори звонок|(?:набери|позвони|звони)(?:\s+(?:ей|ему|им|ей же|ему же))?\s+(?:ещ[её] раз|снова|опять))(?:\s+пожалуйста)?$/.test(t)) return { say: (await doCall("ещё раз")).text };
@@ -5319,6 +5436,61 @@ async function closeCallFirst(who, pid) {                // pid — челове
   const vid = video || (again ? lastClose.video : false);
   try { await clCall(p.pid, vid); lastClose = { pid: p.pid, video: vid, at: Date.now() }; return { ok: true, final: true, text: `${vid ? "Видеозвонок" : "Звоню"} через Dewiar: ${p.name}.` }; }
   catch (e) { return { ok: false, final: true, text: e.message }; }
+}
+/* «Забудь, что…», «удали из памяти…», «откуда ты знаешь, что…?» — без модели (1.2.13, как core/acts_quick._memory_cmd): стереть
+   факт модель не могла — говорила «забыла», а запись оставалась. Понимание — memask.js, один слой с компьютером. */
+let memDoubt = null, memGone = null;                                             // «Какую запись забыть?» — о каких спросили
+/* сказала другое — «да» и «верни» уже не о памяти */
+function memSaid(t) { if (remWait && t !== remWait.shown) remWait = null; if (memGone && t !== memGone.shown) memGone = null; if (memDoubt && t !== memDoubt.shown) memDoubt = null; }
+const memBare = (f) => { const t = String(f).replace(FACT_LEAD, "").replace(/\.+$/, ""); return t.charAt(0).toUpperCase() + t.slice(1); };
+function memForget(facts) {
+  const mem = memArr(), before = mem.slice(), src = Object.assign({}, S.memsrc || {}), gone = [], fem = persona().gender === "female" ? "а" : "";
+  for (const f of facts) { const i = mem.indexOf(f); if (i >= 0) { mem.splice(i, 1); gone.push(`«${memBare(f)}»`); } }
+  if (!gone.length) return { say: "Этой записи в памяти уже нет." };
+  memSrc(); saveS(); syncSoon(); plog("info", `🧠 забыто по просьбе (без модели): ${gone.length}`);
+  if (SANDBOX) SANDBOX.dev.push({ name: "forget", args: gone.join("; "), argsObj: {}, t: Date.now() });
+  const say = `Забыл${fem}: ${gone.join("; ")}. Не то — скажите «верни».`;
+  memGone = { before, after: mem.slice(), src, what: gone.join("; "), shown: trL(gfix(say)), at: Date.now() };       // «верни» — пока это последнее, что сказано
+  return { say, secret: true };
+}
+/* «верни», «отмена» сразу после «Забыла…» — стёртое обратно, на своё место; записанное с тех пор остаётся */
+function memUndo(text) {
+  const back = memGone; if (!back || Date.now() - back.at > 600000 || !window.DewiarMemAsk.undo(text)) return null;
+  const last = [...history].reverse().find(m => m && m.role === "assistant" && typeof m.content === "string"), mem = memArr(), left = new Set(back.after);
+  if (!last || last.content !== back.shown) return null;
+  memGone = null; let n = 0;
+  back.before.forEach((f, i) => {
+    if (left.has(f) || mem.includes(f)) return;
+    const prev = back.before.slice(0, i).reverse().find(x => mem.includes(x)); mem.splice(prev === undefined ? 0 : mem.indexOf(prev) + 1, 0, f); n++;
+  });
+  if (n) { S.memsrc = Object.assign({}, back.src, S.memsrc || {}); memSrc(); saveS(); syncSoon(); }
+  return { say: n ? `Вернул${persona().gender === "female" ? "а" : ""}: ${back.what}.` : "Эта запись и так на месте.", secret: true };
+}
+function memoryQuick(text) {
+  const ask = memDoubt; memDoubt = null;
+  if (ask && Date.now() - ask.at < 300000) {                    // «Какую забыть?» — ответ, если этот вопрос был последним, что сказано
+    const last = [...history].reverse().find(m => m && m.role === "assistant" && typeof m.content === "string");
+    const ids = last && last.content === ask.shown ? window.DewiarMemAsk.choice(text, ask.facts.length) : [];
+    if (ids.length) return memForget(ids.map(i => ask.facts[i]));
+  }
+  let r = null; try { r = window.DewiarMemAsk.parse(text); } catch (e) { plog("warn", "память: разбор не удался — " + e.message); }
+  if (!r) return null;
+  const M = window.DewiarMemAsk, mem = memArr(), names = mem.map(memBare), q = (ids) => ids.map(i => `«${names[i]}»`).join("; ");
+  if (r.op === "wipe") return { say: "Всю память сразу я не стираю — это делаете вы: внизу «Настроек» → «Забыть разговор и память». Одну запись забуду по просьбе: «забудь, что…»." };
+  if (r.op === "forget") {
+    const ids = M.pick(r.what, names, r.one);
+    if (!ids.length) return !r.one && r.what.split(" ").length > 3 ? null : { say: "Такого в моей памяти о вас нет — забывать нечего." };
+    if (ids[0] < 0) {
+      const near = ids.map(i => -1 - i), say = near.length === 1 ? `Похоже, но не совсем: ${q(near)}. Забыть?` : `Вот что похоже: ${near.map((i, k) => `${k + 1}) ${q([i])}`).join("; ")}. Какую запись забыть?`;
+      memDoubt = { facts: near.map(i => mem[i]), at: Date.now(), shown: trL(gfix(say)) };
+      return { say, secret: true };
+    }
+    return memForget(ids.map(i => mem[i]));
+  }
+  const last = [...history].reverse().find(m => m && m.role === "assistant" && typeof m.content === "string");
+  const ids = r.what ? M.pick(r.what, names, true, true).filter(i => i >= 0).slice(0, 1) : M.pickSaid(last ? last.content : "", names); if (!ids.length) return null;
+  const s = (S.memsrc || {})[factId(mem[ids[0]])]; if (!s) return { say: `${q(ids)} — записано раньше. Из какого разговора, не сохранилось.`, secret: true };
+  const d = new Date(s.at); return { say: `${q(ids)} — с ваших слов, ${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}: «${s.said.replace(/\.+$/, "")}».`, secret: true };
 }
 /* «напиши маме и папе, что мы приехали», «в группу Семья: …», «набери Людмилу по видео» — людям из «Близких» сразу, без
    модели. Понимание — peopleparse.js, один слой с компьютером (core/people_ask.py); не разобрал — null: решает модель
@@ -6064,6 +6236,8 @@ function toolSpecsBase() {
     { name: "calc", description: "Посчитать точно: любые вычисления (проценты, суммы, скидки, деление) и даты. Считай ВСЕГДА этим инструментом, не в уме. Выражение: 2350 * 17 / 100, (1200 - 15%) * 3; даты ГГГГ-ММ-ДД: days_until(\"2027-01-01\") — сколько дней до даты (таймер «на столько же минут» — in_minutes равно этому числу), days_between(\"2026-10-01\", \"2026-12-31\"), weekday(\"2026-10-14\"). Числа говори после результата, не до; просят объяснить — покажи сам расчёт с числами («2 350 × 17 / 100 = 399,5»), а не «посчитала калькулятором».",
       parameters: O({ expression: STR }, ["expression"]) },
     { name: "cancel_reminder", description: skill("cancel_reminder"), parameters: O({ id: STR }, ["id"]) },
+    { name: "change_reminder", description: "Перенести или изменить напоминание, будильник: id или text — какое (словами); when — новое время обычными словами («на пятницу», «в 10», «на час позже»): назван только день — час прежний, только час — день прежний; new_text — новый текст.",
+      parameters: O({ id: STR, text: STR, when: STR, new_text: STR }) },
     { name: "mark_done", description: skill("mark_done"),
       parameters: O({ items: { type: "array", items: STR }, undo: { type: "boolean" } }, ["items"]) },
     { name: "done_report", description: "Что пользователь сделал: days — за сколько дней (1 — сегодня, 7 — неделя). Для «что я сегодня сделал», «сколько дел за неделю», «какие у меня достижения».", parameters: O({ days: NUM }) },
@@ -6100,6 +6274,8 @@ function toolSpecsBase() {
     { name: "set_volume", description: skill("set_volume"), parameters: O({ action: { type: "string", enum: ["up", "down", "set", "mute", "unmute"] }, percent: NUM }, ["action"]) },
     { name: "battery", description: "Заряд батареи телефона.", parameters: O({}) },
     { name: "save_note", description: skill("save_note"), parameters: O({ title: STR, text: STR, folder: STR }, ["title", "text"]) },
+    { name: "update_note", description: "Изменить СУЩЕСТВУЮЩУЮ заметку: note — её название; text — что дописать в конец (where: top — в начало); old — прежний кусок текста, который заменить на text (слово в слово из find_notes).",
+      parameters: O({ note: STR, text: STR, old: STR, where: { type: "string", enum: ["end", "top"] } }, ["note", "text"]) },
     { name: "find_notes", description: skill("find_notes"), parameters: O({ query: STR }, ["query"]) },
     ...(kidsOn() ? [] : [{ name: "suggest_idea", description: "Предложить идею разработчику Dewiar («Идеи Лиры»): когда просят «предложи идею…» или согласились предложить то, чего ты не умеешь. title — суть одной фразой, text — подробнее. Похожая уже есть — голос уйдёт за неё. Без согласия не вызывай.", parameters: O({ title: STR, text: STR }, ["title"]) }]),
     { name: "recall", description: "Вспомнить, о чём говорили и что делали за последние дни (журнал разговоров на телефоне и сделанное): «что мы делали на этой неделе», «о чём я спрашивал вчера». days — за сколько дней (1–14), query — слова для поиска (можно пусто).", parameters: O({ days: NUM, query: STR }) },
@@ -6162,10 +6338,10 @@ function toolSpecsBase() {
    (одно описание — data/skills.json). Модель видит крупное, исполняет прежнее узкое (bigLower) со всеми его проверками —
    суммы из слов человека, «чужое из письма», подтверждения. Детский режим — как было; переключатель big_all — в коде с
    1.2.8, как на компьютере («Порядок в переключателях»). */
-const BIG_REPLACES = { dela: ["set_reminder", "list_reminders", "cancel_reminder", "mark_done", "done_report"],
-  notes: ["save_note", "find_notes"], money: ["money_add", "money_find", "money_report"],
+const BIG_REPLACES = { dela: ["set_reminder", "list_reminders", "cancel_reminder", "change_reminder", "mark_done", "done_report"],
+  notes: ["save_note", "find_notes", "update_note"], money: ["money_add", "money_find", "money_report"],
   close: ["close_send", "close_read", "close_call", "close_where", "close_wave"] };   // «Близкие» (вычитание, 1.1.83)
-const BIG_AS = { set_reminder: "dela (op add)", list_reminders: "dela (op list)", cancel_reminder: "dela (op cancel)",
+const BIG_AS = { set_reminder: "dela (op add)", list_reminders: "dela (op list)", cancel_reminder: "dela (op cancel)", change_reminder: "dela (op move)", update_note: "notes (op add)",
   mark_done: "dela (op done)", done_report: "dela (op list, when «что сделано»)", save_note: "notes (op new)", find_notes: "notes (op find)",
   money_add: "money (op add)", money_find: "money (op find)", money_report: "money (op report)",
   close_send: "close (op send)", close_read: "close (op read)", close_call: "close (op call)", close_where: "close (op where)", close_wave: "close (op wave)" };
@@ -6183,9 +6359,9 @@ function bigBadOp(name, a) {
 }
 function bigSpecs() {
   return [
-    { name: "dela", description: skill("dela"), parameters: O({ op: { type: "string", enum: ["add", "cancel", "done", "list"] }, text: STR, when: STR, find: STR,
+    { name: "dela", description: skill("dela"), parameters: O({ op: { type: "string", enum: ["add", "move", "cancel", "done", "list"] }, text: STR, when: STR, find: STR, new_text: STR,
       items: { type: "array", items: STR }, undo: { type: "boolean" }, kind: { type: "string", enum: ["reminder", "alarm", "timer"] }, at: STR }, ["op"]) },
-    { name: "notes", description: skill("notes"), parameters: O({ op: { type: "string", enum: ["new", "find"] }, title: STR, text: STR, folder: STR, query: STR }, ["op"]) },
+    { name: "notes", description: skill("notes"), parameters: O({ op: { type: "string", enum: ["new", "add", "edit", "find"] }, title: STR, text: STR, folder: STR, note: STR, old: STR, where: { type: "string", enum: ["end", "top"] }, query: STR }, ["op"]) },
     { name: "money", description: skill("money"), parameters: O({ op: { type: "string", enum: ["add", "find", "report"] }, kind: { type: "string", enum: ["expense", "income"] },
       amount: NUM, currency: STR, category: STR, note: STR, date: STR, from: STR, to: STR, text: STR,
       period: { type: "string", enum: ["today", "week", "month", "year"] } }, ["op"]) },
@@ -6220,11 +6396,13 @@ function bigLower(name, a) {
   let r = null;
   if (name === "dela") {
     if (op === "add") r = ["set_reminder", pick("set_reminder")];
+    else if (op === "move") r = ["change_reminder", { id: a.find || a.id || a.text || "", when: a.when || a.at || "", new_text: a.new_text || "" }];
     else if (op === "cancel") r = ["cancel_reminder", { id: a.find || a.id || a.text || "" }];
     else if (op === "done") r = ["mark_done", Object.assign({ items: a.items || (a.text || a.find ? [a.text || a.find] : []) }, a.undo ? { undo: true } : {})];
     else if (op === "list") r = DONE_WHEN_RX.test(String(a.when || "")) ? ["done_report", { days: /недел/i.test(String(a.when)) ? 7 : 1 }] : ["list_reminders", {}];
   } else if (name === "notes") {
     if (op === "new") r = ["save_note", pick("save_note")];
+    else if (op === "add" || op === "edit") r = ["update_note", Object.assign({ note: a.note || a.title || "", text: a.text || "", where: a.where || "" }, op === "edit" ? { old: a.old || "", edit: true } : {})];
     else if (op === "find") r = ["find_notes", { query: a.query || a.text || a.title || "" }];
   } else if (name === "money") {
     if (op === "add") { const o = pick("money_add"); if (!o.kind) o.kind = "expense"; if (!o.note && a.text) o.note = a.text; r = ["money_add", o]; }
@@ -6362,6 +6540,11 @@ async function runTool(name, a) {
       if (turnQ && !IDEA_OK_RX.test(turnQ)) return "Ошибка: идею разработчику отправляют, только когда человек сам просит или соглашается. Сейчас он просил другое — ответь на его вопрос сам, ничего не отправляя.";
       return ideaSuggest(a.title, a.text);
     case "set_reminder": {
+      // просили перенести, а модель ставит новое — переносим то, что есть (как engine_tools.move_instead): второе такое же не заводим
+      { const said = String(turnAsk || "").split("\n\nВложения:")[0], M = window.DewiarRemMove, q = M && !a.repeat && said ? M.ask(said, new Date(), false) : null;
+        if (q && q.verb && !q.all) { const nt = (s) => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9]+/g, " ").trim(), same = remItems().filter(x => !x.alarm && nt(x.text) && nt(x.text) === nt(a.text)), id = same.length === 1 ? same[0].id : "";   // тот же текст, как move_instead на компьютере
+          if (id && (a.when || a.at || a.in_minutes)) {
+          plog("warn", "✋ set_reminder при «перенеси» — переношу имеющееся"); return remChange({ id, when: a.in_minutes ? `через ${a.in_minutes} минут` : a.when || a.at }); } } }
       let at = null;
       if (a.in_minutes) at = new Date(Date.now() + a.in_minutes * 60000);
       // 1.1.54: when от модели — тем же разбором и правилом, что на компьютере (tools_remind._when): свои день и час в when —
@@ -6426,6 +6609,7 @@ async function runTool(name, a) {
       if (!x) return "Такого напоминания нет.";
       alarmCancelAll(x.id); syncSoon(); return `Отменено: ${x.title}.`;
     }
+    case "change_reminder": return remChange(a);
     case "mark_done": {
       const items = (Array.isArray(a.items) ? a.items : String(a.items || a.text || "").split(/\s*[;\n]\s*/)).map(x => String(x || "").trim()).filter(Boolean).slice(0, 12);
       if (!items.length) return "Ошибка: не понял, какое дело отметить — спроси коротко.";
@@ -6555,6 +6739,7 @@ async function runTool(name, a) {
       if (twin) return `Такая заметка уже есть: «${a.title}»` + (fold ? ` в папке «${fold}»` : "") + " — вторую не заводила. Скажи коротко, что она уже записана.";
       n.push(Object.assign({ id: uid("n"), title: a.title, text: a.text, time: Date.now() }, att.length ? { att } : {}, fold ? { folder: fold } : {})); saveNotes(n);
       return `Записано: «${a.title}»` + (fold ? ` в папку «${fold}»` : "") + (att.length ? ` (вложений: ${att.length})` : "") + "."; }
+    case "update_note": return noteChange(a);
     case "recall": return recall(a.days, a.query);
     case "open_made": {
       const l = apps(), q = String(a.title || "").toLowerCase().trim();
@@ -7469,7 +7654,7 @@ function factQuick(text) {
   let day = null;
   if (DAY_WORD.test(body)) { const w = parseWhen(body); if (w && w.at && !w.rel) { day = new Date(w.at); day.setHours(0, 0, 0, 0); } }
   const fact = `${FACT_LEAD}${body}` + (day ? ` (на ${pad(day.getDate())}.${pad(day.getMonth() + 1)}.${day.getFullYear()}, ${WD[day.getDay()]})` : "") + ".";
-  memAdd(fact);
+  memAdd(fact, text);
   plog("info", "🧠 запомнила без модели" + (day ? ` (на ${day.getDate()} ${MON[day.getMonth()]})` : ""));
   if (SANDBOX) SANDBOX.dev.push({ name: "remember", args: fact, argsObj: { fact }, t: Date.now() });
   const she = persona().gender === "female" ? "Запомнила" : "Запомнил";
@@ -7668,6 +7853,31 @@ const noteBody = (t) => String(t || "").slice(noteFront(t).length).replace(/^\s*
    заметки — то же поле, что на компьютере (core/workspace.py note_front_set), и уходит синхронизацией вместе с текстом.
    Запертую нельзя изменить и удалить — ни руками, ни Лирой; открыть замок — только кнопкой 🔒 у названия. */
 const NOTE_LOCKED = "Заметка заперта — сначала откройте замок 🔒";
+/* №1562 (22.12: «не хочет редактировать заметки»): у модели на телефоне было только «новая» и «найти» — дописать и поправить она не могла
+   и заводила вторую. notes op add — дописать, op edit — заменить кусок old на text; прежний текст не пропадает: меняется только названное */
+function noteChange(a) {
+  const all = notes(), q = String(a.note || a.title || "").trim(), text = String(a.text || "").trim(), low = (s) => String(s || "").toLowerCase().replace(/ё/g, "е").trim();
+  if (!q) return "Ошибка: не названо, какую заметку менять — найди её (notes op find) и назови.";
+  const hit = all.filter(n => low(n.title) === low(q)), k = hit.length ? all.indexOf(hit[hit.length - 1]) : window.DewiarNotes && window.DewiarNotes.notePick ? window.DewiarNotes.notePick(all.map(n => n.title || ""), low(q)) : -1;
+  const n = k >= 0 ? all[k] : null; if (!n) return `Не нашла заметку «${clip(q, 60)}» — посмотри названия (notes op find) или заведи новую (op new).`;
+  if (noteLocked(n.text)) return `Заметка «${n.title}» заперта (🔒) — менять её может только человек.`;
+  const was = String(n.text || "");
+  if (a.edit || a.old) {
+    const old = String(a.old || "").trim(); if (!old) return "Ошибка: для правки нужен old — прежний кусок текста слово в слово.";
+    const cut = noteFront(was).length, flat = (s) => { const f = s.toLowerCase().replace(/ё/g, "е"); return f.length === s.length ? f : s; };   // шапка (метки, замок) — не текст
+    let src = was, find = old, i = src.indexOf(find, cut); if (i < 0) { src = flat(was); find = flat(old); i = src.indexOf(find, cut); }
+    if (i < 0) return `Не изменено: в заметке «${n.title}» нет «${clip(old, 60)}». Вот её текст: ${clip(noteShown(was), 600)}`;
+    if (src.indexOf(find, i + 1) >= 0) return "Не изменено: этот кусок в заметке встречается несколько раз — возьми подлиннее.";
+    n.text = was.slice(0, i) + text + was.slice(i + old.length);
+  } else {
+    if (!text) return "Ошибка: нечего дописывать — text пустой.";
+    const front = noteFront(was);
+    n.text = a.where === "top" ? (front ? front.replace(/\n*$/, "\n\n") : "") + text + "\n\n" + was.slice(front.length).replace(/^\n+/, "") : was.replace(/\s+$/, "") + (was.trim() ? "\n" : "") + text;
+  }
+  n.time = Date.now(); saveNotes(all); syncSoon(); plog("info", "📝 заметка изменена: " + clip(n.title, 40));
+  const z = notes().find(x => x.id === n.id); if (!z || z.text !== n.text) return "Ошибка: сохранить заметку не получилось — она прежняя.";
+  return `Готово, сохранено: заметка «${n.title}» изменена — ${a.edit || a.old ? (text ? `теперь там «${clip(text, 80)}»` : "кусок убран") : "дописано"}. Повторно не вызывай; скажи коротко, что изменено.`;
+}
 const noteLocked = (t) => /^\s*locked\s*:\s*(true|yes|1|да)\s*$/mi.test(noteFront(t));
 function noteLockSet(t, on) {
   t = String(t || ""); const fr = noteFront(t); let rest = t.slice(fr.length);
@@ -8310,7 +8520,7 @@ async function haConnect(url, token) {
 function haForget() { S.ha = { url: "", token: "", at: Date.now() }; homeInfo = null; saveS(); ownShare().catch(() => { }); }
 
 /* ---------- листы снизу (.sheet): открыть, закрыть, смахнуть вниз; за ними — содержимое каждого листа ---------- */
-function openSheet(id) { closeSheets(true); hUse("sh:" + String(id).replace("#sh-", "").replace(/-/g, "_")); $(id).classList.add("on"); $("#dim").classList.add("on"); if (typeof courseSeen === "function") courseSeen(id.replace("#sh-", "")); }
+function openSheet(id) { closeSheets(true); $("#toast").classList.remove("on"); hUse("sh:" + String(id).replace("#sh-", "").replace(/-/g, "_")); $(id).classList.add("on"); $("#dim").classList.add("on"); if (typeof courseSeen === "function") courseSeen(id.replace("#sh-", "")); }
 function closeSheets(keepDim) {
   $$(".sheet.on").forEach(s => s.classList.remove("on")); if (!keepDim) $("#dim").classList.remove("on");
   if ($(".snd.play") && D.alarmSoundTry) { D.alarmSoundTry(""); $$(".snd.play").forEach(x => x.classList.remove("play")); }   // проба звука — смолкает с листом
@@ -8836,11 +9046,12 @@ function renderDay() {
     f.onsubmit = (e) => { e.preventDefault(); const t = $("input", f).value.trim(); if (!t) { $("input", f).focus(); return; } markDone([t], "tap"); renderDay(); };
   } else if (dayTab === "notes") {
     const docs = docList(), folds = noteFolders().concat(docs.length || syncCred() ? [DOC_F] : []); if (ntFolder && !folds.includes(ntFolder)) ntFolder = "";
-    const n = ntFolder === DOC_F ? [] : notes().filter(x => !ntFolder || String(x.folder || "").trim() === ntFolder).sort((a, b) => (+b.time || 0) - (+a.time || 0));   // новые сверху — и с компьютера тоже
+    const n = ntFolder === DOC_F ? [] : notes().filter(x => { const f = String(x.folder || "").trim(); return ntFolder ? f === ntFolder : f !== "Блокнот"; }).sort((a, b) => (+b.time || 0) - (+a.time || 0));   // новые сверху — и с компьютера тоже; «Все» — без Блокнота, как в студии (№1561): он — своей кнопкой
     const chips = folds.length ? `<div class="ntfolds" role="tablist" aria-label="Папки">${["", ...folds].map(f => `<button role="tab" data-f="${esc(f)}" class="${f === ntFolder ? "on" : ""}${f === DOC_F ? " docf" : ""}" aria-selected="${f === ntFolder}">${f === DOC_F ? "Мои файлы" : f ? esc(f) : "Все"}</button>`).join("")}</div>` : "";
     box.innerHTML = `<button class="btn p ntnew" id="nt-new">Новая заметка</button>` + chips + (ntFolder === DOC_F
       ? drvHtml() + `<p class="hint ntdoc">${docN(docs.length)} с компьютера — спросите: «что в договоре про сроки?», Лира найдёт и без компьютера.</p><div class="ntlist">` + docs.map(docCard).join("") + `</div>`
       : n.length ? `<div class="ntlist">` + n.map(ntCard).join("") + `</div>`
+      : !ntFolder && folds.includes("Блокнот") ? `<div class="empty">Кроме Блокнота, заметок нет.</div>`
       : `<div class="empty">Заметок нет.<br>Скажите: «запиши в заметки: купить хлеб и молоко» — или нажмите «Новая заметка».</div>`);
     $("#nt-new").onclick = () => openNote("");
     $$(".ntfolds button", box).forEach(b => b.onclick = () => { ntFolder = b.dataset.f; renderDay(); });
@@ -10963,11 +11174,11 @@ function syncApply(it) {
       Object.keys(S.pmem.facts).forEach(n => { if (pmemId(n, "").split("-")[0] === pre) S.pmem.facts[n] = S.pmem.facts[n].filter(f => factId(f) !== fid); }); }
     else if (d.who && d.text) { const n = String(d.who).slice(0, 40), fs = S.pmem.facts[n] || (S.pmem.facts[n] = []);
       if (!fs.some(f => factId(f) === factId(d.text))) fs.push(String(d.text)); if (fs.length > 300) fs.splice(0, fs.length - 300); }
-    prefSet("settings", JSON.stringify(S));
+    memSrc(); prefSet("settings", JSON.stringify(S));
   } else if (it.kind === "memory") {
     S.memory = (S.memory || []).filter(f => factId(f) !== it.id);
     if (!del && d.text) S.memory.push(d.text);
-    S.memory = S.memory.slice(-300); prefSet("settings", JSON.stringify(S));
+    S.memory = S.memory.slice(-300); memSrc(); prefSet("settings", JSON.stringify(S));       // забыли на компьютере — и фраза-источник здесь прочь
   } else if (["soul", "mind", "diary", "task"].includes(it.kind)) {
     if (del && it.kind === "task") { const m = mind(); if (m.tasks[it.id]) { delete m.tasks[it.id]; saveMind(m); } return false; }   // компьютер удалил задачу
     if (it.kind === "task" && ((mind().hid || {})[it.id] || (it.data || {}).want)) return false;   // удалили здесь / наша же команда
@@ -13917,7 +14128,7 @@ function lnMark(L, i) {
   saveS();
   plog("info", `🎓 курс «${LN_BY[st.course].title}»: урок ${L.day}, шаг ${i + 1}${fin ? " — урок пройден" : ""}`);
   setTimeout(() => {
-    toast(fin ? `🎓 Урок «${L.title}» пройден!` : `✓ Шаг урока: ${L.steps[i].say.replace(/[«»]/g, "")}`, 2600);
+    toast(fin ? `🎓 Урок «${L.title}» пройден!` : "✓ Шаг урока выполнен", 2600);
     if (fin) { try { D.vibrate(40); } catch (e) { } confetti(); }
     if ($("#sh-learn.on") && LN.tab === "course") lnRender();
   }, 900);

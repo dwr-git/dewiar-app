@@ -414,9 +414,11 @@ class Box:
         return {"to": ok_to, "subject": msg["Subject"], "attachments": names, **({"refused": bad} if bad else {})}
 
     @_net
-    def inbox(self, limit=10, unread=False, query="", folder="INBOX"):
+    def inbox(self, limit=10, unread=False, query="", folder="INBOX", sender=""):
         """Последние письма: [{uid, from, subject, date, snippet, files, unread}] — новые сверху.
-        Поиск query — по отправителю, теме и тексту, на нашей стороне, среди limit×4 последних писем."""
+        Поиск query — по отправителю («Ивана Петрова» — и «Ivan Petrov»), теме и тексту, на нашей стороне, среди
+        последних писем: limit×4, но не меньше 40. sender — только от кого: «от банка» — не письмо Кати про банку."""
+        from mail_ask import from_match
         m = self._imap()
         try:
             typ, _ = m.select(folder, readonly=True)
@@ -426,7 +428,7 @@ class Box:
             typ, data = m.uid("search", None, *crit)
             uids = (data[0] or b"").split()[::-1]
             out, q = [], (query or "").lower().strip()
-            for uid in uids[: max(limit * (4 if q else 1), limit)]:
+            for uid in uids[: max(limit * 4, 40) if q or sender else limit]:
                 # начало письма, не всё: список — тема, отправитель, начало текста; вложения в десятки МБ тянулись целиком,
                 # и «Почта» на «Главной» студии открывалась по 40 с (20.11). Целиком письмо читает read()
                 typ, d = m.uid("fetch", uid, f"(FLAGS BODY.PEEK[]<0.{INBOX_PEEK}>)")
@@ -438,7 +440,9 @@ class Box:
                 item = {"uid": uid.decode(), "from": _dec(msg.get("From")), "subject": _dec(msg.get("Subject")) or "(без темы)",
                         "date": msg.get("Date", ""), "snippet": re.sub(r"\s+", " ", body)[:220], "files": files,
                         "unread": "\\Seen" not in flags}
-                if q and q not in (item["from"] + " " + item["subject"] + " " + body).lower():
+                if sender and not from_match(sender, item["from"]):
+                    continue
+                if q and q not in (item["from"] + " " + item["subject"] + " " + body).lower() and not from_match(q, item["from"]):
                     continue
                 out.append(item)
                 if len(out) >= limit:
@@ -517,6 +521,27 @@ class Box:
                 trash = True
             return {"from": _dec(h.get("From")), "subject": _dec(h.get("Subject")) or "(без темы)",
                     "reply": email.utils.parseaddr(_dec(h.get("Reply-To")) or _dec(h.get("From")))[1], "trash": trash}
+        finally:
+            try:
+                m.logout()
+            except Exception:  # noqa: BLE001
+                pass
+
+    @_net
+    def seen_all(self, folder="INBOX"):
+        """Отметить все непрочитанные прочитанными -> сколько. Меняется только флаг, письма остаются на месте."""
+        m = self._imap()
+        try:
+            typ, _ = m.select(folder)
+            if typ != "OK":
+                raise MailError(f"нет папки {folder}")
+            typ, data = m.uid("search", None, "UNSEEN")
+            uids = (data[0] or b"").split()
+            for i in range(0, len(uids), 200):
+                typ, _ = m.uid("store", b",".join(uids[i:i + 200]).decode(), "+FLAGS", "(\\Seen)")
+                if typ != "OK":
+                    raise MailError("почта не дала отметить письма прочитанными")
+            return len(uids)
         finally:
             try:
                 m.logout()
@@ -852,18 +877,18 @@ class Mail:
     def send(self, to="", subject="", body="", attachments=(), box=None, headers=None):
         return self.box(box).send(to, subject, body, attachments, headers=headers)
 
-    def inbox(self, limit=10, unread=False, query="", folder="INBOX", box=None, empty_ok=False):
+    def inbox(self, limit=10, unread=False, query="", folder="INBOX", box=None, empty_ok=False, sender=""):
         if box not in (None, ""):
             b = self.box(box)
             i = self.boxes.index(b)
-            return [dict(x, uid=(f"{i}:{x['uid']}" if i else x["uid"]), box=b.data.get("address", "")) for x in b.inbox(limit, unread, query, folder)]
+            return [dict(x, uid=(f"{i}:{x['uid']}" if i else x["uid"]), box=b.data.get("address", "")) for x in b.inbox(limit, unread, query, folder, **({"sender": sender} if sender else {}))]
         live = [(i, b) for i, b in enumerate(self.boxes) if b.configured() and b.data.get("imap_host")]
         if not live:
             raise MailError("почта не подключена (студия → «Подключение» → «Почта»)")
         out, errs = [], []
         for i, b in live:
             try:
-                out += [dict(x, uid=(f"{i}:{x['uid']}" if i else x["uid"]), box=b.data.get("address", "")) for x in b.inbox(limit, unread, query, folder)]
+                out += [dict(x, uid=(f"{i}:{x['uid']}" if i else x["uid"]), box=b.data.get("address", "")) for x in b.inbox(limit, unread, query, folder, **({"sender": sender} if sender else {}))]
             except MailError as e:
                 errs.append(f"{b.data.get('address')}: {e}")
         # №1142: один ящик не ответил — read_emails скажет об этом. У остальных пусто — для read_emails (empty_ok) это ответ, а не
@@ -942,6 +967,21 @@ class Mail:
         u = str(uid)
         i, u = (int(u.split(":", 1)[0]), u.split(":", 1)[1]) if re.fullmatch(r"\d+:\S+", u) else (0, u)
         return self.box(i), u
+
+    def seen_all(self, box=None):
+        """Все непрочитанные — прочитанными: во всех ящиках или в одном (box) -> (сколько, [кто не ответил])."""
+        boxes = [self.box(box)] if box not in (None, "") else [b for b in self.boxes if b.configured() and b.data.get("imap_host")]
+        if not boxes:
+            raise MailError("почта не подключена (студия → «Подключение» → «Почта»)")
+        n, errs = 0, []
+        for b in boxes:
+            try:
+                n += b.seen_all()
+            except MailError as e:
+                errs.append(f"{b.data.get('address')}: {e}")
+        if len(errs) == len(boxes):
+            raise MailError("; ".join(errs))
+        return n, errs
 
     def find(self, which):
         """Номер письма из read_emails или «от кого / о чём» («Андрей», «счёт») -> uid последнего подходящего."""

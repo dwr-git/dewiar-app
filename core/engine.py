@@ -200,6 +200,7 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         threading.Thread(target=self.conv.archive_pending, name="conv-archive", daemon=True).start()   # прошлый разговор — в «Память/Разговоры»
         self.pad = Pad(self.workspace, settings, emit=self.emit, share=lambda rel, paths: self.note_files_out(rel, paths))   # блокнот у виджета
         self.toolbox.hooks["workspace"] = self.workspace
+        self.workspace.fact_from = self._fact_from          # источник факта: фраза, из которой он взят (1.2.13)
         self.workspace.mem_owner = self.mem_owner          # своя память у персонажа (0.56): чья память сейчас
         self.toolbox.hooks["server"] = bool(server)         # сервер: без экрана и звука — экранные инструменты выключены
         self.skills.set_folder(self.workspace.root / "Навыки")    # свои навыки — видны в папке ассистента

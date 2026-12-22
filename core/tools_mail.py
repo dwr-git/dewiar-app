@@ -100,7 +100,8 @@ def t_read_emails(a, ctx):
     m.last_errs = []
     try:
         items = m.inbox(limit=max(1, min(20, int(a.get("limit") or 8))), unread=bool(a.get("unread_only")),
-                        query=a.get("query", ""), box=a.get("box") or None, empty_ok=True)
+                        query=a.get("query", ""), box=a.get("box") or None, empty_ok=True,
+                        **({"sender": str(a["sender"])} if a.get("sender") else {}))      # sender — «от кого» словами человека (mail_ask)
     except MailError as e:
         raise ToolError(str(e)) from e
     # №1142 (28.11): ящиков несколько, один не ответил — письма второго не выдаём за «все», а говорим, какой молчит

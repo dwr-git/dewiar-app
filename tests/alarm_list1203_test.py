@@ -21,6 +21,9 @@ class R:
     def __init__(self, items):
         self.items = items
 
+    def get(self, i):
+        return next((dict(x) for x in self.items if x["id"] == i), None)
+
     def remove(self, i):
         self.items[:] = [x for x in self.items if x["id"] != i]
 
@@ -40,6 +43,9 @@ class E(acts_quick.QuickMixin):
 
     def emit(self, *a, **k):
         pass
+
+    def _reminder_public(self, x):
+        return dict(x)
 
 
 now = datetime.now().replace(second=0, microsecond=0)
@@ -102,8 +108,9 @@ its = [{"id": "m1", "kind": "reminder", "at": iso(now.replace(hour=18, minute=0)
        {"id": "m2", "kind": "reminder", "at": iso(now + timedelta(days=2)), "text": "оплатить свет"}]
 e = E(its)
 ok(e._rem_move_cmd("Лира, перенеси напоминание забрать ребёнка на завтра в 19:00") and its[0]["at"].endswith("T19:00:00")
-   and e.said[-1].startswith("Перенесла: «забрать ребёнка» — " + TOMORROW + " в 19:00"), f"перенесено: {e.said[-1:]} {its[0]['at']}")
-ok(not e._rem_move_cmd("перенеси напоминание забрать ребёнка на вечер"), "без часа цифрами — модели (она уточнит)")
+   and e.said[-1].startswith("Перенёс «забрать ребёнка»: было ") and e.said[-1].endswith("стало " + TOMORROW + " в 19:00."), f"перенесено: {e.said[-1:]} {its[0]['at']}")
+ok(e._rem_move_cmd("перенеси напоминание забрать ребёнка на утро") and its[0]["at"].endswith("T09:00:00") and "стало " in e.said[-1],
+   f"часть дня — час из неё, с ответом «было — стало» (1.2.13: слой rem_move): {e.said[-1:]}")
 ok(not e._rem_move_cmd("перенеси встречу с Игорем на 15:00"), "не нашлось напоминания — модели (может, это календарь)")
 # «поставь ещё один таймер на 5 минут», «отмени таймер на 5 минут» (при двух таймерах — тот, что на 5)
 r = when.parse("поставь ещё один таймер на 5 минут")
@@ -236,7 +243,7 @@ with sync_playwright() as p:
       const x = JSON.parse(D.alarms() || '[]').filter(y => y.title === 'забрать ребёнка');
       const b = await quick('перенеси встречу с Игорем на 15:00');
       return [a && a.say, x.length, x[0] && new Date(x[0].at).getHours(), x[0] && new Date(x[0].at).getMinutes(), b && b.say]; }""")
-    ok(r[0] and r[0].startswith("Перенесла: «забрать ребёнка» — " + TOMORROW + " в 19:30") and r[1] == 1 and r[2] == 19 and r[3] == 30 and not r[4],
+    ok(r[0] and r[0].startswith("Перенёс «забрать ребёнка»: было ") and r[0].endswith("стало " + TOMORROW + " в 19:30.") and r[1] == 1 and r[2] == 19 and r[3] == 30 and not r[4],
        f"телефон: «перенеси напоминание … на завтра в 19:30» — одно, на 19:30; встреча не из напоминаний — модели: {r}")
     r = pg.evaluate("""async () => { const a = await quick('какие у меня напоминания на завтра');
       relAsk = { rel: 'mom', at: Date.now() }; const b = await quick('напиши маме что я опоздаю'); const c = relAsk; relAsk = null;

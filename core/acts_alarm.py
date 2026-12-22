@@ -232,6 +232,7 @@ class AlarmMixin:
 
     def _say_now(self, text, a=None):
         """Сказать сразу и дождаться конца (из потока будильника)."""
+        self._mem_doubt = self._mem_gone = self._found_file = self._rem_wait = None
         with self._turn_lock:
             self.turn_n += 1
             turn = Turn(self.turn_n)
@@ -561,6 +562,8 @@ class AlarmMixin:
                 raise ValueError("нет такого напоминания")
             self.emit("reminder_set", item=self._reminder_public(r), text="")
             return self._reminder_public(r)
+        if cmd == "rem_move_back":                       # «Вернуть» в карточке переноса — прежнее время
+            return [self._reminder_public(x) for x in self.rem_move_back()]
         if cmd == "reminder_cancel":
             return self.reminders.cancel(a.get("id", ""))
         return None

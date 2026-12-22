@@ -403,15 +403,15 @@ def relevant(question, text, limit=1200, skip=None, min_score=1.0):
     return "\n".join(lines), pg
 
 
-def view(text, today=None):
-    """Для студии: страницы с фактами, метками и историей; сколько идёт в подсказку всегда."""
+def view(text, today=None, said=None):
+    """Для студии: страницы с фактами, метками и историей; сколько идёт в подсказку всегда. said(факт) -> фраза-источник."""
     facts = parse(text)
     ids = core_ids(facts)
     out = []
     for p in pages(facts):
         out.append({"key": p["key"], "title": p["title"], "icon": p["icon"], "group": p["group"],
                     "facts": [{"i": f["i"], "text": f["text"], "date": f["date"].strftime("%d.%m.%Y") if f["date"] else "",
-                               "prev": f["prev"], "tags": tags(f, today), "core": f["i"] in ids}
+                               "prev": f["prev"], "tags": tags(f, today), "core": f["i"] in ids, "said": said(f["text"]) if said else ""}
                               for f in sorted(p["facts"], key=lambda f: -f["i"])]})
     return {"pages": out, "total": len(facts), "core": len(ids), "fits": len(ids) == len(facts)}
 
@@ -425,6 +425,21 @@ def find(question, text, limit=12):
         res.append({"i": f["i"], "text": f["text"], "page": title, "icon": icon, "score": sc,
                     "meaning": any(w.startswith("≈") or w == "страница" for w in why)})
     return res
+
+
+def restore(before, after, now):
+    """«Верни»: строки, которые стёрли (были в before, нет в after), — обратно в нынешнюю память now, на своё место; записанное с тех
+    пор остаётся. -> (новый текст, сколько вернули)."""
+    was, left, cur = str(before).split("\n"), str(after).split("\n"), str(now).split("\n")
+    n = 0
+    for i, ln in enumerate(was):
+        if not ln.strip() or ln in left or ln in cur:
+            continue
+        prev = next((x for x in reversed(was[:i]) if x.strip() and x in cur), None)
+        nxt = next((x for x in was[i + 1:] if x.strip() and x in cur), None)      # стёрли самую первую — вернуть перед следующей
+        cur.insert(cur.index(prev) + 1 if prev is not None else cur.index(nxt) if nxt is not None else len(cur), ln)
+        n += 1
+    return "\n".join(cur), n
 
 
 def forget(text, i):

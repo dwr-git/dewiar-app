@@ -543,7 +543,7 @@
     const d = t.match(/(^|[^а-яё])(сегодня|завтра)(?![а-яё])/);
     return { alarm: alarm && !rem, day: d ? d[2] : null };
   }
-  const api = { parse, nextTime, cancelAsk, cancelPick, listAsk, otherQuestion };
+  const api = { parse, nextTime, numWords, cancelAsk, cancelPick, listAsk, otherQuestion };
   if (typeof window !== "undefined") window.DewiarWhen = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

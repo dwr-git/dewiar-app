@@ -1,7 +1,7 @@
 //@ Телефон и веб-версия, часть 14: листы снизу, дела, календарь, маршрут, «Что нового», сделанное, файлы задач, душа.
 //@ Собирается в android/assets/www/app.js (tools/app_join.py) — порядок частей = порядок исполнения; шапка «//@» в app.js не попадает.
 /* ---------- листы снизу (.sheet): открыть, закрыть, смахнуть вниз; за ними — содержимое каждого листа ---------- */
-function openSheet(id) { closeSheets(true); hUse("sh:" + String(id).replace("#sh-", "").replace(/-/g, "_")); $(id).classList.add("on"); $("#dim").classList.add("on"); if (typeof courseSeen === "function") courseSeen(id.replace("#sh-", "")); }
+function openSheet(id) { closeSheets(true); $("#toast").classList.remove("on"); hUse("sh:" + String(id).replace("#sh-", "").replace(/-/g, "_")); $(id).classList.add("on"); $("#dim").classList.add("on"); if (typeof courseSeen === "function") courseSeen(id.replace("#sh-", "")); }
 function closeSheets(keepDim) {
   $$(".sheet.on").forEach(s => s.classList.remove("on")); if (!keepDim) $("#dim").classList.remove("on");
   if ($(".snd.play") && D.alarmSoundTry) { D.alarmSoundTry(""); $$(".snd.play").forEach(x => x.classList.remove("play")); }   // проба звука — смолкает с листом
@@ -527,11 +527,12 @@ function renderDay() {
     f.onsubmit = (e) => { e.preventDefault(); const t = $("input", f).value.trim(); if (!t) { $("input", f).focus(); return; } markDone([t], "tap"); renderDay(); };
   } else if (dayTab === "notes") {
     const docs = docList(), folds = noteFolders().concat(docs.length || syncCred() ? [DOC_F] : []); if (ntFolder && !folds.includes(ntFolder)) ntFolder = "";
-    const n = ntFolder === DOC_F ? [] : notes().filter(x => !ntFolder || String(x.folder || "").trim() === ntFolder).sort((a, b) => (+b.time || 0) - (+a.time || 0));   // новые сверху — и с компьютера тоже
+    const n = ntFolder === DOC_F ? [] : notes().filter(x => { const f = String(x.folder || "").trim(); return ntFolder ? f === ntFolder : f !== "Блокнот"; }).sort((a, b) => (+b.time || 0) - (+a.time || 0));   // новые сверху — и с компьютера тоже; «Все» — без Блокнота, как в студии (№1561): он — своей кнопкой
     const chips = folds.length ? `<div class="ntfolds" role="tablist" aria-label="Папки">${["", ...folds].map(f => `<button role="tab" data-f="${esc(f)}" class="${f === ntFolder ? "on" : ""}${f === DOC_F ? " docf" : ""}" aria-selected="${f === ntFolder}">${f === DOC_F ? "Мои файлы" : f ? esc(f) : "Все"}</button>`).join("")}</div>` : "";
     box.innerHTML = `<button class="btn p ntnew" id="nt-new">Новая заметка</button>` + chips + (ntFolder === DOC_F
       ? drvHtml() + `<p class="hint ntdoc">${docN(docs.length)} с компьютера — спросите: «что в договоре про сроки?», Лира найдёт и без компьютера.</p><div class="ntlist">` + docs.map(docCard).join("") + `</div>`
       : n.length ? `<div class="ntlist">` + n.map(ntCard).join("") + `</div>`
+      : !ntFolder && folds.includes("Блокнот") ? `<div class="empty">Кроме Блокнота, заметок нет.</div>`
       : `<div class="empty">Заметок нет.<br>Скажите: «запиши в заметки: купить хлеб и молоко» — или нажмите «Новая заметка».</div>`);
     $("#nt-new").onclick = () => openNote("");
     $$(".ntfolds button", box).forEach(b => b.onclick = () => { ntFolder = b.dataset.f; renderDay(); });

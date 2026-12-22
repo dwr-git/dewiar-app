@@ -456,11 +456,21 @@
     + "\"date\": \"ГГГГ-ММ-ДД\" или \"\", \"items\": [до 5 главных покупок словами]}. Если это не чек или итог не виден — "
     + "{\"receipt\": false}.";
   const SHOP_RX = /магазин|маркет|супер|гипер|универсам|евроопт|санта|гиппо|корона|пятёрочк|пятерочк|магнит|лента|ашан|дикси|перекр[её]ст/;
+  // №1563 (22.12): ответ оборвался — «{"receipt": true, "total": 34.59, "», JSON не разбирается, а итог в нём уже есть. Берём
+  // только дописанные поля (после числа — запятая или скобка: «34.5» без них может быть половиной «34.59»)
+  function receiptCut(s) {
+    const f = (k) => (new RegExp('"' + k + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"').exec(s) || [])[1];
+    const n = /"total"\s*:\s*"?(\d[\d \u00a0]*(?:[.,]\d+)?)"?\s*(?:\}|,(?!\d))/.exec(s); if (!n) return null;
+    const it = (/"items"\s*:\s*\[([^\]]*)/.exec(s) || [])[1] || "";
+    return { receipt: !/"receipt"\s*:\s*false/.test(s), total: n[1], currency: f("currency"), shop: f("shop"), date: f("date"),
+      items: (it.match(/"(?:[^"\\]|\\.)*"/g) || []).map(x => x.slice(1, -1)) };
+  }
   function receiptOf(text, def, today) {
-    const m = /\{[\s\S]*\}/.exec(String(text || "")); if (!m) return null;
-    let d; try { d = JSON.parse(m[0]); } catch (e) { return null; }
+    const src = String(text || ""), m = /\{[\s\S]*\}/.exec(src);
+    let d = null; if (m) { try { d = JSON.parse(m[0]); } catch (e) { d = null; } }
+    if (!d || typeof d !== "object") d = receiptCut(src);
     if (!d || typeof d !== "object" || d.receipt === false) return null;
-    const total = Math.round(parseFloat(String(d.total).replace(/ /g, "").replace(",", ".")) * 100) / 100;
+    const total = Math.round(parseFloat(String(d.total).replace(/[ \u00a0]/g, "").replace(",", ".")) * 100) / 100;
     if (!(total > 0 && total < 1e6)) return null;
     const shop = String(d.shop || "").replace(/\s+/g, " ").trim().slice(0, 40);
     const items = Array.isArray(d.items) ? d.items.map(String).filter(x => x.trim()).slice(0, 5) : [];
@@ -524,14 +534,34 @@
     return [...contentStems(w)].some(x => itemStems(last).has(x)) || hay.includes(w) ? last : null;
   }
   function receiptAgrees(total, said) { total = +total; said = +said; if (!isFinite(total) || !isFinite(said)) return false; return Math.abs(total - said) <= Math.max(1, 0.03 * Math.max(total, said)); }
+  // №1565 (22.12), как money.receipt_follow: после фото чека «и что наверное может добавить это в расход как думаешь» — просьба записать,
+  // какими бы словами её ни обложили; назвал свою сумму — по его словам
+  const TO_SPEND = /(?:^|[^а-яё])(?:в|во)\s+(?:мои\s+|наши\s+|мой\s+|общие\s+|семейные\s+)?(?:расходы?|траты|трату|бюджет|деньги|финансы)(?![а-яё])/i;
+  const REC_DO = /(?:^|[^а-яё])(?:(?:за)?кинь(?:те)?|добав(?:ь|ьте|им|ить|ишь|ляй)|(?:вн|зан)ес(?:и|ите|ти|ем|ём|ешь|ёшь)|запиш(?:и|ите|ем|ешь)|запис(?:ать|ывай)|учт(?:и|ите|ем|ём|ешь|ёшь)|учесть)(?![а-яё])/i;
+  const REC_OBJ = /(?:^|[^а-яё])(?:чек|сумму|итог)(?![а-яё])/i;
+  // отрицание, упрёк, вопрос «почему не…», другое место, своя сумма — не просьба записать этот чек (ревью 1.2.13)
+  const REC_NO = /\d|(?:^|[^а-яё])(?:не|нет|ни|почему|зачем|где|когда|сколько|куда|перейди|открой|покажи)(?![а-яё])|(?:^|[^а-яё])(?:записал|добавил|вн[её]с(?:л|$|\s)|зан[её]с(?:л|$|\s)|уч[её]л|попал|влез|календар|спис[ок]|файл|заметк|напомн|папк|доход)/i;
+  const REC_SMALL = new Set(("и а ну да это его её ее этот чек тоже туда наверное может можно надо нужно бы мне мои наши мой в во расход расходы траты трату бюджет деньги "
+    + "финансы что как думаешь скажешь давай пожалуйста лира").split(" "));
+  // «да» на «Записать в расходы?» — короткое и целиком о чеке (как money.receipt_yes): «запиши в заметки купить хлеб» — другая просьба
+  const REC_YES = /^\s*(?:да|давай|ага|угу|конечно|можно|хорошо|ладно|ок|окей|запиши|записывай|добавь|добавляй|внеси|сохрани)(?![а-яё])/i;
+  const REC_YES_W = new Set([...REC_SMALL].concat(("давайте ага угу конечно хорошо ладно ок окей запиши запишем записывай добавь добавим добавляй внеси внесем внесём сохрани спасибо все всё "
+    + "верно правильно туда себе сумму итог он за покупку").split(" ")));
+  const receiptYes = (text) => { const t = String(text || ""); return REC_YES.test(t) && !REC_NO.test(t) && (t.toLowerCase().match(/[а-яёa-z]+/g) || []).every(w => REC_YES_W.has(w)); };
+  function receiptFollow(text, def) {
+    const t = String(text || ""), spend = TO_SPEND.test(t); if (REC_NO.test(t) || !(spend || REC_OBJ.test(t))) return false;
+    const w = t.toLowerCase().match(/[а-яёa-z]+/g) || []; if (!(REC_DO.test(t) || (spend && w.length <= 7 && w.every(x => REC_SMALL.has(x))))) return false;
+    const op = (parse(t, def) || {}).op; return !op || op === "ask";
+  }
   function receiptIntent(text, def) {
     const t = String(text || "").trim(); if (!t) return false;
+    if (receiptFollow(t, def)) return true;
     const c = parse(t, def) || {}; if (NOT_RECEIPT.test(t) || c.kind === "income") return false;   // ревью 1.1.71
     if ((c.op === "ask" || c.op === "add") && !c.bought) return true;   // «купила продукты» + фото — не обязательно чек
     if (QUESTION_RX.test(t) && !RECORD_WORDS.test(t)) return false;
     return RECEIPT_WORDS.test(t);
   }
-  const api = { kopecks, receiptIntent, receiptAgrees, parse, parseMore, fixOf, sameSpend, curNamed: (t) => new RegExp(CUR_IN).test(String(t || "").toLowerCase()), amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
+  const api = { kopecks, receiptIntent, receiptYes, receiptFollow, receiptAgrees, parse, parseMore, fixOf, sameSpend, curNamed: (t) => new RegExp(CUR_IN).test(String(t || "").toLowerCase()), amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
   if (typeof window !== "undefined") window.DewiarMoney = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

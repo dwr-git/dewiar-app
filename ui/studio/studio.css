@@ -768,6 +768,7 @@ input[type=radio]:checked::after { content: ""; width: 8px; height: 8px; border-
 .rparse b { color: #FFC978; font-weight: 600; }
 .rparse.bad { color: #ff9db0; }
 .rgroup { font: 600 12px/1 inherit; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+.ritem.see { outline: 2px solid var(--accent, #8A9BFF); outline-offset: 2px; transition: outline-color .4s; }   /* «Посмотреть» из виджета */
 .ritem { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; background: var(--frost);
          border: 0; margin-bottom: 8px; transition: background .15s; }
 .ritem:hover { background: var(--frost-hi); }

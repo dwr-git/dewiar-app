@@ -334,6 +334,7 @@ class RemoteMixin:
     def announce(self, text, tag=""):
         """Сказать что-то по своей инициативе (напоминание, итог задачи) в фоновом потоке: дождаться (до 60 с),
         пока текущий ответ закончится, сыграть сигнал, сказать и послушать ответ follow_up_seconds."""
+        self._mem_doubt = self._mem_gone = self._found_file = self._rem_wait = None        # сказала другое — «да» теперь не об «забыть?» и не об «открыть?»
         text = self._g(text)
         if hasattr(self, "_rest_hold") and self._rest_hold("say", text=text):
             return                                       # «Отдых» (№540): сама не говорит — скажет, когда вернётся

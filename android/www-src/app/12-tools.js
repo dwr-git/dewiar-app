@@ -298,6 +298,8 @@ function toolSpecsBase() {
     { name: "calc", description: "Посчитать точно: любые вычисления (проценты, суммы, скидки, деление) и даты. Считай ВСЕГДА этим инструментом, не в уме. Выражение: 2350 * 17 / 100, (1200 - 15%) * 3; даты ГГГГ-ММ-ДД: days_until(\"2027-01-01\") — сколько дней до даты (таймер «на столько же минут» — in_minutes равно этому числу), days_between(\"2026-10-01\", \"2026-12-31\"), weekday(\"2026-10-14\"). Числа говори после результата, не до; просят объяснить — покажи сам расчёт с числами («2 350 × 17 / 100 = 399,5»), а не «посчитала калькулятором».",
       parameters: O({ expression: STR }, ["expression"]) },
     { name: "cancel_reminder", description: skill("cancel_reminder"), parameters: O({ id: STR }, ["id"]) },
+    { name: "change_reminder", description: "Перенести или изменить напоминание, будильник: id или text — какое (словами); when — новое время обычными словами («на пятницу», «в 10», «на час позже»): назван только день — час прежний, только час — день прежний; new_text — новый текст.",
+      parameters: O({ id: STR, text: STR, when: STR, new_text: STR }) },
     { name: "mark_done", description: skill("mark_done"),
       parameters: O({ items: { type: "array", items: STR }, undo: { type: "boolean" } }, ["items"]) },
     { name: "done_report", description: "Что пользователь сделал: days — за сколько дней (1 — сегодня, 7 — неделя). Для «что я сегодня сделал», «сколько дел за неделю», «какие у меня достижения».", parameters: O({ days: NUM }) },
@@ -334,6 +336,8 @@ function toolSpecsBase() {
     { name: "set_volume", description: skill("set_volume"), parameters: O({ action: { type: "string", enum: ["up", "down", "set", "mute", "unmute"] }, percent: NUM }, ["action"]) },
     { name: "battery", description: "Заряд батареи телефона.", parameters: O({}) },
     { name: "save_note", description: skill("save_note"), parameters: O({ title: STR, text: STR, folder: STR }, ["title", "text"]) },
+    { name: "update_note", description: "Изменить СУЩЕСТВУЮЩУЮ заметку: note — её название; text — что дописать в конец (where: top — в начало); old — прежний кусок текста, который заменить на text (слово в слово из find_notes).",
+      parameters: O({ note: STR, text: STR, old: STR, where: { type: "string", enum: ["end", "top"] } }, ["note", "text"]) },
     { name: "find_notes", description: skill("find_notes"), parameters: O({ query: STR }, ["query"]) },
     ...(kidsOn() ? [] : [{ name: "suggest_idea", description: "Предложить идею разработчику Dewiar («Идеи Лиры»): когда просят «предложи идею…» или согласились предложить то, чего ты не умеешь. title — суть одной фразой, text — подробнее. Похожая уже есть — голос уйдёт за неё. Без согласия не вызывай.", parameters: O({ title: STR, text: STR }, ["title"]) }]),
     { name: "recall", description: "Вспомнить, о чём говорили и что делали за последние дни (журнал разговоров на телефоне и сделанное): «что мы делали на этой неделе», «о чём я спрашивал вчера». days — за сколько дней (1–14), query — слова для поиска (можно пусто).", parameters: O({ days: NUM, query: STR }) },
@@ -396,10 +400,10 @@ function toolSpecsBase() {
    (одно описание — data/skills.json). Модель видит крупное, исполняет прежнее узкое (bigLower) со всеми его проверками —
    суммы из слов человека, «чужое из письма», подтверждения. Детский режим — как было; переключатель big_all — в коде с
    1.2.8, как на компьютере («Порядок в переключателях»). */
-const BIG_REPLACES = { dela: ["set_reminder", "list_reminders", "cancel_reminder", "mark_done", "done_report"],
-  notes: ["save_note", "find_notes"], money: ["money_add", "money_find", "money_report"],
+const BIG_REPLACES = { dela: ["set_reminder", "list_reminders", "cancel_reminder", "change_reminder", "mark_done", "done_report"],
+  notes: ["save_note", "find_notes", "update_note"], money: ["money_add", "money_find", "money_report"],
   close: ["close_send", "close_read", "close_call", "close_where", "close_wave"] };   // «Близкие» (вычитание, 1.1.83)
-const BIG_AS = { set_reminder: "dela (op add)", list_reminders: "dela (op list)", cancel_reminder: "dela (op cancel)",
+const BIG_AS = { set_reminder: "dela (op add)", list_reminders: "dela (op list)", cancel_reminder: "dela (op cancel)", change_reminder: "dela (op move)", update_note: "notes (op add)",
   mark_done: "dela (op done)", done_report: "dela (op list, when «что сделано»)", save_note: "notes (op new)", find_notes: "notes (op find)",
   money_add: "money (op add)", money_find: "money (op find)", money_report: "money (op report)",
   close_send: "close (op send)", close_read: "close (op read)", close_call: "close (op call)", close_where: "close (op where)", close_wave: "close (op wave)" };
@@ -417,9 +421,9 @@ function bigBadOp(name, a) {
 }
 function bigSpecs() {
   return [
-    { name: "dela", description: skill("dela"), parameters: O({ op: { type: "string", enum: ["add", "cancel", "done", "list"] }, text: STR, when: STR, find: STR,
+    { name: "dela", description: skill("dela"), parameters: O({ op: { type: "string", enum: ["add", "move", "cancel", "done", "list"] }, text: STR, when: STR, find: STR, new_text: STR,
       items: { type: "array", items: STR }, undo: { type: "boolean" }, kind: { type: "string", enum: ["reminder", "alarm", "timer"] }, at: STR }, ["op"]) },
-    { name: "notes", description: skill("notes"), parameters: O({ op: { type: "string", enum: ["new", "find"] }, title: STR, text: STR, folder: STR, query: STR }, ["op"]) },
+    { name: "notes", description: skill("notes"), parameters: O({ op: { type: "string", enum: ["new", "add", "edit", "find"] }, title: STR, text: STR, folder: STR, note: STR, old: STR, where: { type: "string", enum: ["end", "top"] }, query: STR }, ["op"]) },
     { name: "money", description: skill("money"), parameters: O({ op: { type: "string", enum: ["add", "find", "report"] }, kind: { type: "string", enum: ["expense", "income"] },
       amount: NUM, currency: STR, category: STR, note: STR, date: STR, from: STR, to: STR, text: STR,
       period: { type: "string", enum: ["today", "week", "month", "year"] } }, ["op"]) },
@@ -454,11 +458,13 @@ function bigLower(name, a) {
   let r = null;
   if (name === "dela") {
     if (op === "add") r = ["set_reminder", pick("set_reminder")];
+    else if (op === "move") r = ["change_reminder", { id: a.find || a.id || a.text || "", when: a.when || a.at || "", new_text: a.new_text || "" }];
     else if (op === "cancel") r = ["cancel_reminder", { id: a.find || a.id || a.text || "" }];
     else if (op === "done") r = ["mark_done", Object.assign({ items: a.items || (a.text || a.find ? [a.text || a.find] : []) }, a.undo ? { undo: true } : {})];
     else if (op === "list") r = DONE_WHEN_RX.test(String(a.when || "")) ? ["done_report", { days: /недел/i.test(String(a.when)) ? 7 : 1 }] : ["list_reminders", {}];
   } else if (name === "notes") {
     if (op === "new") r = ["save_note", pick("save_note")];
+    else if (op === "add" || op === "edit") r = ["update_note", Object.assign({ note: a.note || a.title || "", text: a.text || "", where: a.where || "" }, op === "edit" ? { old: a.old || "", edit: true } : {})];
     else if (op === "find") r = ["find_notes", { query: a.query || a.text || a.title || "" }];
   } else if (name === "money") {
     if (op === "add") { const o = pick("money_add"); if (!o.kind) o.kind = "expense"; if (!o.note && a.text) o.note = a.text; r = ["money_add", o]; }
@@ -596,6 +602,11 @@ async function runTool(name, a) {
       if (turnQ && !IDEA_OK_RX.test(turnQ)) return "Ошибка: идею разработчику отправляют, только когда человек сам просит или соглашается. Сейчас он просил другое — ответь на его вопрос сам, ничего не отправляя.";
       return ideaSuggest(a.title, a.text);
     case "set_reminder": {
+      // просили перенести, а модель ставит новое — переносим то, что есть (как engine_tools.move_instead): второе такое же не заводим
+      { const said = String(turnAsk || "").split("\n\nВложения:")[0], M = window.DewiarRemMove, q = M && !a.repeat && said ? M.ask(said, new Date(), false) : null;
+        if (q && q.verb && !q.all) { const nt = (s) => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9]+/g, " ").trim(), same = remItems().filter(x => !x.alarm && nt(x.text) && nt(x.text) === nt(a.text)), id = same.length === 1 ? same[0].id : "";   // тот же текст, как move_instead на компьютере
+          if (id && (a.when || a.at || a.in_minutes)) {
+          plog("warn", "✋ set_reminder при «перенеси» — переношу имеющееся"); return remChange({ id, when: a.in_minutes ? `через ${a.in_minutes} минут` : a.when || a.at }); } } }
       let at = null;
       if (a.in_minutes) at = new Date(Date.now() + a.in_minutes * 60000);
       // 1.1.54: when от модели — тем же разбором и правилом, что на компьютере (tools_remind._when): свои день и час в when —
@@ -660,6 +671,7 @@ async function runTool(name, a) {
       if (!x) return "Такого напоминания нет.";
       alarmCancelAll(x.id); syncSoon(); return `Отменено: ${x.title}.`;
     }
+    case "change_reminder": return remChange(a);
     case "mark_done": {
       const items = (Array.isArray(a.items) ? a.items : String(a.items || a.text || "").split(/\s*[;\n]\s*/)).map(x => String(x || "").trim()).filter(Boolean).slice(0, 12);
       if (!items.length) return "Ошибка: не понял, какое дело отметить — спроси коротко.";
@@ -789,6 +801,7 @@ async function runTool(name, a) {
       if (twin) return `Такая заметка уже есть: «${a.title}»` + (fold ? ` в папке «${fold}»` : "") + " — вторую не заводила. Скажи коротко, что она уже записана.";
       n.push(Object.assign({ id: uid("n"), title: a.title, text: a.text, time: Date.now() }, att.length ? { att } : {}, fold ? { folder: fold } : {})); saveNotes(n);
       return `Записано: «${a.title}»` + (fold ? ` в папку «${fold}»` : "") + (att.length ? ` (вложений: ${att.length})` : "") + "."; }
+    case "update_note": return noteChange(a);
     case "recall": return recall(a.days, a.query);
     case "open_made": {
       const l = apps(), q = String(a.title || "").toLowerCase().trim();

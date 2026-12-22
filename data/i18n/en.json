@@ -333,6 +333,8 @@
  "hud.voice_on_t": "Answering by voice again.",
  "hud.not_now": "Not now",
  "hud.open": "Open",
+ "hud.see": "View",
+ "hud.back": "Undo",
  "hud.topup": "Top up",
  "hud.remembered": "Remembered about you",
  "hud.noted": "Saved to notes",

@@ -382,6 +382,8 @@ LOWER = {
     "notes": {"find": lambda a: ("find_notes", {"query": a.get("query") or a.get("text") or a.get("title") or ""}),
               "add": lambda a: ("update_note", {"note": a.get("note") or a.get("title") or "", "text": a.get("text", ""),
                                                 **_keep(a, "where")}),
+              "edit": lambda a: ("update_note", {"note": a.get("note") or a.get("title") or "", "text": a.get("text", ""), "old": a.get("old") or "",
+                                                 "edit": True}),
               "new": lambda a: ("save_note", {"title": a.get("title", ""), "text": a.get("text", ""), "folder": a.get("folder", "")})},
     "money": {op: (lambda n: lambda a: (n, _schema(n, a)))(n)
               for op, n in (("add", "money_add"), ("find", "money_find"), ("report", "money_report"))},

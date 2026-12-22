@@ -248,9 +248,112 @@ function addAlarm(title, at, kind, repeat, note) {
   needPerm(NOTIF); syncSoon();
   return x;
 }
-function alarmCard(x) {
-  return `<div class="pill"><span>${x.kind === "alarm" ? "⏰" : x.kind === "timer" ? "⏱" : "🔔"}</span><span><b>${esc(whenText(new Date(x.at)))}</b>${x.repeat ? " · " + repRu(x.repeat) : ""}${x.note ? " · 📎" : ""}<br>${esc(x.title)}</span><button onclick="cancelAlarm('${esc(x.id)}', this)">Отменить</button></div>`;
+/* Карточка напоминания (22.12, владелец: «смотрится ужасно, не аккуратно… нужно красиво»): листок календаря — какой день, рядом — о чём и во
+   сколько, после переноса — что было; внизу два ровных действия. moved — прежняя запись, если перенесли */
+const RC_WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"], RC_MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+const rcHm = (d) => `${d.getHours()}:${pad(d.getMinutes())}`;
+function rcDay(d) {                                      // «сегодня», «завтра», «послезавтра», дальше — день недели (число — на листке)
+  const z = new Date(), n = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(z.getFullYear(), z.getMonth(), z.getDate())) / 864e5);
+  return n === 0 ? "сегодня" : n === 1 ? "завтра" : n === 2 ? "послезавтра" : ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"][d.getDay()];
 }
+function alarmCard(x, moved) {
+  const d = new Date(+x.at), w = moved ? new Date(+moved.at) : null, tm = x.kind === "timer";
+  const was = w && +w !== +d ? `<s>${esc(trL(rcDay(w)))}, ${rcHm(w)}</s>` : "";
+  return `<div class="remcard"><div class="rc-top">${tm ? `<span class="rc-leaf tm" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.6 1.6M9.5 3h5"/></svg></span>`
+    : `<span class="rc-leaf" aria-hidden="true"><i>${trL(RC_WD[d.getDay()])}</i><b>${d.getDate()}</b><small>${trL(RC_MON[d.getMonth()])}</small></span>`}
+    <span class="rc-t"><b>${esc(x.title)}</b><span class="rc-w">${was}<em>${tm ? esc(whenText(d)) : `${esc(trL(rcDay(d)))}, ${rcHm(d)}`}</em>${x.repeat ? `<span>${esc(repRu(x.repeat))}</span>` : ""}${x.note ? "<span>📎</span>" : ""}</span></span></div>
+    <div class="rc-act">${x.id ? `<button class="go" onclick="remSee('${esc(x.id)}')">Посмотреть</button>` : ""}${moved ? `<button onclick="remBackTap(this)">Вернуть</button>`
+    : `<button onclick="cancelAlarm('${esc(x.id)}', this)">Отменить</button>`}</div></div>`;
+}
+/* «Посмотреть» (22.12, владелец: «ставлю напоминание, а потом лезу проверять, точно ли оно установилось»): открывается сама запись,
+   прочитанная из «Дел» телефона, — время, текст, повтор; тут же можно поправить */
+window.remSee = (id) => { if (alarmsNow().some(x => x.id === id)) remEdit(id); else toast("Этого напоминания уже нет.", 2500); };
+/* ---------- перенос напоминаний: понимание — remmove.js, один слой с компьютером (core/rem_move.py); здесь — записать, перечитать,
+   сказать, что было и что стало. Вопрос («Какое?», «На когда?») живёт, пока это последнее, что сказано (memSaid). */
+let remWait = null, remMoved = null;
+const remItems = () => alarmsNow().filter(x => x.kind !== "timer" && !x.paused && +x.at > Date.now() - 12 * 36e5)
+  .map(x => ({ id: x.id, text: x.title || "", at: new Date(+x.at), repeat: x.repeat || null, alarm: x.kind === "alarm" }));
+function remLast() {                                     // о каком говорили только что: [id, мс назад] | [null, 0]; два сразу — неясно
+  const now = Date.now(), l = alarmsNow().filter(x => x.kind !== "timer" && !x.paused && now - (+x.from || 0) < 9e5).map(x => [+x.from || 0, x.id]);
+  if (remMoved && remMoved.back.length === 1 && now - remMoved.at < 9e5) l.push([remMoved.at, remMoved.back[0].id]);
+  l.sort((a, b) => a[0] - b[0]); const z = l[l.length - 1], y = l[l.length - 2];
+  return !z || (y && y[1] !== z[1] && z[0] - y[0] < 5000) ? [null, 0] : [z[1], now - z[0]];
+}
+const saidLast = () => { const m = [...history].reverse().find(m => m && m.role === "assistant" && typeof m.content === "string"); return m ? m.content : ""; };
+function remReply(text) {                                // ответ на вопрос о переносе и «верни» — раньше остальных команд
+  const M = window.DewiarRemMove, w = remWait, mv = remMoved; if (!M || (!w && !mv)) return null;
+  remWait = null; const said = saidLast();
+  if (w && said === w.shown && Date.now() - w.at < 3e5) { const r = M.plan(text, remItems(), new Date(), whenText, null, w.wait, false); if (r) return remDo(r); }
+  if (mv && said === mv.shown && Date.now() - mv.at < 9e5 && M.back(text)) return remBackDo();
+  return null;
+}
+function remMoveQuick(text) {
+  const M = window.DewiarRemMove; if (!M) return null;
+  const [last, ago] = remLast(), u = [...history].reverse().find(m => m && m.role === "user" && m.t);
+  // поправка без глагола — только если последнее, что сказано, и было о напоминании (как acts_quick._rem_move_cmd)
+  const fresh = !!last && ago < 18e4 && M.about(saidLast()) && (!u || ago < Date.now() - u.t + 25e3), r = M.plan(text, remItems(), new Date(), whenText, last, null, fresh); return r ? remDo(r) : null;
+}
+function remPut(x, patch) {                              // записать и не поверить себе на слово: вернуть то, что стоит на самом деле
+  const y = Object.assign({}, x, patch);
+  if (examOn()) { EXAM.alarms = EXAM.alarms.filter(a => a.id !== x.id); EXAM.alarms.push(y); } else { alarmCancelAll(x.id); D.alarmSet(JSON.stringify(y)); syncSoon(); }
+  const z = alarmsNow().find(a => a.id === x.id); return z && +z.at === +y.at ? z : null;
+}
+function remDo(r) {
+  if (r.say) { if (r.op === "ask") { receiptWait = null; remWait = { wait: r.wait, shown: trL(gfix(r.say)), at: Date.now() }; } return { say: r.say }; }
+  const M = window.DewiarRemMove, done = [];
+  for (const m of r.op === "all" ? r.moves : [r]) {
+    const x = alarmsNow().find(a => a.id === m.id); if (!x) continue;
+    let at = m.at ? m.at.getTime() : 0;
+    if (r.op === "series") { if (!/^(?:daily|weekdays|weekly|d:.+)$/.test(String(x.repeat))) return null;   // «каждые 2 часа» — не время дня: решает модель
+      const d = new Date(+x.at); d.setHours(r.h, r.m, 0, 0); at = +rollRepeat(d, x.repeat); }
+    const z = remPut(x, { at });
+    if (!z) { plog("warn", "⏰ перенос не записался: " + x.id); return { say: `Не получилось перенести «${x.title}» — напоминание по-прежнему ${whenText(new Date(+x.at))}.` }; }
+    done.push([x, z]);
+  }
+  if (!done.length) return null;
+  const [x, z] = done[done.length - 1], at = new Date(+z.at); lastMade = null;   // «отмени» теперь — вернуть прежнее время, а не снять
+  plog("info", "⏰ перенос (без модели): " + done.map(([a, b]) => `${clip(a.title, 40)} ${whenText(new Date(+a.at))} → ${whenText(new Date(+b.at))}`).join("; "));
+  const say = r.op === "all" ? `Перенёс ${done.length}: ${done.slice(0, 6).map(([, b]) => `${whenText(new Date(+b.at))} — «${b.title}»`).join("; ")}.`
+    : r.op === "series" ? `Теперь ${repRu(z.repeat)} в ${at.getHours()}:${pad(at.getMinutes())}: «${z.title}». Ближайшее — ${whenText(at)}.` : M.movedSay(z.title, new Date(+x.at), at, whenText);
+  remMoved = { back: done.map(([a]) => a), shown: trL(gfix(say)), at: Date.now() };
+  return { say, card: done.length === 1 ? alarmCard(z, x) : "", show: done.length === 1 ? "Перенёс." : "" };
+}
+function remBackDo() {                                   // «верни», «Вернуть» — прежнее время
+  const mv = remMoved; remMoved = null; const got = [];
+  for (const x of (mv && mv.back) || []) { const now = alarmsNow().find(a => a.id === x.id), z = now && remPut(now, { at: +x.at, repeat: x.repeat || "" }); if (z) got.push(z); }
+  return { say: got.length ? `Вернул: ${got.slice(0, 6).map(z => `«${z.title}» — ${whenText(new Date(+z.at))}`).join("; ")}.` : "Возвращать нечего: этих напоминаний уже нет." };
+}
+/* какое напоминание названо словами или id: id | "" (нет или несколько) */
+function remWhich(q, all) {
+  const M = window.DewiarRemMove, l = remItems(), s = String(q || "").trim(), t = s.toLowerCase(); if (!s) return all ? [] : "";
+  const x = l.find(i => i.id === s) || l.find(i => String(i.id).length > 5 && t.includes(String(i.id).toLowerCase())); let maybe = null, got = x ? [x] : l.filter(i => i.text.toLowerCase().includes(t));
+  if (got.length !== 1 && M) for (const alarm of [false, true]) {
+    const [k, g] = M.pick({ alarm, old: [], new: [], words: M.norm(s).split(" ").filter(w => w.length > 2 && !/^напоминани/.test(w)), rem: true, corr: false }, got.length ? got : l);
+    if (k === "one") { got = [g]; break; } if (k === "maybe" && !got.length && all) maybe = g; if (k === "many") { got = g; break; }
+  }
+  return all ? (got.length || !maybe ? got : { maybe }) : got.length === 1 ? got[0].id : "";
+}
+/* действие модели «перенести / изменить» (dela op move): время — относительно этого напоминания, в ответе — что стоит на самом деле */
+function remChange(a) {
+  const M = window.DewiarRemMove, got = remWhich(a.id || a.text, true), text = String(a.new_text || "").trim().slice(0, 1000);
+  if (got.maybe) return `Не изменено: точно такого нет, похоже — «${got.maybe.text}» (${whenText(got.maybe.at)}, id ${got.maybe.id}). Спроси, его ли, — и тогда укажи id.`;
+  if (!got.length) return "Ошибка: не нашла такого напоминания — посмотри list_reminders и назови его словами оттуда или по id.";
+  if (got.length > 1) return "Не изменено: подходит несколько — " + got.slice(0, 6).map(x => `${x.id}: ${x.text} (${whenText(x.at)})`).join("; ") + ". Спроси, какое, или укажи id.";
+  const x = alarmsNow().find(i => i.id === got[0].id), was = new Date(+x.at), patch = text ? { title: text } : {};
+  if (String(a.when || "").trim()) {
+    const w = M.byWhen(a.when, { at: was, repeat: x.repeat || null });
+    if (w && w.err === "past") return `Не перенесено: ${whenText(w.at)} уже прошло. Спроси, на когда перенести «${x.title}» (сейчас — ${whenText(was)}).`;
+    if (w && w.err === "repeat") return `Не перенесено: «${x.title}» повторяется (${repRu(x.repeat)}). Спроси: поменять время или дни для всех раз или поставить отдельное напоминание на этот день.`;
+    if (w && w.at) patch.at = +w.at;
+    else if (w) { const d = new Date(was); d.setHours(w.h, w.m, 0, 0); patch.at = +rollRepeat(d, x.repeat); }
+    else { const p = parseWhen(" " + String(a.when) + " "); if (!p || !p.at) return "Ошибка: не поняла время — скажи словами: «на пятницу», «в 10», «по будням в 9»."; patch.at = +(p.repeat ? rollRepeat(p.at, p.repeat) : p.at); if (p.repeat) patch.repeat = p.repeat; }
+  }
+  if (!Object.keys(patch).length) return "Ошибка: что изменить? Нужны when (новое время) или new_text.";
+  const z = remPut(x, patch); if (!z) return "Ошибка: изменить не получилось — напоминание прежнее.";
+  remMoved = { back: [x], shown: "", at: Date.now() }; lastMade = null; showCard(alarmCard(z, x));
+  return `Изменено: «${z.title}» — ${whenText(new Date(+z.at))}${z.repeat ? ", " + repRu(z.repeat) : ""}` + (patch.at ? `, было ${whenText(was)}` : "") + ` (id ${z.id}). Так и скажи.`;
+}
+window.remBackTap = (btn) => { const r = remBackDo(), p = btn && btn.closest(".remcard"); if (p) { p.className = "remcard remdone"; p.textContent = trL(gfix(r.say)); } };
 /* Правка напоминания руками (отзыв 17.10: «напоминания можно редактировать только голосом»): текст, дата, время,
    повтор; «Сохранить» — то же напоминание (тот же id) с новым временем, и на компьютер — синхронизацией. */
 function remEdit(id) {
@@ -258,17 +361,25 @@ function remEdit(id) {
   const d = new Date(+x.at), iso = (v) => `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`;
   $("#rm-h").textContent = x.kind === "alarm" ? "Будильник" : x.kind === "timer" ? "Таймер" : "Напоминание";
   // №556 (05.11): «малое поле, мало символов — хочется как в заметках, с пунктами»: поле растёт, до 1000 знаков, «• Пункт»
-  $("#rem-body").innerHTML = `<div class="rmhead"><label for="rm-text">Что напомнить</label><div class="ntmd rmmd" role="toolbar" aria-label="Оформление"><button type="button" data-md="li">• Пункт</button></div></div>
-    <textarea id="rm-text" class="rmtext" maxlength="1000" rows="3" aria-label="Что напомнить">${esc(x.title || "")}</textarea>
-    <div class="rmrow"><label>Дата<input type="date" id="rm-date" value="${iso(d)}"></label><label>Время<input type="time" id="rm-time" value="${pad(d.getHours())}:${pad(d.getMinutes())}"></label></div>
-    <label>Повторять<select id="rm-rep">${[["", "не повторять"], ["daily", "каждый день"], ["weekdays", "по будням"], ["weekly", "каждую неделю"], ["d", "по дням недели…"]]
-      .map(([v, t]) => `<option value="${v}"${((x.repeat || "").startsWith("d:") ? "d" : x.repeat || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+  // 22.12 (владелец: «нет эстетики и дизайна»): поля — вогнутые, дата и время — словами («чт, 24 декабря», «9:00»), а не как их пишет
+  // система («12/23/2026», «09:00 AM»); под словами — настоящие поля выбора. Главное действие одно, остальные — тихой строкой
+  $("#rem-body").innerHTML = `<div class="rm-box rm-what"><textarea id="rm-text" class="rmtext" maxlength="1000" rows="2" placeholder="О чём напомнить" aria-label="Что напомнить">${esc(x.title || "")}</textarea>
+      <div class="ntmd rmmd" role="toolbar" aria-label="Оформление"><button type="button" data-md="li">• Пункт</button></div></div>
+    <div class="rmrow"><label class="rm-box rm-pick"><small id="rm-dl"></small><b id="rm-dv"></b><input type="date" id="rm-date" aria-label="Дата" value="${iso(d)}"></label>
+      <label class="rm-box rm-pick"><small>Время</small><b id="rm-tv"></b><input type="time" id="rm-time" aria-label="Время" value="${pad(d.getHours())}:${pad(d.getMinutes())}"></label></div>
+    <label class="rm-box rm-rep"><span>Повтор</span><select id="rm-rep" aria-label="Повторять">${[["", "нет"], ["daily", "каждый день"], ["weekdays", "по будням"], ["weekly", "каждую неделю"], ["d", "по дням недели…"]]
+      .map(([v, t]) => `<option value="${v}"${((x.repeat || "").startsWith("d:") ? "d" : x.repeat || "") === v ? " selected" : ""}>${t}</option>`).join("")}</select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></label>
     <div class="rmdays" id="rm-days" role="group" aria-label="Дни повтора"${(x.repeat || "").startsWith("d:") ? "" : " hidden"}>${["пн", "вт", "ср", "чт", "пт", "сб", "вс"].map((n, i) =>
       `<button type="button" class="rmd${repDays(x.repeat || "", x.at).includes(i) ? " on" : ""}" data-d="${i}" aria-pressed="${repDays(x.repeat || "", x.at).includes(i)}">${n}</button>`).join("")}</div>
-    ${x.note ? `<div class="rmatt"><button class="btn" id="rm-note">📎 Вложения</button></div>` : ""}
-    ${x.kind === "timer" ? "" : `<button class="btn rmdone" id="rm-done">✓ Выполнено</button>`}
-    <div class="row2"><button class="btn p" id="rm-save" style="flex:1">Сохранить</button><button class="btn" id="rm-del">Удалить</button></div>
-    <div class="res" id="rm-res"></div>`;
+    <div class="res" id="rm-res"></div>
+    <button class="btn p rm-save" id="rm-save">Сохранить</button>
+    <div class="rm-more">${x.kind === "timer" ? "" : `<button class="rmdone" id="rm-done">Выполнено</button>`}${x.note ? `<button id="rm-note">Вложения</button>` : ""}<button class="del" id="rm-del">Удалить</button></div>`;
+  const words = () => {                                   // дата и время — словами, пока выбирают
+    const v = new Date(`${$("#rm-date").value}T${$("#rm-time").value || "09:00"}`), ok = !isNaN(v);
+    $("#rm-dl").textContent = ok ? ((t) => t.charAt(0).toUpperCase() + t.slice(1))(trL(rcDay(v))) : trL("Дата"); $("#rm-dv").textContent = ok ? `${v.getDate()} ${trL(MON[v.getMonth()])}` + (v.getFullYear() !== new Date().getFullYear() ? " " + v.getFullYear() : "") : "—";
+    $("#rm-tv").textContent = ok ? rcHm(v) : "—"; };
+  words();
+  ["#rm-date", "#rm-time"].forEach(q => { const i = $(q); i.oninput = i.onchange = words; i.onclick = () => { try { i.showPicker(); } catch (e) { } }; });   // на компьютере окно выбора открывал только значок
   const back = () => { closeSheets(true); openSheet("#sh-day"); renderDay(); };
   remTextWire($("#rm-text"), $(".rmmd button[data-md=li]"));
   // «по дням недели…» (30.10): кнопки дней — как в календаре студии; выбрали «по будням» и т. п. — кнопки прячутся
@@ -305,7 +416,7 @@ function remEdit(id) {
    Enter в пункте — следующий пункт, Enter в пустом пункте — пункт снимается. */
 function remTextWire(ta, li) {
   if (!ta) return;
-  const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(Math.max(ta.scrollHeight + 2, 84), innerHeight * 0.5) + "px"; };
+  const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(Math.max(ta.scrollHeight + 2, 62), innerHeight * 0.5) + "px"; };
   ta.addEventListener("input", grow); setTimeout(grow, 0);
   ta.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.shiftKey) return;
@@ -329,7 +440,7 @@ function alarmCancelAll(id) {
   const base = String(id).replace(/-s\d*$/, "");
   [id, ...list.map(x => x.id).filter(x => x !== id && (x === base || String(x).startsWith(base + "-s")))].forEach(x => D.alarmCancel(x));
 }
-window.cancelAlarm = (id, btn) => { alarmCancelAll(id); syncSoon(); tmrShow(); if (btn) btn.closest(".pill").innerHTML = "<span>Отменено</span>"; };
+window.cancelAlarm = (id, btn) => { alarmCancelAll(id); syncSoon(); tmrShow(); const p = btn && btn.closest(".remcard"); if (p) { p.className = "remcard remdone"; p.textContent = trL("Отменено"); } };
 /* ---------- «Напоминания вовремя» (0.87, владелец 11.11: «задачи ко времени иногда приходят на час позже, как будто
    телефон спал; разблокирую — не могу найти напоминание, музыка звучит») ----------
    Телефон говорит, что мешает звонить в срок (Dewiar.alarmHealth, Bridge.java): точные будильники, окно поверх

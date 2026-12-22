@@ -243,11 +243,13 @@ async function receiptRead(urls) {
   const M = window.DewiarMoney; if (!M || !(urls || []).length || !S.llm.cloud) return null;   // своя модель или ключ — читает модель разговора
   plog("info", "🧾 чек — читаю итог программой"); showBot("Смотрю фото…", "wait");
   const keep = modelOnce; let out = "";
-  try {
+  for (let go = 0; go < 2; go++) try {                     // «{"receipt": true, "tot» — ответ оборвался раньше итога (№1563): прочитать ещё раз
     modelOnce = await visionModel();
     const r = await llmStream([{ role: "system", content: "Ты точно читаешь кассовые чеки." },
       { role: "user", content: [{ type: "text", text: M.RECEIPT_ASK }, { type: "image_url", image_url: { url: urls[0] } }] }], null, null, undefined, { max: 1024, think: false });
     out = String((r && r.text) || "");
+    if (go || M.receiptOf(out, CUR) || !/^[^{]*\{[^}]*$/.test(out)) break;
+    plog("info", "🧾 ответ о чеке оборвался — читаю ещё раз");
   } catch (e) { plog("warn", "🧾 чек не прочитан: " + e.message); return { err: e.message }; }
   finally { modelOnce = keep; }
   const rc = M.receiptOf(out, CUR);
@@ -258,6 +260,7 @@ async function receiptRecord(rc) {
   const res = await runTool("money_add", Object.assign({ kind: "expense", amount: rc.amount, category: rc.category, note: rc.note, date: rc.date },
     rc.currency !== CUR ? { currency: rc.currency } : {}));
   const say = toolSay();
+  if (/^Не записано повторно/.test(String(res))) { receiptWait = null; return { say: `Этот чек уже записан: ${moneySayAmt(rc.amount, rc.currency)} — ${String(rc.category).toLowerCase()}.` }; }
   if (!/^Записано/.test(String(res)) || !say) return { say: "Не получилось записать: " + String(res).replace(/^Ошибка:\s*/, "") };
   mqLast = { t: Date.now(), kind: "expense", currency: rc.currency, category: rc.category }; mqWait = 0; receiptWait = null;
   plog("info", `🧾 чек → ${rc.amount} ${rc.currency}, ${clip(rc.note, 40)}`);
@@ -284,14 +287,14 @@ async function receiptPropose(urls) {
   const rc = rd.rc; receiptWait = { rc, at: Date.now() };
   return { say: `Это чек${rc.note ? ` — ${rc.note}` : ""}, итого ${moneySayAmt(rc.amount, rc.currency)}. Записать в расходы?` };
 }
-const RECEIPT_YES_RX = /^\s*(?:да|давай|ага|угу|конечно|можно|хорошо|ладно|ок|окей|запиши|записывай|добавь|добавляй|внеси|сохрани)(?![а-яё])/i;
 async function receiptAnswer(text) {                    // ответ на «Записать в расходы?» по прочитанному чеку
   if (!receiptWait || Date.now() - receiptWait.at > 10 * 60e3) return null;
   const t = String(text || "").toLowerCase().replace(/ё/g, "\u0435").trim(), M = window.DewiarMoney;
   if (/^\s*(?:нет|не\s+надо|не\s+нужно|не\s+записывай|отмена|не)(?![а-яё])/.test(t)) { receiptWait = null; return { say: "Хорошо, не записываю." }; }
   const said = M ? M.parse(text, CUR) || {} : {};
   if (said.op === "add") return null;                    // назвал другую сумму — по его словам
-  if (!RECEIPT_YES_RX.test(t) && !(M && M.receiptIntent(text, CUR))) return null;
+  if (/(?:^|[^а-яё])не\s+(?:[а-яё]+\s+)?(?:пиши|записывай|добавляй|вноси|заноси|надо|нужно)(?![а-яё])/.test(t)) { receiptWait = null; return { say: "Хорошо, не записываю." }; }
+  if (!(M && (M.receiptYes(t) || M.receiptFollow(text, CUR)))) return null;
   return await receiptRecord(receiptWait.rc);
 }
 // №1474 (как engine_base.pasted_input): вставленная переписка («Копировать», «Прослушать», «21:08 Лира») или мои же слова из
@@ -310,6 +313,7 @@ function pastedInput(text) {
 const WX_CITY_RX = /^[^а-яa-z0-9]*(?:[а-я]+,\s*)?(?:смени|поменяй|измени|выбери|укажи|настрой|поправь|исправь)(?:те)?\s+(?:мне\s+)?(?:мой\s+|свой\s+)?(?:город|место)(?:\s+(?:для|в)\s+(?:погод[а-я]*|прогноз[а-я]*))?[^а-яa-z0-9]*$|^[^а-яa-z0-9]*(?:ты\s+)?(?:показываешь|говоришь|берешь)\s+(?:погоду\s+)?не\s+(?:тот|того|в\s+том)\s+(?:город|города|городе|регион|место)[^а-яa-z0-9]*$/;
 async function quick(text) {
   if (pastedInput(text)) return null;
+  { const u = memUndo(text); if (u) return u; }               // «верни», «отмена» сразу после «Забыла…»
   { const mw = myWordsQuick(text); if (mw) return mw; }
   // 15.12: «смени город для погоды», «показываешь погоду не того города» — поиск города с областью (как WX_CITY_RX на компьютере)
   if (WX_CITY_RX.test(String(text || "").toLowerCase().replace(/ё/g, "\u0435").trim())) {
@@ -381,20 +385,9 @@ async function quick(text) {
         return { say: `Удалила заметку «${n.title}». Передумали — «Вернуть» внизу экрана.` };
       }
     } }
-  // «перенеси напоминание забрать ребёнка на 19:00» — как на компьютере (1.1.33): время цифрами и одно подходящее
-  // напоминание; иначе — модели. У телефона инструмента правки нет — модель снимала и ставила заново (или говорила «готово»)
-  { const mv = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m).replace(/[?!.]+$/, "")
-      .match(/^(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?\s+(?:мо[её]\s+)?(?:напоминание\s+)?(?:(?:про|о|об)\s+)?(.+?)\s+((?:на|в|во|к)\s+.*\d.*)$/);
-    const w = mv ? stems(mv[1]) : [];
-    if (w.length) {
-      const sc = alarmsNow().filter(x => x.kind !== "alarm" && x.kind !== "timer").map(x => [hitOk(x.title, w), x]).sort((a, b) => b[0] - a[0]);
-      const nw = sc.length && sc[0][0] >= 0.5 && !(sc[1] && sc[1][0] === sc[0][0]) ? parseWhen(" " + mv[2].replace(/^на\s+(?=\d)/, "в ") + " ") : null;
-      if (nw && !nw.repeat && nw.at > new Date()) {
-        const x = sc[0][1], y = Object.assign({}, x, { at: nw.at.getTime() });
-        if (examOn()) { remDrop(x.id); EXAM.alarms.push(y); } else { alarmCancelAll(x.id); D.alarmSet(JSON.stringify(y)); syncSoon(); }
-        return { say: `Перенесла: «${x.title}» — ${whenText(nw.at)}.` };
-      }
-    } }
+  // «перенеси врача на пятницу», «завтрашнее — на час позже», «нет, лучше в 10» — общий слой с компьютером (remmove.js); неясно —
+  // вопрос, а не догадка. Было: один образец «перенеси X на 19:00», остальное — модели, а действия «перенести» у неё не было (22.12)
+  { const mv = remMoveQuick(text.replace(/^\s*([А-ЯЁA-Z][а-яёa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m)); if (mv) return mv; }
   // «покажи напоминания», «какие у меня напоминания» — открыть и сказать, сколько (модель иногда отвечала «чистый лист»,
   // не посмотрев, — отзыв 11.10)
   { const tq = t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m);
@@ -545,7 +538,7 @@ async function quick(text) {
       const x = addAlarm(what, w.at, "reminder", rep);
       if (x.exists) return { say: `Уже стоит: ${what[0].toLowerCase() + what.slice(1)} — ${whenText(new Date(x.at))}.`, card: alarmCard(x) };   // шаг 3 плана
       const shown = what.length > 1 && what[1] === what[1].toLowerCase() ? what[0].toLowerCase() + what.slice(1) : what;
-      return { say: `Напомню ${repRu(rep) ? repRu(rep) + ", " : ""}${whenText(x.at ? new Date(x.at) : w.at)}: ${shown}.${half}`, card: alarmCard(x) };
+      return { say: `Напомню ${repRu(rep) ? repRu(rep) + ", " : ""}${whenText(x.at ? new Date(x.at) : w.at)}: ${shown}.${half}`, card: alarmCard(x), show: half ? "" : "Хорошо, напомню." };
     }
   }
   // «напиши в телеграм: …» и «напиши Ане в телеграм: …» (идея №4: получатель — из контактов, «Отправить» нажимает человек)
@@ -573,6 +566,7 @@ async function quick(text) {
     if (r.ok && lastCall) { relRemember(rel, lastCall); lastCall.rel = rel; return { say: `${r.text} Запомнил${persona().gender === "female" ? "а" : ""}: ${REL_RU[rel]} — «${lastCall.name || m[1]}».` }; }
     if (r.final) return { say: r.text };
   }
+  { const r = memoryQuick(text); if (r) return r; }           // «забудь, что я люблю джаз», «откуда ты это знаешь?» — из самой памяти
   { const r = await peopleQuick(text); if (r) return r; }     // «напиши маме и папе, что…», «позвони Людмиле по видео» — близким через Dewiar
   // «перезвони», «позвони ей ещё раз», «набери снова» — тому же, кому звонили (и через Dewiar — тоже через Dewiar)
   if (/^(?:перезвони|повтори звонок|(?:набери|позвони|звони)(?:\s+(?:ей|ему|им|ей же|ему же))?\s+(?:ещ[её] раз|снова|опять))(?:\s+пожалуйста)?$/.test(t)) return { say: (await doCall("ещё раз")).text };
@@ -696,6 +690,61 @@ async function closeCallFirst(who, pid) {                // pid — челове
   const vid = video || (again ? lastClose.video : false);
   try { await clCall(p.pid, vid); lastClose = { pid: p.pid, video: vid, at: Date.now() }; return { ok: true, final: true, text: `${vid ? "Видеозвонок" : "Звоню"} через Dewiar: ${p.name}.` }; }
   catch (e) { return { ok: false, final: true, text: e.message }; }
+}
+/* «Забудь, что…», «удали из памяти…», «откуда ты знаешь, что…?» — без модели (1.2.13, как core/acts_quick._memory_cmd): стереть
+   факт модель не могла — говорила «забыла», а запись оставалась. Понимание — memask.js, один слой с компьютером. */
+let memDoubt = null, memGone = null;                                             // «Какую запись забыть?» — о каких спросили
+/* сказала другое — «да» и «верни» уже не о памяти */
+function memSaid(t) { if (remWait && t !== remWait.shown) remWait = null; if (memGone && t !== memGone.shown) memGone = null; if (memDoubt && t !== memDoubt.shown) memDoubt = null; }
+const memBare = (f) => { const t = String(f).replace(FACT_LEAD, "").replace(/\.+$/, ""); return t.charAt(0).toUpperCase() + t.slice(1); };
+function memForget(facts) {
+  const mem = memArr(), before = mem.slice(), src = Object.assign({}, S.memsrc || {}), gone = [], fem = persona().gender === "female" ? "а" : "";
+  for (const f of facts) { const i = mem.indexOf(f); if (i >= 0) { mem.splice(i, 1); gone.push(`«${memBare(f)}»`); } }
+  if (!gone.length) return { say: "Этой записи в памяти уже нет." };
+  memSrc(); saveS(); syncSoon(); plog("info", `🧠 забыто по просьбе (без модели): ${gone.length}`);
+  if (SANDBOX) SANDBOX.dev.push({ name: "forget", args: gone.join("; "), argsObj: {}, t: Date.now() });
+  const say = `Забыл${fem}: ${gone.join("; ")}. Не то — скажите «верни».`;
+  memGone = { before, after: mem.slice(), src, what: gone.join("; "), shown: trL(gfix(say)), at: Date.now() };       // «верни» — пока это последнее, что сказано
+  return { say, secret: true };
+}
+/* «верни», «отмена» сразу после «Забыла…» — стёртое обратно, на своё место; записанное с тех пор остаётся */
+function memUndo(text) {
+  const back = memGone; if (!back || Date.now() - back.at > 600000 || !window.DewiarMemAsk.undo(text)) return null;
+  const last = [...history].reverse().find(m => m && m.role === "assistant" && typeof m.content === "string"), mem = memArr(), left = new Set(back.after);
+  if (!last || last.content !== back.shown) return null;
+  memGone = null; let n = 0;
+  back.before.forEach((f, i) => {
+    if (left.has(f) || mem.includes(f)) return;
+    const prev = back.before.slice(0, i).reverse().find(x => mem.includes(x)); mem.splice(prev === undefined ? 0 : mem.indexOf(prev) + 1, 0, f); n++;
+  });
+  if (n) { S.memsrc = Object.assign({}, back.src, S.memsrc || {}); memSrc(); saveS(); syncSoon(); }
+  return { say: n ? `Вернул${persona().gender === "female" ? "а" : ""}: ${back.what}.` : "Эта запись и так на месте.", secret: true };
+}
+function memoryQuick(text) {
+  const ask = memDoubt; memDoubt = null;
+  if (ask && Date.now() - ask.at < 300000) {                    // «Какую забыть?» — ответ, если этот вопрос был последним, что сказано
+    const last = [...history].reverse().find(m => m && m.role === "assistant" && typeof m.content === "string");
+    const ids = last && last.content === ask.shown ? window.DewiarMemAsk.choice(text, ask.facts.length) : [];
+    if (ids.length) return memForget(ids.map(i => ask.facts[i]));
+  }
+  let r = null; try { r = window.DewiarMemAsk.parse(text); } catch (e) { plog("warn", "память: разбор не удался — " + e.message); }
+  if (!r) return null;
+  const M = window.DewiarMemAsk, mem = memArr(), names = mem.map(memBare), q = (ids) => ids.map(i => `«${names[i]}»`).join("; ");
+  if (r.op === "wipe") return { say: "Всю память сразу я не стираю — это делаете вы: внизу «Настроек» → «Забыть разговор и память». Одну запись забуду по просьбе: «забудь, что…»." };
+  if (r.op === "forget") {
+    const ids = M.pick(r.what, names, r.one);
+    if (!ids.length) return !r.one && r.what.split(" ").length > 3 ? null : { say: "Такого в моей памяти о вас нет — забывать нечего." };
+    if (ids[0] < 0) {
+      const near = ids.map(i => -1 - i), say = near.length === 1 ? `Похоже, но не совсем: ${q(near)}. Забыть?` : `Вот что похоже: ${near.map((i, k) => `${k + 1}) ${q([i])}`).join("; ")}. Какую запись забыть?`;
+      memDoubt = { facts: near.map(i => mem[i]), at: Date.now(), shown: trL(gfix(say)) };
+      return { say, secret: true };
+    }
+    return memForget(ids.map(i => mem[i]));
+  }
+  const last = [...history].reverse().find(m => m && m.role === "assistant" && typeof m.content === "string");
+  const ids = r.what ? M.pick(r.what, names, true, true).filter(i => i >= 0).slice(0, 1) : M.pickSaid(last ? last.content : "", names); if (!ids.length) return null;
+  const s = (S.memsrc || {})[factId(mem[ids[0]])]; if (!s) return { say: `${q(ids)} — записано раньше. Из какого разговора, не сохранилось.`, secret: true };
+  const d = new Date(s.at); return { say: `${q(ids)} — с ваших слов, ${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}: «${s.said.replace(/\.+$/, "")}».`, secret: true };
 }
 /* «напиши маме и папе, что мы приехали», «в группу Семья: …», «набери Людмилу по видео» — людям из «Близких» сразу, без
    модели. Понимание — peopleparse.js, один слой с компьютером (core/people_ask.py); не разобрал — null: решает модель

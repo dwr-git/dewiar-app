@@ -113,16 +113,17 @@ async function ask(text, opts = {}) {
   const prevPics = !opts.hidden && !att.length && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS ? lastPics.urls : null;
   const rcWords = !opts.hidden && window.DewiarMoney && window.DewiarMoney.receiptIntent && window.DewiarMoney.receiptIntent(text, CUR);
   // прошлое фото — только если говорят о нём или суммы нет («запиши в расходы 5 руб такси» — по словам, без чтения фото)
-  const receiptAsk = rcWords && (pics.length || (prevPics && (PIC_REF_RX.test(text) || (window.DewiarMoney.parse(text, CUR) || {}).op === "ask")));
+  const receiptAsk = rcWords && (pics.length || (prevPics && (PIC_REF_RX.test(text) || window.DewiarMoney.receiptFollow(text, CUR) || (window.DewiarMoney.parse(text, CUR) || {}).op === "ask")));
   const rcUrls = pics.length ? pics.map(a => a.url) : prevPics;
   // фото без просьбы («посмотри», «вот», без слов) — программа сначала смотрит, не чек ли это (№1514)
   const receiptLook = !opts.hidden && pics.length && !rcWords && photoPlain(text) && !kidsOn();
-  const rcAns = !opts.hidden && !pics.length && receiptWait ? await receiptAnswer(text) : null;   // «да» на «Записать в расходы?»
+  const remAns = !opts.hidden && !att.length && !kidsOn() ? remReply(text) : null;   // «второе», «на пятницу», «да» — на «Какое перенести?»; «верни» после переноса
+  const rcAns = !remAns && !opts.hidden && !pics.length && receiptWait ? await receiptAnswer(text) : null;   // «да» на «Записать в расходы?»
   const attQuick = () => remindAttQuick(text, att) || (() => { const say = noteQuick(text, att); return say ? { say } : null; })();
   // чек не прочитан программой (нет облака, названная сумма не совпала): слова о сумме — по словам; иначе — как вложение
   // (ревью 1.1.71: quick(text) без вложения терял фото у заметки и напоминания)
   const moneySaid = () => { const c = window.DewiarMoney.parse(text, CUR) || {}; return c.op === "add" || c.op === "ask"; };
-  let fast = opts.hidden || kidsOn() ? null : rcAns ? rcAns : receiptAsk ? ((await receiptQuick(text, rcUrls)) || (moneySaid() ? await quick(text) : att.length ? attQuick() : null))
+  let fast = opts.hidden || kidsOn() ? null : remAns ? remAns : rcAns ? rcAns : receiptAsk ? ((await receiptQuick(text, rcUrls)) || (moneySaid() ? await quick(text) : att.length ? attQuick() : null))
     : receiptLook ? ((await receiptPropose(rcUrls)) || attQuick()) : att.length ? attQuick() : await quick(text);
   if (pics.length) lastPics = { urls: pics.map(a => a.url), at: Date.now() };     // и после чека: «а сколько там за хлеб?»
   const capAsk = cap && !fast && !att.length && captureAsk(text);   // №631: вопрос после «Записать» — ответ, а не «Идея»
@@ -130,7 +131,7 @@ async function ask(text, opts = {}) {
   if (cap && !capAsk) captureBack();
   if (fast && fast.switchTo) { setState("idle"); showYou(text); switchPersona(fast.switchTo, fast.question); return; }
   // пакет 27.10 (1437), №356: «звони Дмитрий Коновалов» отвечалось без модели, а в журнале ни слова — что сказали, не видно
-  if (fast) { fast.say = trL(gfix(fast.say)); plog("info", `⚡ без модели: ${clip(String(fast.say || "(тихо)"), 120)}`); history.push({ role: "user", content: text, t: Date.now() }, { role: "assistant", content: fast.say, who: persona().id, t: Date.now(), quick: 1 }); saveH(); try { lgQuick(text, fast); } catch (e) { } convAfter(); dayTurn(text, fast.say); answerLocal(fast); return; }
+  if (fast) { fast.say = trL(gfix(fast.say)); plog("info", `⚡ без модели: ${fast.secret ? "(о памяти)" : clip(String(fast.say || "(тихо)"), 120)}`); history.push({ role: "user", content: text, t: Date.now() }, { role: "assistant", content: fast.say, who: persona().id, t: Date.now(), quick: 1 }); saveH(); try { lgQuick(text, fast); } catch (e) { } convAfter(); dayTurn(text, fast.say); answerLocal(fast); return; }
   if (!S.llm.base_url && loggedIn()) showBot("Подключаюсь к мозгу — секунду…", "wait");
   await ensureBrain();                             // вошли аккаунтом, а мозг не выбран — модели Dewiar по аккаунту сами
   if (!S.llm.base_url) {
@@ -634,7 +635,8 @@ function switchPersona(id, question) {             // «позови Патри�
   ask(question || "(Тебя позвали в разговор. Откликнись одной-двумя фразами от себя и спроси, чем помочь.)", { hidden: !question });
 }
 function answerLocal(r) {
-  showBot(r.say); if (r.card) showCard(r.card);
+  memSaid(r.say);
+  showBot(r.card && r.show ? trL(gfix(r.show)) : r.say); if (r.card) showCard(r.card);      // show — коротко: день, час и дело уже в карточке
   if (r.silent) { setState("idle"); return; }
   say(r.say);
   if (sayLeft === 0) setState("idle");

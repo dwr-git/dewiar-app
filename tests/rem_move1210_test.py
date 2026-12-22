@@ -21,7 +21,8 @@ def ok(c, m):
 
 import tools_remind as TR  # noqa: E402
 import quality as Q  # noqa: E402
-from acts_quick import QuickMixin as QM  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from remq import RemQ  # noqa: E402
 
 WD = ["понедельник", "вторник", "среду", "четверг", "пятницу", "субботу", "воскресенье"]
 
@@ -33,13 +34,9 @@ def run(phrase, at, extra=()):
     bus = r.add(at, "Выйти на автобус")
     for t, txt in extra:
         r.add(t, txt)
-    said = []
-    q = types.SimpleNamespace(reminders=r, emit=lambda *a, **k: None, _say_quick=lambda m, *a, **k: said.append(m),
-                              REM_FROM_TO_RX=QM.REM_FROM_TO_RX, REM_MOVE_RX=QM.REM_MOVE_RX)
-    q._rem_from_to = types.MethodType(QM._rem_from_to, q)
-    done = QM._rem_move_cmd(q, phrase, None)
+    done, said = RemQ(r).ask(phrase)
     y = next(x for x in r.items if x["id"] == bus["id"])
-    return done, y["at"], (said[0] if said else ""), r
+    return done, y["at"], said, r
 
 
 now = datetime.now()
@@ -67,11 +64,11 @@ if now.hour >= 4:                                    # ночью «завтра
     done, at_, _, _ = run(f"Перенеси выход на автобус в {WD[d5.weekday()]} с {a} на {b}", d5)
     ok(done and at_.startswith((d5 - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M")), f"«в {WD[d5.weekday()]}» — тот день: {at_}")
     # два напоминания в одно время в разные дни — без дня берём, только если по словам одно
-    done, at_, _, r = run(f"Перенеси выход на автобус с {a} на {b}", base, [(base + timedelta(days=1), "Выйти на автобус")])
-    ok(not done and at_.startswith(base.strftime("%Y-%m-%dT%H:%M")), "два одинаковых «автобуса» в одно время в разные дни, день не назван — спросит модель (и общее «на …» не перехватывает)")
-    # больше недели — не наше
-    done, _, _, _ = run(f"Перенеси выход на автобус с {a} на {b}", base + timedelta(days=9))
-    ok(not done, "через 9 дней, день не назван — решает модель")
+    done, at_, say, r = run(f"Перенеси выход на автобус с {a} на {b}", base, [(base + timedelta(days=1), "Выйти на автобус")])
+    ok("Какое перенести?" in say and at_.startswith(base.strftime("%Y-%m-%dT%H:%M")), "два одинаковых «автобуса» в одно время в разные дни, день не назван — спросит, какое")
+    # больше недели — слова и старое время сошлись: то самое (1.2.13)
+    done, at_, _, _ = run(f"Перенеси выход на автобус с {a} на {b}", base + timedelta(days=9))
+    ok(done and at_.startswith((base + timedelta(days=9) - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M")), "через 9 дней, день не назван, а слова и время — те")
 
 # 2) перенос — тоже «напоминание стоит»
 ok(Q.remind_placed(set(), [{"name": "dela", "args": {"op": "move", "find": "автобус", "when": "завтра в 14:45"}, "result": "Перенёс: «Выйти на автобус» — завтра в 14:45."}]),

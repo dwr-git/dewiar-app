@@ -105,11 +105,13 @@ class AccountCommands:
         if cmd in ("memory_view", "memory_find", "memory_add", "memory_forget"):   # Память 2.0: страницы, поиск по смыслу
             import memory as MEM
             if cmd == "memory_view":
-                return dict(MEM.view(self.workspace.memory_get(who=who)), last=getattr(self, "_mem_last", None), who=who, own=self.own_memory())
+                src = self.workspace.fact_sources() if hasattr(self.workspace, "fact_sources") else {}
+                said = lambda t: str((src.get(self.workspace._src_key(t)) or {}).get("said") or "") if src else ""     # noqa: E731
+                return dict(MEM.view(self.workspace.memory_get(who=who), said=said), last=getattr(self, "_mem_last", None), who=who, own=self.own_memory())
             if cmd == "memory_find":
                 return MEM.find(str(a.get("q") or ""), self.workspace.memory_get(who=who))
             if cmd == "memory_add":
-                return self.workspace.remember(str(a.get("text") or ""), who=who)
+                return self.workspace.remember(str(a.get("text") or ""), who=who, src={"via": "studio"})
             return self.workspace.memory_set(MEM.forget(self.workspace.memory_get(who=who), int(a.get("i", -1))), who=who)
         if cmd.startswith("mm_"):                  # «Музыка»: своя папка (engine_mymusic.py)
             return self.mine_command(cmd, a)

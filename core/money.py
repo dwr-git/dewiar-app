@@ -925,6 +925,41 @@ RECORD_WORDS = re.compile(r"(?<![а-яё])(?:запиш|внес|внёс|зан
 QUESTION_RX = re.compile(r"\?\s*$|^\s*(?:а\s+)?(?:что|сколько|какой|какая|какие|где|почему|как)(?![а-яё])", re.I)
 
 
+# №1565 (22.12): фото чека, следом «и что наверное может добавить это в расход как думаешь» — «думаешь» и «что» увели фразу к модели, а та
+# спросила сумму. «В расходы / в траты / в деньги», «внеси чек, сумму» — просьба записать, какими бы словами её ни обложили
+TO_SPEND = re.compile(r"(?<![а-яё])(?:в|во)\s+(?:мои\s+|наши\s+|мой\s+|общие\s+|семейные\s+)?(?:расходы?|траты|трату|бюджет|деньги|финансы)(?![а-яё])", re.I)
+_REC_DO = re.compile(r"(?<![а-яё])(?:(?:за)?кинь(?:те)?|добав(?:ь|ьте|им|ить|ишь|ляй)|(?:вн|зан)ес(?:и|ите|ти|ем|ём|ешь|ёшь)|запиш(?:и|ите|ем|ешь)|запис(?:ать|ывай)|учт(?:и|ите|ем|ём|ешь|ёшь)|учесть)(?![а-яё])", re.I)
+_REC_OBJ = re.compile(r"(?<![а-яё])(?:чек|сумму|итог)(?![а-яё])", re.I)
+# отрицание, упрёк, вопрос «почему не…», другое место, своя сумма — не просьба записать этот чек (ревью 1.2.13)
+_REC_NO = re.compile(r"\d|(?<![а-яё])(?:не|нет|ни|почему|зачем|где|когда|сколько|куда|перейди|открой|покажи)(?![а-яё])|"
+                     r"(?<![а-яё])(?:записал|добавил|вн[её]с(?:л|$|\s)|зан[её]с(?:л|$|\s)|уч[её]л|попал|влез|календар|спис[ок]|файл|заметк|напомн|папк|доход)", re.I)
+_REC_SMALL = set("и а ну да это его её ее этот чек тоже туда наверное может можно надо нужно бы мне мои наши мой в во расход расходы траты трату бюджет деньги "
+                 "финансы что как думаешь скажешь давай пожалуйста лира".split())
+
+
+def receipt_follow(text, cur="BYN"):
+    """Следующая фраза после фото чека — просьба записать его: «может, добавить это в расход, как думаешь», «внеси чек», «в траты его»."""
+    t = str(text or "")
+    if _REC_NO.search(t) or not (TO_SPEND.search(t) or _REC_OBJ.search(t)):
+        return False
+    w = re.findall(r"[а-яёa-z]+", t.lower())
+    if not (_REC_DO.search(t) or TO_SPEND.search(t) and len(w) <= 7 and all(x in _REC_SMALL for x in w)):
+        return False
+    return (parse(t, cur) or {}).get("op") in (None, "ask")
+
+
+_REC_YES = re.compile(r"^\s*(?:да|давай|ага|угу|конечно|можно|хорошо|ладно|ок|окей|запиши|записывай|добавь|добавляй|внеси|сохрани)(?![а-яё])", re.I)
+_REC_YES_W = _REC_SMALL | set("давайте ага угу конечно хорошо ладно ок окей запиши запишем записывай добавь добавим добавляй внеси внесем внесём сохрани спасибо все всё "
+                              "верно правильно туда себе сумму итог он за покупку".split())
+
+
+def receipt_yes(text):
+    """Ответ «да» на «Записать в расходы?» — короткий и целиком о чеке: «да, запиши», «добавь его в траты». «Запиши в заметки купить хлеб»,
+    «добавь молоко в список покупок» — другая просьба (раньше хватало первого слова, и записывался чек — ревью 1.2.13)."""
+    t = str(text or "")
+    return bool(_REC_YES.match(t)) and not _REC_NO.search(t) and all(w in _REC_YES_W for w in re.findall(r"[а-яёa-z]+", t.lower()))
+
+
 def receipt_agrees(total, said):
     """Названная сумма и итог чека — одно и то же? Округление («на 30» при 29,87; «500» при 498,50) — да: до 3 % или до 1."""
     try:
@@ -939,6 +974,8 @@ def receipt_intent(text):
     t = str(text or "").strip()
     if not t:
         return False
+    if receipt_follow(t):
+        return True
     c = parse(t) or {}
     if NOT_RECEIPT_RX.search(t) or c.get("kind") == "income":
         return False
@@ -1383,20 +1420,35 @@ RECEIPT_ASK = ("На фото — кассовый чек? Ответь толь
                "{\"receipt\": false}.")
 
 
+def _receipt_cut(s):
+    """№1563 (22.12): ответ оборвался — «{"receipt": true, "total": 34.59, "»: JSON не разбирается, а итог в нём уже есть. Берём
+    только дописанные поля (после числа — запятая или скобка: «34.5» без них может быть половиной «34.59»)."""
+    n = re.search(r'"total"\s*:\s*"?(\d[\d \u00a0]*(?:[.,]\d+)?)"?\s*(?:\}|,(?!\d))', s)
+    if not n:
+        return None
+
+    def f(k):
+        m = re.search(r'"' + k + r'"\s*:\s*"((?:[^"\\]|\\.)*)"', s)
+        return m.group(1) if m else None
+    it = re.search(r'"items"\s*:\s*\[([^\]]*)', s)
+    return {"receipt": not re.search(r'"receipt"\s*:\s*false', s), "total": n.group(1), "currency": f("currency"), "shop": f("shop"),
+            "date": f("date"), "items": [x[1:-1] for x in re.findall(r'"(?:[^"\\]|\\.)*"', it.group(1))] if it else []}
+
+
 def receipt_of(text, default_currency="BYN", today=None):
     """Ответ модели на RECEIPT_ASK -> {"op": "add", …, "shop"} или None (не чек, итога нет, ответ не JSON)."""
     import json as _json
     m = re.search(r"\{.*\}", text or "", re.S)
-    if not m:
-        return None
     try:
-        d = _json.loads(m.group(0))
+        d = _json.loads(m.group(0)) if m else None
     except ValueError:
-        return None
+        d = None
+    if not isinstance(d, dict):
+        d = _receipt_cut(text or "")
     if not isinstance(d, dict) or d.get("receipt") is False:
         return None
     try:
-        total = round(float(str(d.get("total")).replace(" ", "").replace(",", ".")), 2)
+        total = round(float(str(d.get("total")).replace(" ", "").replace("\u00a0", "").replace(",", ".")), 2)
     except (TypeError, ValueError):
         return None
     if not 0 < total < 1_000_000:

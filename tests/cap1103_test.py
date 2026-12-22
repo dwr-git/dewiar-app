@@ -55,6 +55,18 @@ with sync_playwright() as p:
     pg.wait_for_timeout(100)
     w = pg.evaluate("document.getElementById('rem-when').textContent")
     ok(w == "22 ноября в 20:05", f"напоминание: показано, когда сработает ({w!r})")
+    # 22.12 (владелец): «Посмотреть» рядом с «Отменить» — сама запись в «Делах»; после переноса — «Вернуть»
+    pg.evaluate("() => { window.opened = []; window.sent = []; window.pywebview = { api: { open_settings: (x) => opened.push(x) } }; core.call = async (c, a) => { sent.push([c, a]); return c === 'rem_move_back' ? [{ when: 'завтра в 9:00' }] : {}; }; }")
+    btns = lambda: pg.evaluate("[...document.querySelectorAll('#rem button')].filter(x => x.offsetParent).map(x => x.textContent)")  # noqa: E731
+    ok(btns() == ["Посмотреть", "Отменить"], f"карточка напоминания — две кнопки: {btns()}")
+    pg.click("#rem-see"); ok(pg.evaluate("opened") == ["rem:r1"], f"«Посмотреть» — эта запись в студии: {pg.evaluate('opened')}")
+    if os.environ.get("DEWIAR_SHOTS"): pg.screenshot(path=os.environ["DEWIAR_SHOTS"] + "/hud-rem1222.png")
+    pg.evaluate("() => { core.emit('reminder_set', { moved: true, item: { id: 'r1', kind: 'reminder', when: '25 декабря в 9:00', text: 'Позвонить врачу' } }); }")
+    ok(btns() == ["Посмотреть", "Вернуть"], f"после переноса — «Вернуть»: {btns()}")
+    pg.click("#rem-undo"); pg.wait_for_timeout(100)
+    ok([x[0] for x in pg.evaluate("sent") if x[0].startswith("rem")] == ["rem_move_back"] and pg.evaluate("document.getElementById('rem-when').textContent") == "завтра в 9:00", "«Вернуть» — прежнее время, а не удаление")
+    pg.evaluate("() => { core.emit('money_saved', { id: 'm1', amount: 5, currency: 'BYN', category: 'Кафе' }); }")
+    ok(btns() == ["Отменить"], f"у расхода «Посмотреть» нет: {btns()}")
     b.close()
 ok(not errs, f"без ошибок страницы: {errs[:2]}")
 hud = (ROOT / "ui/hud.html").read_text(encoding="utf-8")

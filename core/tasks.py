@@ -100,6 +100,10 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
         for t in self.tasks.values():                         # по названию
             if tid.lower() in t.title.lower():
                 return t
+        import task_ask                                      # «по фильмам» — «Подбор фильмов»: одна такая — она; по цели не ищем: удалить можно и не ту
+        near = task_ask.find([(t.id, t.title, "") for t in self.tasks.values() if not t.data.get("parent")], tid)
+        if len(near) == 1:
+            return self.tasks[near[0]]
         raise KeyError(f"нет задачи «{tid}»")
 
     # ---------- управление ----------

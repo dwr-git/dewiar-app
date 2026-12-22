@@ -151,12 +151,14 @@ body.holo-pill #stopx[hidden] { display: none; }
 /* убрать сказанное с экрана (23.10, владелец: «сообщило о чём-то, и висит — хочется убрать»): крестик в углу разговора
    (держится у верхнего края при прокрутке) или смахнуть вбок */
 #talk-x { position: sticky; top: 12px; float: right; width: 34px; height: 34px; margin: 0 -16px 2px 10px; z-index: 2; opacity: .75; }
+#talk:has(#talk-x:not([hidden]))::before { content: ""; float: left; width: 28px; height: 36px; }   /* крестик справа — такое же поле слева: вопрос и ответ по центру экрана */
 #talk-x svg { width: 16px; height: 16px; }
 #talk-x[hidden] { display: none; }
 #talk-x { align-self: flex-end; flex: none; }   /* лёжа и на планшете #talk — flex-колонка: float там не действует, крестик уезжал влево на текст */
 @media (orientation: landscape) and (min-width: 600px) { #talk-x { margin-right: 0; } }
 #talk.away { transition: transform .22s ease, opacity .22s ease; transform: translateX(var(--dx, 60px)); opacity: 0; }
 @media (prefers-reduced-motion: reduce) { #talk.away { transition: none; } }
+#you, #bot:not(.framed) { text-wrap: balance; }
 #you { color: var(--muted); font-size: 15px; min-height: 0; margin-bottom: 8px; }
 #you:empty { display: none; }
 #bot { font-size: 19px; line-height: 1.5; font-weight: 500; color: var(--ink); -webkit-user-select: text; user-select: text; white-space: pre-wrap; }
@@ -164,7 +166,7 @@ body.holo-pill #stopx[hidden] { display: none; }
   background: radial-gradient(circle 3px, var(--muted) 98%, transparent) 0 50%/9px 8px repeat-x; animation: dots 1s steps(3) infinite; }
 @keyframes dots { from { width: 9px; } to { width: 36px; } }   /* steps(3) до «to» не доходит: 9 → 18 → 27 = 1, 2, 3 точки целиком */
 #bot.err { color: #FFB3C3; font-size: 16px; }
-#card { margin: 12px auto 0; max-width: 420px; }
+#card { margin: 16px auto 0; max-width: 420px; }
 /* «Попробуйте сказать» у новичка на пустом экране (app.js triesCheck) */
 #tries { margin: 6px auto 0; max-width: 440px; }
 #tries[hidden] { display: none; }
@@ -326,6 +328,10 @@ body.light .it.pay.overdue small { color: #b4234a; } body.light .it.pay.soon sma
 .sum b { display: block; font-size: 17px; } .sum small { color: var(--muted); font-size: 12px; }
 #toast { position: fixed; left: 50%; bottom: calc(130px + var(--safe-b)); transform: translate(-50%, 20px); z-index: 20; opacity: 0; pointer-events: none;
   padding: 10px 16px; border-radius: 14px; background: rgba(30,30,50,.95); color: #f3f5fb; font-size: 14px; line-height: 1.4; transition: opacity .2s, transform .2s; max-width: 86vw; text-align: center; }
+#toast { width: max-content; border-radius: 18px; text-wrap: balance; }
+body.light #toast { background: #fff; color: var(--ink); box-shadow: 0 10px 30px -8px rgba(20,30,60,.28); }
+body.neu #toast { background: var(--glass); color: var(--ink); box-shadow: 0 12px 30px -10px var(--neu-dark), var(--raise-s); }
+#toast.top { bottom: auto; top: calc(66px + env(safe-area-inset-top, 0px)); transform: translate(-50%, -20px); }   /* открыт лист или карточка — сверху, а не поверх них */
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 .repask { padding: 12px 14px; border-radius: 16px; background: rgba(255, 180, 90, .12); box-shadow: inset 0 1px 0 rgba(255, 200, 120, .12); font-size: 14px; line-height: 1.45; }
 .repask small { display: block; margin-top: 6px; opacity: .7; font: 11.5px/1.4 monospace; }
@@ -972,13 +978,54 @@ body.neu #hsend:disabled { box-shadow: none; }
 #card .hands-lost p { margin: 0 0 12px; font-size: 14.5px; line-height: 1.45; }
 /* светлые темы: подсказка и объяснение достижений — тёмным янтарём, а не светлым */
 
-/* правка напоминания руками (отзыв 17.10: «напоминания можно править только голосом») */
-#rem-body label { display: block; font-size: 12.5px; color: var(--muted); margin: 0 4px 6px; }
-#rem-body input, #rem-body select { width: 100%; border: 0; border-radius: 14px; background: var(--field); color: var(--ink); font-size: 16px; padding: 12px 14px; margin: 4px 0 12px; outline: none; }
-#rem-body #rm-text { font-weight: 600; }
-#rem-body .rmrow { display: flex; gap: 10px; }
-#rem-body .rmrow label { flex: 1; margin: 0; }
-#rem-body .rmatt { margin: -2px 0 12px; }
+/* Карточка напоминания (22.12): листок календаря, о чём и когда, два ровных действия внизу */
+.remcard { width: 100%; max-width: 360px; margin: 0 auto; border-radius: 22px; background: var(--frost); text-align: left; }
+body.light .remcard { box-shadow: var(--glass-shadow); } body.neu .remcard { background: var(--glass); box-shadow: var(--raise); }
+body.vivid .remcard { box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.rc-top { display: flex; align-items: center; gap: 16px; padding: 16px 18px 14px 16px; }
+.rc-leaf { flex: none; width: 58px; height: 66px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--field); line-height: 1; }
+.rc-leaf i, .rc-leaf small { font: 600 11.5px/1 Manrope, sans-serif; color: var(--muted); }
+.rc-leaf i { color: var(--accent); }
+.rc-leaf b { font-size: 25px; font-weight: 700; margin: 4px 0 3px; letter-spacing: -.02em; }
+.rc-leaf.tm svg { width: 28px; height: 28px; color: var(--accent); }
+.rc-t { flex: 1; min-width: 0; }
+.rc-t > b { font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; font-size: 16.5px; line-height: 1.3; }
+.rc-w { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 5px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.rc-w em { font-style: normal; color: var(--ink); } .rc-w s { opacity: .75; }
+.rc-act { display: flex; position: relative; } .rc-act::before { content: ""; position: absolute; left: 16px; right: 16px; top: 0; height: 1px; background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.rc-act button { flex: 1; min-height: 48px; padding: 0 12px; border-radius: 0; background: none; box-shadow: none; font-size: 15px; font-weight: 600; color: var(--muted); }
+.rc-act button.go { color: var(--accent); }
+.rc-act button:active { opacity: .55; }
+.rc-act button:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; }
+.remcard.remdone { padding: 14px 18px; text-align: center; color: var(--muted); }
+body.neu .rc-leaf { background: var(--glass); box-shadow: var(--press); }
+
+/* Окно напоминания: вогнутые поля, дата и время — словами поверх настоящих полей выбора; одно главное действие */
+#sh-rem h2 { margin-bottom: 18px; }
+#rem-body .rm-box { position: relative; display: block; margin: 0 0 16px; border-radius: 18px; background: var(--field); }
+body.neu #rem-body .rm-box { background: var(--glass); box-shadow: var(--press); }
+body.light:not(.neu) #rem-body .rm-box { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+#rem-body .rm-box:focus-within { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+#rem-body .rmtext { display: block; width: 100%; box-sizing: border-box; min-height: 62px; margin: 0; padding: 14px 16px 2px; border: 0; background: none; box-shadow: none; outline: none; resize: none;
+  color: var(--ink); font: inherit; font-size: 17px; font-weight: 600; line-height: 1.4; }
+#rem-body .rmmd { display: flex; justify-content: flex-end; margin: 0; padding: 0 8px 6px; overflow: visible; }
+body:is(*, .neu, .light) #rem-body .rmmd button { padding: 7px 10px; background: none; box-shadow: none; font-size: 13px; font-weight: 600; color: var(--muted); }
+#rem-body .rmrow { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+#rem-body .rm-pick { padding: 12px 16px 13px; cursor: pointer; }
+#rem-body .rm-pick small { display: block; font-size: 12.5px; line-height: 1.3; color: var(--muted); }
+#rem-body .rm-pick b { display: block; margin-top: 2px; font-size: 18px; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; white-space: nowrap; }
+#rem-body .rm-pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; cursor: pointer; }
+#rem-body .rm-rep { display: flex; align-items: center; gap: 6px; padding: 0 12px 0 16px; min-height: 50px; font-size: 15px; }
+#rem-body .rm-rep span { color: var(--muted); }
+body:is(*, .neu, .light) #rem-body .rm-rep select { flex: 1; min-width: 0; height: 50px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; outline: none; -webkit-appearance: none; appearance: none; color: var(--ink); font-size: 15px; font-weight: 600; text-align: right; text-align-last: right; }
+#rem-body .rm-rep option { text-align: left; }
+#rem-body .rm-rep svg { flex: none; width: 20px; height: 20px; color: var(--muted); pointer-events: none; }
+#rem-body .rm-save { width: 100%; min-height: 54px; margin: 12px 0 0; border-radius: 18px; font-size: 16px; }
+#rem-body .rm-more { display: flex; margin: 12px 0 4px; }
+#rem-body .rm-more button { flex: 1; min-height: 46px; padding: 0 8px; border-radius: 14px; font-size: 15px; font-weight: 600; color: var(--muted); }
+#rem-body .rm-more .rmdone { color: var(--good); } #rem-body .rm-more .del { color: var(--bad); }
+#rem-body .rm-more button:active { opacity: .55; } #rem-body .rm-more button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+#rem-body .res:empty { display: none; }
 .it[data-edit] { cursor: pointer; }
 
 /* жалоба: фото или скриншот из галереи */
@@ -1962,7 +2009,7 @@ body.senior .rp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grold { font-style: normal; color: #c9822b; font-weight: 600; }
 
 /* «по дням недели…» в правке напоминания (30.10): кнопки дней */
-.rmdays { display: flex; gap: 6px; flex-wrap: wrap; margin: -2px 0 12px; }
+.rmdays { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
 .rmdays[hidden] { display: none; }
 .rmd { flex: 1; min-width: 38px; height: 38px; border: 0; border-radius: 12px; font: 600 14px inherit; font-family: inherit; color: var(--muted, #6b7488);
   background: rgba(127,127,140,.13); cursor: pointer; }
@@ -2057,12 +2104,6 @@ body.senior .rp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .it.rem .rh .tm { min-width: 0; font-size: 15px; }
 .it.rem .bd b { white-space: pre-line; line-height: 1.38; }
 .it.rem .x { margin-top: 2px; }
-#rem-body .rmhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 2px; }
-#rem-body .rmhead label { margin: 0 4px; }
-#rem-body .rmmd { margin: 0; padding: 0; overflow: visible; }
-#rem-body .rmmd button { padding: 6px 12px; font-size: 13px; }
-#rem-body .rmtext { display: block; width: 100%; box-sizing: border-box; min-height: 84px; resize: none; border: 0; border-radius: 14px; background: var(--field);
-  color: var(--ink); font: inherit; font-size: 16px; font-weight: 600; line-height: 1.45; padding: 12px 14px; margin: 6px 0 12px; outline: none; }
 /* №586: отданная задача ждёт, когда компьютер возьмёт; не взял за 10 минут — спокойное предупреждение и два выхода */
 .it.tksent .bd small { white-space: normal; }
 .it.tksent.late .bd small { color: #FFC978; }
@@ -2324,8 +2365,6 @@ body.light .blg-del { color: #c23a5a; }
 .plook .plg button { display: flex; flex-direction: column; align-items: center; gap: 5px; border: 0; background: none; padding: 2px 0; color: var(--muted); font: 600 11px/1.2 Manrope, sans-serif; }
 .plook .plg img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; background: rgba(255,255,255,.06); box-shadow: 0 0 0 1px rgba(255,255,255,.08); }
 .plook .plg button.on { color: var(--ink); } .plook .plg button.on img { box-shadow: 0 0 0 2px var(--bg, #111), 0 0 0 3.5px var(--ink); }
-/* «Выполнено» в правке напоминания (07.12) — во всю ширину, над «Сохранить» */
-#rem-body .rmdone { width: 100%; margin: 4px 0 2px; color: var(--good, #3DDC97); }
 /* «Мой день» → «Деньги» = «Траты» (1.1.52): как в студии → «Платежи», под малый экран — плитки в две колонки */
 .spp { --ser-1: #5b9cf0; --ser-2: #ef7a4c; --ser-3: #2fc08a; --ser-4: #e8a521; --ser-5: #ec6fa0; --ser-6: #45b357; --ser-7: #9d93f2; --ser-8: #f07a7a;
   display: flex; flex-direction: column; gap: 12px; }

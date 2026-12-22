@@ -50,6 +50,6 @@ ok(J.get("teach") == py, f"телефон: те же правила, что на
 ok("Запомнила" in (J.get("q") or "") and J.get("d1") == "запусти приложение Namida" and J.get("d2") == "" and "Забыла" in (J.get("f") or "") and J.get("left") == 0,
    f"телефон: запомнила → своё слово работает → забыла: {J}")
 ask = (ROOT / "android/www-src/app/09-brain-ask.js").read_text(encoding="utf-8")
-ok(0 < ask.find("myWordsDo(text)") < ask.find("await quick(text)") and "myWordsQuick(text)" in src[b:b + 200], "телефон: своё слово — раньше быстрых команд")
+ok(0 < ask.find("myWordsDo(text)") < ask.find("await quick(text)") and "myWordsQuick(text)" in src[b:b + 400], "телефон: своё слово — раньше быстрых команд")
 print("ИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

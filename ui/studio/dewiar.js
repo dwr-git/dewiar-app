@@ -351,6 +351,8 @@ window.studioGo = (p) => {
   }
   // «plg:<id>» (26.11): событие плагина на «Пульте» или в виджете — сразу страница плагина
   if (/^plg:[\w-]+$/.test(String(p || "")) && typeof hmOpen === "function") return hmOpen(String(p));
+  // «rem:<id>» (22.12): «Посмотреть» в карточке напоминания — эта запись в «Делах», подсвечена
+  const rm = /^rem:([\w-]+)$/.exec(String(p || "")); if (rm) { p = "reminders"; REM_SEE = rm[1]; }
   // «insight:<id>» (12.11): весточка Радара в виджете — сразу материал в «читалке» Радара
   const m = /^insight:([\w-]+)$/.exec(String(p || "")); if (m) p = "insight";
   const sb = /^sites-blog:([\w-]+)$/.exec(String(p || "")); if (sb) p = "sites";      // 0.93: черновик статьи — сразу «Статьи» сайта
@@ -359,6 +361,7 @@ window.studioGo = (p) => {
   ($(`nav button[data-p="${p}"]`) || { click() {} }).click();
   if (m) setTimeout(() => window.rdRead && rdRead(m[1]), 250);
   if (sb && typeof stOpen === "function") setTimeout(() => stOpen(sb[1]).then(() => stTab("blog")), 300);
+  if (rm) setTimeout(() => { if (REM_SEE) loadReminders(); }, 700);          // раздел и так был открыт — перечитать
   if (cp && typeof clOpen === "function") setTimeout(() => clOpen(cp[1]), 300);
 };
 $("#dw-key-go").onclick = async () => { const r = $("#dw-cloud-res"), key = $("#dw-key").value.trim(); if (!key) return; r.className = "res"; r.textContent = "проверяю ключ…";

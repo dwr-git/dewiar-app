@@ -254,9 +254,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._pay_voice(text, via):
             return                                       # «оплатил газ 47,84, показания 28135», «что не оплачено?» — «Платежи»
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._rem_reply_cmd(text, via):
+            return                                       # «второе», «на пятницу», «да» — ответ на «Какое перенести?»; «верни» после переноса
         lp = getattr(self, "_last_pics", None)
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and lp and time.monotonic() - lp[1] < 1200 \
-                and (self._receipt_answer(text, via) or ((PIC_REF_RX.search(text) or (__import__("money").parse(text, self._default_currency())
+                and (self._receipt_answer(text, via) or ((PIC_REF_RX.search(text) or __import__("money").receipt_follow(text) or (__import__("money").parse(text, self._default_currency())
                                                                                        or {}).get("op") == "ask") and self._receipt_cmd(text, lp[0], via))):
             return                                       # №1514: «да» на «Записать в расходы?», «по этому чеку добавь в расходы»
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._money_cmd(text, via):
@@ -275,6 +277,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 return
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._draft_cmd(text, via):
             return                                       # «запиши в книгу: …» — дословно в черновик автора
+        if fast and not quiet and not images and not K and self._mail_seen_cmd(text, via):
+            return                                       # «отметь все письма прочитанными» — сразу, без модели
         if fast and not quiet and not images and not K and self._mail_table_cmd(text, via):
             return                                       # №541: «Excel по почте» — таблица сразу, без модели
         if fast and not quiet and not images and "\n\nВложения:" not in text:
@@ -301,6 +305,10 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return                                       # «напиши маме, что…», «позвони Людмиле по видео» — близким сразу, без модели
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._plan_cmd(text, via):
             return                                       # «запланируй на сегодня: в 13 …, в 16 …» — дела дня, без модели
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._memory_cmd(text, via):
+            return                                       # «забудь, что…», «откуда ты это знаешь?» — из самой памяти, без модели
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._task_talk_cmd(text, via):
+            return                                       # «как там задача?», «продолжи задачу» — из самой задачи, без модели
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._task_del_cmd(text, via):
             return                                       # «удали задачу „Исследование“» — сразу, без модели
         if fast and not quiet and not images and "\n\nВложения:" not in text and self._playing_cmd(text, via):
@@ -467,15 +475,13 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         программе: просьбу проверить почту или прочитать последнее письмо программа выполняет сама до модели (read_emails,
         для последнего письма — и read_email), действие видно в ходе и «Рентгене», а модель пересказывает полученное. Почта
         не ответила — причина честно. Отправить, ответить, удалить — по-прежнему модель и только с подтверждением."""
-        from quality_answer import _MAIL_CHECK
-        t = (text or "").strip()
-        if (len(t) > 90 or not _MAIL_CHECK.search(t) or not self._mail_on()
-                or re.search(r"(?i)ответ|перешл|удал|отправ|напиши|спам|таблиц|excel|выгруз|статистик", t)):
+        import mail_ask
+        ask = mail_ask.parse(text) if self._mail_on() else None      # понимание — один слой (1.2.13, набор «Почта»)
+        if not ask or ask["op"] not in ("list", "read"):
             return ""
-        last = bool(re.search(r"(?i)последн\w*\s+(?:\w+\s+)?письм|(?:прочита|прочти|открой)\w*\s+(?:\w+\s+)?письм", t))
-        unread = bool(re.search(r"(?i)нов\w*|непрочитан", t))
-        box = (re.search(r"(?i)\b([\w.-]+\.(?:ru|com|net|org|by|kz|ua))\b", t) or [None, None])[1]
-        args = {"limit": 1 if last else 8, **({"unread_only": True} if unread and not last else {}), **({"box": box} if box else {})}
+        last, who, box = ask["op"] == "read", ask["who"], ask["box"]
+        args = {"limit": 1 if last else ask["limit"], **({"unread_only": True} if ask["unread"] else {}),
+                **({"sender": who} if who else {}), **({"box": box} if box else {})}
 
         def run(name, a, title):
             try:
@@ -495,9 +501,16 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     raise
                 args.pop("box", None)
                 got = run("read_emails", args, "Проверить почту")
+            if last and ask["unread"] and got.startswith("Писем не нашлось"):    # «прочитай новое письмо», а новых нет — последнее
+                args.pop("unread_only", None)
+                got = "(непрочитанных нет — это последнее из прочитанных)\n" + run("read_emails", args, "Проверить почту")
+            head = got[:got.index("[")] if last and "[" in got and not got.startswith("[") else ""
+            got = got[len(head):]
             if last and got.startswith("[") and "]" in got:
                 uid = got[1:got.index("]")]
-                got = run("read_email", {"uid": uid}, "Прочитать письмо")
+                got = head + run("read_email", {"uid": uid}, "Прочитать письмо")
+            else:
+                got = head + got
         except Exception as e:  # noqa: BLE001
             log.info("📬 почта не ответила: %s", e)
             return (f"[Почту программа проверить не смогла: {str(e)[:300]}. Скажи это честно одной фразой: проверка не "
@@ -505,7 +518,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         log.info("📬 Почту программа проверила сама до модели (%s)", "последнее письмо" if last else "список")
         return ("[Почту только что проверила программа (" + ("read_email — последнее письмо целиком" if last else "read_emails")
                 + "). Это свежие данные; отвечай только по ним, письма из прошлых разговоров не подмешивай. Вызывать почту "
-                "ещё раз не нужно.]\n" + got[:6000])
+                "ещё раз " + ("не нужно." if not (who and got.startswith("Писем не нашлось")) else "— только с другим именем.")
+                + (f" Искала письма, где отправитель — «{who}», среди последних; не нашлось — так и скажи (знаешь из памяти имя или адрес этого человека — поищи read_emails с ним)." if who else "")
+                + (" Спросили про сегодня — письма с другой датой за сегодняшние не выдавай." if ask["today"] else "") + "]\n" + got[:6000])
 
     def _mail_on(self):
         """Почта подключена? Не узнать (нет почты в сборке, сбой) — считаем, что да: проверка «с почтой не работаю» молчит."""

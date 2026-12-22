@@ -21,7 +21,8 @@ def ok(c, m):
 
 import dayplan  # noqa: E402
 import tools_remind as TR  # noqa: E402
-from acts_quick import QuickMixin as QM  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from remq import RemQ  # noqa: E402
 
 for ph in ("Напомни не в 18 часов а лучше в 22", "напомни не в 18, а в 22", "Напомни не на 18 а на 22",
            "напомни давай не в 7 а в 8", "Напомни не в 18 часов, а лучше в 22 часа"):
@@ -39,25 +40,16 @@ def run(phrase, ats):
     first = r.add(ats[0], "Забросить задачу в большую модель")
     for i, t in enumerate(ats[1:]):
         r.add(t, f"Другое дело {i}")
-    said = []
-    q = types.SimpleNamespace(reminders=r, emit=lambda *a, **k: None, _say_quick=lambda m, *a, **k: said.append(m),
-                              REM_FROM_TO_RX=QM.REM_FROM_TO_RX, REM_MOVE_RX=QM.REM_MOVE_RX, REM_CORR_RX=QM.REM_CORR_RX,
-                              REM_DAY_CORR_RX=QM.REM_DAY_CORR_RX)
-    q._rem_from_to = types.MethodType(QM._rem_from_to, q)
-    q._rem_day_corr = types.MethodType(QM._rem_day_corr, q)
-    for _n in ("MOVE_VERB_RX", "MOVE_WHEN_RX", "MOVE_TIME_RX", "MOVE_GENERIC", "MOVE_REL_RX", "MOVE_FILLER", "REM_NOTNEED_RX"):
-        setattr(q, _n, getattr(QM, _n))
-    q._rem_move_any = types.MethodType(QM._rem_move_any, q)
-    done = QM._rem_move_cmd(q, phrase, None)
+    done, said = RemQ(r).ask(phrase)
     y = next(x for x in r.items if x["id"] == first["id"])
-    return done, datetime.fromisoformat(y["at"]), (said[0] if said else "")
+    return done, datetime.fromisoformat(y["at"]), said
 
 
 now = datetime.now()
 # завтра — чтобы прогон в любое время дня видел время впереди; «завтра» — как его понимает when (№1253: ночью, до 4 утра,
 # «завтра» — наступающий день, то есть сегодняшняя дата), иначе прогон после полуночи ждал не тот день (16.12, 00:30)
-import acts_quick as _AQ  # noqa: E402
-d0 = _AQ._day_of_ask("завтра", now)[0]
+import when  # noqa: E402
+d0 = when.word_day("завтра", now)
 at18, at7 = datetime.combine(d0, datetime.min.time()).replace(hour=18), datetime.combine(d0, datetime.min.time()).replace(hour=19)
 for ph, want in (("Напомни не в 18 часов а лучше в 22", 22), ("не в 18, а в 22", 22), ("Лира, не на 18 а на 22", 22),
                  ("напомни про задачу не в 18 а в 22", 22), ("давай не в 18 а в 21:30", (21, 30)), ("Не в 18 часов, а в 9 вечера", 21)):
@@ -74,8 +66,7 @@ done, at, _ = run("не в 18 а в 22", [at18, at18 + timedelta(days=1)])
 ok(not done, "в 18 — два напоминания, какое — не ясно: решает модель")
 
 # 15.12: поправка ДНЯ — «не завтра, а в пятницу»: то же напоминание (только что поставленное) — на другой день, время то же
-import acts_quick as AQ  # noqa: E402
-fri = AQ._day_of_ask("в пятницу", now)[0]
+fri = when._day("в пятницу", now)[0]
 tmr9 = datetime.combine(d0, datetime.min.time()).replace(hour=9)
 # в саму пятницу после 9:00 «в пятницу» — сегодня, уже прошло: перенос в прошлое программа не делает (проверка по дате, 18.12)
 for ph in ("не завтра, а в пятницу", "Напомни не завтра а в пятницу", "нет, не завтра, а лучше в пятницу") \

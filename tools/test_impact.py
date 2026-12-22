@@ -810,8 +810,10 @@ def text_pick(f, base, deps, have):
 PARSER_TOPICS = {
     "android/assets/www/moneyparse.js": r"moneyparse|DewiarMoney|corpus_money|трат|расход|потратил|чек\b|money",
     "android/assets/www/whenparse.js": r"whenparse|DewiarWhen|corpus_dela|напомн|будильник|таймер|перенес",
+    "android/assets/www/remmove.js": r"remmove|DewiarRemMove|rem_move|rem_fix|перенес",
     "android/assets/www/noteparse.js": r"noteparse|DewiarNote|corpus_notes|заметк|список|списк",
     "android/assets/www/peopleparse.js": r"peopleparse|DewiarPeople|corpus_people|близк|clMatch",
+    "android/assets/www/memask.js": r"memask|DewiarMemAsk|corpus_memory|забудь|запомни",
     "android/assets/www/leadparse.js": r"leadparse|DewiarLead|corpus_|лира,|обращени",
 }
 BY_UNIT = {}       # проверка -> изменённые функции, которые она покрывает (только выбранные «по функциям»)
@@ -832,6 +834,17 @@ def pick(base=None, verbose=True):
     why = []
     added = set()
     for f in ch:
+        if f.startswith((".github/", "packaging/")) and (ROOT / f).is_file():
+            # шаг сборки: проверки, что называют файл по имени, — всегда (новый файл в знакомой папке карта не свяжет, 1.2.12)
+            nm = f.rsplit("/", 1)[-1]
+            rx = re.compile(re.escape(nm) + (rf"|^import {re.escape(nm[:-3])}\b" if nm.endswith(".py") else ""), re.M)
+            ts = [t for t in have if (ROOT / "tests" / t).is_file() and rx.search((ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace"))]
+            if ts:
+                added |= set(ts)
+                MUST.update(ts)
+                why.append(f"{f}: файл сборки, проверки называют его по имени: {len(ts)}")
+                if not any(hits(f, x) for d in deps.values() for x in d if not x.startswith("dir:")):
+                    continue
         if f in ("tests/run_quick.sh", "tests/run_all.sh"):
             reg = registrations_only(f, base)
             if reg is not None:                        # только записи «run …» — новые проверки, устройство то же
@@ -996,7 +1009,7 @@ def pick(base=None, verbose=True):
             # 22.12: новый файл, которого карта ещё не знает, но проверка называет его по имени (новый шаг сборки
             # .github/workflows/mac-one.yml тянул весь набор вместо трёх проверок) — берём эти проверки
             name = f.rsplit("/", 1)[-1]
-            ts = [t for t in have if (ROOT / "tests" / t).is_file() and name in (ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace")] if f.startswith((".github/", "data/corpus/", "data/people_")) else []
+            ts = [t for t in have if (ROOT / "tests" / t).is_file() and name in (ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace")] if f.startswith((".github/", "data/corpus/", "data/people_", "data/mail_", "data/task_", "data/memory_")) else []
             if ts:
                 chosen.update(ts)
                 MUST.update(ts)

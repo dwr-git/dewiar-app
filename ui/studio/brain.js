@@ -440,7 +440,7 @@ const RI = { pause: '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14
   play: '<path d="M7 5v14l11-7z"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>',
   del: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>', ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>' };
-let remItems = [];
+let remItems = [], REM_SEE = "";
 function remGroup(x) {
   if (x.repeat) return "Повторяющиеся";
   const d = new Date(x.at), t = new Date(); const day = (a) => new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime();
@@ -458,7 +458,7 @@ function renderReminders(items) {
     if (!groups[g]) return;
     const h = document.createElement("div"); h.className = "rgroup"; h.textContent = g; box.appendChild(h);
     groups[g].forEach(x => {
-      const el = document.createElement("div"); el.className = "ritem" + (x.paused ? " paused" : "");
+      const el = document.createElement("div"); el.className = "ritem" + (x.paused ? " paused" : ""); el.dataset.rid = x.id;
       const kind = x.kind === "job" ? (x.brief ? "утренняя сводка" : "дело по расписанию") + ({ telegram: " · в Telegram", max: " · в MAX" }[x.deliver] || " · голосом")
                    : { alarm: "будильник", timer: "таймер" }[x.kind];
       el.innerHTML = `<div class="rtime"></div><div class="rbody"><div class="rtext"></div><div class="rmeta"></div></div><div class="ract"></div>`;
@@ -544,7 +544,7 @@ function renderTodo() {
   let g = "";
   open.forEach(x => {
     const gg = remGroup(x); if (gg !== g) { g = gg; const h = document.createElement("div"); h.className = "rgroup"; h.textContent = g; box.appendChild(h); }
-    const el = row("", x.text, [span(x.when), ...(x.att && x.note ? [span("📎 " + x.att, "rbadge")] : [])], false);
+    const el = row("", x.text, [span(x.when), ...(x.att && x.note ? [span("📎 " + x.att, "rbadge")] : [])], false); el.dataset.rid = x.id;
     const c = $(".tchk", el); c.title = "Отметить сделанным";
     c.onclick = async () => { c.disabled = true; c.setAttribute("aria-checked", "true"); el.classList.add("ok");
       try { await core.call("done_reminder", { id: x.id }); setTimeout(loadReminders, 380); }   // праздник — по событию «done» (один раз)
@@ -639,6 +639,15 @@ function renderPresets() {
 async function loadReminders() {
   try { renderDone(await core.call("done")); } catch (e) { $("#d-list").textContent = e.message; }
   try { renderReminders(await core.call("reminders")); } catch (e) { $("#r-list").textContent = e.message; }
+  if (REM_SEE) remSee();
+}
+/* «Посмотреть» из виджета (22.12): вкладка, где эта запись видна, — и сама запись, подсвеченной */
+function remSee() {
+  const id = REM_SEE; REM_SEE = "";
+  const find = () => $$("#r-list [data-rid], #td-list [data-rid]").find(e => e.dataset.rid === id && e.offsetParent);
+  let el = find(); if (!el && RT.tab !== "all") { RT.tab = "all"; rtApply(); renderReminders(remItems); el = find(); }
+  if (!el) return toast("Этого напоминания уже нет");
+  el.scrollIntoView({ block: "center" }); el.classList.add("see"); setTimeout(() => el.classList.remove("see"), 4000);
 }
 /* ---------- дела: сделано сегодня и неделя (core/done.py; то же на телефоне — «Мой день» → «Дела») ---------- */
 const dEsc = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

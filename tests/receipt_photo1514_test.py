@@ -45,6 +45,9 @@ class Money:
     def __init__(self):
         self.rows = []
 
+    def twin(self, *a, **k):
+        return None
+
     def add(self, kind, amount, cur, cat, note, day, said=None):
         it = {"id": len(self.rows) + 1, "kind": kind, "amount": float(amount), "currency": cur or "BYN", "category": cat or "Другое",
               "note": note, "date": day or date.today().isoformat()}

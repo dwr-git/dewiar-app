@@ -36,7 +36,7 @@ function factQuick(text) {
   let day = null;
   if (DAY_WORD.test(body)) { const w = parseWhen(body); if (w && w.at && !w.rel) { day = new Date(w.at); day.setHours(0, 0, 0, 0); } }
   const fact = `${FACT_LEAD}${body}` + (day ? ` (на ${pad(day.getDate())}.${pad(day.getMonth() + 1)}.${day.getFullYear()}, ${WD[day.getDay()]})` : "") + ".";
-  memAdd(fact);
+  memAdd(fact, text);
   plog("info", "🧠 запомнила без модели" + (day ? ` (на ${day.getDate()} ${MON[day.getMonth()]})` : ""));
   if (SANDBOX) SANDBOX.dev.push({ name: "remember", args: fact, argsObj: { fact }, t: Date.now() });
   const she = persona().gender === "female" ? "Запомнила" : "Запомнил";
@@ -235,6 +235,31 @@ const noteBody = (t) => String(t || "").slice(noteFront(t).length).replace(/^\s*
    заметки — то же поле, что на компьютере (core/workspace.py note_front_set), и уходит синхронизацией вместе с текстом.
    Запертую нельзя изменить и удалить — ни руками, ни Лирой; открыть замок — только кнопкой 🔒 у названия. */
 const NOTE_LOCKED = "Заметка заперта — сначала откройте замок 🔒";
+/* №1562 (22.12: «не хочет редактировать заметки»): у модели на телефоне было только «новая» и «найти» — дописать и поправить она не могла
+   и заводила вторую. notes op add — дописать, op edit — заменить кусок old на text; прежний текст не пропадает: меняется только названное */
+function noteChange(a) {
+  const all = notes(), q = String(a.note || a.title || "").trim(), text = String(a.text || "").trim(), low = (s) => String(s || "").toLowerCase().replace(/ё/g, "е").trim();
+  if (!q) return "Ошибка: не названо, какую заметку менять — найди её (notes op find) и назови.";
+  const hit = all.filter(n => low(n.title) === low(q)), k = hit.length ? all.indexOf(hit[hit.length - 1]) : window.DewiarNotes && window.DewiarNotes.notePick ? window.DewiarNotes.notePick(all.map(n => n.title || ""), low(q)) : -1;
+  const n = k >= 0 ? all[k] : null; if (!n) return `Не нашла заметку «${clip(q, 60)}» — посмотри названия (notes op find) или заведи новую (op new).`;
+  if (noteLocked(n.text)) return `Заметка «${n.title}» заперта (🔒) — менять её может только человек.`;
+  const was = String(n.text || "");
+  if (a.edit || a.old) {
+    const old = String(a.old || "").trim(); if (!old) return "Ошибка: для правки нужен old — прежний кусок текста слово в слово.";
+    const cut = noteFront(was).length, flat = (s) => { const f = s.toLowerCase().replace(/ё/g, "е"); return f.length === s.length ? f : s; };   // шапка (метки, замок) — не текст
+    let src = was, find = old, i = src.indexOf(find, cut); if (i < 0) { src = flat(was); find = flat(old); i = src.indexOf(find, cut); }
+    if (i < 0) return `Не изменено: в заметке «${n.title}» нет «${clip(old, 60)}». Вот её текст: ${clip(noteShown(was), 600)}`;
+    if (src.indexOf(find, i + 1) >= 0) return "Не изменено: этот кусок в заметке встречается несколько раз — возьми подлиннее.";
+    n.text = was.slice(0, i) + text + was.slice(i + old.length);
+  } else {
+    if (!text) return "Ошибка: нечего дописывать — text пустой.";
+    const front = noteFront(was);
+    n.text = a.where === "top" ? (front ? front.replace(/\n*$/, "\n\n") : "") + text + "\n\n" + was.slice(front.length).replace(/^\n+/, "") : was.replace(/\s+$/, "") + (was.trim() ? "\n" : "") + text;
+  }
+  n.time = Date.now(); saveNotes(all); syncSoon(); plog("info", "📝 заметка изменена: " + clip(n.title, 40));
+  const z = notes().find(x => x.id === n.id); if (!z || z.text !== n.text) return "Ошибка: сохранить заметку не получилось — она прежняя.";
+  return `Готово, сохранено: заметка «${n.title}» изменена — ${a.edit || a.old ? (text ? `теперь там «${clip(text, 80)}»` : "кусок убран") : "дописано"}. Повторно не вызывай; скажи коротко, что изменено.`;
+}
 const noteLocked = (t) => /^\s*locked\s*:\s*(true|yes|1|да)\s*$/mi.test(noteFront(t));
 function noteLockSet(t, on) {
   t = String(t || ""); const fr = noteFront(t); let rest = t.slice(fr.length);

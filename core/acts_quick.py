@@ -2,8 +2,11 @@
 в банк», звонок и сообщение близким, YouTube, черновик книги, таблица почты, таймеры, заметка или факт сразу
 (_capture), ответ одной фразой (_say_quick)."""
 from engine_base import *  # noqa: F401,F403 — общие импорты и помощники движка
+import mem_ask
+import task_ask
 from acts_base import DRAFT_KINDS, DRAFT_RX
 from when import word_day as _word_day
+_MONTHS_GEN = ("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
 
 
 
@@ -13,15 +16,6 @@ def _list_now(items, new):
     from outcome import count
     n = len(items or [])
     return f" Теперь там {count(n, 'пункт', 'пункта', 'пунктов')}." if n >= 2 and new else ""
-
-def _day_of_ask(t, now):
-    """День в просьбе («завтра», «в пятницу», «12 декабря») -> (дата, (начало, конец)) или None — тем же разбором, что «напомни …»."""
-    from when import _day
-    try:
-        return _day(t, now)
-    except Exception:  # noqa: BLE001
-        return None
-
 
 class QuickMixin:
     def _reminder_time_guard(self, asked, args):
@@ -109,12 +103,13 @@ class QuickMixin:
         """«Удали задачу „Исследование“» — сразу, без модели (экзамен 25.10: модель искала заметки и стёрла файлы,
         а задача осталась; ответила «Удалил»). Нашлась ровно одна задача и у неё нет готовых файлов — удаляем; есть
         файлы или не нашлась — решает модель (спросит, сохранить ли результат)."""
-        m = self.TASK_DEL_RX.match((text or "").strip())
+        r = task_ask.parse(text)
         tm = getattr(self, "tasks", None)
-        if not m or tm is None:
+        if not r or r["op"] != "delete" or tm is None:
             return False
-        name = m.group("name").strip()
-        found = [t for t in tm.tasks.values() if name.lower() in t.title.lower()]
+        name = r["name"]
+        ids = task_ask.find([(t.id, t.title, "") for t in tm.tasks.values()], name)      # целыми словами: «под» — не «Подбор ноутбука»
+        found = [t for t in tm.tasks.values() if t.id in ids]
         if len(found) != 1 or found[0].data.get("outputs"):
             return False
         t = found[0]
@@ -124,6 +119,154 @@ class QuickMixin:
         self.emit("tool", name="remove_task", title="Задачи: удалить", status="done", args={"name": name}, detail=title, result=res)
         log.info("🗑 Задача удалена (без модели): %s", title)
         self._say_quick(f"Удалил задачу «{title}».", text, via, acts=["remove_task"])
+        return True
+
+    def _fact_from(self):
+        """Источник факта, который записывается в этом ходе: просьба человека (дело по расписанию — так и помечено)."""
+        t = getattr(self, "turn", None)
+        said = str(getattr(t, "asked", "") or "").split("\n\nВложения:", 1)[0].strip()
+        return {"said": said, "via": "job" if getattr(t, "via_job", False) else ""} if said else None
+
+    def _memory_cmd(self, text, via=None):
+        """«Забудь, что я люблю джаз», «удали из памяти…», «откуда ты знаешь, что…?» — без модели (1.2.13). Стереть факт модель не
+        могла — говорила «забыла», а запись оставалась. Понимание — core/mem_ask.py, один слой с телефоном (memask.js)."""
+        ws = getattr(self, "workspace", None)
+        ask, self._mem_doubt = getattr(self, "_mem_doubt", None), None
+        gone = getattr(self, "_mem_gone", None)
+        said = next((m.get("content") for m in reversed(list(getattr(self, "history", []) or [])) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "") \
+            if ask or gone else ""
+        if gone and ws is not None and said == gone["say"] and time.monotonic() - gone["at"] < 600 and mem_ask.undo(text):
+            import memory as MEM
+            body, n = MEM.restore(gone["before"], gone["after"], ws.memory_get())
+            self._mem_gone = None
+            if n:
+                ws.memory_set(body)
+                ws.sources_restore(gone["src"])
+            self._say_quick(f"Вернул: {gone['what']}." if n else "Эта запись и так на месте.", text, via, acts=["remember"], secret=True)
+            return True
+        if ask and ws is not None and time.monotonic() - ask[1] < 300:
+            # «Какую забыть?» — ответ, если этот вопрос был последним, что сказано
+            pick = mem_ask.choice(text, len(ask[0])) if said == ask[2] else []
+            if pick:
+                return self._memory_forget([ask[0][i] for i in pick], text, via)
+        r = mem_ask.parse(text)
+        if not r or ws is None:
+            return False
+        if r["op"] == "wipe":
+            self._say_quick("Всю память сразу я не стираю — это делаете вы: студия → «Обо мне», крестик у записи или «Править текстом». "
+                            "Одну запись забуду по просьбе: «забудь, что…».", text, via)
+            return True
+        import memory as MEM
+        body = ws.memory_get()
+        facts = MEM.parse(body)
+        bare = lambda t: re.sub(r"^Со слов пользователя:\s*", "", t)                      # noqa: E731
+        names = [bare(f["text"])[:1].upper() + bare(f["text"])[1:] for f in facts]
+        q = lambda ids: "; ".join(f"«{names[i].rstrip('.')}»" for i in ids)              # noqa: E731
+        if r["op"] == "forget":
+            ids = mem_ask.pick(r["what"], names, r["one"])
+            if not ids:
+                if not r["one"] and len(r["what"].split()) > 3:
+                    return False
+                self._say_quick("Такого в моей памяти о вас нет — забывать нечего.", text, via)
+                return True
+            if ids[0] < 0:
+                near = [-1 - i for i in ids]
+                msg = (f"Похоже, но не совсем: {q(near)}. Забыть?" if len(near) == 1 else
+                       "Вот что похоже: " + "; ".join(f"{k + 1}) {q([i])}" for k, i in enumerate(near)) + ". Какую запись забыть?")
+                self._say_quick(msg, text, via, secret=True)
+                self._mem_doubt = ([facts[i]["text"] for i in near], time.monotonic(), self._g(msg))
+                return True
+            return self._memory_forget([facts[i]["text"] for i in ids], text, via)
+        if r["what"]:
+            ids = [i for i in mem_ask.pick(r["what"], names, True, look=True) if i >= 0][:1]
+        else:                                              # «откуда ты это знаешь?» — о том, что прозвучало в последнем ответе
+            last = next((m.get("content") for m in reversed(list(getattr(self, "history", []) or [])) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
+            ids = mem_ask.pick_said(last, names)
+        if not ids:
+            return False
+        f = facts[ids[0]]
+        s = ws.fact_sources().get(ws._src_key(f["text"])) or {}
+        when = f"{f['date'].day} {_MONTHS_GEN[f['date'].month - 1]} {f['date'].year}" if f["date"] else ""
+        if s.get("said") and s.get("via") != "job":
+            msg = f"{q(ids)} — с ваших слов" + (f", {when}" if when else "") + f": «{s['said'].rstrip('.')}»."
+        elif s.get("via") == "studio":
+            msg = f"{q(ids)} — вписано в студии" + (f", {when}" if when else "") + "."
+        elif s.get("via") == "job":
+            msg = f"{q(ids)} — записал сам, когда выполнял дело по расписанию" + (f", {when}" if when else "") + "."
+        else:
+            msg = f"{q(ids)} — " + (f"записано {when}" if when else "записано давно") + ". Из какого разговора, не сохранилось."
+        self._say_quick(msg, text, via, acts=["recall"], secret=True)
+        return True
+
+    def _memory_forget(self, texts, said, via):
+        """Стереть эти записи «Обо мне» (по их тексту: номера могли сдвинуться) и сказать, что стёрто."""
+        import memory as MEM
+        ws, gone = self.workspace, []
+        body = before = ws.memory_get()
+        src = ws.fact_sources()
+        for t in texts:
+            i = next((k for k, f in enumerate(MEM.parse(body)) if f["text"] == t), None)
+            if i is not None:
+                body = MEM.forget(body, i)
+                t = re.sub(r"^Со слов пользователя:\s*", "", t).rstrip(".")
+                gone.append(f"«{t[:1].upper() + t[1:]}»")
+        if gone:
+            ws.memory_set(body)
+        self.emit("tool", name="forget", title="Память: забыть", status="done", args={}, result="; ".join(gone))
+        log.info("🧠 Забыто по просьбе (без модели): %d", len(gone))                      # сам факт — не в журнал
+        msg = f"Забыл: {'; '.join(gone)}. Не то — скажите «верни»." if gone else "Этой записи в памяти уже нет."
+        self._say_quick(msg, said, via, acts=["forget"], secret=True)
+        if gone:                                           # «верни» — пока это последнее, что сказано
+            self._mem_gone = {"before": before, "after": ws.memory_get(), "src": src, "what": "; ".join(gone), "say": self._g(msg), "at": time.monotonic()}
+        return True
+
+    def _task_talk_cmd(self, text, via=None):
+        """«Как там задача?», «что с задачей про фильмы?», «продолжи задачу» — без модели (1.2.13): ход — из самой задачи, а не
+        пересказом; продолжается та, что стоит. Понимание — core/task_ask.py. Нет такой, несколько стоящих — решает модель."""
+        r = task_ask.parse(text)
+        tm = getattr(self, "tasks", None)
+        if not r or r["op"] not in ("status", "resume") or tm is None:
+            return False
+        items = [x for x in tm.list() if not x.get("parent")]
+        if r["name"]:
+            ids = task_ask.find([(x["id"], x.get("title"), x.get("goal")) for x in items], r["name"])
+            items = [x for x in items if x["id"] in ids]
+        if not items:
+            return False                                   # задач нет или не та — может, речь о «Делах»: решает модель
+        if r["op"] == "resume":
+            live = [x for x in items if x.get("status") == "running"]
+            idle = [x for x in items if x.get("status") in ("paused", "stopped", "failed", "sleeping")]
+            if len(items) == 1 and live or live and not idle:
+                self._say_quick(f"Задача «{live[0]['title']}» и так идёт.", text, via)
+                return True
+            if len(idle) != 1:                             # стоят несколько — последняя, если она встала сегодня одна
+                today = datetime.now().strftime("%Y-%m-%d")
+                idle = [x for x in idle if str(x.get("updated") or "")[:10] == today]
+            if len(idle) != 1:
+                return False
+            x = tm.start(idle[0]["id"])
+            self.emit("tool", name="resume_task", title="Задачи: продолжить", status="done", args={"name": x.title}, detail=x.title,
+                      result=f"Продолжаю задачу «{x.title}».")
+            log.info("▶ Задача продолжена по просьбе (без модели): %s", x.title)
+            self._say_quick(f"Продолжаю задачу «{x.title}».", text, via, acts=["resume_task"])
+            return True
+        from tasks_base import tasks_brief
+        if len(items) == 1 or not (msg := tasks_brief(items)):
+            x = items[0] if len(items) == 1 else max(items, key=lambda y: str(y.get("updated") or y.get("created") or ""))
+            p = x.get("progress") or [0, 0]
+            msg = (("" if len(items) == 1 else "Сейчас задач в работе нет. Последняя: ") + f"«{x['title']}» — {x.get('status_ru') or ''}"
+                   + (f", {p[0]} из {p[1]} по плану" if p[1] and x.get("status") in ("running", "waiting", "paused", "sleeping") else "") + ".")
+            if x.get("status") == "done" and x.get("result"):
+                res = re.sub(r"\s+", " ", re.sub(r"[#*_`>|]+", " ", str(x["result"]))).strip()
+                msg += " " + (res if len(res) <= 220 else res[:220].rsplit(" ", 1)[0] + "… Целиком — в «Задачах».")
+        else:
+            msg = msg.removeprefix("Коротко: ")
+            msg = msg[:1].upper() + msg[1:]
+        q = next((x for x in items if x.get("status") == "waiting" and x.get("question")), None)
+        if q:
+            msg += f" Вопрос: {q['question']}"
+        self.emit("tool", name="task_status", title="Задачи: как идут", status="done", args={}, result=msg)
+        self._say_quick(msg, text, via, acts=["task_status"])
         return True
 
     def _mark_cmd(self, text, via=None):
@@ -383,6 +526,30 @@ class QuickMixin:
                 msg = f"Таблицу по почте сделать не получилось: {e}."
             self._say_quick(msg, t, via)
         threading.Thread(target=run, name="mail-table", daemon=True).start()
+        return True
+
+    def _mail_seen_cmd(self, text, via=None):
+        """«Отметь все входящие письма прочитанными» — без модели (просили дважды: 1.1.9x записала это сделанным делом, а
+        модель такого действия не имеет). Меняется только отметка на почте, письма на месте. -> True, если это оно."""
+        import mail_ask
+        r = mail_ask.parse(text)
+        m = getattr(self, "mail", None)
+        if not r or r["op"] != "seen" or m is None or not m.configured():
+            return False                                   # почты нет — пусть модель объяснит, как подключить
+        self.emit("heard", text=text)
+        self.set_state("thinking")
+
+        def run():
+            from when import _pl
+            try:
+                n, errs = m.seen_all(r["box"] or None)
+                msg = f"Отметил прочитанными: {n} {_pl(n, 'письмо', 'письма', 'писем')}." if n else "Непрочитанных писем и так нет."
+                if errs:
+                    msg += f" Не ответил ящик: {'; '.join(errs)}."
+            except Exception as e:  # noqa: BLE001
+                msg = f"Отметить письма не получилось: {e}"
+            self._say_quick(msg, text, via)
+        threading.Thread(target=run, name="mail-seen", daemon=True).start()
         return True
 
     def _timer_cmd(self, text, via=None):
@@ -681,27 +848,20 @@ class QuickMixin:
     # №1410 (10.12): задача работала, человек написал «завершим» — ушло «просто разговором» (без действий), задача продолжила
     # и «постоянно обращалась к серверу». «Заверши / закончим / останови задачу / хватит работать» при одной идущей задаче —
     # программа останавливает её сама. Голое «стоп / хватит / останови» — не сюда (это музыка и речь)
-    TASK_STOP_RX = re.compile(
-        r"(?:(?:давай(?:те)?|ну|так|все|ладно|хорошо|ок|окей)[,\s]+)*"
-        r"(?:(?:заверш(?:им|ай(?:те)?|и(?:те)?|аем|ить)|закончи(?:м|те)?|заканчива(?:й|йте|ем))"
-        r"(?:\s+(?:эт[уо]|е[её]|задачу|работу|выполнение|вс[её]|на\s+этом|пока|с\s+этим|с\s+задачей))*"
-        r"|(?:останови(?:те)?|прекрати(?:те)?|прекраща(?:й|йте|ем)|отмени(?:те)?)\s+(?:эту\s+|фоновую\s+|текущую\s+)?(?:задачу|работу|выполнение)"
-        r"|хватит\s+работать|стоп\s+задач[аи])(?:[,\s]+(?:пожалуйста|спасибо))*")
-
     def _task_stop_cmd(self, text, via=None):
         """«Завершим», «останови задачу» — одна задача в работе (идёт, ждёт ответа или спит до времени): остановить без
         модели. Задач нет или их несколько — False (решает модель: какую)."""
         tm = getattr(self, "tasks", None)
-        t = re.sub(r"[?!.…]+$", "", re.sub(r"\s+", " ", (text or "").strip())).lower().replace("ё", "е")
-        if tm is None or not (self.TASK_STOP_RX.fullmatch(t) or self.TASK_STOP_RX.fullmatch(re.sub(r"^[а-я]+,\s*", "", t))):
-            return False                                   # «Лира, заверши задачу» — обращение не мешает
+        r = task_ask.parse(text) if tm is not None else None
+        if not r or r["op"] != "stop":
+            return False
         from tasks_base import ALIVE
         live = [x for x in list(getattr(tm, "tasks", {}).values()) if getattr(x, "status", "") in ALIVE and not x.data.get("parent")]
         if len(live) != 1:
             return False
         # ревью 1.1.68: «давай закончим, спасибо» — и прощание. Голый глагол — про задачу, только если она сейчас на виду:
         # спросила и ждёт ответа или работает и недавно (10 мин) рассказала о ходе; спящую (по расписанию) — только «останови задачу»
-        named = re.search(r"задач|работ|выполнени", t)
+        named = not r["bare"]
         x0 = live[0]
         recent = time.time() - float(x0.data.get("progress_told_at") or 0) < 600 or time.monotonic() < getattr(self, "task_answer_until", 0.0)
         if not named and not (x0.status == "waiting" or (x0.status == "running" and recent)):
@@ -713,9 +873,6 @@ class QuickMixin:
         self._say_quick(f"Остановила задачу «{x.title}». Что успела — в «Задачах», там же её можно продолжить.", text, via,
                         acts=["stop_task"])
         return True
-
-    REM_MOVE_RX = re.compile(r"(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?\s+(?:мо[её]\s+)?(?:напоминание\s+)?(?:(?:про|о|об)\s+)?"
-                             r"(?P<what>.+?)\s+(?P<when>(?:на|в|во|к)\s+.*\d.*)")
 
     # класс фраз (tests/no_ask1466_test.py): о подтверждениях — названо прямо («подтверждения», «разрешения», «без вопросов»,
     # «всегда отвечай да») или вся фраза — «(больше) не спрашивай (меня) (каждый раз)»; «не спрашивай, а напиши» — не оно
@@ -774,269 +931,151 @@ class QuickMixin:
         self._say_quick(msg, text, via)
         return True
 
-    def _rem_move_cmd(self, text, via=None):
-        """«Перенеси напоминание забрать ребёнка на 19:00», «перенеси звонок маме на завтра в 10» — без модели (03.12:
-        уходило модели). Только когда названо время цифрами и подходит ровно одно напоминание; иначе — модели
-        (у неё change_reminder и вопрос «какое?»). Повтор сохраняется — меняется только время этого раза."""
-        import done as D
-        from when import human, parse
-        t = re.sub(r"[?!.]+$", "", re.sub(r"\s+", " ", (text or "").strip()))
-        addr = r"^(?:(?!(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?,)[А-ЯЁа-яё]+,|(?:[Лл]ира|[Лл]ера|[Ээ]ва|[Пп]атрик))\s+"
-        t = re.sub(addr, "", t)                         # «Слушай, …», «Лира, …» — обращение (глагол с запятой — не обращение)
-        t = re.sub(r"\s*,?\s*\b(?:пожалуйста|плиз)\b\s*,?", " ", t, flags=re.I).strip()   # вежливость — не часть «что»
-        t = re.sub(addr, "", t)
-        day_corr = getattr(self, "_rem_day_corr", None)
-        if day_corr and day_corr(t, text, via):
-            return True
-        if self._rem_from_to(t, text, via):
-            return True
-        if self.REM_FROM_TO_RX.fullmatch(t.lower().replace("ё", "е")):
-            return False                     # «с 14:55 на 14:45», а какое — не ясно: решает модель, а не общее «на …» ниже
-        return self._rem_move_any(t, text, via)    # 15.12: «перенеси X на …» — частный случай общего переноса
-
-    # Владелец 15.12 (1.1.84, живой тест: «Там я оставлял напоминание про столик на 23 декабря, нужно перенести на 23 января» —
-    # модель «перенесла» словами, не вызвав действия). Перенос — один слой, а не фраза: глагол переноса где угодно и в любой
-    # форме («перенеси», «нужно перенести», «давай передвинем», «отложи»), новое время — после него («на 23 января»,
-    # «на пятницу в 10»), какое напоминание — по словам и по старой дате, если её назвали («про столик на 23 декабря»).
-    # Названа только дата — время прежнее. Класс фраз — tests/rem_move_any1215_test.py.
-    MOVE_VERB_RX = re.compile(r"(?<![а-я])(?:перенес(?:ти|и|ите|ем|ём)|переноси(?:ть)?|передвин(?:уть|ь|ьте|ем)|сдвин(?:уть|ь|ьте|ем)|"
-                              r"перемест(?:ить|и|ите)|отлож(?:ить|и|ите|им)|переставь|переставить|поменя(?:ть|й|йте)\s+(?:дату|день|время)|"
-                              r"измени(?:ть)?\s+(?:дату|день|время))(?![а-я])")
-    MOVE_WHEN_RX = re.compile(r"(?<![а-я])(?:на|в|во|к)\s+(?P<when>(?:\d|сегодня|завтра|послезавтра|понедельник|вторник|сред|четверг|пятниц|"
-                              r"суббот|воскресень|следующ|через)[^,;]*)")
-    MOVE_TIME_RX = re.compile(r"\d{1,2}[:.]\d{2}|(?<![а-я])в\s+\d{1,2}(?![\d.])|(?<![а-я])(?:утра|утром|вечера|вечером|дня|днём|днем|ночи|час\w*)(?![а-я])")
-    MOVE_GENERIC = {"напо", "оста", "ставил", "там", "нужн", "надо", "можн", "давай", "пожа", "пере", "это", "мне", "меня", "моё", "мое",
-                    "свое", "своё", "дату", "день", "врем", "дека", "янва", "февр", "март", "апре", "июня", "июля", "авгу", "сент",
-                    "октя", "нояб", "сего", "завт", "посл", "поне", "втор", "сред", "четв", "пятн", "суббо", "суб", "вос"}
-
-    # стенд 16.12: «передвинь стоматолога на час позже», «сдвинь минут на 20 позже» (стало 12:16), «на полчаса раньше» —
-    # сдвиг от старого времени этого напоминания, а не «через час» от сейчас
-    MOVE_REL_RX = re.compile(r"(?<![а-я])(?:(?:на\s+)?(?P<n>\d{1,3})\s*(?P<u>минут\w*|мин|час\w*)|(?P<u3>минут\w*|час\w*)\s+на\s+(?P<n3>\d{1,3})|"
-                             r"(?:на\s+)?(?P<w>часик|час|полчаса|полтора\s+часа|пару\s+часов|пару\s+минут))\s+"
-                             r"(?P<dir>позже|попозже|раньше|пораньше)(?![а-я])")
-    # «перенеси обратно на 15:00» сразу после «напомни …», без предмета: о только что поставленном (стенд 16.12: «Нет. Зачем ты
-    # поставила на 16? Перенеси обратно на 15:00» — модель говорила «перенесла», не перенеся). Слова-связки — не предмет
-    MOVE_FILLER = {"нет", "заче", "ты", "пост", "ой", "стоп", "обра", "тогд", "лучш", "его", "ее", "её", "эту", "этот", "так", "вот",
-                   "слуш", "лира", "а", "и", "ну", "сраз", "може", "мож", "плиз", "ведь", "же", "не", "хоч", "хочу", "прос", "проси", "дава"}
-
-    def _rem_move_any(self, t, text, via):
-        """Перенос напоминания любой фразой (см. MOVE_VERB_RX): одно подходящее — переносим без модели, иначе False."""
-        import done as D
-        from when import human, parse, _num_words
-        low = t.lower().replace("ё", "е")
-        mv = self.MOVE_VERB_RX.search(low)
-        if not mv:
-            return False
-        after, before = _num_words(low[mv.end():]), low[:mv.start()]
-        if re.search(r"(?<![а-я])(?:папк|файл|календар|встреч\w*\s+в\s+календар)", low):
-            return False
-        rel, r, mw, bare = self.MOVE_REL_RX.search(after), None, None, None
-        if rel:
-            n = rel.group("n") or rel.group("n3")
-            u = rel.group("u") or rel.group("u3") or ""
-            wv = rel.group("w") or ""
-            mins = (int(n) * (60 if u.startswith("час") else 1) if n else
-                    {"полчаса": 30, "пару минут": 2, "пару часов": 120}.get(re.sub(r"\s+", " ", wv), 90 if wv.startswith("полтора") else 60))
-            if not 0 < mins <= 24 * 60:
-                return False
-            shift = timedelta(minutes=mins if rel.group("dir") in ("позже", "попозже") else -mins)
-            cut = rel.start()
-        else:
-            mw = self.MOVE_WHEN_RX.search(after)
-            if not mw:
-                return False
-            # «обратно на 15» — час, а не 15-е число (стенд 16.12): голое число 0–23 после «на» без месяца и дня
-            bare = re.fullmatch(r"(\d{1,2})(?:\s+час\w*)?", mw.group("when").strip(" .,"))
-            if bare and not re.match(r"перен|обратн", mv.group(0) + " " + after[:mw.start()].strip()) and "обратно" not in after[:mw.start()]:
-                return False                          # «отложи на 10», «сдвинь на 20» — минуты или часы? решает модель (ревью 1.1.90)
-            r = parse("напомни в " + bare.group(1) + ":00 ж") if bare and int(bare.group(1)) < 24 else parse("напомни " + mw.group("when") + " ж")
-            if not r or r.get("repeat") or r.get("kind") != "reminder" or not r.get("at"):
-                return False
-            cut = mw.start()
-        now = datetime.now()
-        old_day = None
-        mo = re.search(r"(?<![а-я])(?:на|в|во|с|со)\s+((?:\d{1,2}\s+[а-я]+|сегодня|завтра|послезавтра|понедельник|вторник|среду|четверг|"
-                       r"пятницу|субботу|воскресенье)(?:\s+\d{4})?)", before)
-        if mo:
-            d = _day_of_ask(mo.group(1), now)
-            old_day = d[0] if d else None
-        words = [w for w in D.stems(re.sub(r"\d+", " ", before + " " + after[:cut])) if w not in self.MOVE_GENERIC and w[:3] not in ("напо",)]
-        raw = [x for x in re.split(r"[^a-zа-я0-9]+", (before + " " + after[:cut]).replace("ё", "е")) if 2 < len(x) <= 5]
-        sc, recent = [], []
+    # ---------- перенос напоминаний: понимание — core/rem_move.py, один слой с телефоном (remmove.js); здесь — записать и сказать ----------
+    def _rem_items(self):
+        """Напоминания и будильники для rem_move.plan: впереди (и прозвеневшие сегодня, если ещё не закрыты)."""
+        now, out = datetime.now(), []
         for x in self.reminders.items:
-            if x.get("kind") in ("alarm", "timer", "job", "brief") or x.get("paused") or x.get("repeat"):
+            if x.get("kind") in ("timer", "job", "brief") or x.get("paused"):
                 continue
             try:
                 at = datetime.fromisoformat(str(x.get("at")))
             except (TypeError, ValueError):
                 continue
-            if at <= now:
+            if at > now - timedelta(hours=12):
+                out.append({"id": x["id"], "text": x.get("text") or "", "at": at, "repeat": x.get("repeat") or None, "alarm": x.get("kind") == "alarm"})
+        return out
+
+    def _rem_last(self):
+        """О каком говорили только что: поставлено или перенесено за 15 минут. Два сразу (план дня) — неясно. -> (id или None, прошло сек)."""
+        now, best = datetime.now(), []
+        for x in self.reminders.items:
+            if x.get("kind") in ("timer", "job", "brief") or x.get("paused"):
                 continue
-            s = D._hit_ok(x.get("text"), words, raw) if words else 0.0
-            if old_day is not None and at.date() == old_day:
-                s += 1.0
-            if s > 0:                                  # совпало хоть одно слово-предмет (_hit_ok) или старая дата
-                sc.append((s, at, x))
             try:
                 made = datetime.fromisoformat(str(x.get("created")))
             except (TypeError, ValueError):
-                made = None
-            if made and now - made <= timedelta(minutes=15):
-                recent.append((made, at, x))
-        sc.sort(key=lambda p: -p[0])
-        if not sc and len(recent) == 1 and not [w for w in words if w not in self.MOVE_FILLER and w[:4] not in self.MOVE_FILLER]:
-            sc = [(1.0, recent[0][1], recent[0][2])]    # без предмета — единственное поставленное за 15 минут; два — неясно
-        if not sc or (len(sc) > 1 and sc[1][0] == sc[0][0]):
+                continue
+            if timedelta() <= now - made <= timedelta(minutes=15):
+                best.append((made, x["id"]))
+        mv = getattr(self, "_rem_moved", None)
+        if mv and time.monotonic() - mv["at"] < 900 and len(mv["back"]) == 1:
+            best.append((now - timedelta(seconds=time.monotonic() - mv["at"]), mv["back"][0][0]))
+        if not best:
+            return None, 0
+        best.sort()
+        if len(best) > 1 and best[-1][1] != best[-2][1] and best[-1][0] - best[-2][0] < timedelta(seconds=5):
+            return None, 0
+        return best[-1][1], (now - best[-1][0]).total_seconds()
+
+    def _said_last(self):
+        return next((m.get("content") for m in reversed(list(getattr(self, "history", []) or []))
+                     if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
+
+    def _rem_reply_cmd(self, text, via=None):
+        """Ответ на «Какое перенести?», «На когда?» и «верни» сразу после переноса — раньше остальных команд: пока это последнее,
+        что сказано, «второе», «в 10» и «да» — о напоминании."""
+        w, mv = getattr(self, "_rem_wait", None), getattr(self, "_rem_moved", None)
+        if not w and not mv:
             return False
-        _, at, x = sc[0]
-        if rel:
-            new = at + shift
-        elif bare:                                     # «на 15» — 15:00 того же дня; «на 8» вечером — 20:00 (полдня — как было)
-            h = int(bare.group(1))
-            new = datetime.combine(at.date(), datetime.min.time()).replace(hour=h + 12 if h < 12 and at.hour >= 12 else h)
-            if new.hour == at.hour:
-                return False                          # «перенеси на 10», а было 22:00 — тот же час: что имели в виду — решает модель
-        elif self.MOVE_TIME_RX.search(mw.group("when")):
-            # время без дня («обратно на 15:00») — тот же день, что был; с днём — названный день
-            new = r["at"] if _day_of_ask(mw.group("when"), now) else datetime.combine(at.date(), r["at"].time())
+        import rem_move as RM
+        said = self._said_last()
+        if w:
+            self._rem_wait = None
+            if said == w[1] and time.monotonic() - w[2] < 300:
+                from when import human
+                r = RM.answer(text, self._rem_items(), datetime.now(), human, w[0])
+                if r:
+                    return self._rem_do(r, text, via)
+        if mv and said == mv["say"] and time.monotonic() - mv["at"] < 900 and RM.back(text):
+            return self._rem_back(text, via)
+        return False
+
+    def _rem_move_cmd(self, text, via=None):
+        """«Перенеси врача на пятницу», «завтрашнее — на час позже», «нет, лучше в 10» — без модели. Не о напоминаниях — False."""
+        import rem_move as RM
+        t = re.sub(r"^\s*[А-ЯЁ][а-яё]+,\s+(?=\S)", "", str(text or "")) if re.match(r"\s*[А-ЯЁ][а-яё]+,\s", str(text or "")) \
+            and not RM.VERB.fullmatch(str(text).strip().split(",")[0].lower()) and str(text).strip().split(",")[0].lower() not in RM.MARK else text
+        last, ago = self._rem_last()
+        # поправка без глагола («нет, лучше в 10») — только если последнее, что сказано, и было о напоминании: спросила «во сколько
+        # созвониться с Олей?» — «давай в 10» уже не о нём
+        u = next((m.get("t") for m in reversed(list(getattr(self, "history", []) or [])) if m.get("role") == "user"), None)
+        fresh = bool(last) and ago < 180 and RM.about(self._said_last()) and (not isinstance(u, (int, float)) or ago < time.time() - u + 25)
+        r = RM.plan(t, self._rem_items(), datetime.now(), last=last, fresh=fresh)
+        return self._rem_do(r, text, via) if r else False
+
+    def _rem_do(self, r, text, via):
+        """Шаг слоя — в дело: записать, перечитать из «Дел» и сказать, что было и что стало."""
+        import rem_move as RM
+        from when import describe_repeat, human, next_time
+        if r["op"] in ("ask", "say"):
+            self._say_quick(r["say"], text, via)
+            if r["op"] == "ask":
+                self._receipt_wait = None
+                self._rem_wait = (r["wait"], self._said_last(), time.monotonic())
+            return True
+        moves = r["moves"] if r["op"] == "all" else [r]
+        done = []
+        for m in moves:
+            x = self.reminders.get(m["id"])
+            if not x:
+                continue
+            old = {"at": x.get("at"), "repeat": x.get("repeat") or None}
+            if r["op"] == "series":
+                rep = dict(x.get("repeat") or {})
+                if rep.get("kind") not in ("daily", "weekly", "monthly") or not rep.get("time"):
+                    return False                          # «каждые 2 часа» — не время дня: решает модель
+                rep["time"] = f"{m['h']:02d}:{m['m']:02d}"
+                at = datetime.fromisoformat(str(x["at"])).replace(hour=m["h"], minute=m["m"], second=0, microsecond=0)
+                if at <= datetime.now():
+                    at = next_time(rep, datetime.now())
+                patch = {"at": at.isoformat(timespec="seconds"), "repeat": rep}
+            else:
+                patch = {"at": m["at"].replace(microsecond=0).isoformat(timespec="seconds")}
+            self.reminders.update(x["id"], patch)
+            y = self.reminders.get(x["id"])               # не верим себе на слово: читаем, что записано
+            if not y or y.get("at") != patch["at"]:
+                log.warning("⏰ Перенос не записался: %s", x["id"])
+                self._say_quick(f"Не получилось перенести «{x.get('text')}» — оно по-прежнему {human(datetime.fromisoformat(str(old['at'])))}.", text, via)
+                return True
+            done.append((x["id"], old, y))
+        if not done:
+            return False
+        y = done[-1][2]
+        at, name = datetime.fromisoformat(y["at"]), str(y.get("text") or "").strip()
+        if r["op"] == "all":
+            say = f"Перенёс {len(done)}: " + RM.list_say([{"at": datetime.fromisoformat(z["at"]), "text": z.get("text")} for _, _, z in done], human, 6) + "."
+        elif r["op"] == "series":
+            say = f"Теперь {describe_repeat(y['repeat'])}: «{name}». Ближайшее — {human(at)}."
         else:
-            new = datetime.combine(r["at"].date(), at.time())
-        new = new.replace(microsecond=0)
-        if new <= now:
-            return False
-        y = self.reminders.update(x["id"], {"at": new.isoformat(timespec="seconds")})
-        name = str((y or x).get("text") or "").strip()
-        self.emit("tool", name="change_reminder", title="Напоминание: изменить", status="done", args={"text": name, "when": human(new)},
-                  detail=name, result=human(new))
-        log.info("⏰ Напоминание перенесено (без модели, любая фраза): %s %s → %s", name, at, new)
-        self._say_quick(f"Перенесла: «{name}» — {human(new)}.", text, via, acts=["change_reminder"])
+            say = RM.moved_say(name, datetime.fromisoformat(str(done[0][1]["at"])), at, human)
+        self.emit("tool", name="change_reminder", title="Напоминание: изменить", status="done", args={"text": name, "when": human(at)},
+                  detail=name, result=human(at))
+        log.info("⏰ Перенос (без модели): %s", "; ".join(f"{z.get('text')} {o['at']} → {z['at']}" for _, o, z in done))
+        self._last_made = None                            # «отмени» теперь — вернуть прежнее время, а не снять напоминание
+        self._say_quick(say, text, via, acts=["change_reminder"])
+        self._rem_moved = {"back": [(i, o) for i, o, _ in done], "say": self._said_last(), "at": time.monotonic()}
+        if len(done) == 1:
+            self.emit("reminder_set", item=self._reminder_public(y), text="", moved=True)
         return True
 
-    REM_FROM_TO_RX = re.compile(r"(?:перенеси|передвинь|сдвинь|перемести|поменяй|измени)(?:те)?\s+(?P<what>.*?)\s*"
-                                r"с\s+(?P<a>\d{1,2})[:.](?P<am>\d{2})\s+на\s+(?P<b>\d{1,2})[:.](?P<bm>\d{2})")
+    def rem_move_back(self):
+        """Вернуть прежнее время последнего переноса (голосом или кнопкой «Вернуть»). -> [записи] или []."""
+        mv, self._rem_moved = getattr(self, "_rem_moved", None), None
+        out = []
+        for rid, old in (mv or {}).get("back", []):
+            if self.reminders.get(rid) and self.reminders.update(rid, {"at": old["at"], "repeat": old["repeat"]}):
+                out.append(self.reminders.get(rid))
+        return out
 
-    # №1481 (владелец 14.12): «напомни не в 18 часов, а лучше в 22», «не на 18, а на 22», «давай не в 7 а в 8:30» — поправка
-    # времени только что поставленного: то же, что «перенеси с 18:00 на 22:00» (класс фраз — tests/rem_fix1481)
-    REM_CORR_RX = re.compile(r"(?:(?:напомни|поставь)(?:те)?\s+)?(?:мне\s+)?(?:давай(?:те)?\s+)?(?P<what>.*?)\s*(?:(?<=\s)|^)не\s+(?:в|во|на|к)\s+"
-                             r"(?P<a>\d{1,2})(?:[:.](?P<am>\d{2}))?(?:\s*час\w*)?(?:\s+(?:вечера|дня|утра))?\s*,?\s*а\s+"
-                             r"(?:лучше\s+|давай(?:те)?\s+|можно\s+|надо\s+)?(?:в|во|на|к)\s+(?P<b>\d{1,2})(?:[:.](?P<bm>\d{2}))?"
-                             r"(?:\s*час\w*)?(?:\s+(?P<bs>вечера|дня|утра))?")
-
-    # стенд 16.12: «ой, стоп. Не надо мне на 13:48. Посылка должна быть на 13:10, ничего больше не трогай», «не ставь на 7,
-    # давай на 8» — та же поправка, без «а»: «не надо на A» и дальше «на B»
-    # ревью 1.1.90: только о только что поставленном (_rem_from_to: за 15 минут), связка между A и B — короткая, и не «на 7
-    # человек», «на 7 марта» («мне не нужно к 7 на работу, к 9 пойду» переносило давнее напоминание на 21:00)
-    _NOT_HOUR = r"(?!\s*(?:человек|чел|раз|штук|шт|рубл|руб|доллар|евро|минут|январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр))"
-    REM_NOTNEED_RX = re.compile(r"(?P<what>.{0,40}?)\s*(?:(?<=\s)|^)не\s+(?:надо|нужно|ставь|ставьте)\s+(?:мне\s+)?(?:в|во|на|к)\s+"
-                                r"(?P<a>\d{1,2})(?:[:.](?P<am>\d{2}))?(?!\d|[:.]\d)" + _NOT_HOUR + r"[^\d]{0,60}?(?<![а-я])(?:в|во|на|к)\s+"
-                                r"(?P<b>\d{1,2})(?:[:.](?P<bm>\d{2}))?(?!\d|[:.]\d)" + _NOT_HOUR +
-                                r"(?:\s*час\w*)?(?:\s+(?P<bs>вечера|дня|утра))?[^\d]{0,40}")
-
-    # №1481 (15.12): «напомни не завтра, а в пятницу», «не сегодня, а завтра» — поправка ДНЯ только что поставленного: время то же
-    _DAY_W = r"(?:сегодня|завтра|послезавтра|(?:в|во)\s+[а-я]+|\d{1,2}\s+[а-я]+)"
-    REM_DAY_CORR_RX = re.compile(r"(?:(?:напомни|поставь)(?:те)?\s+)?(?:мне\s+)?(?:(?:давай(?:те)?|нет|ой)\s*,?\s+)*не\s+(?P<a>" + _DAY_W +
-                                 r")\s*,?\s*а\s+(?:лучше\s+|давай(?:те)?\s+|можно\s+|надо\s+)?(?P<b>" + _DAY_W + r")")
-
-    def _rem_day_corr(self, t, text, via):
-        """«Не завтра, а в пятницу» сразу после «напомни завтра в 9 …» — то самое напоминание (поставлено за 15 минут, на день
-        «а») — на день «б» в то же время, без модели. Дни разбирает тот же when._day, что «напомни …»; не дни («не в 9, а в
-        10») — False (это _rem_from_to). Подходящих нет или новое время прошло — False (решает модель)."""
+    def _rem_back(self, text, via):
         from when import human
-        m = self.REM_DAY_CORR_RX.fullmatch(t.lower().replace("ё", "е").strip(" .!"))
-        if not m:
-            return False
-        now = datetime.now()
-        da, db = _day_of_ask(m.group("a"), now), _day_of_ask(m.group("b"), now)
-        if not da or not db or da[0] == db[0]:
-            return False
-        near = []
-        for x in self.reminders.items:
-            if x.get("kind") in ("alarm", "timer", "job", "brief") or x.get("paused") or x.get("repeat"):
-                continue
-            try:
-                at, made = datetime.fromisoformat(str(x.get("at"))), datetime.fromisoformat(str(x.get("created")))
-            except (TypeError, ValueError):
-                continue
-            if at.date() == da[0] and now - made <= timedelta(minutes=15):
-                near.append((made, x, at))
-        if not near:
-            return False
-        near.sort(key=lambda p: p[0])
-        _, x, at = near[-1]                                # последнее поставленное — о нём и речь
-        new = datetime.combine(db[0], at.time())
-        if new <= now:
-            return False
-        y = self.reminders.update(x["id"], {"at": new.isoformat(timespec="seconds")})
-        name = str((y or x).get("text") or "").strip()
-        self.emit("tool", name="change_reminder", title="Напоминание: изменить", status="done", args={"text": name, "when": human(new)},
-                  detail=name, result=human(new))
-        log.info("⏰ Напоминание: день поправлен (без модели): %s %s → %s", name, at, new)
-        self._say_quick(f"Перенесла: «{name}» — {human(new)}.", text, via, acts=["change_reminder"])
-        return True
-
-    def _rem_from_to(self, t, text, via):
-        """Владелец 05.12: «перенеси время выхода на автобус сегодня с 14:55 на 14:45» — старое время само говорит, какое
-        напоминание: ближайшее в 14:55 (за сутки вперёд). Одно такое (или одно из них подходит по словам) — переносим на 14:45
-        того же дня, без модели. Иначе — False (решает модель; set_reminder при «перенеси» и там станет переносом)."""
-        import done as D
-        from when import human
-        m = self.REM_FROM_TO_RX.fullmatch(t.lower().replace("ё", "е"))
-        corr = notneed = None
-        if not m:
-            m = corr = self.REM_CORR_RX.fullmatch(t.lower().replace("ё", "е"))
-            if not m:
-                m = corr = notneed = self.REM_NOTNEED_RX.fullmatch(t.lower().replace("ё", "е"))
-            if not m:
-                return False
-        a, b = (int(m.group("a")), int(m.group("am") or 0)), (int(m.group("b")), int(m.group("bm") or 0))
-        if not (a[0] < 24 and a[1] < 60 and b[0] < 24 and b[1] < 60):
-            return False
-        now = datetime.now()
-        # стенд 10.12 (Qwen, rem_move1205 2/5): «перенеси выход на автобус ЗАВТРА с 14:55 на 14:45» в 13:55 — до напоминания
-        # 25 часов, окно «сутки вперёд» его не видело, и переносила модель (или говорила «перенесла», не перенеся). День в
-        # просьбе (сегодня / завтра / в пятницу / 12 декабря) — тот самый день; без дня — ближайшее за неделю
-        what = m.group("what")
-        dd = _day_of_ask(what, now)
-        if dd:
-            what = (what[:dd[1][0]] + " " + what[dd[1][1]:]).strip()
-        near = []
-        for x in self.reminders.items:
-            if x.get("kind") in ("alarm", "timer", "job", "brief") or x.get("paused"):
-                continue
-            try:
-                at = datetime.fromisoformat(str(x.get("at")))
-            except (TypeError, ValueError):
-                continue
-            # поправка «не в 7, а в 8» говорит часы без «утра/вечера»: 7 — это и 7:00, и 19:00
-            hit = (at.hour, at.minute) == a or (corr is not None and a[0] < 12 and (at.hour, at.minute) == (a[0] + 12, a[1]))
-            if notneed is not None:                   # «не надо на 13:48 …» — только о только что поставленном
-                try:
-                    if now - datetime.fromisoformat(str(x.get("created"))) > timedelta(minutes=15):
-                        continue
-                except (TypeError, ValueError):
-                    continue
-            if hit and at >= now - timedelta(minutes=1) and \
-                    (at.date() == dd[0] if dd else at <= now + timedelta(days=7)):
-                near.append((x, at))
-        w = D.stems(what)
-        if len(near) > 1 and w:
-            near = [p for p in near if D._hit_ok(p[0].get("text"), w) >= 0.5] or near
-        if len(near) != 1:
-            return False
-        x, at = near[0]
-        if corr is not None and b[0] < 12 and at.hour >= 12 and corr.group("bs") != "утра":   # «не в 18, а в 9» — 21:00, тот же вечер
-            b = (b[0] + 12, b[1])
-        new = at.replace(hour=b[0], minute=b[1], second=0, microsecond=0)
-        # через полночь («с 00:05 на 23:55» — на 10 минут раньше, а не почти на сутки позже): ближайший к старому времени
-        new = min((new + timedelta(days=d) for d in (-1, 0, 1)), key=lambda c: abs((c - at).total_seconds()))
-        if new <= now:
-            return False
-        y = self.reminders.update(x["id"], {"at": new.isoformat(timespec="seconds")})
-        name = str((y or x).get("text") or "").strip()
-        self.emit("tool", name="change_reminder", title="Напоминание: изменить", status="done", args={"text": name, "when": human(new)},
-                  detail=name, result=human(new))
-        log.info("⏰ Напоминание перенесено (без модели, «с … на …»): %s %s → %s", name, at, new)
-        self._say_quick(f"Перенесла: «{name}» — {human(new)}.", text, via, acts=["change_reminder"])
+        got = self.rem_move_back()
+        if not got:
+            self._say_quick("Возвращать нечего: этих напоминаний уже нет.", text, via)
+            return True
+        self._say_quick("Вернул: " + "; ".join(f"«{x.get('text')}» — {human(datetime.fromisoformat(str(x['at'])))}" for x in got[:6]) + ".",
+                        text, via, acts=["change_reminder"])
         return True
 
     NOTES_SHOW_RX = re.compile(r"(?:(?:покажи|открой|прочитай|выведи|какие|что)\s+)?(?:(?:у\s+меня\s+)?(?:есть\s+)?(?:в\s+)?)?(?:мои\s+|все\s+)?"
@@ -1151,7 +1190,7 @@ class QuickMixin:
                 msg += _list_now(self.workspace.list_items(c["name"]), new)
                 card = {"kind": "list", "title": c["name"], "path": rel, "text": ", ".join(c["items"])}
             else:
-                msg = self.workspace.remember(c["fact"])
+                msg = self.workspace.remember(c["fact"], src={"said": said})
                 if c.get("day") and msg != "Это я уже знаю.":     # план с датой — назвать её: человек сразу слышит, как поняли
                     from when import human
                     day = re.sub(r",?\s+в\s+\d{1,2}:\d\d$", "", human(datetime.combine(c["day"], datetime.min.time())))
@@ -1169,12 +1208,12 @@ class QuickMixin:
         self._say_quick(msg, said, via)
         return True
 
-    def _say_quick(self, msg, said, via=None, then=None, note=None, acts=None, keep=True):
+    def _say_quick(self, msg, said, via=None, then=None, note=None, acts=None, keep=True, secret=False):
         """Ответить одной фразой без модели (поставил напоминание, записал заметку) и запомнить в разговоре.
         then() — когда фраза сказана (и если её не перебили): «спрячься» прячет виджет уже после «Прячусь».
         note — как получен ответ (расчёт с числами): только в историю, чтобы на «как ты посчитал?» модель знала."""
         msg = self._g(msg)                                  # в роде персонажа: «Выключила музыку»
-        log.info("⚡ %s → %s", redact(said), redact(msg))      # быстрый ответ без модели — тоже в журнал
+        log.info("⚡ %s → %s", *(("(о памяти)", "(ответ без модели)") if secret else (redact(said), redact(msg))))      # быстрый ответ без модели — тоже в журнал
         self._last_quick = (said, time.monotonic())          # «а теперь?» / «ещё раз» сразу после — повторить (engine_answer.ask)
         if via:
             via["done"](msg)

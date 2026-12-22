@@ -9,6 +9,7 @@
 Все пути снаружи проходят через safe(): выйти из папки нельзя. Удаление — только в корзину (guard.trash)."""
 
 import datetime as dt
+import json
 import logging
 import os
 import re
@@ -917,7 +918,7 @@ class Workspace:
                                  + " — передай путь нужной")
         raise WorkspaceError(f"заметку «{raw}» не нашла — найди её find_notes и передай путь")
 
-    def update_note(self, name, text, mode="append"):
+    def update_note(self, name, text, mode="append", old_part=""):
         """Дописать в существующую заметку: mode=append — в конец (с датой), top — сразу под заголовком (например,
         «Краткое содержание» над статьёй). Прежний текст не теряется. -> (путь от корня, сколько добавлено знаков, размер)."""
         rel = self.find_note(name)
@@ -926,14 +927,27 @@ class Workspace:
             raise WorkspaceError(f"«{p.stem}» — {LOCKED_MSG}. Снять замок может только человек (значок 🔒 у заметки); "
                                  "можно сохранить текст в новую заметку (save_note), если он попросит")
         text = (text or "").strip()
-        if not text:
+        if not text and mode != "edit":
             raise WorkspaceError("нечего дописывать — текст пустой")
         try:                               # рецензия 0.82: не UTF-8 (cp1251) — errors="replace" испортил бы заметку при записи
             old = p.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             raise WorkspaceError(f"заметка «{p.stem}» не в кодировке UTF-8 (похоже, cp1251) — дописывать не стану, чтобы не "
                                  "испортить её; сохрани текст в новую заметку (save_note) и скажи об этом") from None
-        if mode == "top":
+        if mode == "edit":                 # №1562: «поправь в заметке…» — заменить названный кусок, остальное как было
+            part = (old_part or "").strip()
+            if not part:
+                raise WorkspaceError("для правки нужен old — прежний кусок текста слово в слово")
+            cut = 0                                       # шапка заметки (метки, замок) — не её текст
+            if old.startswith("---") and old.find("\n---", 3) > 0:
+                cut = old.find("\n---", 3) + 4
+            hit = [m.start() for m in re.finditer(re.escape(part), old[cut:])] or [
+                m.start() for m in re.finditer(re.sub("[её]", "[её]", re.escape(part).lower()), old[cut:], re.I)]
+            if len(hit) != 1:
+                raise WorkspaceError(f"не изменено: «{part[:60]}» в заметке «{p.stem}» " + ("встречается несколько раз — возьми подлиннее" if hit
+                                                                                            else "нет — прочитай её (find) и возьми слово в слово"))
+            new = old[:cut + hit[0]] + text + old[cut + hit[0] + len(part):]
+        elif mode == "top":
             body, head = old, ""
             if body.startswith("---"):                           # метки Obsidian (front matter) — остаются сверху
                 end = body.find("\n---", 3)
@@ -1044,7 +1058,20 @@ class Workspace:
             return MEMORY, MEMORY_HEAD
         return persona_mem_rel(who), persona_mem_head(who)
 
-    def remember(self, fact, who=None, replace=None, dates=True, mark_ok=False):
+    def remember(self, fact, who=None, replace=None, dates=True, mark_ok=False, src=None):
+        """Записать факт (_remember) и его источник: src или, если факт из разговора, — фраза человека (fact_from)."""
+        r = self._remember(fact, who, replace, dates, mark_ok)
+        if r != "Это я уже знаю.":
+            try:
+                if src is None and not mark_ok and callable(self.fact_from):
+                    src = self.fact_from()
+                if src:
+                    self._src_save(self._last_fact, src)
+            except Exception:  # noqa: BLE001 — источник не записался — факт важнее
+                pass
+        return r
+
+    def _remember(self, fact, who=None, replace=None, dates=True, mark_ok=False):
         """Дописывает строку в «Обо мне» (или в свою память персонажа) в формате «- факт _(дд.мм.гггг)_» (его разбирает
         _FACT в sync.py). Уже известное (текст есть в файле) не повторяет. dates (1.1.85): «завтра», «в пятницу», «через
         неделю» — датой (memdates.absolute), чтобы и через неделю было понятно; факты из синхронизации — как пришли.
@@ -1066,6 +1093,7 @@ class Workspace:
                 fact = plain(absolute(fact)) or fact          # и простыми словами: «Пользователь любит кофе» → «Любит кофе»
             except Exception:  # noqa: BLE001 — дата не встала — факт всё равно записываем
                 pass
+        self._last_fact = fact
         rel, head = self._mem(who)
         p = self.safe(str(rel))
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -1132,10 +1160,60 @@ class Workspace:
 
     mem_rev = 0                                    # растёт, когда «Обо мне» переписали (забыть, правка) — снимки справки прочь
 
+    # ---------- источник факта (1.2.13): «откуда ты это знаешь?» — словами человека и датой ----------
+    fact_from = None                                   # движок: () -> {"said": просьба, "via": где} или None
+
+    def _src_path(self):
+        return self.safe(str(Path("Память") / ".источники.json"))
+
+    @staticmethod
+    def _src_key(fact):
+        t = re.sub(r"\s*_\(\d\d\.\d\d\.\d{4}\)_\s*$", "", re.sub(r"^- ", "", str(fact or "").strip()))
+        return re.sub(r"\s*\(раньше: .*\)\s*\.?$", "", t).strip(" .").lower().replace("ё", "е")
+
+    def fact_sources(self):
+        try:
+            d = json.loads(self._src_path().read_text(encoding="utf-8"))
+            return d if isinstance(d, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def sources_restore(self, old):
+        """Вернули забытое («верни») — и фразы-источники вернувшихся фактов."""
+        self._src_save(back=old)
+
+    def _src_save(self, fact=None, src=None, back=None):
+        """Записать источник факта и убрать источники забытых: «забудь» стирает и фразу, из которой он взят."""
+        d = self.fact_sources()
+        d = dict(back or {}, **d)
+        if fact is None and not d:
+            return
+        if fact and src and (src.get("said") or src.get("via")):
+            d[self._src_key(fact)] = {"at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "said": re.sub(r"\s+", " ", str(src.get("said") or ""))[:200], "via": str(src.get("via") or "")[:20]}
+        alive = set()
+        for p in list(self.safe("Память").glob("*.md")) + list(self.safe(str(PERSONA_MEM)).glob("*.md")):
+            try:
+                alive |= {self._src_key(ln) for ln in p.read_text(encoding="utf-8").splitlines() if ln.startswith("- ")}
+            except OSError:
+                pass
+        d = {k: v for k, v in d.items() if k in alive}
+        p = self._src_path()
+        try:
+            if d:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                tmp = p.with_name(p.name + ".tmp")
+                tmp.write_text(json.dumps(d, ensure_ascii=False, indent=0), encoding="utf-8")
+                os.replace(tmp, p)
+            elif p.exists():
+                p.unlink()
+        except OSError:
+            pass
+
     def mem_changed(self):
         """«Обо мне» переписали не дописыванием (забыть факт, правка в студии, удаление с телефона): снимки личной
         справки в разговоре (Engine._profile_snap) пересобираются — забытое больше не уходит модели (рецензия 0.87)."""
         self.mem_rev = int(getattr(self, "mem_rev", 0) or 0) + 1
+        self._src_save()
 
     DOCS = Path("Память") / "Документы"
 

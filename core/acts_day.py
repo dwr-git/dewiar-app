@@ -211,6 +211,23 @@ class DayMixin:
                         text, via)
         return True
 
+    def _receipt_twin(self, r, text, via):
+        """Этот чек уже записан (та же сумма и день за 20 минут) — второй раз не пишем и говорим, что он есть."""
+        from money import again, fmt
+        tw = None if again(text) else self.money.twin("expense", r["amount"], r["currency"], r["date"], within=1200)
+        if tw:
+            self._say_quick(f"Этот чек уже записан: {fmt(tw['amount'], tw['currency'])} — {str(tw['category']).lower()}.", text, via)
+        return bool(tw)
+
+    def _receipt_read(self, image, ask):
+        """Ответ модели о чеке; оборвался раньше итога («{"receipt": true, "tot», №1563) — прочитать ещё раз."""
+        from money import receipt_of
+        out = self.vision_ask(image, ask, "Ты точно читаешь кассовые чеки.")
+        if not receipt_of(out) and re.match(r"[^{]*\{[^}]*$", out or ""):
+            log.info("🧾 ответ о чеке оборвался — читаю ещё раз")
+            out = self.vision_ask(image, ask, "Ты точно читаешь кассовые чеки.")
+        return out
+
     def _receipt_cmd(self, text, images, via=None):
         """Фото чека + «запиши в расходы» — чек читает программа одним вопросом к модели со зрением (money.RECEIPT_ASK) и
         записывает итог (1.1.65; №1401: модель вызывала запись без суммы, второй круг падал — «HTTP 400»). Не про трату,
@@ -221,7 +238,7 @@ class DayMixin:
             return False
         c = parse(text, self._default_currency()) or {}
         try:
-            out = self.vision_ask(images[0], RECEIPT_ASK, "Ты точно читаешь кассовые чеки.")
+            out = self._receipt_read(images[0], RECEIPT_ASK)
         except Exception as e:  # noqa: BLE001
             log.info("🧾 чек не прочитан: %s", e)
             return False
@@ -233,6 +250,8 @@ class DayMixin:
         if not r:
             self._money_wait = time.time()
             self._say_quick("Не вижу на фото итога чека — назовите сумму, и я запишу.", text, via)
+            return True
+        if self._receipt_twin(r, text, via):
             return True
         it = self.money.add("expense", r["amount"], r["currency"], r["category"], r["note"], r["date"], said=text)
         self.emit("money_saved", **it)
@@ -249,7 +268,6 @@ class DayMixin:
     # receiptOffer / receiptAnswer). Не чек — фото уходит модели, как раньше
     PHOTO_PLAIN_RX = re.compile(r"^(?:(?:ну|вот|а|и|лира|смотри|глянь|посмотри|взгляни|оцени|держи|лови|на|это|фото|фотка|снимок|чек|"
                                 r"пожалуйста|что\s+(?:это|тут|здесь|скажешь|на\s+этой\s+картинке))[\s,.!?]*)*$", re.I)
-    RECEIPT_YES_RX = re.compile(r"^\s*(?:да|давай|ага|угу|конечно|можно|хорошо|ладно|ок|окей|запиши|записывай|добавь|добавляй|внеси|сохрани)(?![а-яё])", re.I)
 
     def _receipt_offer(self, text, images, via=None):
         from money import RECEIPT_ASK, fmt, receipt_intent, receipt_of
@@ -257,7 +275,7 @@ class DayMixin:
         if not images or receipt_intent(body) or not self.PHOTO_PLAIN_RX.match(body):
             return False
         try:
-            out = self.vision_ask(images[0], RECEIPT_ASK, "Ты точно читаешь кассовые чеки.")
+            out = self._receipt_read(images[0], RECEIPT_ASK)
         except Exception as e:  # noqa: BLE001
             log.info("🧾 фото не прочитано: %s", e)
             return False
@@ -270,7 +288,7 @@ class DayMixin:
         return True
 
     def _receipt_answer(self, text, via=None):
-        from money import parse, receipt_intent
+        from money import parse, receipt_follow, receipt_yes
         w = getattr(self, "_receipt_wait", None)
         if not w or time.time() - w[1] > 600:
             return False
@@ -279,11 +297,17 @@ class DayMixin:
             self._receipt_wait = None
             self._say_quick("Хорошо, не записываю.", text, via)
             return True
-        if (parse(text, self._default_currency()) or {}).get("op") == "add" or not (self.RECEIPT_YES_RX.match(t) or receipt_intent(t)):
+        if re.search(r"(?<![а-яё])не\s+(?:[а-яё]+\s+)?(?:пиши|записывай|добавляй|вноси|заноси|надо|нужно)(?![а-яё])", t):
+            self._receipt_wait = None                  # «в расходы это не пиши»
+            self._say_quick("Хорошо, не записываю.", text, via)
+            return True
+        if (parse(text, self._default_currency()) or {}).get("op") == "add" or not (receipt_yes(t) or receipt_follow(t)):
             return False                               # назвал свою сумму или другое — по его словам
         from money import fmt
         r = w[0]
         self._receipt_wait = None
+        if self._receipt_twin(r, text, via):
+            return True
         it = self.money.add("expense", r["amount"], r["currency"], r["category"], r["note"], r["date"], said=text)
         self.emit("money_saved", **it)
         self._money_last = {"ts": time.time(), "kind": it["kind"], "currency": it["currency"], "category": it["category"]}

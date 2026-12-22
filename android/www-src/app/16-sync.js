@@ -357,11 +357,11 @@ function syncApply(it) {
       Object.keys(S.pmem.facts).forEach(n => { if (pmemId(n, "").split("-")[0] === pre) S.pmem.facts[n] = S.pmem.facts[n].filter(f => factId(f) !== fid); }); }
     else if (d.who && d.text) { const n = String(d.who).slice(0, 40), fs = S.pmem.facts[n] || (S.pmem.facts[n] = []);
       if (!fs.some(f => factId(f) === factId(d.text))) fs.push(String(d.text)); if (fs.length > 300) fs.splice(0, fs.length - 300); }
-    prefSet("settings", JSON.stringify(S));
+    memSrc(); prefSet("settings", JSON.stringify(S));
   } else if (it.kind === "memory") {
     S.memory = (S.memory || []).filter(f => factId(f) !== it.id);
     if (!del && d.text) S.memory.push(d.text);
-    S.memory = S.memory.slice(-300); prefSet("settings", JSON.stringify(S));
+    S.memory = S.memory.slice(-300); memSrc(); prefSet("settings", JSON.stringify(S));       // забыли на компьютере — и фраза-источник здесь прочь
   } else if (["soul", "mind", "diary", "task"].includes(it.kind)) {
     if (del && it.kind === "task") { const m = mind(); if (m.tasks[it.id]) { delete m.tasks[it.id]; saveMind(m); } return false; }   // компьютер удалил задачу
     if (it.kind === "task" && ((mind().hid || {})[it.id] || (it.data || {}).want)) return false;   // удалили здесь / наша же команда

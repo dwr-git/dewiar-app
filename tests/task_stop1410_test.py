@@ -42,7 +42,7 @@ class TM:
 
 def run(phrase, *ts):
     said, ev = [], []
-    q = types.SimpleNamespace(tasks=TM(*ts), TASK_STOP_RX=Q.TASK_STOP_RX, emit=lambda *a, **k: ev.append(k),
+    q = types.SimpleNamespace(tasks=TM(*ts), emit=lambda *a, **k: ev.append(k),
                               _say_quick=lambda m, *a, **k: said.append(m))
     return Q._task_stop_cmd(q, phrase, None), q.tasks.stopped, said
 

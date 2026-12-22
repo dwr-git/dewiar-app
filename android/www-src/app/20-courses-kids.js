@@ -101,7 +101,7 @@ function lnMark(L, i) {
   saveS();
   plog("info", `🎓 курс «${LN_BY[st.course].title}»: урок ${L.day}, шаг ${i + 1}${fin ? " — урок пройден" : ""}`);
   setTimeout(() => {
-    toast(fin ? `🎓 Урок «${L.title}» пройден!` : `✓ Шаг урока: ${L.steps[i].say.replace(/[«»]/g, "")}`, 2600);
+    toast(fin ? `🎓 Урок «${L.title}» пройден!` : "✓ Шаг урока выполнен", 2600);
     if (fin) { try { D.vibrate(40); } catch (e) { } confetti(); }
     if ($("#sh-learn.on") && LN.tab === "course") lnRender();
   }, 900);

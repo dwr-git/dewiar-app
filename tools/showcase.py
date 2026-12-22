@@ -4,10 +4,10 @@
 Картинки для README на GitHub и страницы «Скачать» — из НАСТОЯЩЕГО интерфейса (телефон — android/assets/www, студия —
 ui/settings.html) на подменённом мосте и ядре, плюс сцены в общем стиле tools/readme_images.py:
 
-    python3 tools/showcase.py [папка, по умолчанию docs/img] [только: looks,recorder,studio,cloud,consult]
+    python3 tools/showcase.py [папка, по умолчанию docs/img] [только: looks,recorder,studio,consult,cloud,notes]
 
 looks.webp — Лира и Патрик в своих образах; recorder.webp — диктофон на телефоне: запись с кольцом волны и выжимка;
-dictophone.webp — «Диктофон» в студии с выжимкой; cloud.webp — «Облако Лиры»; consult.webp — «Консультант по ссылке».
+dictophone.webp — «Диктофон» в студии с выжимкой; cloud.webp — «Облако Лиры»; notes.webp — «Заметки»; consult.webp — «Консультант по ссылке».
 Сеть не нужна. Ширина — 880 точек в двойной чёткости, как у остальных картинок README.
 """
 import json
@@ -212,6 +212,86 @@ def dictophone(tmp):
     scene(tmp, "dictophone", body, css, wait=700)
 
 
+# ---------- студия на выдуманных данных: «Облако Лиры», «Заметки» ----------
+NOTE = """# Поездка в Грузию
+
+Летим **14 марта**, рейс в 8:40. Возвращаемся ==22 марта== вечером.
+
+## Собрать до вылета
+
+- [x] Паспорта и страховка
+- [x] Перевести деньги в лари
+- [ ] Переходник для розеток
+- [ ] Лекарства для Ани
+
+## Где живём
+
+| Город | Ночей | Адрес |
+| --- | --- | --- |
+| Тбилиси | 4 | Сололаки, у фуникулёра |
+| Сигнахи | 2 | дом с видом на долину |
+| Батуми | 2 | у моря |
+
+> Хозяйка в Сигнахи просит написать за день, она встретит.
+"""
+NOTES = [("Поездка в Грузию", "", "Летим 14 марта, рейс в 8:40. Возвращаемся 22 марта вечером.", ["поездки"], "#5EE0B5"), ("Рецепт хачапури", "", "Мука, сулугуни, йогурт. Тесто — час в тепле.", ["кухня"], "#FFC978"),
+         ("Идеи для дачи", "", "Дорожка из камня, сирень у забора, лавка под яблоней.", [], ""), ("Что подарить маме", "", "Розы, тёплый плед, билеты в театр.", ["семья"], "#FF8FA8"),
+         ("Конспект: сон и память", "", "Во сне мозг перебирает день: важное — в долгую память.", ["учёба"], "#8B8CF7"), ("Список книг", "", "Стругацкие, Водолазкин, «Дом, в котором…»", [], ""),
+         ("Настройка роутера", "", "Имя сети, канал 11, гостевая — отдельно.", [], "")]
+DRIVE = {"why": "", "used": 78_400_000, "quota": 209715200, "busy": "", "devices": [{"name": "Дом", "app": "pc", "me": True}, {"name": "Ноутбук", "app": "pc"}, {"name": "Телефон Ани", "app": "phone"}],
+         "files": [{"name": n, "kind": k, "size": z, "here": True} for n, k, z in (("Инструкция к котлу.pdf", "pdf", 4_200_000), ("Договор аренды.docx", "doc", 320_000), ("Смета ремонта.xlsx", "sheet", 86_000),
+                   ("Билеты Тбилиси.pdf", "pdf", 640_000), ("Планёрка 18 декабря.m4a", "audio", 31_000_000), ("Кухня — эскиз.jpg", "image", 2_800_000), ("Лекция об истории Рима.pdf", "pdf", 18_400_000), ("Фото с дачи.zip", "archive", 21_000_000))]}
+
+
+def studio(tmp, name, page, width, height, sel, js="", skin="neusky"):
+    """Страница настоящей студии на подменённом ядре -> кадр элемента sel (tmp/name.png)."""
+    from playwright.sync_api import sync_playwright
+    import re
+    import time
+    now = int(time.time())
+    lst = [{"path": f"Заметки/{t}.md", "title": t, "folder": fo, "mtime": now - i * 86400 * 2, "snippet": sn, "tags": tg, "color": c} for i, (t, fo, sn, tg, c) in enumerate(NOTES)]
+    core = """(() => { const ready = () => { if (!window.core) return setTimeout(ready, 5);
+      core.retry = () => {}; core.connect = () => {}; if (core.ws) { core.ws.onclose = null; core.ws.onerror = null; try { core.ws.close(); } catch (e) {} } core.connected = true;
+      const S0 = { ui: {}, llm: {}, features: {} };
+      core.call = async (c, a) => { if (c === "notes_list") return LIST; if (c === "ws_read") return { text: NOTE, mtime: Date.now() / 1000 }; if (c === "drive_status") return DRIVE;
+        if (c === "transcribe_list") return { items: [] }; if (c === "knowledge") return { files: [], folders: [] }; if (c === "settings_save") return S0; return []; };
+      setTimeout(() => core.emit("hello", { settings: S0, status: { state: "idle" } }), 200); }; ready(); })();"""
+    core = core.replace("LIST", json.dumps(lst, ensure_ascii=False)).replace("NOTE", json.dumps(NOTE, ensure_ascii=False)).replace("DRIVE", json.dumps(DRIVE, ensure_ascii=False))
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_page(viewport={"width": width, "height": height}, device_scale_factor=2)
+        pg.route(re.compile(r"^https?://"), lambda r: r.abort())
+        pg.add_init_script("window.pywebview = { api: new Proxy({}, { get: () => () => Promise.resolve(true) }) };"); pg.add_init_script(core)
+        pg.goto((ROOT / "ui/settings.html").as_uri() + "?port=1&skin=" + skin); pg.wait_for_timeout(1200)
+        pg.evaluate("p => document.querySelector(`nav button[data-p=${p}]`).click()", page); pg.wait_for_timeout(600)
+        if js:
+            pg.evaluate(js); pg.wait_for_timeout(700)
+        pg.locator(sel).first.screenshot(path=str(tmp / f"{name}.png"))
+        b.close()
+
+
+PAGE_CSS = """
+.scene { padding: 34px 34px 34px; }
+.cs-h h2 { font-size: 26px; margin-bottom: 8px; }
+.cs-h p { color: var(--t3); font-size: 14.5px; line-height: 1.55; margin-bottom: 22px; }
+.dp { width: 100%; border-radius: 22px; display: block; box-shadow: 0 30px 60px -24px rgba(0,0,0,.75); }
+"""
+
+
+def cloud(tmp):
+    studio(tmp, "cloud-page", "docs", 1180, 1000, "#ld")
+    scene(tmp, "cloud", """<div class="cs-h"><h2>«Облако Лиры»</h2><p>Положили файл на компьютере — он же на ноутбуке и телефоне. Лира знает, что внутри:
+      «какое давление держать в котле?» — ответит по инструкции. Файлы зашифрованы, ключ есть только у ваших устройств.</p></div>
+      <img class="dp" src="cloud-page.png">""", PAGE_CSS, wait=700)
+
+
+def notes(tmp):
+    studio(tmp, "notes-page", "notes", 1360, 830, "#p-notes", "document.querySelector('#p-notes').style.padding = '24px 26px'; ntOpen('Заметки/Поездка в Грузию.md')")
+    scene(tmp, "notes", """<div class="cs-h"><h2>«Заметки»</h2><p>Заметка правится сразу такой, как выглядит: заголовки, дела, таблицы, код. Дело отмечается
+      одним нажатием прямо при чтении. Внутри — обычный Markdown: те же файлы открывает Obsidian.</p></div>
+      <img class="dp" src="notes-page.png">""", PAGE_CSS, wait=700)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp())
@@ -225,9 +305,13 @@ def main():
         dictophone(tmp)
     if want("consult"):
         consult(tmp)
+    if want("cloud"):
+        cloud(tmp)
+    if want("notes"):
+        notes(tmp)
     site = ROOT / "server/dwrapp"                       # страница «Скачать» → «Что Лира умеет сейчас» (в открытой копии сайта нет)
     if site.is_dir():
-        for k in ("looks", "recorder", "consult"):
+        for k in ("looks", "recorder", "consult", "cloud", "notes"):
             if (OUT / f"{k}.webp").exists():
                 shutil.copy(OUT / f"{k}.webp", site / f"dewiar_{k}.webp")
     return 0

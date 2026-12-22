@@ -79,11 +79,11 @@ with sync_playwright() as p:
                  d2: bigLower("dela", { op: "list", when: "что нужно выполнить завтра" }).name, k: ["set_reminder", "money_find", "dela"].every(n => k.has(n)),
                  rd: bareCalls(T + 'notes {"op":"find","query":"ремонт"}]', k).length, wr: bareCalls(T + 'dela {"op":"add","text":"x"}]', k).length,
                  nr: bareCalls(T + 'find_notes {"query":"ремонт"}]', k).length, ct: [BIG_CONTENT.has("find_notes"), BIG_CONTENT.has("money_add")],
-                 bad: bigBadOp("dela", { op: "move" }) }; }""")
+                 bad: bigBadOp("dela", { op: "postpone" }) }; }""")
     ok(r["done"]["args"] == {"items": ["Тренировка"]} and r["d1"] == "done_report" and r["d2"] == "list_reminders",
        f"done по find; «что выполнено» → итог, «что нужно выполнить» → список: {r}")
     ok(r["k"] and r["rd"] == 1 and r["wr"] == 0 and r["nr"] == 1, f"запись текстом: чтение крупным исполняется, запись — нет; узкое имя знакомо: {r}")
-    ok(r["ct"] == [True, False] and r["bad"].startswith("Ошибка: у dela здесь нет op «move»") and "add, cancel, done, list" in r["bad"],
+    ok(r["ct"] == [True, False] and r["bad"].startswith("Ошибка: у dela здесь нет op «postpone»") and "add, move, cancel, done, list" in r["bad"],
        f"содержимое не переписывается; неизвестный op — ошибка с перечнем: {r['bad']}")
     # весь ход: модель зовёт крупное — исполняет узкое
     R = pg.evaluate(FLOW, {"ask": "Напомни завтра в 9 позвонить маме", "calls": [["dela", {"op": "add", "text": "Позвонить маме", "when": "завтра в 9"}]], "say": "Напомню завтра в 9."})
@@ -104,9 +104,9 @@ with sync_playwright() as p:
     ok(any("суммы 700 нет в словах человека" in m for m in R["toolMsgs"]) or any("суммы нет в словах человека" in x for x in R["log"]),
        f"охрана «сумма — из слов человека» работает и для «Денег»: {R['log'][-4:]}")
     pg.goto((www / "index.html").as_uri()); pg.wait_for_timeout(800)
-    R = pg.evaluate(FLOW, {"ask": "Перенеси напоминание про чай на вечер", "calls": [["dela", {"op": "move", "find": "чай", "when": "вечером"}]], "say": "Перенесла."})
+    R = pg.evaluate(FLOW, {"ask": "Перенеси напоминание про чай на вечер", "calls": [["dela", {"op": "postpone", "find": "чай", "when": "вечером"}]], "say": "Перенесла."})
     print("DBG", json.dumps({k: R[k] for k in ("toolMsgs", "bot", "rounds")}, ensure_ascii=False), R["log"][-6:]) if os.environ.get("DBG") else None
-    ok(any("🔧 dela → Ошибка: у dela здесь нет op «move»" in x for x in R["log"]) and R["rounds"] == 3,
+    ok(any("🔧 dela → Ошибка: у dela здесь нет op «postpone»" in x for x in R["log"]) and R["rounds"] == 3,
        f"неизвестный op — ошибка в журнале хода, «Перенесла» идёт на проверку журнала (третий запрос): {R['log'][-3:]}")
     # 1.2.8: переключателя нет — сохранённое «false» не читается (детский режим — как было, отдельно)
     r = pg.evaluate("() => { S.llm.big_all = false; const a = toolSpecs().map(x => x.name); delete S.llm.big_all; return { a }; }")

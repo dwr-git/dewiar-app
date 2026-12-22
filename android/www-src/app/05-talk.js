@@ -89,7 +89,15 @@ function rulesNow() {
   const all = (S.memory || []).concat(memArr() === S.memory ? [] : memArr());
   return all.filter(f => DewiarMemRules.isRule(f));
 }
-function memAdd(f) { try { if (window.DewiarMemDates) f = window.DewiarMemDates.absolute(f); } catch (e) { } const m = memArr(); if (m.includes(f)) return false; m.push(f); if (m.length > 300) m.splice(0, m.length - 300); saveS(); syncSoon(); return true; }
+/* источник факта (1.2.13, как core/workspace.py fact_sources): из какой просьбы взят — для «откуда ты это знаешь?». Забыли факт —
+   уходит и источник. S.memsrc = {factId: {at, said}} */
+function memSrc(f, said) {
+  const d = S.memsrc || (S.memsrc = {}), all = (S.memory || []).concat(...Object.values((S.pmem || {}).facts || {})), alive = new Set(all.map(factId));
+  for (const k in d) if (!alive.has(k)) delete d[k];
+  said = String(said || "").split("\n\nВложения:")[0].replace(/\s+/g, " ").trim().slice(0, 200);
+  if (f && said) d[factId(f)] = { at: Date.now(), said };
+}
+function memAdd(f, said) { try { if (window.DewiarMemDates) f = window.DewiarMemDates.absolute(f); } catch (e) { } const m = memArr(); if (m.includes(f)) return false; m.push(f); memSrc(f, said || (typeof turnAsk === "string" ? turnAsk : "")); if (m.length > 300) m.splice(0, m.length - 300); saveS(); syncSoon(); return true; }
 const pmemId = (name, t) => "m" + sha1hex(String(name).trim().toLowerCase()).slice(0, 8) + "-" + (t ? factId(t) : "");
 function memPick(text, limit = 8) {
   const mem = memArr();
@@ -505,7 +513,7 @@ function holoAfter(q, text) {
   }).catch(() => {});
 }
 let holoQ = "";
-function toast(t, ms = 2200) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), ms); }
+function toast(t, ms = 2200) { const el = $("#toast"); el.textContent = t; el.classList.toggle("top", !!$(".sheet.on, #card .remcard")); el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), ms); }
 /* Версия движка страниц (Android System WebView / Chrome): у части планшетов (Huawei без сервисов Google) он старый,
    и новое оформление может выглядеть иначе — в жалобе и пульсе видно, какой. -> " · WebView 99" или "" */
 function webviewVer() { const m = /(?:Chrome|Chromium)\/(\d+)/.exec(navigator.userAgent || ""); return m ? " · WebView " + m[1] : ""; }

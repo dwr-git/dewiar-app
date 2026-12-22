@@ -322,6 +322,7 @@ function volCard() {
   };
 }
 function say(text, retry = 0) {
+  memSaid(text);
   if (tgTurn) return;
   text = trL(text);                                         // ответ в Telegram за выключенный компьютер — молча (tgHandle)
   const t = speechText(text); if (!t) return;

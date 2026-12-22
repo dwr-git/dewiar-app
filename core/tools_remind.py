@@ -608,8 +608,15 @@ def t_change_reminder(a, ctx):
     """Изменить напоминание (30.10, владелец: «попросил Лиру — сказала „сейчас внесу“, а ничего не изменилось»: инструмента
     правки не было). id или text — какое; when — новое время и повтор словами; new_text — новый текст."""
     from when import describe_repeat, human, next_time, parse
+    import rem_move as RM
     rs = ctx["reminders"]
     hit = rs.find(a.get("id") or a.get("text") or "")
+    if not hit:                                       # «звонок врачу» ↔ «Позвонить врачу» — те же слова, что понимает голосовой перенос
+        c = [{"id": x["id"], "text": x.get("text") or "", "at": x.get("at"), "alarm": False} for x in rs.items if x.get("kind") != "timer"]
+        k, g = RM.pick({"alarm": False, "old": [], "new": [], "words": RM.text_words(a.get("id") or a.get("text")), "rem": True, "corr": False}, c)
+        if k == "maybe":                              # совпало не всё: «Позвонить в банк» — не «Позвонить маме»
+            return (f"Не изменено: точно такого нет, похоже — «{g['text']}» (id {g['id']}). Спроси, его ли, — и тогда укажи id.")
+        hit = [x for x in rs.items if x["id"] in ([g["id"]] if k == "one" else [y["id"] for y in g])]
     if not hit:
         return "Не нашёл такого напоминания — посмотри list_reminders и возьми id."
     if len(hit) > 1:
@@ -617,14 +624,32 @@ def t_change_reminder(a, ctx):
     x, patch = hit[0], {}
     if str(a.get("new_text") or "").strip():
         patch["text"] = str(a["new_text"]).strip()[:300]
+    r = None
+    was = datetime.fromisoformat(str(x["at"])) if x.get("at") else datetime.now()
     if str(a.get("when") or "").strip():
-        r = parse("напомни " + str(a["when"]).strip() + " " + (patch.get("text") or x.get("text") or ""))
-        if not r:
-            raise ToolError("не понял время — скажи, например: «по будням, кроме пятницы, в 17:50»")
-        when, rep = r["at"], r["repeat"]
-        if rep and when < datetime.now() - timedelta(minutes=1):
-            when = next_time(rep, datetime.now())
-        patch.update(at=when.replace(microsecond=0).isoformat(timespec="seconds"), repeat=rep)
+        # 22.12: «на пятницу» ставило 9:00 вместо прежнего часа, «в 10» — на сегодня вместо того же дня, а повтор при новом часе
+        # пропадал. Время — относительно этого напоминания (rem_move.by_when); новый повтор («по будням в 9») — как раньше
+        w = RM.by_when(a["when"], {"at": was, "repeat": x.get("repeat")})
+        rep = x.get("repeat")
+        if w and w.get("err") == "past":
+            return f"Не перенесено: {human(w['at'])} уже прошло. Спроси, на когда перенести «{x.get('text')}» (сейчас — {human(was)})."
+        if w and w.get("err") == "repeat":
+            return (f"Не перенесено: «{x.get('text')}» повторяется ({describe_repeat(rep)}). Спроси: поменять время или дни для всех раз "
+                    "или поставить отдельное напоминание на этот день.")
+        if w and "at" in w:
+            patch["at"] = w["at"].replace(microsecond=0).isoformat(timespec="seconds")
+        elif w and isinstance(rep, dict) and rep.get("time"):
+            rep = dict(rep, time=f"{w['h']:02d}:{w['m']:02d}")
+            at = was.replace(hour=w["h"], minute=w["m"], second=0, microsecond=0)
+            patch.update(at=(at if at > datetime.now() else next_time(rep, datetime.now())).isoformat(timespec="seconds"), repeat=rep)
+        else:
+            r = parse("напомни " + str(a["when"]).strip() + " " + (patch.get("text") or x.get("text") or ""))
+            if not r:
+                raise ToolError("не понял время — скажи, например: «по будням, кроме пятницы, в 17:50»")
+            when, rep = r["at"], r["repeat"]
+            if rep and when < datetime.now() - timedelta(minutes=1):
+                when = next_time(rep, datetime.now())
+            patch.update(at=when.replace(microsecond=0).isoformat(timespec="seconds"), repeat=rep)
     if isinstance(a.get("only_new"), bool):
         # №1388: «не говори, если новых писем нет» про уже заведённое дело — свойство этого дела, а не новое дело
         if x.get("kind") != "job":
@@ -635,15 +660,16 @@ def t_change_reminder(a, ctx):
     y = rs.update(x["id"], patch)
     from when import guess_note
     from outcome import Done
-    gn = guess_note(r) if str(a.get("when") or "").strip() else ""
+    gn = guess_note(r) if r else ""
     w_ = human(datetime.fromisoformat(y['at'])) + (f", {describe_repeat(y['repeat'])}" if y.get("repeat") else "")
     if set(patch) == {"only_new"}:
         quiet = "Если нового нет — промолчу." if y.get("only_new") else "Буду сообщать итог каждый раз, даже если нового нет."
         return Done(f"Изменено дело «{y['text']}»: {quiet} (id {y['id']}). Подтверди коротко.", cap="dela", op="move",
                     say=f"Хорошо: «{job_short(y['text'], 60)}» — {quiet[0].lower() + quiet[1:]}",
                     state={"id": y["id"], "only_new": bool(y.get("only_new"))})
-    return Done(f"Изменено: «{y['text']}» — {w_} (id {y['id']}). Подтверди коротко." + gn,
-                cap="dela", op="move", say=None if gn else f"Перенёс: «{y['text']}» — {w_}.",
+    was_ = f", было {human(was)}" if patch.get("at") and x.get("at") else ""
+    return Done(f"Изменено: «{y['text']}» — {w_}{was_} (id {y['id']}). Подтверди коротко." + gn,
+                cap="dela", op="move", say=None if gn else f"Перенёс: «{y['text']}» — {w_}{was_}.",
                 state={"id": y["id"], "at": y.get("at"), "text": y["text"]})
 
 

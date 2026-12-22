@@ -25,7 +25,7 @@ function mpxPages() {
 function mpxFact(f, page) {
   const tags = (f.tags || []).map(t => `<span class="mpx-tag ${t[0]}">${escH(t[1])}</span>`).join("");
   const prev = (f.prev || []).length ? `<div class="mpx-prev">Раньше: ${f.prev.map(x => "<s>" + escH(x) + "</s>").join(" → ")}</div>` : "";
-  const src = [f.date ? "записано " + f.date : "", page ? page : "", f.core ? "" : "к вопросу — по смыслу"].filter(Boolean).join(" · ");
+  const src = [f.date ? "записано " + f.date : "", page ? page : "", f.core ? "" : "к вопросу — по смыслу"].filter(Boolean).join(" · ") + (f.said ? ` · с ваших слов: «${f.said.length > 90 ? f.said.slice(0, 88) + "…" : f.said}»` : "");
   return `<div class="mpx-f" data-i="${f.i}"><div class="t">${escH(f.text)}${tags}</div>` +
     `<button class="mpx-del${mpxAsk === f.i ? " ask" : ""}" data-i="${f.i}" title="Забыть этот факт">${mpxAsk === f.i ? "Забыть?" : "×"}</button>${prev}<div class="src">${escH(src)}</div></div>`;
 }

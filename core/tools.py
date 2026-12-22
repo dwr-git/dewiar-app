@@ -469,16 +469,17 @@ TOOLS = {
                   S({"title": {"type": "string"}, "text": {"type": "string"}, "folder": {"type": "string"},
                      "append": {"type": "boolean"}}, ["title", "text"]), "safe", t_save_note, "Заметки"),
     "notes": ("см. data/skills.json",
-             S({"op": {"type": "string", "enum": ["new", "add", "find"]}, "title": {"type": "string"}, "text": {"type": "string"},
+             S({"op": {"type": "string", "enum": ["new", "add", "edit", "find"]}, "title": {"type": "string"}, "text": {"type": "string"},
+                 "old": {"type": "string"},
                  "folder": {"type": "string"}, "note": {"type": "string"}, "where": {"type": "string", "enum": ["end", "top"]},
                  "query": {"type": "string"}}, ["op"]),
               "safe", t_notes, "Заметки"),
     "update_note": ("Дописать в СУЩЕСТВУЮЩУЮ заметку пользователя: «добавь итог в эту заметку», «сохрани краткое описание в ту же "
                     "заметку», «допиши в заметку про ремонт». note — путь из find_notes (Заметки/….md) или название заметки; "
                     "text — что дописать (Markdown); where — end (в конец, по умолчанию) или top (сразу под заголовком: "
-                    "краткое содержание над текстом). Прежний текст не стирается. Ответ «Готово, сохранено» — значит "
+                    "краткое содержание над текстом); old — прежний кусок, который заменить на text. Прежний текст не стирается. Ответ «Готово, сохранено» — значит "
                     "записано: так и скажи. Новую заметку — save_note.",
-                    S({"note": {"type": "string"}, "text": {"type": "string"}, "where": {"type": "string", "enum": ["end", "top"]}},
+                    S({"note": {"type": "string"}, "text": {"type": "string"}, "old": {"type": "string"}, "where": {"type": "string", "enum": ["end", "top"]}},
                       ["note", "text"]), "safe", t_update_note, "Заметки"),
     "calendar_list": ("Календарь пользователя за период: встречи и события из его календарей (Google, Яндекс), "
                       "напоминания (и что уже прозвенело), заметки, дневник, задачи, деньги — по дням. Для «что у меня "
