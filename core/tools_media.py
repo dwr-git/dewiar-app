@@ -357,7 +357,7 @@ def _catt(args, timeout=40, device=""):
     if base.DRY:
         base.launch(cmd)
         return 0, "ok"
-    if base.WIN:                                 # в Windows нет отдельной команды catt — запускаем модуль
+    if base.WIN or base.MAC:                     # в Windows нет отдельной команды catt, а на Mac её первая строка ведёт в папку сборки — модуль
         py = _sys.executable
         if py.lower().endswith("pythonw.exe"):          # pythonw не даёт вывода — нужен консольный python.exe
             py = py[:-len("pythonw.exe")] + "python.exe"

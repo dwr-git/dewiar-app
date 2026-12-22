@@ -79,6 +79,8 @@ rm -rf "$SP"/PyObjCTest "$SP"/onnxruntime/transformers "$SP"/onnxruntime/tools "
 L="$RES/python/lib/python${PYVER%.*}"
 rm -rf "$L/test" "$L/idlelib" "$L/tkinter" "$L/turtledemo" "$L/ensurepip" "$RES/python/lib/"tcl* "$RES/python/lib/"tk* \
        "$RES/python/lib/"itcl* "$RES/python/share" "$RES/python/include" 2>/dev/null || true
+# обычная сборка сама исполняет свой Python — байт-код стандартной библиотеки уже лежит; со стороны — собираем его здесь
+[ "$CROSS" = 1 ] && "$PY" -m compileall -q -x 'site-packages|lib2to3' "$L" || true
 rm -f "$RES/app/ui/winshell.py" "$RES/app/ui/selfcheck.py" "$RES/app/ui/stop_dewiar.py"      # только для Windows
 # процесс интерфейса называется «Dewiar» (Док, «Мониторинг системы») — копия python3 под этим именем рядом с ним:
 # @executable_path/../lib у неё тот же, Python находит себя так же
