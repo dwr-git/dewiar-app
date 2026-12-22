@@ -322,9 +322,62 @@ async function appShare() {
   }
   D.share(window.t("apps.share_text", { link: CLOUD_URL.split("?")[0].replace(/[^/]*$/, "download.php") }));
 }
+/* Поиск по функциям — вверху «Всё» (1.2.14; как в студии, ui/studio/find.js; 22.12: «столько возможностей, что теряешься»): плитки,
+   «Мой день», «Близкие», настройки и статьи «Вопрос — ответ». Слова людей — PF_WORDS: [куда, название, слова]. */
+const PF_WORDS = [
+  ["day:rem", "Дела и напоминания", "напоминание напоминания напомнить будильник таймер дела дело задача задачи планы список дел звонок"], ["day:notes", "Заметки", "заметка заметки записать записи список списки покупки черновик дневник код"],
+  ["day:money", "Деньги: расходы и доходы", "деньги потратил потратила трачу расход расходы трата траты доход бюджет зарплата чек сколько"], ["close", "Близкие", "близкие сообщение написать позвонить звонок звонки видеозвонок семья мама родные группа чат карта рядом радар"],
+  ["hist", "Разговор", "разговор история переписка чат чаты прошлые ответы"], ["app:play", "", "игра игры досуг поиграть змейка сказка хутор"], ["app:soul", "", "дневник лиры характер душа конституция"], ["app:work", "", "поручения задания сотрудник работа руководитель"],
+  ["app:clients", "", "клиенты crm продажи заказчики сделки"], ["app:ideas", "", "идея предложить голосовать пожелание"], ["app:share", "", "пригласить друга поделиться реферал ссылка"], ["app:month", "", "итоги месяц статистика"],
+  ["app:safe", "", "пароль пароли сейф пин код вайфай"], ["app:radio", "", "радио музыка станция песни джаз"], ["app:lessons", "", "уроки видео мультфильм обучение"], ["app:pc", "", "компьютер пк ноутбук программа суфлёр телесуфлёр диктофон пульт студия"],
+  ["app:senior", "", "пожилые старшие бабушка дедушка крупный шрифт лекарства"], ["app:kids", "", "ребенок дети детский сын дочь родительский"], ["app:tricks", "", "умеешь команды фразы примеры возможности"], ["app:news", "", "новое обновление версия"],
+  ["set:brain", "", "модель мозг ключ api облако аккаунт баланс пополнить gemini gpt claude"], ["set:voice", "", "голос скорость громкость озвучка микрофон слышит имя позвать"], ["set:devices", "", "синхронизация связать подключить компьютер код устройства"],
+  ["set:look", "", "тема темная темный светлая светлый оформление фон вид цвет шрифт"], ["set:sound", "", "звук мелодия рингтон сигнал будильник опаздывает звонит"], ["set:widget", "", "виджет рабочий стол экран"], ["set:lite", "", "тормозит медленно батарея быстрее экономный"],
+  ["set:smart", "", "умный дом алиса яндекс свет лампа home assistant"], ["set:telegram", "", "телеграм бот telegram"], ["set:assist", "", "кнопка питания ассистент по умолчанию вызвать"], ["set:hands", "", "руки приложения за меня нажимать"],
+  ["set:bug", "", "ошибка жалоба не работает сообщить поддержка разработчик разработчику автор написать письмо"], ["set:perms", "", "разрешения доступ микрофон уведомления"], ["set:privacy", "", "данные приватность безопасность хранится"], ["set:about", "", "версия о программе обновить"]];
+const pfStem = (w) => w.length >= 6 ? w.slice(0, 5) : w.length >= 4 ? w.slice(0, 4).replace(/[аеиоуыэюя]$/, "") : w;
+const PF_SKIP = /^(?:лир[аыуео]й?|не|как|где|а|и|в|на|от|для|с|по|мне|ли|есть|это|тут|можно|хочу|надо|нужно|найти|найди|открыть|открой|включить|включи|выключить|настроить|сделать|функци[яюи]|раздел|режим|the|how|to|find|open|turn|on|my)$/;
+function pfHits(q) {                                      // -> [{go, t, s}] — до 6 разделов и 2 статей
+  const words = gSplit(q).filter(w => !PF_SKIP.test(w)); if (!words.length) return [];
+  const box = document.createElement("div"); box.innerHTML = appsHtml();
+  const tile = {}; box.querySelectorAll("[data-app]").forEach(b => { tile[b.dataset.app] = [b.querySelector("b").textContent, b.querySelector("small").textContent]; });
+  const seen = new Set(), out = [], add = (go, t, s, extra) => {
+    if (seen.has(go) || !t) return;
+    const tw = gSplit(t), ew = gSplit(s + " " + (extra || "") + " " + (window.dwTx ? dwTx(t) + " " + dwTx(extra || "") : "")); let sc = 0, hit = 0;
+    for (const w of words) { const st = pfStem(w); const x = tw.some(y => y.startsWith(w)) ? 14 : ew.includes(w) ? 11 : tw.some(y => y.startsWith(st)) ? 9 : ew.some(y => y.startsWith(st)) ? 5 : 0; if (x) hit++; sc += x; }
+    if (hit * 2 < words.length || !hit) return;             // «пароль от вайфая» — хотя бы половина слов
+    seen.add(go); out.push({ go, t, s, sc });
+  };
+  for (const [go, t, w] of PF_WORDS) {
+    const [k, v] = go.split(":");
+    if (k === "app") { if (tile[v]) add(go, tile[v][0], tile[v][1], w); }
+    else if (k === "set") { if (!kidsOn() && !(D.web && ["sound", "widget", "smart", "assist", "hands", "perms"].includes(v))) add(go, setTitle(v), "Настройки", w); }
+    else if (k !== "close" || feat("close")) add(go, t, k === "day" ? "Мой день" : "", w);
+  }
+  for (const k in tile) add("app:" + k, tile[k][0], tile[k][1], "");
+  out.sort((a, b) => b.sc - a.sc);
+  return out.slice(0, 6).concat(kidsOn() ? [] : guideFind(words.join(" "), 2).map(s => ({ go: "qa:" + s.id, t: s.title, s: "Вопрос — ответ" })));
+}
+function pfGo(go) {
+  const [k, v] = go.split(/:(.*)/);
+  closeSheets();
+  setTimeout(() => {
+    if (k === "app") appOpen(v); else if (k === "set") openSettings(v); else if (k === "close") openClose(""); else if (k === "hist") $("#b-hist").onclick(); else if (k === "qa") openLearn("qa", v);
+    else { openSheet("#sh-day"); dayTab = v; $$("#day-tabs button").forEach(x => x.classList.toggle("on", x.dataset.t === v)); renderDay(); }
+  }, 60);
+}
 function openApps() {
-  $("#apps-body").innerHTML = appsHtml(); openSheet("#sh-apps");
+  $("#apps-body").innerHTML = `<div class="ln-search pf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13 M20 20l-4.8-4.8"/></svg><input id="pf-q" type="search" placeholder="Найти функцию или настройку" aria-label="Поиск по функциям" autocomplete="off"></div>
+    <div class="card setmenu" id="pf-res" hidden></div><div id="pf-tiles">${appsHtml()}</div>`; openSheet("#sh-apps");
   $$("#apps-body [data-app]").forEach(b => b.onclick = () => { const k = b.dataset.app; closeSheets(); setTimeout(() => appOpen(k), 60); });
+  const q = $("#pf-q"), res = $("#pf-res"), tiles = $("#pf-tiles");
+  q.oninput = () => {
+    const v = q.value.trim(), h = v ? pfHits(v) : []; res.hidden = !v; tiles.hidden = !!v;
+    if (v) res.innerHTML = h.map((x, i) => `<button class="setrow" data-pf="${i}"><span class="st"><b>${esc(x.t)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ""}</span><svg class="chev" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></button>`).join("")
+      || `<p class="hint" style="margin:10px 8px">Ничего не нашлось. Спросите Лиру словами — она знает приложение.</p>`;
+    res.querySelectorAll("[data-pf]").forEach(b => b.onclick = () => pfGo(h[+b.dataset.pf].go));
+  };
+  q.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); const b = res.querySelector("[data-pf]"); if (b && !res.hidden) b.click(); } };
 }
 $("#b-apps").onclick = () => openApps();
 /* «Видеоуроки» (0.69; владелец 29.10: «показывать их в приложении»): мультфильмы ИИ Академии — с сайта (?p=/academy:

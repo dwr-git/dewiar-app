@@ -65,9 +65,10 @@ class DirectMixin:
         log.info("📎 Напоминание с вложениями (%d) → %s", len(note["att"]), note["path"])
         return note
 
-    def _attach_files(self, text, files, images):
+    def _attach_files(self, text, files, images, local=()):
         """Файлы к вопросу: сохраняем во «Входящие» папки ассистента, текст документов — в вопрос модели,
-        картинки — картинками (дописываются в images). -> текст вопроса с «\\n\\nВложения:». Не больше 10 файлов;
+        картинки — картинками (дописываются в images). local — пути на этом компьютере, найденные программой (acts_files; не из
+        окон и не с других устройств): читаются на месте, без копии во «Входящих». -> текст вопроса с «\\n\\nВложения:». Не больше 10 файлов;
         текста документов всего ~24 000 символов (каждому не меньше 2000), остальное модель дочитает read_file."""
         import base64
         from eyes import prepare
@@ -78,15 +79,19 @@ class DirectMixin:
         texts = {}                                         # путь вложения → его текст (для «запомни это», 1.1.85)
         saved = []                                         # для «Чата» студии: что приложено (имя, путь, миниатюра картинки)
         blind, seen = [], 0                                # №1405: что прочитать не удалось / сколько прочитано
-        for f in files[:10]:
+        for f in [{"name": p.name, "_path": p} for p in map(Path, local)] + [{k: v for k, v in f.items() if k != "_path"} for f in files[:10]]:
             name = Path(str(f.get("name") or "файл")).name or "файл"
-            raw = f.get("b64", "")
-            data = base64.b64decode(raw.split(",", 1)[1] if raw.startswith("data:") else raw)
+            raw, own = f.get("b64", ""), f.get("_path")
+            data = own.read_bytes() if own else base64.b64decode(raw.split(",", 1)[1] if raw.startswith("data:") else raw)
             dst, n = inbox / name, 2
-            while dst.exists():
-                dst, n = inbox / f"{Path(name).stem} ({n}){Path(name).suffix}", n + 1
-            dst.write_bytes(data)
-            rel = dst.relative_to(self.workspace.root).as_posix()
+            if own:                                        # найден программой — читаем на месте: копия потом мешала бы оригиналу
+                dst = self.workspace.root / own.resolve().relative_to(self.workspace.root.resolve()) if self.workspace.root.resolve() in own.resolve().parents else own
+            else:
+                while dst.exists():
+                    dst, n = inbox / f"{Path(name).stem} ({n}){Path(name).suffix}", n + 1
+                dst.write_bytes(data)
+            away = bool(own) and self.workspace.root not in dst.parents      # лежит не в папке ассистента: read_file туда не ходит
+            rel = str(dst) if away else dst.relative_to(self.workspace.root).as_posix()
             if Path(name).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"):
                 try:
                     images.append(prepare(data)[0])
@@ -133,9 +138,9 @@ class DirectMixin:
                 texts[rel] = body
                 cut = body[:max(2000, budget)]
                 budget -= len(cut)
-                parts.append(f"[Файл «{name}», сохранён в папке ассистента: {rel}]\n{cut}" +
+                parts.append((f"[Файл «{name}» на компьютере: {rel}]\n{cut}" if away else f"[Файл «{name}», сохранён в папке ассистента: {rel}]\n{cut}") +
                              (f"\n…(дальше файл обрезан: показано {len(cut)} знаков из {len(body)}; на «дочитай» продолжение даст "
-                              f"программа, или read_file path={rel} part={len(cut) // 12000 + 1})" if len(cut) < len(body) else ""))
+                              "программа" + ("" if away else f", или read_file path={rel} part={len(cut) // 12000 + 1}") + ")" if len(cut) < len(body) else ""))
                 import att_more                             # 1.2.1, №1520: что не дочитано — помнит программа
                 att_more.record(self.__dict__.setdefault("_att_read", {}), rel, name, body, len(cut))
             elif dst.suffix.lower() in KX | {".xls"} or info.get("scan") or info.get("why"):
@@ -151,7 +156,9 @@ class DirectMixin:
                              "с ним можно работать действиями (распаковать, расшифровать, отправить, напечатать)]")
             log.info("📎 %s → %s", name, rel)
         self._att_blind = blind if blind and not seen else []
-        self._chat_att = (time.monotonic(), saved)
+        if not local:
+            self._att_at = time.monotonic()                # «что в документах?» сразу после присланного — о нём, а не о папке
+        self._chat_att = (time.monotonic(), [x for x in saved if not Path(x["path"]).is_absolute()])
         self._mem_att = ()
         if MEM_ATT_RX.search(text or "") and not MEM_ATT_NOT.search(text or ""):
             # 1.1.85: «запомни это» с вложением — в память кладёт программа (а не обещание модели): файл и его текст
@@ -169,6 +176,18 @@ class DirectMixin:
                 log.info("🧠 Вложения — в память: %s", ", ".join(kept))
         q = text.strip() or ATT_DEFAULT_Q
         return q + "\n\nВложения:\n" + "\n\n".join(parts)
+
+    def _att_blind_say(self, text, images, via=None):
+        """№1405: ни одно вложение не прочитано — честно, без модели (она пересказала бы выдуманное по названию). -> сказано ли."""
+        blind = getattr(self, "_att_blind", None)
+        if not blind or images:
+            return False
+        names = ", ".join(f"«{n}»" for n, _ in blind[:3])
+        why = re.sub(r"\s*\((?:[\w.]+\.)?\w*(?:Error|Exception)\b.*\)", "", str(blind[0][1]), flags=re.S)       # «(pypdf.errors…)» — в журнал, не человеку
+        self._att_blind = []
+        self._say_quick(self._g(f"Не смог прочитать {names}: {why}. Содержание не придумываю — пришлите фото "
+                                "страниц (их я прочитаю) или текст."), text.split("\n\nВложения:")[0], via)
+        return True
 
     @staticmethod
     def _scan_pages(path, n=3):

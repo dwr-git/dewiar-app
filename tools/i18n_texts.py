@@ -121,7 +121,7 @@ def sites_meta():
 # ядро (0.96, --core): фразы, которые программа говорит и показывает сама, без модели — первый аргумент _say_quick(),
 # announce(), _g(), _say_now(), push(), tg.send() и emit("answer", text=…), а также строки, которые в той же функции
 # кладут в msg/text/said/reply/say/out. f-строка — образец: {…} → «{1}», «{2}»; «а if x else б» внутри — ещё и сами слова.
-CORE_CALLS = {"_say_quick", "announce", "_g", "_say_now", "push", "send", "_say_or_push", "note", "_intro_say"}
+CORE_CALLS = {"_say_quick", "announce", "_g", "_say_now", "push", "send", "_say_or_push", "note", "_intro_say", "_file_say"}
 CORE_ERR = re.compile(r"[A-Z]\w*Error$")   # MailError(«…») и подобные — их текст студия показывает человеку
 CORE_VARS = {"msg", "text", "said", "reply", "say", "out", "line", "title"}
 

@@ -277,6 +277,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 return
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._draft_cmd(text, via):
             return                                       # «запиши в книгу: …» — дословно в черновик автора
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._file_cmd(text, via):
+            return                                       # «открой папку Загрузки», «найди файл договор» — по настоящим папкам, без модели
         if fast and not quiet and not images and not K and self._mail_seen_cmd(text, via):
             return                                       # «отметь все письма прочитанными» — сразу, без модели
         if fast and not quiet and not images and not K and self._mail_table_cmd(text, via):
@@ -389,7 +391,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             prev = self.s.get("persona")
             log.info("👥 %s передаёт вопрос: %s", self.personas.get(prev)["name"], self.personas.get(handoff)["name"])
             self.switch_persona(handoff)
-        log.info("❓ %s", redact(text))
+        # содержимое файлов — не в журнал и не в отчёт: только вопрос и имена (22.12)
+        log.info("❓ %s", redact(text if "\n\nВложения:" not in text else text.split("\n\nВложения:")[0] + " [+ вложения: " + ", ".join(re.findall(r"^\[(?:Файл|Картинка|Скан) «([^»\n]{1,80})", text, re.M)[:10]) + "]"))
         if not quiet and not (via or {}).get("job"):   # дело по расписанию — показываем, только когда есть что сказать
             self.emit("heard", text=shown or (("✉ " + text.split("\n\nВложения:")[0]) if via else text))
         if handoff:

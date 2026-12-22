@@ -35,13 +35,7 @@ class TalkCommands:
                 return True                      # «напомни завтра в 10» + снимки — напоминание с картинками, без модели
             if files:
                 text = self._attach_files(text, files, images)
-                if getattr(self, "_att_blind", None) and not images:
-                    # №1405: ни одно вложение не прочитано — честно, без модели (она пересказала бы выдуманное по названию)
-                    names = ", ".join(f"«{n}»" for n, _ in self._att_blind[:3])
-                    why = self._att_blind[0][1]
-                    self._say_quick(self._g(f"Не смог прочитать {names}: {why}. Содержание не придумываю — пришлите фото "
-                                            "страниц (их я прочитаю) или текст."), text.split("\n\nВложения:")[0])
-                    self._att_blind = []
+                if self._att_blind_say(text, images):
                     return True
             if text.strip() or images:
                 self._chat_keep_partial(self.turn)        # новый вопрос посреди ответа — написанное остаётся в ленте

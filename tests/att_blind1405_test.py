@@ -98,7 +98,7 @@ finally:
     ocr._spec, ocr.shutil.which = spec0, which0
 
 talk = (ROOT / "core/commands_talk.py").read_text(encoding="utf-8")
-ok('getattr(self, "_att_blind", None) and not images' in talk and "Содержание не придумываю" in talk,
+ok("if self._att_blind_say(text, images):" in talk and "Содержание не придумываю" in (ROOT / "core/answer_direct.py").read_text(encoding="utf-8"),
    "чат: ни одно вложение не прочитано — честный ответ программы, без модели")
 for f in ("requirements-win.txt", "requirements-mac.txt", "requirements.txt", "requirements-win.lock", "requirements-mac.lock"):
     ok("pypdfium2" in (ROOT / f).read_text(encoding="utf-8"), f"{f}: рисовальщик страниц PDF ставится с программой")

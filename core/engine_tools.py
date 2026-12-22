@@ -18,6 +18,7 @@ from acts_base import (
     UPDATE_ASK_RX)  # noqa: F401 — прежние имена на месте
 from acts_confirm import ConfirmMixin
 import outside_guard as OG
+from acts_files import FilesQuickMixin
 from acts_quick import QuickMixin
 from acts_alarm import AlarmMixin
 from acts_devices import DevicesMixin
@@ -86,7 +87,7 @@ def move_instead(rem, asked, args):
 # поручение дела по расписанию само просит фоновую задачу («запусти задачу…», «в фоне») — только тогда start_task (№1295)
 TASK_JOB_RX = re.compile(r"(?:запуст|начн|начина|постав|созда|заведи)\w*\s+(?:[а-яё]+\s+){0,2}задач|в\s+фоне|фонов\w*\s+задач|start_task", re.I)
 
-class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
+class ToolsMixin(ConfirmMixin, QuickMixin, FilesQuickMixin, AlarmMixin, DevicesMixin, DayMixin):
     # ---------- инструменты ----------
 
     def _note_asked(self, asked):
