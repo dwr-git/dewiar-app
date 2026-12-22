@@ -1,7 +1,7 @@
 name: Mac догоняет
 
 # 22.12 (владелец: «под Mac не всегда собиралась»): у GitHub бывает по нескольку часов не хватает свободных Mac — задание
-# снимается через 15 минут, и три попытки подряд при выпуске (mac.yml) не спасают. Каждые полчаса смотрим последний выпуск:
+# снимается через 15 минут. При выпуске (mac.yml) — вторая попытка на Mac с Intel; не вышло и она — догоняем здесь. Каждые полчаса смотрим последний выпуск:
 # нет образа — собираем только его и обновляем сведения (mac-manifest.yml). Всё на месте — запуск длится секунды.
 
 on:
@@ -52,8 +52,8 @@ jobs:
           done
           has "Dewiar-$V-mac.dmg" || echo "arm=1" >> "$GITHUB_OUTPUT"
           has "Dewiar-$V-mac-intel.dmg" || echo "intel=1" >> "$GITHUB_OUTPUT"
-          # через раз — на других машинах: очереди у них разные
-          if [ $(( GITHUB_RUN_NUMBER % 2 )) = 1 ]; then echo "os=macos-15" >> "$GITHUB_OUTPUT"; else echo "os=macos-26" >> "$GITHUB_OUTPUT"; fi
+          # Apple Silicon — на Mac с Intel (build_mac.sh, CROSS): своих машин у GitHub не хватает, а этих — всегда
+          echo "os=macos-15-intel" >> "$GITHUB_OUTPUT"
 
   arm:
     name: Apple Silicon

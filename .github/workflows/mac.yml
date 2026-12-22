@@ -24,16 +24,15 @@ permissions:
   contents: write
 
 jobs:
-  # 22.12 (владелец: «под Mac не всегда собиралась»): 16 и 17.12 GitHub трижды за 15 минут не выделил свободный Mac
-  # Apple Silicon — задание снималось, образа не было, пока его не перезапускали руками. Теперь — ещё две попытки сами (вторая —
-  # на других машинах). Не вышло и так (1.2.9: очередь Mac была занята всё утро) — каждые полчаса пробует mac-late.yml.
-  # macos-14 у GitHub больше нет (11.11)
+  # 22.12 (владелец: «под Mac не всегда собиралась»): с конца ноября у GitHub не хватает машин Apple Silicon — задание снимается
+  # через 15 минут, и повторы на таких же машинах не помогали (1.2.10 и 1.2.11 — по шесть и больше попыток). Не дали машину — тот
+  # же образ собирает Mac с Intel (tools/build_mac.sh, CROSS): этих хватает всегда. Не вышло и так — mac-late.yml каждые полчаса
   arm:
     name: Apple Silicon
     uses: ./.github/workflows/mac-one.yml
     with:
       arch: arm64
-      os: macos-15
+      os: macos-15-intel
       release: ${{ inputs.release || false }}
     secrets: inherit
 
@@ -47,24 +46,13 @@ jobs:
     secrets: inherit
 
   arm2:
-    name: Apple Silicon — вторая попытка
+    name: Apple Silicon — на Mac с Intel
     needs: arm
     if: ${{ !cancelled() && needs.arm.result != 'success' }}
     uses: ./.github/workflows/mac-one.yml
     with:
       arch: arm64
-      os: macos-15
-      release: ${{ inputs.release || false }}
-    secrets: inherit
-
-  arm3:
-    name: Apple Silicon — третья попытка
-    needs: [arm, arm2]
-    if: ${{ !cancelled() && needs.arm.result != 'success' && needs.arm2.result != 'success' }}
-    uses: ./.github/workflows/mac-one.yml
-    with:
-      arch: arm64
-      os: macos-26
+      os: macos-15-intel
       release: ${{ inputs.release || false }}
     secrets: inherit
 
@@ -81,6 +69,6 @@ jobs:
 
   manifest:
     name: Mac — сведения для обновления
-    needs: [arm, intel, arm2, arm3, intel2]
+    needs: [arm, intel, arm2, intel2]
     if: inputs.release && !cancelled()
     uses: ./.github/workflows/mac-manifest.yml
