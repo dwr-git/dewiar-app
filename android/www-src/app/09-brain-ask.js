@@ -235,6 +235,7 @@ async function ask(text, opts = {}) {
     }
     // фото в вопросе (или только что снятое): перевод, документ, еда — как отвечать (идеи пользователей 24.10; компьютер — VISION_HINT)
     { const lm = msgs[msgs.length - 1]; if (lm && Array.isArray(lm.content) && lm.content.some(x => x.type === "image_url")) ctxParts.push(VISION_HINT); }
+    ctxParts.push(privacyNote(text, liveHistory()));      // короткая подсказка: факты о данных — только к вопросу о них
     // «Чистый разговор» (1.0.61): беседа без дел — модели характер, разговор и главное; дело — модель просит действия (more_tools),
     // и следующий круг идёт с полной подсказкой. Справка к вопросу и личное — те же, что и всегда
     let lean = talkLeanOn() && !actTurn && !opts.hidden && !att.length && !kidsOn() && !guided && !dayPlans && !deep && !longGen && !photoTurn

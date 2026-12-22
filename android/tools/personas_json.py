@@ -89,6 +89,9 @@ print("window.DEWIAR_KIDS_PERSONA = " + json.dumps({"id": "ugo", "name": k["name
       "voice_remote": (k.get("voice") or {}).get("remote", ""), "avatar": kav, "kids": True}, ensure_ascii=False) + ";")
 print("window.DEWIAR_VOICE_RULES = " + json.dumps(P.VOICE_RULES, ensure_ascii=False) + ";")
 print("window.DEWIAR_TALK_RULES = " + json.dumps(P.TALK_RULES, ensure_ascii=False) + ";")
+import prompt_short as PS  # noqa: E402 — короткая подсказка (llm.short_prompt): общие тексты — те же, что на компьютере
+print("window.DEWIAR_SHORT = " + json.dumps({"talk": PS.TALK, "voice": PS.VOICE, "gender": PS.GENDER, "team": PS.team("{roster}"), "bounds": PS.BOUNDS,
+      "dates": PS.DATES.strip(), "own": PS.OWN.split(" Показать заметку в браузере")[0], "done": (PS.DONE_PLAN + PS.DONE_DONE).strip(), "phone": PS.PHONE}, ensure_ascii=False) + ";")
 import gender as G  # noqa: E402
 print("window.DEWIAR_FEM = " + json.dumps(G._FORMS, ensure_ascii=False) + ";")            # «включил» → «включила»
 print("window.DEWIAR_GENDER_RULES = " + json.dumps({g: G.prompt_rule(g) for g in ("female", "male")}, ensure_ascii=False) + ";")

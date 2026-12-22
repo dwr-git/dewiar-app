@@ -4500,17 +4500,18 @@ html.st-light .chr-size button:hover, html.st-light .chr-x:hover { background: r
 
 /* Поиск по студии на «Главной» (studio/find.js, 30.10): под «Слепком знаний»; найденное — панелью поверх */
 .hm-side { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; flex: none; }
-.fd { position: relative; width: 340px; max-width: 100%; }
+/* поиск — вверху меню, виден из любого раздела (22.12: «сверху студии на любой форме… набрал, он нашёл, я перешёл»); найденное — поверх страницы */
+.fd { flex: none; position: relative; width: 100%; margin: 0 0 8px; }
 .fd-box { display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 8px 0 14px; border-radius: 15px; background: var(--glass); cursor: text;
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); transition: box-shadow .15s; }
 html.st-light .fd-box { box-shadow: inset 0 0 0 1px rgba(36,50,74,.1); }
 .fd-box:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
 .fd-box > svg { flex: none; width: 17px; height: 17px; fill: none; stroke: var(--muted); stroke-width: 1.9; stroke-linecap: round; }
-#p-home .fd-box input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; font: inherit; font-size: 14px; color: var(--ink); }
-#p-home .fd-box input::-webkit-search-cancel-button { display: none; }
+#nav-main .fd-box input, #nav-main .fd-box input:focus, #nav-main .fd-box input:focus-visible { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; font: inherit; font-size: 14px; color: var(--ink); }
+#nav-main .fd-box input::-webkit-search-cancel-button { display: none; }
 .fd-box kbd { flex: none; padding: 3px 7px; border-radius: 8px; font: 600 11px "Manrope", sans-serif; color: var(--dim, var(--muted)); background: rgba(127,127,140,.13); }
 .fd-box:focus-within kbd { visibility: hidden; }
-.fd-res { position: absolute; right: 0; top: calc(100% + 8px); width: 440px; max-width: calc(100vw - 32px); max-height: min(62vh, 520px); overflow: auto; z-index: 70; padding: 8px;
+.fd-res { position: fixed; left: 14px; top: 110px; width: 460px; max-width: calc(100vw - 32px); max-height: min(62vh, 520px); overflow: auto; z-index: 70; padding: 8px;
   border-radius: 20px; background: #1b1b2e; box-shadow: 0 24px 60px -18px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.07); }
 html.st-light .fd-res { background: #f6f8fc; box-shadow: 0 24px 60px -18px rgba(20,30,60,.4), inset 0 0 0 1px rgba(36,50,74,.08); }
 .fd-res[hidden] { display: none; }
@@ -4530,7 +4531,7 @@ html.st-light .fd-res { background: #f6f8fc; box-shadow: 0 24px 60px -18px rgba(
 .fd-none b { font-size: 14px; } .fd-none span { font-size: 13px; color: var(--muted); line-height: 1.5; } .fd-none .btn { margin-top: 4px; }
 @keyframes fdHl { 0%, 55% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 70%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
 .fd-hl { animation: fdHl 2.2s ease-out; border-radius: 14px; }
-@media (max-width: 900px) { .hm-side { width: 100%; align-items: stretch; } .fd { width: 100%; } .fd-res { left: 0; right: auto; width: 100%; } }
+@media (max-width: 900px) { .hm-side { width: 100%; align-items: stretch; } }
 @media (prefers-reduced-motion: reduce) { .fd-hl { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 60%, transparent); } }
 
 /* «Почта» на главной (home.js hmMail, 30.10): пять последних писем; новые — жирно с точкой */
@@ -4723,6 +4724,7 @@ html:not(.st-light) .ch-tmbar b { color: #ffcf7a; }
 .ft-seg button[data-v="off"][aria-checked="true"] { background: rgba(127,127,127,.32); color: var(--ink); }
 .ft-seg button:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--brand, var(--accent)); }
 .ft-now { color: var(--muted); font-size: 12px; }
+.fd-row.off .fd-ic { filter: grayscale(1); opacity: .75; }
 .fd-hid { font-style: normal; color: var(--accent); font-weight: 600; }
 /* длинные списки (заметки, идеи, «Вопрос — ответ»): строки за краем окна не раскладываются и не рисуются, пока до них не
    прокрутили (03.11, «студия тормозит»); auto — запоминается настоящая высота строки, прокрутка не прыгает */

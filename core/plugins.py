@@ -443,7 +443,7 @@ class Plugins:
         for pid, p in sorted(self.items.items(), key=lambda x: (not x[1]["builtin"], x[1]["category"], x[1]["name"])):
             st = on.get(pid) or {}
             out.append({k: p[k] for k in ("id", "name", "icon", "color", "category", "tagline", "description", "version", "author",
-                                          "phrases", "uses", "settings", "builtin", "try", "video", "links", "ui", "page",
+                                          "phrases", "words", "uses", "settings", "builtin", "try", "video", "links", "ui", "page",
                                           "data", "theme", "made", "made_code", "made_from", "business")}
                        | {"installed": pid in on, "values": self.values(pid), "skills": [d.name for d in p["skill_dirs"]],
                           "mcp": [f"{pid}-{n}" for n in p["mcp"]],

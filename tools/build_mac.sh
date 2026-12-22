@@ -2,6 +2,9 @@
 # Сборка Dewiar для Mac (запускать на macOS — в GitHub Actions это задание mac, .github/workflows/mac.yml):
 #   tools/build_mac.sh            → dist/Dewiar-X.Y.Z-mac.dmg        Apple Silicon (M1 и новее)
 #   DEWIAR_MAC_ARCH=x86_64 …      → dist/Dewiar-X.Y.Z-mac-intel.dmg  Mac на Intel (собирать на Mac с Intel)
+#   DEWIAR_MAC_ARCH=arm64 на Mac с Intel — образ для Apple Silicon «со стороны» (22.12: у GitHub с конца ноября не хватает
+#   Mac Apple Silicon, а Intel выдаются): тот же Python и те же библиотеки, но готовыми колёсами для arm64; запустить его
+#   здесь нельзя, поэтому проверка — по файлам: всё на месте и всё для arm64 (ядро и окна той же версии проверяет сборка Intel)
 # Внутри образа — Dewiar.app (свой Python из python-build-standalone + библиотеки по requirements-mac.lock + программа)
 # и ярлык «Программы». Подпись: есть сертификат Apple в окружении (MAC_CERT_P12_B64, MAC_CERT_PASS; для нотаризации —
 # APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD) — подписываем и нотаризуем; нет — подпись «для себя» (ad-hoc), и
@@ -14,13 +17,16 @@ VERSION=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' "$ROOT/core/version.py")
 ARCH=${DEWIAR_MAC_ARCH:-$(uname -m)}
 PYREL=${DEWIAR_MAC_PYREL:-20260929}
 PYVER=${DEWIAR_MAC_PYVER:-3.12.14}
+PYSHA_INTEL=62891cf4a32ed18b6b4174def999184b5186371422c52dd92d941401db0f0e41
 case "$ARCH" in
   arm64|aarch64) ARCH=arm64; TRIPLE=aarch64-apple-darwin; SUFFIX=""
                  PYSHA=${DEWIAR_MAC_PYSHA:-1bb3e53d231ee2c8881e8daf6426f4dd95bff0dda496af0f3af300357aa998d0} ;;
   x86_64)        TRIPLE=x86_64-apple-darwin; SUFFIX="-intel"
-                 PYSHA=${DEWIAR_MAC_PYSHA:-62891cf4a32ed18b6b4174def999184b5186371422c52dd92d941401db0f0e41} ;;
+                 PYSHA=${DEWIAR_MAC_PYSHA:-$PYSHA_INTEL} ;;
   *) echo "Неизвестная архитектура: $ARCH" >&2; exit 1 ;;
 esac
+HOST=$(uname -m); CROSS=0
+[ "$ARCH" = arm64 ] && [ "$HOST" = x86_64 ] && CROSS=1
 [ "$(uname -s)" = Darwin ] || { echo "Собирать на macOS (нужны clang, codesign, hdiutil)" >&2; exit 1; }
 CACHE=${DEWIAR_MAC_CACHE:-$HOME/maccache}
 OUTDIR=${1:-$ROOT/dist}
@@ -30,13 +36,16 @@ mkdir -p "$CACHE" "$OUTDIR"
 OUTDIR=$(cd "$OUTDIR" && pwd)
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 
-if [ ! -f "$CACHE/$TAR" ]; then
-  echo "Скачиваю Python для Mac ($TRIPLE)…"
-  curl -fL --retry 3 -o "$CACHE/$TAR.part" "https://github.com/astral-sh/python-build-standalone/releases/download/$PYREL/$TAR"
-  [ "$(sha "$CACHE/$TAR.part")" = "$PYSHA" ] || { rm -f "$CACHE/$TAR.part"; echo "Архив Python не совпал с контрольной суммой" >&2; exit 1; }
-  mv "$CACHE/$TAR.part" "$CACHE/$TAR"
-fi
-[ "$(sha "$CACHE/$TAR")" = "$PYSHA" ] || { echo "Архив Python в кэше ($CACHE/$TAR) не совпал с контрольной суммой — удалите его" >&2; exit 1; }
+getpy() {                                                  # архив Python: имя, контрольная сумма
+  if [ ! -f "$CACHE/$1" ]; then
+    echo "Скачиваю Python для Mac ($1)…"
+    curl -fL --retry 3 -o "$CACHE/$1.part" "https://github.com/astral-sh/python-build-standalone/releases/download/$PYREL/$1"
+    [ "$(sha "$CACHE/$1.part")" = "$2" ] || { rm -f "$CACHE/$1.part"; echo "Архив Python не совпал с контрольной суммой" >&2; exit 1; }
+    mv "$CACHE/$1.part" "$CACHE/$1"
+  fi
+  [ "$(sha "$CACHE/$1")" = "$2" ] || { echo "Архив Python в кэше ($CACHE/$1) не совпал с контрольной суммой — удалите его" >&2; exit 1; }
+}
+getpy "$TAR" "$PYSHA"
 
 APPD="$STAGE/Dewiar.app"
 C="$APPD/Contents"
@@ -44,28 +53,38 @@ RES="$C/Resources"
 mkdir -p "$C/MacOS" "$RES"
 tar -xzf "$CACHE/$TAR" -C "$RES"                          # → Resources/python
 PY="$RES/python/bin/python3"
+if [ "$CROSS" = 1 ]; then                                  # свой Python — для Intel той же версии: им ставим, в образ он не идёт
+  HTAR="cpython-${PYVER}+${PYREL}-x86_64-apple-darwin-install_only_stripped.tar.gz"
+  getpy "$HTAR" "$PYSHA_INTEL"
+  mkdir -p "$STAGE/host"; tar -xzf "$CACHE/$HTAR" -C "$STAGE/host"; PY="$STAGE/host/python/bin/python3"
+fi
 "$PY" -c 'import sys; print("Python", sys.version.split()[0], sys.platform)'
 
 echo "Библиотеки (requirements-mac.lock)…"
 # у двух крошечных библиотек на PyPI только исходники — колёса лежат готовыми (те же, что для Windows); у zeroconf для
 # Intel колеса нет — соберётся из исходников (--prefer-binary: остальное — только колёса)
+SP="$RES/python/lib/python${PYVER%.*}/site-packages"
+FOR=(); [ "$CROSS" = 1 ] && FOR=(--only-binary=:all: --platform macosx_15_0_arm64 --python-version "${PYVER%.*}" --implementation cp \
+      --abi cp312 --abi abi3 --abi none --target "$STAGE/site" --upgrade)
 "$PY" -m pip install --disable-pip-version-check --no-warn-script-location --no-cache-dir --progress-bar off -q \
-      --prefer-binary --no-deps --find-links "$ROOT/packaging/windows/wheels" -r "$ROOT/requirements-mac.lock"
+      ${FOR[@]+"${FOR[@]}"} --prefer-binary --no-deps --find-links "$ROOT/packaging/windows/wheels" -r "$ROOT/requirements-mac.lock"
+if [ "$CROSS" = 1 ]; then rm -rf "$STAGE/site/bin"; ditto "$STAGE/site" "$SP"; fi
 
 echo "Программа…"
 mkdir -p "$RES/app"
 cp -R "$ROOT/core" "$ROOT/ui" "$ROOT/data" "$ROOT/icons" "$RES/app/"
 cp "$ROOT/requirements-mac.lock" "$RES/app/"
 find "$APPD" -name __pycache__ -path "*/app/*" -type d -prune -exec rm -rf {} +
-SP="$RES/python/lib/python${PYVER%.*}/site-packages"
 rm -rf "$SP"/PyObjCTest "$SP"/onnxruntime/transformers "$SP"/onnxruntime/tools "$SP"/onnxruntime/quantization "$SP"/numpy/*/tests "$SP"/numpy/tests 2>/dev/null || true
 L="$RES/python/lib/python${PYVER%.*}"
 rm -rf "$L/test" "$L/idlelib" "$L/tkinter" "$L/turtledemo" "$L/ensurepip" "$RES/python/lib/"tcl* "$RES/python/lib/"tk* \
        "$RES/python/lib/"itcl* "$RES/python/share" "$RES/python/include" 2>/dev/null || true
+# обычная сборка сама исполняет свой Python — байт-код стандартной библиотеки уже лежит; со стороны — собираем его здесь
+[ "$CROSS" = 1 ] && "$PY" -m compileall -q -x 'site-packages|lib2to3' "$L" || true
 rm -f "$RES/app/ui/winshell.py" "$RES/app/ui/selfcheck.py" "$RES/app/ui/stop_dewiar.py"      # только для Windows
 # процесс интерфейса называется «Dewiar» (Док, «Мониторинг системы») — копия python3 под этим именем рядом с ним:
 # @executable_path/../lib у неё тот же, Python находит себя так же
-cp -p "$(cd "$RES/python/bin" && "$PY" -c 'import os,sys; print(os.path.realpath(sys.executable))')" "$RES/python/bin/Dewiar"
+cp -p "$RES/python/bin/python${PYVER%.*}" "$RES/python/bin/Dewiar"
 
 echo "Пускач, Info.plist, значок…"
 clang -O2 -Wall -fobjc-arc -arch "$ARCH" -mmacosx-version-min=11.0 -framework Cocoa -o "$C/MacOS/Dewiar" "$ROOT/packaging/macos/launcher.m"
@@ -117,7 +136,11 @@ codesign --verify --deep --strict "$APPD"
 
 # ---------- проверка ----------
 echo "Проверка собранного приложения…"
-PYTHONDONTWRITEBYTECODE=1 "$PY" -B "$ROOT/packaging/macos/smoke.py" "$APPD" $([ "${DEWIAR_MAC_UI_SMOKE:-}" = 1 ] && echo --ui)
+if [ "$CROSS" = 1 ]; then
+  "$PY" -B "$ROOT/packaging/macos/cross_check.py" "$APPD" "$ROOT/requirements-mac.lock"
+else
+  PYTHONDONTWRITEBYTECODE=1 "$PY" -B "$ROOT/packaging/macos/smoke.py" "$APPD" $([ "${DEWIAR_MAC_UI_SMOKE:-}" = 1 ] && echo --ui)
+fi
 codesign --verify --deep --strict "$APPD" || { echo "Проверка что-то записала внутрь приложения — подпись сломана" >&2; exit 1; }
 
 # ---------- образ диска ----------
@@ -184,7 +207,7 @@ way_b() {
   lim 600 $SUDO hdiutil convert "$raw" -format ULMO -o "$OUT" >/dev/null || return 1
   rm -f "$raw"
 }
-ORDER="a b"; if [ "$ARCH" = x86_64 ]; then ORDER="b a"; fi    # на Intel «-srcfolder» виснет — сразу способ B
+ORDER="a b"; if [ "$HOST" = x86_64 ]; then ORDER="b a"; fi    # на Intel «-srcfolder» виснет — сразу способ B
 done_dmg=0
 for i in 1 2; do
   for w in $ORDER; do

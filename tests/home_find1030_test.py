@@ -62,7 +62,7 @@ with sync_playwright() as p:
     ok(pg.is_hidden("#hm-mail"), "почты нет — карточки нет")
     pg.evaluate("MAILON = true; HM.mail = null; hmMailLoad()"); pg.wait_for_timeout(300)
     # ---------- поиск ----------
-    ok(pg.is_visible("#fd-q") and pg.evaluate("document.querySelector('.hm-side #sn') !== null && document.querySelector('.hm-side .fd') !== null"), "поиск — под «Слепком знаний»")
+    ok(pg.is_visible("#fd-q") and pg.evaluate("document.querySelector('nav .fd') !== null && document.querySelectorAll('.fd').length === 1"), "поиск — вверху меню, один (22.12; до того — на «Главной»)")
     pg.click("#fd-q"); pg.keyboard.type("письма"); pg.wait_for_timeout(300)
     r = res(pg)
     ok(r and r[0] == "Последние письма", f"«письма» — первым «Последние письма»: {r[:4]}")
@@ -87,7 +87,7 @@ with sync_playwright() as p:
     ok(pg.evaluate("document.querySelector('#p-vault').classList.contains('cur')"), "Enter — раздел открыт")
     # настройка внутри раздела + Ctrl+K из другого раздела
     pg.keyboard.press("Control+k"); pg.wait_for_timeout(300)
-    ok(pg.evaluate("document.querySelector('#p-home').classList.contains('cur') && document.activeElement.id === 'fd-q'"), "Ctrl+K в другом разделе — «Главная», курсор в поиске")
+    ok(pg.evaluate("document.querySelector('#p-vault').classList.contains('cur') && document.activeElement.id === 'fd-q'"), "Ctrl+K — курсор в поиске, раздел остаётся на месте")
     pg.keyboard.type("почта"); pg.wait_for_timeout(300)
     hits = pg.evaluate("FD.hits.map(h => [h.k, h.p, h.t])")
     ok(any(h[1] == "connect" and h[2] == "Почта" for h in hits), f"настройка «Почта» в «Подключении» находится сама (заголовок раздела): {hits[:6]}")

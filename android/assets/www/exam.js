@@ -621,6 +621,11 @@ function examMarkdown(rep) {
     `Модель: **${rep.model}**. Сдано **${s.passed} из ${s.total}**` + (s.avg_score != null ? `, средняя оценка судьи ${s.avg_score}` : "") + `, ${Math.round(rep.duration_s / 60)} мин.`, ""];
   if ((rep.sets || []).length) L.push(`Переключатель: ${rep.sets.join("; ")}.`, "");
   for (const [g, v] of Object.entries(s.by_group)) L.push(`- ${g}: ${v.passed} из ${v.total}`);
+  if (rep.compare) {                                     // «до / после» одним запуском
+    const c = rep.compare, gs = Object.entries(c.by_group), sum = (k) => gs.reduce((n, [, v]) => n + v[k], 0);
+    L.push("", `## Было → стало (до: ${c.base.join("; ")})`, "", "| Группа | было | стало | всего |", "|---|---|---|---|", ...gs.map(([g, v]) => `| ${g} | ${v.before} | ${v.after} | ${v.total} |`),
+      `| **Всего** | **${sum("before")}** | **${sum("after")}** | ${sum("total")} |`, "", ...c.diff.map(x => "- " + x), ...(c.lost ? [`- модель не ответила: ${c.lost} — не в счёт`] : []), "", "Ниже — ответы «после».");
+  }
   for (const r of rep.scenarios) {
     L.push("", `## ${r.passed ? "✅" : "❌"} ${r.group} — ${r.title}`, `_${r.time_s} с` + (r.score != null ? `, судья: ${r.score}/10 — ${r.judge.why}` : "") + "_");
     for (const st of r.steps) {
@@ -658,6 +663,14 @@ function examSets(raw) {
   }
   return out;
 }
+/* «было → стало» по группам и какие сценарии разошлись; прогон, где модель не ответила вовсе, — не в счёт у обоих */
+function examCompare(a, b, base) {
+  const by = {}, diff = []; let lost = 0;
+  a.forEach((x, i) => { const y = b[i]; if (!y) return; if (x.error || y.error) { lost++; return; }
+    const g = by[x.group] = by[x.group] || { before: 0, after: 0, total: 0 }; g.total++; if (x.passed) g.before++; if (y.passed) g.after++;
+    if (x.passed !== y.passed) diff.push(`${y.passed ? "стало лучше" : "стало хуже"}: ${x.group} — ${x.title}`); });
+  return { base, by_group: by, diff, lost };
+}
 async function examRun(onStep, job) {
   if (EXAM) return null;
   let info = {}; try { info = JSON.parse(D.info() || "{}"); } catch (e) { }
@@ -666,17 +679,21 @@ async function examRun(onStep, job) {
   EXAM = { tools: [], alarms: [], calendar: [], stop: false };
   const keepText = S.textMode; S.textMode = true;                               // ничего не озвучивать
   // 1.0.61 — стенд на телефоне: группы и переключатель llm.* из кабинета («llm.talk_lean=false»); после — как было
-  const groups = Array.isArray(job && job.groups) ? job.groups.map(String) : [], sets = examSets(job && job.sets);
+  const groups = Array.isArray(job && job.groups) ? job.groups.map(String) : [], sets = examSets(job && job.sets), base = examSets(job && job.base);
+  const pair = Object.keys(sets).length && Object.keys(base).length;   // 1.2.12: «до» и «после» одним запуском — каждый сценарий дважды подряд, рядом
   const list = groups.length ? EXAM_PHONE.filter(sc => groups.includes(sc.group)) : EXAM_PHONE;
   const keepLlm = Object.assign({}, S.llm); Object.assign(S.llm, sets);
-  const results = [];
+  const results = [], before = [], n = list.length * (pair ? 2 : 1);
   try {
     for (let i = 0; i < list.length && !EXAM.stop; i++) {
       const sc = list[i];
-      onStep && onStep(i + 1, list.length, sc.title);
-      await examReport(job, { state: "running", i: i + 1, n: list.length, title: sc.title });
-      if (EXAM.stop) break;
-      results.push(await examScenario(sc));
+      for (const [cfg, to, mark] of pair ? [[base, before, " · до"], [sets, results, " · после"]] : [[sets, results, ""]]) {
+        S.llm = Object.assign({}, keepLlm, cfg); const k = before.length + results.length + 1;
+        onStep && onStep(k, n, sc.title + mark);
+        await examReport(job, { state: "running", i: k, n, title: sc.title + mark });
+        if (EXAM.stop) break;
+        to.push(await examScenario(sc));
+      }
     }
   } finally { S.textMode = keepText; S.llm = keepLlm; }
   const by = {};
@@ -687,6 +704,7 @@ async function examRun(onStep, job) {
     duration_s: Math.round((Date.now() - started) / 1000), model: model + " · телефон", host: String(info.device || "").slice(0, 40),
     os: "Android " + (info.android || ""), long: false, app: "phone", scenarios: results, sets: Object.keys(sets).map(k => `llm.${k}=${sets[k]}`), groups,
     summary: { passed: results.filter(r => r.passed).length, total: results.length, by_group: by, avg_score: sc.length ? Math.round(sc.reduce((a, b) => a + b, 0) / sc.length * 10) / 10 : null } };
+  if (pair) rep.compare = examCompare(before, results, Object.keys(base).map(k => `llm.${k}=${base[k]}`));
   rep.md = examMarkdown(rep);
   let sent = null, err = "";
   if (EXAM.stop) await examReport(job, { state: "cancelled" });

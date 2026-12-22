@@ -573,28 +573,7 @@ async function quick(text) {
     if (r.ok && lastCall) { relRemember(rel, lastCall); lastCall.rel = rel; return { say: `${r.text} Запомнил${persona().gender === "female" ? "а" : ""}: ${REL_RU[rel]} — «${lastCall.name || m[1]}».` }; }
     if (r.final) return { say: r.text };
   }
-  // «отправь Людмиле Исаевой — привет, как дела», «напиши маме: задержусь» — близкому через Dewiar, сразу
-  // как пишет распознавание (18.10, экзамен «как в жизни»): «отправь сообщение андрею привет как дела» — без двоеточия;
-  // «а теперь лёхе напиши во сколько встречаемся» — имя впереди
-  if (clLoad().people.length && (m = t.match(/^(?:(?:а|и)\s+)?(?:теперь\s+)?(\S+(?:\s+\S+)?)\s+(?:напиши|отправь|передай|скажи)\s+(?!сообщение(?![а-яё]))(.+)$/))
-      && !/^(?:напиши|отправь|передай|скажи|сообщи|мне|ему|ей|им)$/.test(m[1]) && /[еюиу]$/.test(m[1])) {   // «лёхе напиши» — кому, а не «Андрей, напиши стих»
-    const p = clMatch(m[1], clLoad().people, true), body = text.replace(/^.*?\s(?:напиши|отправь|передай|скажи)\s+/i, "").replace(/^[\s,:;—–-]+/, "").replace(/^(?:что|чтобы)\s+/i, "").trim();
-    if (p && body) {
-      try { const it = await clSend(p.pid, body.charAt(0).toUpperCase() + body.slice(1)); return { say: `${persona().gender === "female" ? "Отправила" : "Отправил"} через Dewiar. ${it.to} услышит: «${body}».` }; }
-      catch (e) { return { say: e.message }; }
-    }
-  }
-  if ((m = t.match(/^(?:(?:а|и)\s+)?(?:теперь\s+)?(?:напиши|отправь|передай|скажи|сообщи)(?:\s+сообщение)?\s+(.+)$/)) && clLoad().people.length) {
-    const ws = m[1].split(" ");
-    for (let k = Math.min(3, ws.length - 1); k >= 1; k--) {
-      const p = clMatch(ws.slice(0, k).join(" "), clLoad().people, true); if (!p) continue;
-      const orig = text.replace(/^.*?(?:^|[\s,])(?:напиши|отправь|передай|скажи|сообщи)(?:\s+сообщение)?\s+/i, "").split(/\s+/).slice(k).join(" ");
-      const body = orig.replace(/^[\s,:;—–-]+/, "").replace(/^(?:что|чтобы)\s+/i, "").trim();
-      if (!body) break;
-      try { const it = await clSend(p.pid, body.charAt(0).toUpperCase() + body.slice(1)); return { say: `${persona().gender === "female" ? "Отправила" : "Отправил"} через Dewiar. ${it.to} услышит: «${body}».` }; }
-      catch (e) { return { say: e.message }; }
-    }
-  }
+  { const r = await peopleQuick(text); if (r) return r; }     // «напиши маме и папе, что…», «позвони Людмиле по видео» — близким через Dewiar
   // «перезвони», «позвони ей ещё раз», «набери снова» — тому же, кому звонили (и через Dewiar — тоже через Dewiar)
   if (/^(?:перезвони|повтори звонок|(?:набери|позвони|звони)(?:\s+(?:ей|ему|им|ей же|ему же))?\s+(?:ещ[её] раз|снова|опять))(?:\s+пожалуйста)?$/.test(t)) return { say: (await doCall("ещё раз")).text };
   if (/^(?:(?:можешь|можно|пожалуйста|давай)\s+)?(?:позвони(?:ть)?|набери|набрать|звони|звякни)(?:\s+(?:пожалуйста|мне|кому-нибудь|кое-кому))?$/.test(t)) return { say: "Кому позвонить?" };
@@ -704,7 +683,7 @@ function dial(number, name) {
 /* человек из «Близких» — звоним через Dewiar (аудио или видео), а не ищем в контактах и мессенджерах (отзыв 11.10).
    -> ответ doCall или null — не близкий (тогда телефонная книга) */
 let lastClose = null;                                // последний звонок близкому через Dewiar: «перезвони» — снова ему
-async function closeCallFirst(who) {
+async function closeCallFirst(who, pid) {                // pid — человек уже известен (peopleQuick): «Мама» и «Мама Лены» не спорят
   const VRX = /\s(?:по\s+)?видео(?:звонком|связи)?$|^по\s+видео(?:связи)?\s+/i, video = VRX.test(who);
   let name = who.replace(VRX, "").trim().replace(/\s+(?:ещ[её]\s+раз|снова|опять)$/, "").trim();   // «набери людмилу снова»
   let again = null;
@@ -712,11 +691,28 @@ async function closeCallFirst(who) {
     if (!lastClose || (lastCall && lastCall.at > lastClose.at) || Date.now() - lastClose.at > 3 * 3600e3) return null;
     again = clLoad().people.find(x => x.pid === lastClose.pid) || null;
   }
-  const p = again || (clLoad().people.length && name && !/^(?:ещ[её]\s+раз|снова|опять|обратно)$/.test(name) ? clMatch(name, clLoad().people, true) : null);
+  const p = again || (pid && clLoad().people.find(x => x.pid === pid)) || (clLoad().people.length && name && !/^(?:ещ[её]\s+раз|снова|опять|обратно)$/.test(name) ? clMatch(name, clLoad().people, true) : null);
   if (!p || !(p.devs || []).length || !window.DewiarCall) return null;
   const vid = video || (again ? lastClose.video : false);
   try { await clCall(p.pid, vid); lastClose = { pid: p.pid, video: vid, at: Date.now() }; return { ok: true, final: true, text: `${vid ? "Видеозвонок" : "Звоню"} через Dewiar: ${p.name}.` }; }
   catch (e) { return { ok: false, final: true, text: e.message }; }
+}
+/* «напиши маме и папе, что мы приехали», «в группу Семья: …», «набери Людмилу по видео» — людям из «Близких» сразу, без
+   модели. Понимание — peopleparse.js, один слой с компьютером (core/people_ask.py); не разобрал — null: решает модель
+   (сочинить, файл, другой мессенджер, время, второе дело). Близкий без Dewiar — звонок идёт обычным путём, в телефонную книгу. */
+async function peopleQuick(text) {
+  const st = clLoad(), people = st.people || [], groups = st.groups || []; let r = null;
+  try { r = window.DewiarPeople.parse(text, people, groups, PERSONAS.map(p => p.name)); } catch (e) { plog("warn", "близкие: разбор не удался — " + e.message); }
+  if (!r) return null;
+  if (r.op === "call") { const c = await closeCallFirst(r.video ? " по видео" : "", r.to[0]); return c && { say: c.text }; }
+  const good = [], bad = [], fem = persona().gender === "female" ? "а" : "";
+  for (const id of r.to) {
+    try { good.push((await clSend(id, r.text)).to); }
+    catch (e) { bad.push([(people.concat(groups).find(x => (x.pid || x.gid) === id) || {}).name || "", e.message]); }
+  }
+  if (!good.length) return { say: bad[0][1] };
+  if (bad.length) return { say: `Отправил${fem}: ${good.join(", ")}. Не получилось — ${bad[0][0]}: ${bad[0][1]}` };
+  return { say: `Отправил${fem} ${r.who} через Dewiar: «${r.text}».` };
 }
 /* «на обычный мобильный телефон», «по сотовому», «на номер» — звонок через телефон, а не через Dewiar; и это не часть
    имени (24.10, владелец: «позвони на обычный мобильный телефон Исаевой Людмиле» — слова «телефон» и «на» совпали

@@ -15,6 +15,7 @@ from answer_rules import (
     SPEED_RX, TALER_RX, TASK_ASK_RX, TASK_GIVE_RX, team_window, think_ask, _thumb, turn_hints, VISION_HINT, hist_calls)  # noqa: F401 — прежние имена на месте
 from answer_prompt import PromptMixin, prompt_parts, spec_names
 from xray import current as xray_current, turned as xray_turned
+import prompter
 from answer_models import ModelsMixin
 from answer_report import ReportMixin
 from answer_direct import DirectMixin, LookMixin
@@ -218,8 +219,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 self.course.heard(text)                  # до быстрых путей — «Давай поиграем» открывала игры (_window_cmd),
             except Exception:  # noqa: BLE001           # и возвращалась раньше, шаг урока так и не засчитывался
                 log.debug("курс", exc_info=True)
-        if fast and not quiet and not via and not images and not K and re.match(
-                r"^(?:\w+,\s*)?(?:включи|запусти|открой|начни|позови)\s+(?:режим\s+)?суфл[её]р\w*|^(?:\w+,\s*)?режим\s+суфл[её]ра", text.strip(), re.I):
+        if fast and not quiet and not via and not images and not K and prompter.asked(text):
             self.emit("prompter", kind="open")             # суфлёр — окно ui/prompter.html (core/prompter.py)
             self._say_quick("Открываю суфлёр. На встрече я молчу и подсказываю на экране.", text)
             return
@@ -297,10 +297,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return                                       # «открой в браузере» сразу после ответа с одной ссылкой — её и открываем
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._youtube_cmd(text, via):
             return                                       # «включи смешное видео на YouTube» — сразу, без модели
-        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._send_cmd(text, via):
-            return                                       # «напиши Андрею: привет» — человеку из «Близких» сразу, без модели
-        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._call_cmd(text, via):
-            return                                       # «позвони Людмиле по видео» — человеку из «Близких» сразу, без модели
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._people_cmd(text, via):
+            return                                       # «напиши маме, что…», «позвони Людмиле по видео» — близким сразу, без модели
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._plan_cmd(text, via):
             return                                       # «запланируй на сегодня: в 13 …, в 16 …» — дела дня, без модели
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._task_del_cmd(text, via):

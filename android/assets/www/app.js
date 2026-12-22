@@ -2353,6 +2353,7 @@ function systemPrompt() {
 function systemStable(talk) { return bigView(systemStableRaw(talk)); }
 function systemStableRaw(talk) {
   if (kidsOn()) return kidsSystemPrompt();         // детский режим — своя короткая подсказка с правилами
+  if (shortPromptOn()) return systemShort(talk);
   const p = persona(), others = PERSONAS.filter(x => x.id !== p.id).map(x => `${x.name} — ${(x.role || "").toLowerCase()}`).join("; ");
   const head = [p.character, window.DEWIAR_TALK_RULES || "", (window.DEWIAR_GENDER_RULES || {})[p.gender] || "", p.focus, window.DEWIAR_VOICE_RULES || "Отвечай коротко, живой речью, по-русски.",
     window.dwLang && dwLang() === "en" ? "The app language is English: answer in English, whatever language these instructions are in." : ""];
@@ -2413,6 +2414,39 @@ function systemStableRaw(talk) {
   // вычитание (1.1.81, как lean_rules на компьютере): с крупными «Делами» правила дел — в их описании (data/skills.json)
   try { if (!leanRules()) parts.push(doneRules()); } catch (e) { }
   try { parts.push(srPrompt()); } catch (e) { }             // «Для старших» (senior.js) — правила режима, без счётчиков
+  return parts.filter(Boolean).join("\n\n");
+}
+/* Короткая подсказка (веха 1.3; на компьютере — с 1.2.3, core/prompt_short.py, у облака включена с 1.2.7 по стенду): те же
+   правила, меньше слов. Тексты приходят оттуда же (DEWIAR_SHORT, android/tools/personas_json.py; для телефона — PHONE). Действия не перечисляются: их список и описания модель получает отдельно. За S.llm.short_prompt: true —
+   включена, "auto" — у облака Dewiar; по умолчанию выключена до стенда телефона. */
+function shortPromptOn() { const v = S.llm.short_prompt; return !!window.DEWIAR_SHORT && (v === true || (v === "auto" && !!S.llm.cloud)); }
+// факты о данных (≈1,6 тыс. знаков) — справкой к вопросу о них, а не в каждом ходе; «а пароли?» следом — тоже о них
+const PRIV_ABOUT = "(?:разговор|сообщени|переписк|дневник|заметк|файл|фото|голос|данны|информаци|истори|жизн|секрет|пароле|меня(?![а-яё])|о\\s+мне|обо\\s+мне|нас(?![а-яё])|my\\s|me(?![a-z]))";
+const PRIV_DO = "(?:читае|читаю|прочита(?:ть|ет|ют|ешь)|вид(?:ит|ят|ишь|ите)|слыш(?:ит|ат|ишь|ите)|слуша(?:ет|ют|ешь|ете)|записыва(?:ет|ют|ешь|ете)|хран(?:ит(?!ь)|ят|ишь|ите|ил)|лежат|лежит|попада|уходят|уходит|отправля(?:ет|ют|ешь|ете)|переда(?:ет|ют|ёт|ешь|ёшь|ете)|прода(?:ет|ют|ёт|ешь|ёшь|ете)|сохраня|доступ|разработчик|сервер|посторонн|чуж|компани|полици|украд|взлом|удал(?:ены|ятся|яются)|see|read|hear|listen|sell|share|store|private|safe)";
+const PRIV_ASK = new RegExp("конфиденц|приватн|персональн|шифр|защищ|утеч|утек|безопасн|следи(?:шь|т)|шпион|подслуш|прослуш|взлом|аноним|между\\s+нами|никому|удаля(?:ют|ет)ся|паро(?:ль|ли|лей).{0,30}(?:видн|вид[ия]т|хран)|(?:мо[иейя]|моих|моими|наш[иу]?|личн[а-яё]*)\\s+(?:личн[а-яё]*\\s+)?данн|privacy|private|encrypt|"
+  + "(?:кто|где|куда)(?![а-яё]).{0,40}(?:видит|видят|читает|читают|слышит|слышат|хранит(?!ь)|хранят|хранишь|хранятся|уходят|отправля|переда|сохраня|запис(?:ы|а)н)|(?:who|where).{0,40}(?:see|read|hear|stored|store)|"
+  + PRIV_DO + ".{0,50}" + PRIV_ABOUT + "|" + PRIV_ABOUT + ".{0,50}" + PRIV_DO, "i");
+function privacyNote(text, hist) {
+  if (!shortPromptOn() || kidsOn()) return "";
+  const last = (hist || []).filter(m => m && m.role === "user").slice(-2).map(m => typeof m.content === "string" ? m.content : "");
+  return PRIV_ASK.test(text) || (String(text).length < 60 && last.some(x => PRIV_ASK.test(x))) ? privacyRule() : "";
+}
+function systemShort(talk) {
+  const p = persona(), T = window.DEWIAR_SHORT, W = !!D.web, lr = leanRules();
+  const others = PERSONAS.filter(x => x.id !== p.id).map(x => `${x.name} — ${(x.role || "").toLowerCase()}`).join("; ");
+  const parts = [p.character, T.talk, T.gender[p.gender] || "", p.focus, T.voice,
+    window.dwLang && dwLang() === "en" ? "The app language is English: answer in English, whatever language these instructions are in." : "",
+    T.team.replace("{roster}", others), T.bounds];
+  if (!talk) {
+    const F = T.phone, hands = typeof D.handsState === "function" ? D.handsState() : "";
+    parts.push(T.own, F.data, (W ? WEB_DEVICE_RULE : F.where) + F.act + (lr ? "" : F.calc) + F.daily + (W ? "" : F.phone) + F.app, F.texts,
+      F.about + (W ? "" : F.update) + F.idea, F.show + (lr ? "" : F.pics) + F.draw);
+    if (!W) parts.push(hands === "on" ? F.hands : F.nohands);
+  }
+  try { parts.push(mindConst()); } catch (e) { }
+  try { if (!talk && !lr) parts.push(T.done); } catch (e) { }
+  try { parts.push(srPrompt()); } catch (e) { }
+  parts.push(T.dates); if (talk) parts.push(TALK_LEAN_RULE);
   return parts.filter(Boolean).join("\n\n");
 }
 function systemPersonal() {
@@ -3576,6 +3610,7 @@ async function ask(text, opts = {}) {
     }
     // фото в вопросе (или только что снятое): перевод, документ, еда — как отвечать (идеи пользователей 24.10; компьютер — VISION_HINT)
     { const lm = msgs[msgs.length - 1]; if (lm && Array.isArray(lm.content) && lm.content.some(x => x.type === "image_url")) ctxParts.push(VISION_HINT); }
+    ctxParts.push(privacyNote(text, liveHistory()));      // короткая подсказка: факты о данных — только к вопросу о них
     // «Чистый разговор» (1.0.61): беседа без дел — модели характер, разговор и главное; дело — модель просит действия (more_tools),
     // и следующий круг идёт с полной подсказкой. Справка к вопросу и личное — те же, что и всегда
     let lean = talkLeanOn() && !actTurn && !opts.hidden && !att.length && !kidsOn() && !guided && !dayPlans && !deep && !longGen && !photoTurn
@@ -5161,28 +5196,7 @@ async function quick(text) {
     if (r.ok && lastCall) { relRemember(rel, lastCall); lastCall.rel = rel; return { say: `${r.text} Запомнил${persona().gender === "female" ? "а" : ""}: ${REL_RU[rel]} — «${lastCall.name || m[1]}».` }; }
     if (r.final) return { say: r.text };
   }
-  // «отправь Людмиле Исаевой — привет, как дела», «напиши маме: задержусь» — близкому через Dewiar, сразу
-  // как пишет распознавание (18.10, экзамен «как в жизни»): «отправь сообщение андрею привет как дела» — без двоеточия;
-  // «а теперь лёхе напиши во сколько встречаемся» — имя впереди
-  if (clLoad().people.length && (m = t.match(/^(?:(?:а|и)\s+)?(?:теперь\s+)?(\S+(?:\s+\S+)?)\s+(?:напиши|отправь|передай|скажи)\s+(?!сообщение(?![а-яё]))(.+)$/))
-      && !/^(?:напиши|отправь|передай|скажи|сообщи|мне|ему|ей|им)$/.test(m[1]) && /[еюиу]$/.test(m[1])) {   // «лёхе напиши» — кому, а не «Андрей, напиши стих»
-    const p = clMatch(m[1], clLoad().people, true), body = text.replace(/^.*?\s(?:напиши|отправь|передай|скажи)\s+/i, "").replace(/^[\s,:;—–-]+/, "").replace(/^(?:что|чтобы)\s+/i, "").trim();
-    if (p && body) {
-      try { const it = await clSend(p.pid, body.charAt(0).toUpperCase() + body.slice(1)); return { say: `${persona().gender === "female" ? "Отправила" : "Отправил"} через Dewiar. ${it.to} услышит: «${body}».` }; }
-      catch (e) { return { say: e.message }; }
-    }
-  }
-  if ((m = t.match(/^(?:(?:а|и)\s+)?(?:теперь\s+)?(?:напиши|отправь|передай|скажи|сообщи)(?:\s+сообщение)?\s+(.+)$/)) && clLoad().people.length) {
-    const ws = m[1].split(" ");
-    for (let k = Math.min(3, ws.length - 1); k >= 1; k--) {
-      const p = clMatch(ws.slice(0, k).join(" "), clLoad().people, true); if (!p) continue;
-      const orig = text.replace(/^.*?(?:^|[\s,])(?:напиши|отправь|передай|скажи|сообщи)(?:\s+сообщение)?\s+/i, "").split(/\s+/).slice(k).join(" ");
-      const body = orig.replace(/^[\s,:;—–-]+/, "").replace(/^(?:что|чтобы)\s+/i, "").trim();
-      if (!body) break;
-      try { const it = await clSend(p.pid, body.charAt(0).toUpperCase() + body.slice(1)); return { say: `${persona().gender === "female" ? "Отправила" : "Отправил"} через Dewiar. ${it.to} услышит: «${body}».` }; }
-      catch (e) { return { say: e.message }; }
-    }
-  }
+  { const r = await peopleQuick(text); if (r) return r; }     // «напиши маме и папе, что…», «позвони Людмиле по видео» — близким через Dewiar
   // «перезвони», «позвони ей ещё раз», «набери снова» — тому же, кому звонили (и через Dewiar — тоже через Dewiar)
   if (/^(?:перезвони|повтори звонок|(?:набери|позвони|звони)(?:\s+(?:ей|ему|им|ей же|ему же))?\s+(?:ещ[её] раз|снова|опять))(?:\s+пожалуйста)?$/.test(t)) return { say: (await doCall("ещё раз")).text };
   if (/^(?:(?:можешь|можно|пожалуйста|давай)\s+)?(?:позвони(?:ть)?|набери|набрать|звони|звякни)(?:\s+(?:пожалуйста|мне|кому-нибудь|кое-кому))?$/.test(t)) return { say: "Кому позвонить?" };
@@ -5292,7 +5306,7 @@ function dial(number, name) {
 /* человек из «Близких» — звоним через Dewiar (аудио или видео), а не ищем в контактах и мессенджерах (отзыв 11.10).
    -> ответ doCall или null — не близкий (тогда телефонная книга) */
 let lastClose = null;                                // последний звонок близкому через Dewiar: «перезвони» — снова ему
-async function closeCallFirst(who) {
+async function closeCallFirst(who, pid) {                // pid — человек уже известен (peopleQuick): «Мама» и «Мама Лены» не спорят
   const VRX = /\s(?:по\s+)?видео(?:звонком|связи)?$|^по\s+видео(?:связи)?\s+/i, video = VRX.test(who);
   let name = who.replace(VRX, "").trim().replace(/\s+(?:ещ[её]\s+раз|снова|опять)$/, "").trim();   // «набери людмилу снова»
   let again = null;
@@ -5300,11 +5314,28 @@ async function closeCallFirst(who) {
     if (!lastClose || (lastCall && lastCall.at > lastClose.at) || Date.now() - lastClose.at > 3 * 3600e3) return null;
     again = clLoad().people.find(x => x.pid === lastClose.pid) || null;
   }
-  const p = again || (clLoad().people.length && name && !/^(?:ещ[её]\s+раз|снова|опять|обратно)$/.test(name) ? clMatch(name, clLoad().people, true) : null);
+  const p = again || (pid && clLoad().people.find(x => x.pid === pid)) || (clLoad().people.length && name && !/^(?:ещ[её]\s+раз|снова|опять|обратно)$/.test(name) ? clMatch(name, clLoad().people, true) : null);
   if (!p || !(p.devs || []).length || !window.DewiarCall) return null;
   const vid = video || (again ? lastClose.video : false);
   try { await clCall(p.pid, vid); lastClose = { pid: p.pid, video: vid, at: Date.now() }; return { ok: true, final: true, text: `${vid ? "Видеозвонок" : "Звоню"} через Dewiar: ${p.name}.` }; }
   catch (e) { return { ok: false, final: true, text: e.message }; }
+}
+/* «напиши маме и папе, что мы приехали», «в группу Семья: …», «набери Людмилу по видео» — людям из «Близких» сразу, без
+   модели. Понимание — peopleparse.js, один слой с компьютером (core/people_ask.py); не разобрал — null: решает модель
+   (сочинить, файл, другой мессенджер, время, второе дело). Близкий без Dewiar — звонок идёт обычным путём, в телефонную книгу. */
+async function peopleQuick(text) {
+  const st = clLoad(), people = st.people || [], groups = st.groups || []; let r = null;
+  try { r = window.DewiarPeople.parse(text, people, groups, PERSONAS.map(p => p.name)); } catch (e) { plog("warn", "близкие: разбор не удался — " + e.message); }
+  if (!r) return null;
+  if (r.op === "call") { const c = await closeCallFirst(r.video ? " по видео" : "", r.to[0]); return c && { say: c.text }; }
+  const good = [], bad = [], fem = persona().gender === "female" ? "а" : "";
+  for (const id of r.to) {
+    try { good.push((await clSend(id, r.text)).to); }
+    catch (e) { bad.push([(people.concat(groups).find(x => (x.pid || x.gid) === id) || {}).name || "", e.message]); }
+  }
+  if (!good.length) return { say: bad[0][1] };
+  if (bad.length) return { say: `Отправил${fem}: ${good.join(", ")}. Не получилось — ${bad[0][0]}: ${bad[0][1]}` };
+  return { say: `Отправил${fem} ${r.who} через Dewiar: «${r.text}».` };
 }
 /* «на обычный мобильный телефон», «по сотовому», «на номер» — звонок через телефон, а не через Dewiar; и это не часть
    имени (24.10, владелец: «позвони на обычный мобильный телефон Исаевой Людмиле» — слова «телефон» и «на» совпали
@@ -13297,10 +13328,6 @@ async function clHello() {
   CLS.hello = Date.now(); clSave(); return CLS;
 }
 const clInfo = () => { try { return JSON.parse(D.info() || "{}"); } catch (e) { return {}; } };
-// «Люда», «Люде», «Людочке» → Людмила: уменьшительные имена близких (как NICKS в core/close.py)
-const CL_NICK = { люд: "людмила", тан: "татьяна", саш: "александр", шур: "александр", жен: "евгений", миш: "михаил", лен: "елена", кат: "екатерина", маш: "мария", наташ: "наталья", натах: "наталья", оль: "ольга", свет: "светлана", вов: "владимир", дим: "дмитрий", кол: "николай", сереж: "сергей", серег: "сергей", андрюш: "андрей", ван: "иван", леш: "алексей", юл: "юлия", ир: "ирина", гал: "галина", вал: "валентина", над: "надежда", люб: "любовь", ан: "анна", пет: "петр", паш: "павел", кост: "константин", ген: "геннадий", тол: "анатолий", вит: "виктор", слав: "вячеслав", гош: "георгий", лид: "лидия", том: "тамара", нин: "нина", зин: "зинаида", рит: "маргарита", вик: "виктория" };
-const CL_NICK_RX = new RegExp("^(андрюш|наташ|натах|сереж|серег|свет|кост|слав|люд|тан|саш|шур|жен|миш|лен|кат|маш|оль|вов|дим|кол|ван|леш|гал|вал|над|люб|пет|паш|ген|тол|вит|гош|лид|том|нин|зин|рит|вик|юл|ир|ан)(?:а|я|е|у|ю|ы|и|ой|ей|ою|ею|очк[а-я]*|ечк[а-я]*|оньк[а-я]*|еньк[а-я]*|ик[а-я]*|ок|ул[а-я]*|ус[а-я]*|юш[а-я]*|уш[а-я]*)?$");
-const clNick = (w) => { const m = CL_NICK_RX.exec(w); return m ? CL_NICK[m[1]] : ""; };
 /* Пишут или звонят человеку, которого нет в «Близких», а близкие есть — сказать об этом честно (экзамен 13.10: «Напиши
    Андрею» — «Готово, открыто в SMS», а что его нет в «Близких», человек так и не узнал). */
 function notCloseHint(who) {
@@ -13308,22 +13335,7 @@ function notCloseHint(who) {
     return ` Скажи ещё одной фразой, что «${String(who).slice(0, 40)}» нет в «Близких» Dewiar: чтобы переписываться через помощников, его можно пригласить («Близкие» → «Пригласить»).`; }
   catch (e) { return ""; }
 }
-function clMatch(name, people, all) {                 // «Андрею», «маме», «Исаевой Людмиле» -> человек (по общему началу слов), как match_name в close.py
-  const st = (w) => String(w || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-яa-z]/g, "");
-  const qs = String(name || "").split(/[\s,]+/).map(st).filter(Boolean); if (!qs.length) return null;
-  const hit = (q, n) => { let k = 0; while (k < Math.min(n.length, q.length) && n[k] === q[k]) k++;
-    const need = n.length <= 4 ? Math.min(n.length, 3) : Math.max(3, n.length - 2); return n === q ? k + 10 : k >= need ? k : 0; };
-  let best = null, score = 0, tie = false;
-  for (const p of people) {
-    const ws = String(p.name || "").split(/\s+/).map(st).filter(Boolean); if (!ws.length) continue;
-    // каждое слово запроса — к лучшему слову имени (порядок любой: «Исаевой Людмиле» = «Людмила Исаева»)
-    const per = qs.map(q => Math.max(0, ...[q, clNick(q)].filter(Boolean).flatMap(v => ws.map(n => hit(v, n)).concat(hit(v, ws.join(""))))));
-    const sc = per.reduce((a, b) => a + b, 0) - per.filter(x => !x).length * 4;
-    if (!per.some(Boolean) || sc <= 0 || (all && per.some(x => !x))) continue;   // all — все слова запроса из имени
-    if (sc > score) { best = p; score = sc; tie = false; } else if (sc === score && best !== p) tie = true;
-  }
-  return tie ? null : best;
-}
+const clMatch = (name, people, all) => window.DewiarPeople.match(name, people, all);   // «Андрею», «маме», «Людочке» -> человек: peopleparse.js, один слой с core/close.py
 function clPerson(who) {
   const st = clLoad(), p = st.people.find(x => x.pid === who) || clMatch(who, st.people);
   if (!p) throw new Error(`Не нашла «${who}» среди близких (сейчас: ${st.people.map(x => x.name).join(", ") || "пока никого"}). Добавить — «Близкие» → «Пригласить».`);

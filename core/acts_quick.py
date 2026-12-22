@@ -158,36 +158,64 @@ class QuickMixin:
         self._say_quick(dayplan.done_say(r, closed), text, via, acts=["mark_done"])
         return True
 
-    def _call_cmd(self, text, via=None):
-        """«Позвони Людмиле (по видео)», «набери маме» — человеку из «Близких» звоним сразу, без модели (съёмка 17.10:
-        раз позвонила, потом раз за разом «Звоню Людмиле.» — и ничего: модель повторяла прошлый ответ, не вызывая звонка).
-        Нет такого человека в «Близких» — решает модель (телефонная книга, мессенджеры). -> обработано ли."""
-        t = re.sub(r"[?!.,]+", " ", (text or "").lower().replace("ё", "е"))
-        t = re.sub(r"\s+", " ", t).strip()
-        m = re.fullmatch(r"(?:[а-я]+ )?(?:пожалуйста )?(?:позвони|набери|звякни|сделай (?:видео)?звонок|видеозвонок)(?: мне)?"
-                         r" (?P<who>.+?)(?P<video> (?:по )?(?:видео(?:связи|звонку)?|видеосвязи))?(?: пожалуйста)?", t)
-        if not m or getattr(self, "close", None) is None or len(m.group("who").split()) > 3:
+    def _people_cmd(self, text, via=None):
+        """«Позвони Людмиле по видео», «напиши маме и папе, что мы приехали», «в группу Семья: …» — людям из «Близких» сразу,
+        без модели (съёмка 17.10: «отправила» и «звоню» — и ничего: модель повторяла прошлый ответ, не вызывая действие).
+        Понимание — core/people_ask.py, один слой с телефоном (peopleparse.js); не разобрал — решает модель. -> сделано ли."""
+        c = getattr(self, "close", None)
+        if c is None:
+            return False
+        import people_ask
+        st = c.st
+        try:
+            r = people_ask.parse(text, list(st.get("people") or []), list(st.get("groups") or []),
+                                 [a for v in dict(getattr(self, "aliases", None) or {}).values() for a in v])
+        except Exception:  # noqa: BLE001 — сбой разбора не должен оглушить Лиру: решит модель
+            log.exception("близкие: разбор не удался")
+            return False
+        if not r:
             return False
         from close import CloseError
-        try:
-            p = self.close.person(m.group("who"))
-        except CloseError:
-            return False
-        video = bool(m.group("video"))
-        tool_ev = self.emit
-        args = {"to": p["name"], "video": video}
-        tool_ev("tool", name="close_call", title="Близкие: позвонить", status="run", args=args, detail=p["name"])   # видно в виджете и экзамене
+        name = {x.get("pid") or x.get("gid"): x["name"] for x in (st.get("people") or []) + (st.get("groups") or [])}
+        if r["op"] == "call":
+            return self._people_call(r, name[r["to"][0]], text, via)
+        title, good, bad = "Близкие: написать", [], []
+        for pid in r["to"]:
+            args = {"to": name[pid], "text": r["text"]}
+            self.emit("tool", name="close_send", title=title, status="run", args=args, detail=name[pid])
+            log.info("🛠  close_send %s (быстро, без модели)", name[pid])                    # текст сообщения — не в журнал
+            try:
+                c.send(pid, r["text"])
+            except CloseError as e:
+                self.emit("tool", name="close_send", title=title, status="error", error=str(e))
+                bad.append((name[pid], str(e)))
+                continue
+            self.emit("tool", name="close_send", title=title, status="done", detail=name[pid], result=f"отправлено {name[pid]}")
+            good.append(name[pid])
+        if not good:
+            self._say_quick(f"Не получилось отправить: {bad[0][1]}", text, via)
+            return True
+        # в роде персонажа — _g; ушло не всем — честно, кому нет
+        say = f"Отправил {r['who']}." if not bad else f"Отправил: {', '.join(good)}. Не получилось — {bad[0][0]}: {bad[0][1]}"
+        self._say_quick(say, text, via, acts=["close_send"])
+        return True
+
+    def _people_call(self, r, name, text, via):
+        from close import CloseError
+        title, args = "Близкие: позвонить", {"to": name, "video": r["video"]}
+        self.emit("tool", name="close_call", title=title, status="run", args=args, detail=name)   # видно в виджете и экзамене
         log.info("🛠  close_call %s (быстро, без модели)", json.dumps(args, ensure_ascii=False))
         try:
-            r = self.close.call(p["pid"], video)
+            self.close.call(r["to"][0], r["video"])
         except CloseError as e:
-            tool_ev("tool", name="close_call", title="Близкие: позвонить", status="error", error=str(e))
+            self.emit("tool", name="close_call", title=title, status="error", error=str(e))
             self._say_quick(f"Не получилось позвонить: {e}", text, via)
             return True
-        tool_ev("tool", name="close_call", title="Близкие: позвонить", status="done", detail=p["name"], result=f"звоню {r.get('name')}")
-        orig = re.search(r"\s+".join(map(re.escape, m.group("who").split())), (text or "").replace("ё", "е").replace("Ё", "Е"), re.I)
-        who = orig.group(0) if orig else m.group("who")                          # как сказал человек: «Людмиле», «маме»
-        self._say_quick(f"Звоню {who}" + (" по видео." if video else "."), text, via, acts=["close_call"])
+        self.emit("tool", name="close_call", title=title, status="done", detail=name, result=f"звоню {name}")
+        # «набери маму», «соедини меня с мамой» — не дательный: «Звоню маму» нельзя, называем как в «Близких»
+        from people_ask import person
+        who = f"Звоню {r['who']}" if person(r["who"].split(), [{"name": name}]) else f"Звоню: {name}"
+        self._say_quick(who + (" по видео." if r["video"] else "."), text, via, acts=["close_call"])
         return True
 
     def _youtube_cmd(self, text, via=None):
@@ -286,72 +314,6 @@ class QuickMixin:
         host = re.sub(r"^https?://(?:www\.)?", "", url).split("/")[0]
         self._say_quick(f"Открываю в браузере: {host}.", text, via, acts=["open_url"])
         return True
-
-    def _send_cmd(self, text, via=None):
-        """«Отправь Людмиле сообщение: «Привет»», «Напиши Андрею: …», «Отправь сообщение Лёхе. Лёха, привет!» — человеку из
-        «Близких» отправляем сразу, без модели (съёмка 17.10: «каждый раз говорит, что отправила, — и ничего»: модель
-        повторяла «Отправила …» из разговора, не вызывая отправку). Каждое слово адресата должно указывать на этого
-        человека (иначе «письмо Андрею» ушло бы в «Близкие»); почта, Telegram, WhatsApp, SMS — решает модель."""
-        m = self._SEND_RX.match(text or "")
-        if not m and getattr(self, "close", None) is not None:
-            m = self._send_loose(text or "")             # как пишет распознавание: без двоеточия, имя впереди
-        if not m or getattr(self, "close", None) is None or re.search(r"почт|письм|e-?mail|телеграм|telegram|whatsapp|вотсап|ватсап|"
-                                                                      r"вайбер|viber|смс|sms|эсэмэс|max\b|макс\b", text or "", re.I):
-            return False
-        from close import CloseError, match_name
-        who = (m.group("who") if hasattr(m, "group") else m["who"]).strip()
-        try:
-            p = self.close.person(who)
-        except CloseError:
-            g = self.close.group_match(who) if re.match(r"(?:в\s+)?(?:групп|чат)", who, re.I) else None   # «напиши в группу Семья: …»
-            if not g:
-                return False
-            p = {"pid": g["gid"], "name": f"группу «{g['name']}»"}
-            who = "в " + p["name"]
-        if not p["pid"].startswith("g") and any(match_name(w, [p]) is not p for w in who.split()):
-            return False
-        msg = (m.group("msg") if hasattr(m, "group") else m["msg"]).strip().strip("«»\"„“ ").strip()
-        msg = re.sub(r"[»\"“]\s*\.?$", "", msg).strip()
-        if not msg or len(msg) > 2000:
-            return False
-        msg = msg[:1].upper() + msg[1:]
-        tool_ev = self.emit
-        args = {"to": p["name"], "text": msg}
-        tool_ev("tool", name="close_send", title="Близкие: написать", status="run", args=args, detail=p["name"])
-        log.info("🛠  close_send %s (быстро, без модели)", p["name"])                       # текст сообщения — не в журнал
-        try:
-            self.close.send(p["pid"], msg)
-        except CloseError as e:
-            tool_ev("tool", name="close_send", title="Близкие: написать", status="error", error=str(e))
-            self._say_quick(f"Не получилось отправить: {e}", text, via)
-            return True
-        tool_ev("tool", name="close_send", title="Близкие: написать", status="done", detail=p["name"], result=f"отправлено {p['name']}")
-        self._say_quick(f"Отправил {who}.", text, via, acts=["close_send"])        # в роде персонажа — _g
-        return True
-
-    def _send_loose(self, text):
-        """«отправь сообщение андрею привет как дела», «а теперь лёхе напиши во сколько встречаемся» — распознавание речи
-        не ставит двоеточий (экзамен «как в жизни», 18.10). Адресат — первые 1–3 слова, если это человек из «Близких»
-        (каждое слово — про него); остальное — текст. -> {"who", "msg"} или None."""
-        from close import CloseError, match_name
-        t = re.sub(r"\s+", " ", text).strip()
-        cand = []
-        m = re.match(r"^(?:[А-ЯЁа-яё]+\s*,\s*)?(?:(?:а|и)\s+)?(?:теперь\s+)?(?:пожалуйста\s+)?(?:отправь|напиши|передай|скинь)(?:\s+пожалуйста)?"
-                     r"(?:\s+сообщение)?\s+(?P<rest>.+)$", t, re.I)
-        if m:
-            w = m.group("rest").split(" ")
-            cand += [(" ".join(w[:k]), " ".join(w[k:])) for k in (3, 2, 1) if len(w) > k]
-        m = re.match(r"^(?:(?:а|и)\s+)?(?:теперь\s+)?(?P<who>[А-ЯЁа-яё-]+(?:\s+[А-ЯЁа-яё-]+)?)\s+(?:напиши|отправь|передай)\s+(?P<msg>.+)$", t, re.I)
-        if m and re.search(r"[еюиу]$", m.group("who").lower()):       # «лёхе напиши» — кому (дательный), а не «Андрей, напиши стих»
-            cand.append((m.group("who"), m.group("msg")))
-        for who, msg in cand:
-            try:
-                p = self.close.person(who)
-            except CloseError:
-                continue
-            if all(match_name(x, [p]) is p for x in who.split()) and msg.strip():
-                return {"who": who, "msg": msg}
-        return None
 
     def _draft_cmd(self, text, via=None):
         """«Лира, запиши в книгу: герой проснулся рано утром…» — дословно, без модели, в конец заметки «Заметки/Черновики/Книга»

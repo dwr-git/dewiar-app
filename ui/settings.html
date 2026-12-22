@@ -65,6 +65,8 @@
 <nav id="nav-main">
   <div class="brand"><canvas id="brand"></canvas><div><b id="bname">Dewiar</b><span id="bsub">голосовой ассистент</span></div>
     <button class="nav-hide" id="nav-hide" type="button" title="Спрятать меню — раздел на всю ширину (Ctrl+B)" aria-label="Спрятать меню" data-i18n-title="nav.hide.tip" data-i18n-aria-label="nav.hide" aria-controls="nav-main" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15M15.5 9.5 13 12l2.5 2.5"/></svg></button></div>
+  <div class="fd" role="search"><label class="fd-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/></svg>
+            <input type="search" id="fd-q" placeholder="Найти функцию" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="fd-res" aria-autocomplete="list" aria-label="Найти функцию, раздел или настройку"><kbd aria-hidden="true">Ctrl K</kbd></label></div>
   <button class="cchip" id="nav-cloud" style="display:none" title="ИИ-баланс: на сколько хватит моделей Dewiar. Нажмите — подробности и пополнение" data-i18n-title="nav.cloud.tip"><span data-i18n="nav.cloud">ИИ-баланс</span><em></em><i><b></b></i></button>
   <button data-p="home" class="cur" title="Сегодня и все приложения Dewiar" data-i18n="nav.home" data-i18n-title="nav.home.tip">Главная</button>
   <button data-p="node" class="nav-node" title="Нода Лиры: компьютер помогает Лире отвечать другим людям, пока он вам не нужен, — и зарабатывает талеры" data-i18n="nav.node" data-i18n-title="nav.node.tip">Нода Лиры<i class="ndot" id="node-dot"></i></button>
@@ -142,6 +144,7 @@
   <div class="conn" id="conn"><i></i><span>нет связи с ядром</span></div>
 </nav>
 
+<div class="fd-res" id="fd-res" role="listbox" aria-label="Найдено" hidden></div>
 <button class="nav-show" id="nav-show" type="button" title="Показать меню (Ctrl+B)" aria-label="Показать меню" aria-controls="nav-main" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15M13 9.5l2.5 2.5-2.5 2.5"/></svg></button>
 <main>
   <section id="p-home" class="cur wide">
@@ -158,10 +161,7 @@
     </defs></svg>
     <div id="hm-body">
       <div class="hm-hi"><div><h1 id="hm-greet">Здравствуйте</h1><p id="hm-date"></p><button class="hm-mode" type="button" id="hm-mode" aria-haspopup="dialog"><i aria-hidden="true"></i><span>Лира — для меня</span></button><button class="hm-mode hm-brain" type="button" id="hm-brain" aria-haspopup="dialog" title="Кто чем думает: модель у каждого персонажа"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4.5a3 3 0 0 0-3 3 3 3 0 0 0-2 5.2 3.2 3.2 0 0 0 2.5 5.3 3 3 0 0 0 3 1.5h.5V4.6a3 3 0 0 0-1 0zM14.5 4.5a3 3 0 0 1 3 3 3 3 0 0 1 2 5.2 3.2 3.2 0 0 1-2.5 5.3 3 3 0 0 1-3 1.5H13.5V4.6a3 3 0 0 1 1 0z"/></svg><span>Мозг</span></button></div>
-        <div class="hm-side"><div class="sn-wrap" id="sn"></div>
-          <div class="fd" role="search"><label class="fd-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/></svg>
-            <input type="search" id="fd-q" placeholder="Найти: почта, пароли, голос…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="fd-res" aria-autocomplete="list" aria-label="Найти раздел или настройку"><kbd aria-hidden="true">Ctrl K</kbd></label>
-            <div class="fd-res" id="fd-res" role="listbox" aria-label="Найдено" hidden></div></div></div></div>
+        <div class="hm-side"><div class="sn-wrap" id="sn"></div></div></div>
       <div class="hm-morning" id="hm-morning" hidden></div>
       <div class="hm-morning hm-month" id="hm-month" hidden></div>
       <div class="hm-today" id="hm-today"></div>

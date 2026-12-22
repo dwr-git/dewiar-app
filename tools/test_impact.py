@@ -811,6 +811,7 @@ PARSER_TOPICS = {
     "android/assets/www/moneyparse.js": r"moneyparse|DewiarMoney|corpus_money|трат|расход|потратил|чек\b|money",
     "android/assets/www/whenparse.js": r"whenparse|DewiarWhen|corpus_dela|напомн|будильник|таймер|перенес",
     "android/assets/www/noteparse.js": r"noteparse|DewiarNote|corpus_notes|заметк|список|списк",
+    "android/assets/www/peopleparse.js": r"peopleparse|DewiarPeople|corpus_people|близк|clMatch",
     "android/assets/www/leadparse.js": r"leadparse|DewiarLead|corpus_|лира,|обращени",
 }
 BY_UNIT = {}       # проверка -> изменённые функции, которые она покрывает (только выбранные «по функциям»)
@@ -995,7 +996,7 @@ def pick(base=None, verbose=True):
             # 22.12: новый файл, которого карта ещё не знает, но проверка называет его по имени (новый шаг сборки
             # .github/workflows/mac-one.yml тянул весь набор вместо трёх проверок) — берём эти проверки
             name = f.rsplit("/", 1)[-1]
-            ts = [t for t in have if (ROOT / "tests" / t).is_file() and name in (ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace")] if f.startswith(".github/") else []
+            ts = [t for t in have if (ROOT / "tests" / t).is_file() and name in (ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace")] if f.startswith((".github/", "data/corpus/", "data/people_")) else []
             if ts:
                 chosen.update(ts)
                 MUST.update(ts)

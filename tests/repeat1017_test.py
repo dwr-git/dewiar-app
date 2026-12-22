@@ -91,6 +91,7 @@ PEOPLE = [{"pid": "p1", "name": "Людмила Исаева", "devs": [{"dev": 
 
 
 class FakeClose:
+    st = {"people": PEOPLE, "groups": []}
     def __init__(self): self.calls = []
     def person(self, who):
         p = match_name(who, PEOPLE)
@@ -102,7 +103,8 @@ class FakeClose:
 
 said = []
 e = types.SimpleNamespace(emit=lambda *a, **k: None, close=FakeClose(), _say_quick=lambda msg, text, via=None, **k: said.append(msg))
-r = [ET.ToolsMixin._call_cmd(e, q) for q in ("Позвони Людмиле Исаевой по видеосвязи.", "Лира, позвони Людмиле.", "Набери маме",
+e._people_call = lambda *a: ET.ToolsMixin._people_call(e, *a)
+r = [ET.ToolsMixin._people_cmd(e, q) for q in ("Позвони Людмиле Исаевой по видеосвязи.", "Лира, позвони Людмиле.", "Набери маме",
                                                 "Позвони в такси", "Позвони Людмиле и скажи, что я задержусь на час, пожалуйста")]
 ok(r == [True, True, True, False, False] and e.close.calls == [("p1", True), ("p1", False), ("p2", False)]
    and said[:2] == ["Звоню Людмиле Исаевой по видео.", "Звоню Людмиле."],
@@ -111,23 +113,22 @@ ok(r == [True, True, True, False, False] and e.close.calls == [("p1", True), ("p
 sent, said2 = [], []
 PEOPLE += [{"pid": "p3", "name": "Андрей", "devs": [{"dev": "d"}]}, {"pid": "p4", "name": "Лёха", "devs": [{"dev": "d"}]}]
 FakeClose.send = lambda self, pid, msg: sent.append((pid, msg))
-e2 = types.SimpleNamespace(emit=lambda *a, **k: None, close=FakeClose(), _say_quick=lambda msg, text, via=None, **k: said2.append(msg), _SEND_RX=ET.ToolsMixin._SEND_RX)
-e2._send_loose = lambda t: ET.ToolsMixin._send_loose(e2, t)
+e2 = types.SimpleNamespace(emit=lambda *a, **k: None, close=FakeClose(), _say_quick=lambda msg, text, via=None, **k: said2.append(msg))
 qs = ["Отправь Людмиле сообщение: «Привет, как твои дела?»", "Напиши Андрею: «Привет. Как твои дела?»",
       "Отправь сообщение Лёхе. Лёха, привет! Как твои дела?", "Лира, напиши маме, что я задержусь",
       "Напиши письмо Андрею о встрече", "Напиши Андрею в телеграм: привет", "Напиши стих про осень"]
-r = [ET.ToolsMixin._send_cmd(e2, q) for q in qs]
+r = [ET.ToolsMixin._people_cmd(e2, q) for q in qs]
 ok(r == [True, True, True, True, False, False, False]
    and sent == [("p1", "Привет, как твои дела?"), ("p3", "Привет. Как твои дела?"), ("p4", "Лёха, привет! Как твои дела?"), ("p2", "Я задержусь")]
    and said2[0] == "Отправил Людмиле.",                         # в роде персонажа — engine._g («Отправила» у Лиры)
    f"сообщение близкому — сразу, без модели; письмо, Telegram, стих — модели: {r}, {sent}")
 # как пишет распознавание речи (экзамен «как в жизни», 18.10): без двоеточия, имя впереди
 sent.clear()
-r = [ET.ToolsMixin._send_cmd(e2, q) for q in ("отправь сообщение андрею привет как дела", "а теперь лёхе напиши во сколько встречаемся завтра",
+r = [ET.ToolsMixin._people_cmd(e2, q) for q in ("отправь сообщение андрею привет как дела", "а теперь лёхе напиши во сколько встречаемся завтра",
                                                "напиши андрею письмо", "андрей напиши стих")]
 ok(r == [True, True, False, False] and sent == [("p3", "Привет как дела"), ("p4", "Во сколько встречаемся завтра")],
    f"без запятых и двоеточий — тоже отправка близкому: {r}, {sent}")
-ok("self._send_cmd(text, via)" in srctext.text(ROOT, "core/engine_answer.py"), "быстрая отправка стоит перед моделью")
+ok("self._people_cmd(text, via)" in srctext.text(ROOT, "core/engine_answer.py"), "быстрая отправка стоит перед моделью")
 # «Включи смешное видео на YouTube» — сразу play_youtube, без модели (съёмка 17.10: «говорит, что включает, — и ничего»)
 import tools_base as TT  # noqa: E402 — запуск и браузер — в основе действий (1.0.8)
 opened = []
@@ -168,7 +169,6 @@ cf = CodeFilter()
 spoken = cf.feed("Включаю.\n[в этом ответе выполнено инструментами: play_youtube]\nГотово.") + cf.flush()
 ok(spoken == "Включаю.\nГотово." and EA.ACTS_RX.sub("", "Включаю. [в этом ответе выполнено инструментами: x]") == "Включаю.",
    f"пометку модель могла повторить — вслух и на экране её нет: {spoken!r}")
-ok("self._call_cmd(text, via)" in srctext.text(ROOT, "core/engine_answer.py"), "быстрый звонок стоит перед моделью")
 ok('("action", lambda: action_claim(ask_said, step_text, called_n))' in srctext.text(ROOT, "core/engine_answer.py"), "проверка стоит в ходе разговора")
 # владелец 01.12 (снимок «С возвращением» — приветствие дважды): «повтор слово в слово» — только на вопрос человека;
 # приветствие и дела по расписанию (raw) с теми же фактами, что час назад, — не переспрашиваем

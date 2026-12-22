@@ -209,10 +209,6 @@ async function clHello() {
   CLS.hello = Date.now(); clSave(); return CLS;
 }
 const clInfo = () => { try { return JSON.parse(D.info() || "{}"); } catch (e) { return {}; } };
-// «Люда», «Люде», «Людочке» → Людмила: уменьшительные имена близких (как NICKS в core/close.py)
-const CL_NICK = { люд: "людмила", тан: "татьяна", саш: "александр", шур: "александр", жен: "евгений", миш: "михаил", лен: "елена", кат: "екатерина", маш: "мария", наташ: "наталья", натах: "наталья", оль: "ольга", свет: "светлана", вов: "владимир", дим: "дмитрий", кол: "николай", сереж: "сергей", серег: "сергей", андрюш: "андрей", ван: "иван", леш: "алексей", юл: "юлия", ир: "ирина", гал: "галина", вал: "валентина", над: "надежда", люб: "любовь", ан: "анна", пет: "петр", паш: "павел", кост: "константин", ген: "геннадий", тол: "анатолий", вит: "виктор", слав: "вячеслав", гош: "георгий", лид: "лидия", том: "тамара", нин: "нина", зин: "зинаида", рит: "маргарита", вик: "виктория" };
-const CL_NICK_RX = new RegExp("^(андрюш|наташ|натах|сереж|серег|свет|кост|слав|люд|тан|саш|шур|жен|миш|лен|кат|маш|оль|вов|дим|кол|ван|леш|гал|вал|над|люб|пет|паш|ген|тол|вит|гош|лид|том|нин|зин|рит|вик|юл|ир|ан)(?:а|я|е|у|ю|ы|и|ой|ей|ою|ею|очк[а-я]*|ечк[а-я]*|оньк[а-я]*|еньк[а-я]*|ик[а-я]*|ок|ул[а-я]*|ус[а-я]*|юш[а-я]*|уш[а-я]*)?$");
-const clNick = (w) => { const m = CL_NICK_RX.exec(w); return m ? CL_NICK[m[1]] : ""; };
 /* Пишут или звонят человеку, которого нет в «Близких», а близкие есть — сказать об этом честно (экзамен 13.10: «Напиши
    Андрею» — «Готово, открыто в SMS», а что его нет в «Близких», человек так и не узнал). */
 function notCloseHint(who) {
@@ -220,22 +216,7 @@ function notCloseHint(who) {
     return ` Скажи ещё одной фразой, что «${String(who).slice(0, 40)}» нет в «Близких» Dewiar: чтобы переписываться через помощников, его можно пригласить («Близкие» → «Пригласить»).`; }
   catch (e) { return ""; }
 }
-function clMatch(name, people, all) {                 // «Андрею», «маме», «Исаевой Людмиле» -> человек (по общему началу слов), как match_name в close.py
-  const st = (w) => String(w || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-яa-z]/g, "");
-  const qs = String(name || "").split(/[\s,]+/).map(st).filter(Boolean); if (!qs.length) return null;
-  const hit = (q, n) => { let k = 0; while (k < Math.min(n.length, q.length) && n[k] === q[k]) k++;
-    const need = n.length <= 4 ? Math.min(n.length, 3) : Math.max(3, n.length - 2); return n === q ? k + 10 : k >= need ? k : 0; };
-  let best = null, score = 0, tie = false;
-  for (const p of people) {
-    const ws = String(p.name || "").split(/\s+/).map(st).filter(Boolean); if (!ws.length) continue;
-    // каждое слово запроса — к лучшему слову имени (порядок любой: «Исаевой Людмиле» = «Людмила Исаева»)
-    const per = qs.map(q => Math.max(0, ...[q, clNick(q)].filter(Boolean).flatMap(v => ws.map(n => hit(v, n)).concat(hit(v, ws.join(""))))));
-    const sc = per.reduce((a, b) => a + b, 0) - per.filter(x => !x).length * 4;
-    if (!per.some(Boolean) || sc <= 0 || (all && per.some(x => !x))) continue;   // all — все слова запроса из имени
-    if (sc > score) { best = p; score = sc; tie = false; } else if (sc === score && best !== p) tie = true;
-  }
-  return tie ? null : best;
-}
+const clMatch = (name, people, all) => window.DewiarPeople.match(name, people, all);   // «Андрею», «маме», «Людочке» -> человек: peopleparse.js, один слой с core/close.py
 function clPerson(who) {
   const st = clLoad(), p = st.people.find(x => x.pid === who) || clMatch(who, st.people);
   if (!p) throw new Error(`Не нашла «${who}» среди близких (сейчас: ${st.people.map(x => x.name).join(", ") || "пока никого"}). Добавить — «Близкие» → «Пригласить».`);

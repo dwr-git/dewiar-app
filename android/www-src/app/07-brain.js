@@ -119,6 +119,7 @@ function systemPrompt() {
 function systemStable(talk) { return bigView(systemStableRaw(talk)); }
 function systemStableRaw(talk) {
   if (kidsOn()) return kidsSystemPrompt();         // детский режим — своя короткая подсказка с правилами
+  if (shortPromptOn()) return systemShort(talk);
   const p = persona(), others = PERSONAS.filter(x => x.id !== p.id).map(x => `${x.name} — ${(x.role || "").toLowerCase()}`).join("; ");
   const head = [p.character, window.DEWIAR_TALK_RULES || "", (window.DEWIAR_GENDER_RULES || {})[p.gender] || "", p.focus, window.DEWIAR_VOICE_RULES || "Отвечай коротко, живой речью, по-русски.",
     window.dwLang && dwLang() === "en" ? "The app language is English: answer in English, whatever language these instructions are in." : ""];
@@ -179,6 +180,39 @@ function systemStableRaw(talk) {
   // вычитание (1.1.81, как lean_rules на компьютере): с крупными «Делами» правила дел — в их описании (data/skills.json)
   try { if (!leanRules()) parts.push(doneRules()); } catch (e) { }
   try { parts.push(srPrompt()); } catch (e) { }             // «Для старших» (senior.js) — правила режима, без счётчиков
+  return parts.filter(Boolean).join("\n\n");
+}
+/* Короткая подсказка (веха 1.3; на компьютере — с 1.2.3, core/prompt_short.py, у облака включена с 1.2.7 по стенду): те же
+   правила, меньше слов. Тексты приходят оттуда же (DEWIAR_SHORT, android/tools/personas_json.py; для телефона — PHONE). Действия не перечисляются: их список и описания модель получает отдельно. За S.llm.short_prompt: true —
+   включена, "auto" — у облака Dewiar; по умолчанию выключена до стенда телефона. */
+function shortPromptOn() { const v = S.llm.short_prompt; return !!window.DEWIAR_SHORT && (v === true || (v === "auto" && !!S.llm.cloud)); }
+// факты о данных (≈1,6 тыс. знаков) — справкой к вопросу о них, а не в каждом ходе; «а пароли?» следом — тоже о них
+const PRIV_ABOUT = "(?:разговор|сообщени|переписк|дневник|заметк|файл|фото|голос|данны|информаци|истори|жизн|секрет|пароле|меня(?![а-яё])|о\\s+мне|обо\\s+мне|нас(?![а-яё])|my\\s|me(?![a-z]))";
+const PRIV_DO = "(?:читае|читаю|прочита(?:ть|ет|ют|ешь)|вид(?:ит|ят|ишь|ите)|слыш(?:ит|ат|ишь|ите)|слуша(?:ет|ют|ешь|ете)|записыва(?:ет|ют|ешь|ете)|хран(?:ит(?!ь)|ят|ишь|ите|ил)|лежат|лежит|попада|уходят|уходит|отправля(?:ет|ют|ешь|ете)|переда(?:ет|ют|ёт|ешь|ёшь|ете)|прода(?:ет|ют|ёт|ешь|ёшь|ете)|сохраня|доступ|разработчик|сервер|посторонн|чуж|компани|полици|украд|взлом|удал(?:ены|ятся|яются)|see|read|hear|listen|sell|share|store|private|safe)";
+const PRIV_ASK = new RegExp("конфиденц|приватн|персональн|шифр|защищ|утеч|утек|безопасн|следи(?:шь|т)|шпион|подслуш|прослуш|взлом|аноним|между\\s+нами|никому|удаля(?:ют|ет)ся|паро(?:ль|ли|лей).{0,30}(?:видн|вид[ия]т|хран)|(?:мо[иейя]|моих|моими|наш[иу]?|личн[а-яё]*)\\s+(?:личн[а-яё]*\\s+)?данн|privacy|private|encrypt|"
+  + "(?:кто|где|куда)(?![а-яё]).{0,40}(?:видит|видят|читает|читают|слышит|слышат|хранит(?!ь)|хранят|хранишь|хранятся|уходят|отправля|переда|сохраня|запис(?:ы|а)н)|(?:who|where).{0,40}(?:see|read|hear|stored|store)|"
+  + PRIV_DO + ".{0,50}" + PRIV_ABOUT + "|" + PRIV_ABOUT + ".{0,50}" + PRIV_DO, "i");
+function privacyNote(text, hist) {
+  if (!shortPromptOn() || kidsOn()) return "";
+  const last = (hist || []).filter(m => m && m.role === "user").slice(-2).map(m => typeof m.content === "string" ? m.content : "");
+  return PRIV_ASK.test(text) || (String(text).length < 60 && last.some(x => PRIV_ASK.test(x))) ? privacyRule() : "";
+}
+function systemShort(talk) {
+  const p = persona(), T = window.DEWIAR_SHORT, W = !!D.web, lr = leanRules();
+  const others = PERSONAS.filter(x => x.id !== p.id).map(x => `${x.name} — ${(x.role || "").toLowerCase()}`).join("; ");
+  const parts = [p.character, T.talk, T.gender[p.gender] || "", p.focus, T.voice,
+    window.dwLang && dwLang() === "en" ? "The app language is English: answer in English, whatever language these instructions are in." : "",
+    T.team.replace("{roster}", others), T.bounds];
+  if (!talk) {
+    const F = T.phone, hands = typeof D.handsState === "function" ? D.handsState() : "";
+    parts.push(T.own, F.data, (W ? WEB_DEVICE_RULE : F.where) + F.act + (lr ? "" : F.calc) + F.daily + (W ? "" : F.phone) + F.app, F.texts,
+      F.about + (W ? "" : F.update) + F.idea, F.show + (lr ? "" : F.pics) + F.draw);
+    if (!W) parts.push(hands === "on" ? F.hands : F.nohands);
+  }
+  try { parts.push(mindConst()); } catch (e) { }
+  try { if (!talk && !lr) parts.push(T.done); } catch (e) { }
+  try { parts.push(srPrompt()); } catch (e) { }
+  parts.push(T.dates); if (talk) parts.push(TALK_LEAN_RULE);
   return parts.filter(Boolean).join("\n\n");
 }
 function systemPersonal() {
