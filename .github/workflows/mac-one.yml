@@ -56,6 +56,15 @@ jobs:
           overwrite: true
           if-no-files-found: error
 
+      - name: Образ — частями в ветку mac-ci-out (проверка)
+        if: inputs.arch == 'arm64'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          M="$RUNNER_TEMP/o"; mkdir -p "$M"; split -b 90m -d -a 2 dist/*-mac.dmg "$M/a.part"; cd "$M"
+          git init -q -b mac-ci-out && git add -A && git -c user.name=x -c user.email=release@dewiar.pro commit -qm out
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git" mac-ci-out
+
       # ветка mac-ci: образ ещё и в черновик выпуска «mac-ci-build» (людям не виден) — оттуда его можно скачать по
       # обычной ссылке выпуска, где хранилище артефактов недоступно; после проверки черновик удаляют вместе с веткой
       - name: Черновик для проверки (только ветка mac-ci)
