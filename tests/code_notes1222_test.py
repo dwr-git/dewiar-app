@@ -86,22 +86,22 @@ with sync_playwright() as p:
     pg.evaluate("document.querySelector('nav button[data-p=notes]').click()"); pg.wait_for_timeout(500)
     pg.evaluate("ntOpen('Заметки/Сервер.md')"); pg.wait_for_timeout(600)
     v = pg.evaluate("""() => { const q = (s) => [...document.querySelectorAll('#nt-view .nt-body ' + s)]; return { pre: q('pre').map(x => x.textContent), h: q(':is(h1, h2)').map(x => x.textContent),
-        font: getComputedStyle(q('h1')[0]).fontFamily, title: getComputedStyle(document.querySelector('#nt-view .nt-h')).fontFamily }; }""")
+        font: getComputedStyle(q('h1')[0]).fontFamily + getComputedStyle(q('h2')[0]).fontFamily, title: getComputedStyle(document.querySelector('#nt-view .nt-h')).fontFamily }; }""")
     ok(len(v["pre"]) == 2 and "# обновляем систему" in v["pre"][0] and "# выбираем всё" in v["pre"][1] and v["h"] == ["Как поставить", "Шаг 1"], f"старая заметка с «голым» кодом: код блоками, заголовки — только свои: {v['h']}")
     ok("Unbounded" not in v["font"] and "Unbounded" not in v["title"], "заголовки заметки — шрифтом текста")
     ok(not [c for c in pg.evaluate("calls") if c[0] == "ws_write"], "сам файл при показе не меняется")
-    pg.evaluate("NT.edit = true; ntShow(); const t = document.querySelector('#nt-text'); t.value = 'Проверка'; t.setSelectionRange(8, 8); 0")
-    ok(pg.evaluate(PASTE, ["#nt-text", PY]) is True and pg.input_value("#nt-text") == f"Проверка\n\n```python\n{PY}\n```\n", "вставили код — лёг блоком")
-    ok(pg.evaluate("NT.doc.body") == pg.input_value("#nt-text"), "и попал в сохранение")
-    pg.evaluate("const t2 = document.querySelector('#nt-text'); t2.value = ''; 0")
-    ok(pg.evaluate(PASTE, ["#nt-text", TEXT["план"]]) is False, "обычный текст — обычной вставкой")
-    for before, sel, after in (("команда ls тут", (8, 10), "команда `ls` тут"), (SH, (0, len(SH)), f"```bash\n{SH}\n```"), ("", (0, 0), "```\n\n```")):
-        pg.evaluate("([v, a, z]) => { const t = document.querySelector('#nt-text'); t.value = v; t.focus(); t.setSelectionRange(a, z); }", [before, *sel])
-        pg.click(".nt-fmt [data-f=code]")
-        ok(pg.input_value("#nt-text") == after, f"кнопка «Код»: {after[:30]!r}")
-    for v, sel, after in ((f"до\n```bash\n{SH}\n```\nпосле", (20, 20), f"до\n{SH}\nпосле"), ("```\n\n```", (4, 4), "")):
-        pg.evaluate("([v, a, z]) => { const t = document.querySelector('#nt-text'); t.value = v; t.focus(); t.setSelectionRange(a, z); }", [v, *sel]); pg.click(".nt-fmt [data-f=code]")
-        ok(pg.input_value("#nt-text") == after, f"«Код» внутри блока — снимает: {pg.input_value('#nt-text')[:40]!r}")
+    # 1.2.11: правка — листом, как в блокноте (общий редактор ui/assets/sheet.js), в файл уходит Markdown
+    ED = "() => PadMD.html2md(document.querySelector('#nt-text'))"
+    SET = "h => { NT.edit = true; NT.doc.body = h; ntShow(); const t = document.querySelector('#nt-text'); t.focus(); const s = getSelection(), r = document.createRange(); r.selectNodeContents(t); r.collapse(false); s.removeAllRanges(); s.addRange(r); }"
+    pg.evaluate(SET, "Проверка"); pg.evaluate(PASTE, ["#nt-text", PY]); pg.wait_for_timeout(900)
+    ok(pg.evaluate(ED) == f"Проверка\n\n```python\n{PY}\n```\n", f"вставили код — лёг блоком: {pg.evaluate(ED)[:60]!r}")
+    ok(f"```python\n{PY}\n```" in [c for c in pg.evaluate("calls") if c[0] == "ws_write"][-1][1]["text"], "и записан в файл")
+    pg.evaluate(SET, ""); pg.evaluate(PASTE, ["#nt-text", TEXT["план"]])
+    ok("```" not in pg.evaluate(ED) and pg.evaluate("document.querySelectorAll('#nt-text h1').length") == 1, "обычный текст — без блока кода")
+    pg.evaluate(SET, "команда ls"); pg.keyboard.press("Shift+ArrowLeft"); pg.keyboard.press("Shift+ArrowLeft"); pg.click(".nt-fmt [data-f=code]")
+    ok(pg.evaluate(ED).strip() == "команда `ls`", f"кнопка «Код» на слове: {pg.evaluate(ED)!r}")
+    pg.evaluate(SET, "```bash\n" + SH + "\n```"); pg.click("#nt-text pre"); pg.click(".nt-fmt [data-f=code]")
+    ok("```" not in pg.evaluate(ED) and "sudo apt install nginx" in pg.evaluate(ED), "«Код» внутри блока — снимает")
     # «месяц → Деньги», пока месяц едет: деньги не подменяют календарь прошлым месяцем
     pg.evaluate("async () => { DELAY = 0; NT.edit = false; document.querySelector('nav button[data-p=calendar]').click(); await new Promise(r => setTimeout(r, 300)); calY = 2026; calM = 12; await loadCalendar(); DELAY = 400; document.querySelector('#cal-next').click(); setTimeout(() => loadMoney().catch(() => 0), 50); }")
     pg.wait_for_timeout(1300)

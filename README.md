@@ -33,7 +33,7 @@
 > routes, reads receipts from a photo, remembers what you told it — and how that changed, runs big tasks (even code
 > fixes against tests) in the background. Risky actions need your "yes". Any model works: your own (vLLM, Ollama,
 > llama.cpp, LM Studio) or a cloud one. Every release passes a 50+ scenario exam judged by a separate model.
-> The interface speaks Russian for now. If you like the idea, a ⭐ helps the project grow.
+> The interface comes in English and Russian. If you like the idea, a ⭐ helps the project grow.
 
 ## Что умеет
 
@@ -242,7 +242,7 @@ flowchart LR
 | `server/` | Серверы речи и синтеза для своей машины с видеокартой (`install-server.sh`) |
 | `packaging/`, `tools/` | Пакет `.deb`, установщики Windows, выпуск версии одной командой |
 | `data/` | Облики персонажей, встроенные навыки, модель VAD, радио |
-| `tests/` | 1160 наборов проверок: настоящее ядро, окна в Chromium, телефон на подменённом мосте |
+| `tests/` | 1161 наборов проверок: настоящее ядро, окна в Chromium, телефон на подменённом мосте |
 
 </details>
 

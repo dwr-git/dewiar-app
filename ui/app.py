@@ -1987,7 +1987,7 @@ class Api:
         кошелёк всё равно спросит подтверждение) — системой. Только эти схемы: страница не должна суметь открыть через
         систему файл или запустить программу (file:, ms-…: и подобные)."""
         url = str(url or "")
-        if not url.split(":", 1)[0].lower() in ("http", "https", "obsidian", "tg", "ton"):
+        if not url.split(":", 1)[0].lower() in ("http", "https", "mailto", "obsidian", "tg", "ton"):
             return False
         if WIN:
             os.startfile(url)  # noqa: S606

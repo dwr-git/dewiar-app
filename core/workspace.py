@@ -242,6 +242,18 @@ def note_front(text):
 LOCKED_MSG = "заметка заперта — сначала откройте замок"
 
 
+def _put_text(p, text):
+    """Записать заметку: через временный файл (оборванная запись её не испортит), переводы строк — какими были (Windows, Obsidian)."""
+    out = str(text or "").replace("\r\n", "\n")
+    if p.is_file():
+        with open(p, "rb") as f:
+            if b"\r\n" in f.read(65536):
+                out = out.replace("\n", "\r\n")
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_bytes(out.encode("utf-8"))
+    os.replace(tmp, p)
+
+
 def _locked(p):
     """Заметка с замком (locked: true в шапке) — не меняется и не удаляется ни из студии, ни голосом, пока замок не сняли."""
     try:
@@ -561,8 +573,9 @@ class Workspace:
             return {"path": rel, "binary": True, "size": p.stat().st_size, "mtime": p.stat().st_mtime}
         with open(p, "rb") as f:                                   # только начало: файл на гигабайты не читаем целиком
             data = f.read(limit)
-        return {"path": rel, "text": data.decode("utf-8", errors="replace"), "size": p.stat().st_size,
-                "mtime": p.stat().st_mtime, "truncated": p.stat().st_size > limit}
+        text, cut = data.decode("utf-8", errors="replace"), p.stat().st_size > limit
+        return {"path": rel, "text": text, "size": p.stat().st_size, "mtime": p.stat().st_mtime, "truncated": cut,
+                "lossy": not cut and text.encode("utf-8") != data}      # не UTF-8 (старая кодировка): показать можно, записывать обратно — нельзя
 
     # ---------- студия: «Память» — заметки слева, редактор справа ----------
 
@@ -576,9 +589,7 @@ class Workspace:
         if p.is_file() and _locked(p):
             raise WorkspaceError(LOCKED_MSG)
         p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_name(p.name + ".tmp")               # через временный файл: оборванная запись не испортит заметку
-        tmp.write_text(str(text or "").replace("\r\n", "\n"), encoding="utf-8")
-        os.replace(tmp, p)
+        _put_text(p, text)
         st = p.stat()
         return {"path": rel, "size": st.st_size, "mtime": st.st_mtime}
 
@@ -646,15 +657,17 @@ class Workspace:
         p = self.safe(rel)
         if not p.is_file():
             raise WorkspaceError("заметки нет")
-        meta, _ = note_front(p.read_text(encoding="utf-8", errors="replace"))
+        try:
+            old = p.read_bytes().decode("utf-8").replace("\r\n", "\n")
+        except UnicodeDecodeError:                       # cp1251 и т. п.: запись «�» вместо букв испортила бы заметку
+            raise WorkspaceError("заметка в старой кодировке — сохраните её в UTF-8 в своей программе, и метки, цвет и замок заработают") from None
+        meta, _ = note_front(old)
         full = {"tags": meta.get("tags") or [], "color": meta.get("color", ""), "pinned": meta.get("pinned"), "archived": meta.get("archived"),
                 "locked": meta.get("locked"), "inbox_ok": meta.get("inbox_ok")}   # inbox_ok — «Оставить заметкой» (1.1.89)
         full.update({k: v for k, v in (patch or {}).items() if k in full})
-        text = note_front_set(p.read_text(encoding="utf-8", errors="replace"), full)
+        text = note_front_set(old, full)
         st = p.stat()
-        tmp = p.with_name(p.name + ".tmp")
-        tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, p)
+        _put_text(p, text)
         if not {"tags", "locked"} & set(patch or {}):  # закрепить, цвет — не «правка текста»: место в списке по времени не меняем
             os.utime(p, (st.st_atime, st.st_mtime))      # (замок — новее всего: при встрече правок на двух устройствах он и победит)
         return next((n for n in self.notes(limit=100000) if n["path"] == rel), None)

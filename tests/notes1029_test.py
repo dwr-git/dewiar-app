@@ -127,7 +127,7 @@ with sync_playwright() as p:
     r = pg.evaluate("""() => { const t = document.querySelector('#nt-title'), cs = getComputedStyle(t);
       return [t.className, t.offsetHeight, cs.fontFamily, !!document.querySelector('#nt-view #nt-colb'), !!document.querySelector('#nt-view #nt-tbtn'),
               !!document.querySelector('#nt-view #nt-lockb'), !!document.querySelector('#nt-view #nt-pinb'), document.activeElement === t, cs.backgroundImage]; }""")
-    ok(r[0] == "nt-tedit" and 30 <= r[1] <= 56 and "Unbounded" in r[2] and r[8] == "none", f"название в правке — одной строкой, не 130 px: {r[:3]}")
+    ok(r[0] == "nt-tedit" and 30 <= r[1] <= 56 and "Manrope" in r[2] and r[8] == "none", f"название в правке — одной строкой, не 130 px: {r[:3]}")
     ok(all(r[3:7]) and r[7], f"в правке — «Цвет», «Метка», «Защитить», «Закрепить»; курсор в названии: {r[3:8]}")
     if SHOTS: pg.screenshot(path=str(Path(SHOTS) / "studio-notes-edit.png"))
     pg.fill("#nt-text", "купить сетку"); pg.wait_for_timeout(100)

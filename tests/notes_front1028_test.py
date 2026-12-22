@@ -69,7 +69,7 @@ with sync_playwright() as p:
        "метки — чипами в заметке и разделами слева (строка списка — короткая, без чипов: 1.1.89)")
     pg.click('#nt-list .nt-row[data-p="Заметки/Google Keep/Эйнштейн.md"]'); pg.wait_for_timeout(400)
     pg.click("#nt-edit"); pg.wait_for_timeout(300)
-    ok("source" not in pg.input_value("#nt-text"), "в правке шапки тоже нет — только текст")
+    ok("source" not in pg.inner_text("#nt-text"), "в правке шапки тоже нет — только текст")
     pg.fill("#nt-text", "Новый текст"); pg.wait_for_timeout(1100)
     saved = pg.evaluate("_files['Заметки/Google Keep/Эйнштейн.md']")
     ok(saved.startswith("--\nsource: Google Keep\nid: Эйнштейн\nstatus: цвет: BROWN\n--\n\n# Эйнштейн\n\nНовый текст"), f"правка: шапка на месте, сверху: {saved[:90]!r}")

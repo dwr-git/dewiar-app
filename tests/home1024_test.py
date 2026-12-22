@@ -138,12 +138,11 @@ try:
         ok(g2 < 60, f"обычное окно — как прежде, от левого края: {g2}")
         # 25.10, владелец: «в блоке „Блокнот · «Главное»“ сырой маркдаун без форматирования с решётками»
         pg.set_viewport_size({"width": 1400, "height": 1000}); pg.evaluate("document.querySelector('nav button[data-p=\"home\"]').click()"); time.sleep(0.4)
-        pg.evaluate("""HM.data.pad = { name: 'Главное', text: '# Главное\\n**Ответы для GitHub** — по одному на обращение, `можно` вставлять\\n## Шаги\\n- [x] поставить vLLM\\n- *спокойно* [ссылка](https://x.y)\\n> Спасибо за точное описание\\n```mermaid\\nflowchart TD\\nA-->B\\n```' }; hmRender()""")
-        time.sleep(0.3)
-        pv = pg.inner_text("#hm-pad")
+        # одним вызовом: под нагрузкой ответ ядра успевал перерисовать «Главную» между показом и чтением
+        pv, n_h, n_b, n_t = pg.evaluate("""() => { HM.data.pad = { name: 'Главное', text: '# Главное\\n**Ответы для GitHub** — по одному на обращение, `можно` вставлять\\n## Шаги\\n- [x] поставить vLLM\\n- *спокойно* [ссылка](https://x.y)\\n> Спасибо за точное описание\\n```mermaid\\nflowchart TD\\nA-->B\\n```' }; hmRender(); const b = document.querySelector('#hm-pad'), n = (q) => b.querySelectorAll(q).length; return [b.innerText, n('.pv-h'), n('strong'), n('.pv-t.done')]; }""")
         ok("#" not in pv and "**" not in pv and "`" not in pv and "[x]" not in pv and "](" not in pv and "> " not in pv,
            f"блокнот на «Главной» — без решёток и звёздочек Markdown: {pv[:160]!r}")
-        ok(pg.locator("#hm-pad .pv-h").count() >= 1 and pg.locator("#hm-pad strong").count() == 1 and pg.locator("#hm-pad .pv-t.done").count() == 1,
+        ok(pv.strip() and n_h >= 1 and n_b == 1 and n_t == 1,
            "заголовок, жирное и выполненная задача — с оформлением")
         if SHOTS:
             pg.locator("#hm-pad").screenshot(path=os.path.join(SHOTS, "home-pad.png"))

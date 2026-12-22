@@ -2,7 +2,7 @@
 по странице». В блокноте у виджета (ui/pad.js) Backspace в пустом блоке кода ничего не делал, а Delete втягивал в блок
 следующий абзац. Теперь: Backspace в начале — снова обычный текст, в пустом — блок убран; Delete в пустом — убран;
 кнопка «Код» в блоке — убирает его; Enter на пустой последней строке — выход из блока."""
-import json, os, sys, urllib.parse
+import json, os, re, sys, urllib.parse
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT = Path(os.environ.get("DEWIAR_ROOT") or Path(__file__).resolve().parent.parent)
@@ -33,10 +33,10 @@ with sync_playwright() as p:
     pg.add_init_script("window.pywebview = { api: new Proxy({}, { get: () => () => Promise.resolve(true) }) };"); pg.add_init_script(CORE)
     pg.goto((ROOT / "ui/pad.html").as_uri() + "?skin=neusky&cfg=" + urllib.parse.quote(json.dumps({"side": "right", "gap": 14, "clips": []})))
     pg.wait_for_timeout(1200)
-    h = lambda: pg.evaluate("document.querySelector('#ed').innerHTML")
+    h = lambda: re.sub(r' data-k="[^"]*"', '', pg.evaluate("document.querySelector('#ed').innerHTML"))
     errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
-    h = lambda: pg.evaluate("document.querySelector('#ed').innerHTML")
+    h = lambda: re.sub(r' data-k="[^"]*"', '', pg.evaluate("document.querySelector('#ed').innerHTML"))
     md = lambda: pg.evaluate("PadMD.html2md(document.querySelector('#ed').innerHTML)")
 
     def code_first():

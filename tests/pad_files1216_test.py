@@ -143,15 +143,13 @@ with sync_playwright() as p:
 app = (ROOT / "android/assets/www/app.js").read_text(encoding="utf-8")
 rx = re.search(r"const NOTE_LINK_LINE = (/.*?/gm);", app).group(1)
 notes = (ROOT / "ui/studio/notes.js").read_text(encoding="utf-8")
-cut = notes[notes.index("const NT_LINK ="):notes.index("const ntCompose")]
-compose = re.search(r"const ntCompose = .*", notes).group(0)
+cut = notes[notes.index("const NT_LINK ="):notes.index("/* Заметка — как в блокноте")]
 cnt = re.search(r"const noteAttCount = .*", app).group(0)
 JS = f"""
 const NOTE_LINK_LINE = {rx};
 const t = "Текст\\n\\n![a](Вложения/a.png) ![b](Вложения/b.png)\\n📎 [x.zip](Вложения/x.zip)\\n![c](https://e.com/c.png) ![d](Вложения/d.png)\\n";
 const hid = t.replace(NOTE_LINK_LINE, "").replace(/\\n{{3,}}/g, "\\n\\n").trim();
 {cut}
-{compose}
 const d = ntParse("Заметки/Блокнот/Главное.md", "# Главное\\n\\nПункт\\n\\n![a](Вложения/a.png) ![b](Вложения/b.png)\\n📎 [x.zip](Вложения/x.zip)\\n");
 const back = ntCompose(d);
 d.att.splice(0, 1);

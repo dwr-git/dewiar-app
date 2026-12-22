@@ -1346,10 +1346,10 @@ html.st-light .cl-day span { background: rgba(0,0,0,.05); }
 /* название в правке — одной строкой, тем же шрифтом, что и при чтении (29.10, владелец: «поле для заголовка очень большое»:
    класс совпадал с картинкой плитки .nt-ti — 130 px высоты). Поле проступает только под курсором и при вводе. */
 #p-notes input.nt-tedit { flex: 1; min-width: 220px; width: auto; height: 46px; margin: -6px 0 0 -12px; padding: 0 12px; border-radius: 14px;
-  font: 600 24px/1.25 "Unbounded", sans-serif; color: var(--ink); background: transparent; text-overflow: ellipsis; }
+  font: 750 24px/1.25 "Manrope", "Ubuntu", sans-serif; letter-spacing: -.01em; color: var(--ink); background: transparent; text-overflow: ellipsis; }
 #p-notes input.nt-tedit:hover { background: var(--soft); }
 /* №1370: оформление текста заметки — тонкая панель над полем, как у блокнота */
-.nt-fmt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 0 8px; padding: 4px; border-radius: 12px; background: var(--soft); width: fit-content; max-width: 100%; }
+.nt-fmt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 0 0 16px; padding: 4px; border-radius: 12px; background: var(--soft); width: fit-content; max-width: 100%; }
 .nt-fmt button { min-width: 32px; height: 30px; padding: 0 7px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none;
   color: var(--muted); font: 600 13px/1 "Manrope", sans-serif; cursor: pointer; transition: background .12s, color .12s; }
 .nt-fmt button:hover { background: var(--field); color: var(--ink, inherit); } .nt-fmt button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -1359,7 +1359,20 @@ html.st-light .cl-day span { background: rgba(0,0,0,.05); }
 .nt-body mark, .md mark { background: color-mix(in srgb, #ffd54a 55%, transparent); color: inherit; border-radius: 3px; padding: 0 2px; }
 #p-notes input.nt-tedit:focus { background: var(--field); }
 #p-notes input.nt-tedit::placeholder { color: var(--muted); }
-.nt-view textarea { width: 100%; min-height: 260px; resize: none; line-height: 1.65; font-size: 15px; padding: 14px 16px; border-radius: 16px; overflow: hidden; }
+/* лист правки (1.2.11): тот же вид, что при чтении (.nt-body), только с курсором; галочки — нажимаемые, как в блокноте */
+.nt-ed { position: relative; min-height: 260px; outline: none; caret-color: var(--accent); overflow-wrap: anywhere; padding-bottom: 24px; }
+.nt-ed.blank::before { content: attr(data-ph); position: absolute; left: 0; top: 0; color: var(--dim); white-space: pre-line; pointer-events: none; }
+.nt-ed a { cursor: text; } .nt-body img { max-width: 100%; border-radius: 12px; }
+.nt-body li.task[data-done] { position: relative; padding-left: 26px; }
+.nt-body li.task[data-done]::before { content: ""; position: absolute; left: 0; top: .38em; width: 16px; height: 16px; border-radius: 5px; box-shadow: inset 0 0 0 1.6px var(--mk); }
+.nt-body li.task[data-done="1"]::before { background: var(--mk) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.4 6.8 11 12 5.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/13px no-repeat; }
+.nt-body li.task[data-done="1"] { color: var(--dim); text-decoration: line-through; }
+.nt-body li.task.tap::before, .nt-ed li.task::before { cursor: pointer; } .nt-body li.task.tap:hover::before { background-color: color-mix(in srgb, var(--mk) 25%, transparent); }
+.nt-body li.task.tap[data-done="1"]:hover::before { background-color: var(--mk); }
+.nt-body .pfile { display: inline-flex; gap: 8px; padding: 4px 12px; border-radius: 12px; background: var(--soft); font-weight: 600; cursor: pointer; } .nt-body .pf-s:empty { display: none; }
+.nt-body p.pgal { display: flex; flex-wrap: wrap; gap: 8px; } .nt-body p.pgal img { height: 96px; width: auto; }
+.nt-ed th, .nt-ed td { min-width: 60px; }
+.nt-fmt button:disabled { opacity: .35; cursor: default; }
 .nt-drop { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 14px 16px; border-radius: 16px; background: rgba(255,255,255,.04); color: var(--muted); font-size: 13.5px; cursor: pointer; transition: background-color .12s; }
 .nt-drop:hover, .nt-drop.over { background: rgba(139,140,247,.16); color: var(--ink); }
 .nt-drop svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
@@ -1991,9 +2004,10 @@ html.st-light .nt-body[data-cs="sea"] { --h1c: #145a68; --h2c: #23807f; --warm: 
 .nt-body[data-cs="dusk"] { --h1c: #cdb7f6; --h2c: #eeadd9; --warm: #ff9ab5; --mk: #b89cf0; }
 html.st-light .nt-body[data-cs="dusk"] { --h1c: #573487; --h2c: #8a3c7c; --warm: #c03d64; --mk: #8a5cc8; }
 .nt-body[data-cs="plain"], html.st-light .nt-body[data-cs="plain"] { --h1c: var(--ink); --h2c: var(--ink); --warm: var(--ink); --mk: var(--dim); }
-.nt-body h1, .nt-body h2, .nt-body h3, .nt-body h4 { margin: 18px 0 6px; line-height: 1.3; }
+.nt-body :is(h1, h2, h3, h4, h5, h6) { margin: 18px 0 6px; line-height: 1.3; }
 .nt-body h1 { font: 750 21px/1.3 "Manrope", "Ubuntu", sans-serif; letter-spacing: -.01em;   /* №1558: не «Unbounded» — в тексте выглядел чужим */ color: var(--h1c); } .nt-body > h1:first-child { margin-top: 0; }
-.nt-body h2 { font-size: 17px; font-weight: 800; color: var(--h2c); } .nt-body h3, .nt-body h4 { font-size: 15.5px; font-weight: 700; color: var(--h2c); }
+.nt-body:not(.qa-art) :is(h2, h3, h4, h5, h6) { font-family: "Manrope", "Ubuntu", sans-serif; letter-spacing: normal; }
+.nt-body h2 { font-size: 17px; font-weight: 800; color: var(--h2c); } .nt-body :is(h3, h4, h5, h6) { font-size: 15.5px; font-weight: 700; color: var(--h2c); }
 .nt-body strong, .nt-body b { color: var(--warm); font-weight: 700; }
 .nt-body ol { margin: 0 0 12px 22px; } .nt-body li::marker { color: var(--mk); } .nt-body ol > li::marker { font-weight: 700; }
 .nt-body li.task { list-style: none; margin-left: -20px; } .nt-body li.task input { margin: 0 8px 0 0; vertical-align: -1px; accent-color: var(--mk); }
@@ -2217,7 +2231,7 @@ html.st-light .nt-body[data-cs="editor"] { --h1c: #0070d2; --h2c: #e0094a; --h3c
   .nt-body[data-cs="vivid"], .nt-body[data-cs="monokai"] { --h1c: #3ee68a; --h2c: #ffd44f; --h3c: #c79bff; --h4c: #6fd3ff; --warm: #5ee2e2; --sul: #ffb366; --sol: #ff6fa5; --emc: #f3eaff; --lnk: #7cc4ff; --mk: #ffd44f; --cdc: #e3abff; }
   html.st-light .nt-body[data-cs="carnival"] { --h1c: #c2185b; --h2c: #1565c0; --h3c: #00796b; --h4c: #6a1b9a; --warm: #2e7d32; --sul: #ad1457; --sol: #00838f; --emc: color-mix(in srgb, var(--ink) 80%, #c2185b); --lnk: #1565c0; --mk: #c2185b; --cdc: #6a1b9a; }
   .nt-body[data-cs="carnival"] { --h1c: #ff8fb1; --h2c: #8ecbff; --h3c: #7be8d4; --h4c: #c3a6ff; --warm: #b8f28b; --sul: #ffb3e6; --sol: #7bdff2; --emc: #fff3e0; --lnk: #8ecbff; --mk: #ffd166; --cdc: #ffb3e6; }
-.nt-body h3 { color: var(--h3c, var(--h2c)); } .nt-body h4 { color: var(--h4c, var(--h2c)); }
+.nt-body h3 { color: var(--h3c, var(--h2c)); } .nt-body :is(h4, h5, h6) { color: var(--h4c, var(--h2c)); }
 .nt-body ul li strong, .nt-body ul li b { color: var(--sul, var(--warm)); } .nt-body ol li strong, .nt-body ol li b { color: var(--sol, var(--warm)); }
 .nt-body em { color: var(--emc, inherit); } .nt-body[data-cs] a { color: var(--lnk, var(--accent)); }
 .nt-body code { color: var(--cdc, var(--warm)); }

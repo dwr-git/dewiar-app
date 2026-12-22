@@ -888,7 +888,7 @@ class MacWindows:
 
     def open_url(self, url):
         url = str(url or "")
-        if url.split(":", 1)[0].lower() not in ("http", "https", "obsidian", "tg", "ton"):
+        if url.split(":", 1)[0].lower() not in ("http", "https", "mailto", "obsidian", "tg", "ton"):
             return False
         subprocess.Popen(["open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return True

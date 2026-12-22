@@ -148,7 +148,7 @@ async function openTab(name, first) {
     if (P.edits !== edits || P.dirty || P.saveP) {                        // пока читали, человек печатал — его текст важнее
       P.loaded = true; status(`Остаюсь во вкладке «${P.active}» — вы продолжили писать`, "busy"); return false; }
     P.active = r.name; P.base = r.mtime; P.dirty = false; P.failed = ""; P.loaded = true; P.locked = !!r.locked;
-    ED.innerHTML = PadMD.md2html(r.text); paint(); drawTabs(); lockShow();
+    ED.innerHTML = PadMD.load(r.text); paint(); drawTabs(); lockShow();
     if (!H.tabs[r.name]) histReset(); else { H.kind = "ext"; histPush(); histBtns(); }   // с диска пришло другое — тоже шаг
     status(P.locked ? lockLine() : `${P.tabs.length > 1 ? `«${r.name}» · сохраняется` : "Сохраняется"} само · ${await syncLine()}`);
     if (!first) ED.focus();
@@ -210,69 +210,30 @@ $("#b-lock").onclick = async () => {
 };
 
 /* ---------- сохранение ---------- */
-function changed() {
-  if (P.locked) { status(lockLine(), "bad"); openTab(P.active, true); return; }   // вставка, вырезанное с экрана — не в запертую
-  histPush(); P.edits++; later(); }
 function later() { P.dirty = true; clearTimeout(P.t); P.t = setTimeout(saveNow, 700); status("Сохраняю…", "busy"); }
-
-/* ---------- шаг назад и шаг вперёд (25.10, владелец: «удалил часть текста, захватил лишнее, жал Ctrl+Z — не
-   возвращается… фактически потерял важную информацию»). Своя история листа: Markdown на лету, уборка tidy() и
-   ensureP() меняют страницу кодом — у WebKit от этого рвётся встроенная отмена. Здесь каждое изменение — снимок
-   (HTML без самих картинок — они берутся снова по data-src — и место курсора); набор подряд склеивается в один шаг до
-   паузы или пробела, удаление выделенного, вставка, оформление, ИИ-правка — всегда отдельный шаг. Ctrl+Z — назад,
-   Ctrl+Shift+Z и Ctrl+Y — вперёд, и кнопки ↶ ↷ на панели. У каждой вкладки — своя история (до 300 шагов). ---------- */
-const H = { tabs: {}, kind: "", restoring: false };
-const hist = () => (H.tabs[P.active] = H.tabs[P.active] || { s: [], i: -1, at: 0, kind: "" });
-function histSnap() {
-  const c = ED.cloneNode(true);
-  c.querySelectorAll("img[data-src]").forEach(i => i.removeAttribute("src"));
-  c.querySelectorAll("img.sel, .dw-diagram.sel").forEach(i => i.classList.remove("sel"));
-  let caret = -1;
-  const sel = getSelection();
-  if (sel.rangeCount && ED.contains(sel.anchorNode)) { const r = sel.getRangeAt(0).cloneRange(); const pre = document.createRange(); pre.selectNodeContents(ED); pre.setEnd(r.endContainer, r.endOffset); caret = pre.toString().length; }
-  return { html: c.innerHTML, caret };
-}
-function histReset() { const h = H.tabs[P.active] = { s: [], i: -1, at: 0, kind: "" }; h.s.push(histSnap()); h.i = 0; histBtns(); }
-function histPush() {
-  if (H.restoring || !P.active) return;
-  const h = hist(), now = performance.now(), snap = histSnap(), kind = H.kind || "edit";
-  H.kind = "";
-  if (h.i >= 0 && h.s[h.i].html === snap.html) { h.s[h.i].caret = snap.caret; return; }
-  const glue = h.i > 0 && h.i === h.s.length - 1 && kind === h.kind && (kind === "type" || kind === "del1") && now - h.at < 1500;
-  if (glue) h.s[h.i] = snap;
-  else { h.s.length = h.i + 1; h.s.push(snap); if (h.s.length > 300) h.s.shift(); h.i = h.s.length - 1; }
-  h.at = now; h.kind = kind; histBtns();
-}
-function histGo(d) {
-  if (P.locked) { lockedSay(P.active); return false; }
-  const h = hist(), j = h.i + d;
-  if (j < 0 || j >= h.s.length) { status(d < 0 ? "Назад больше некуда" : "Вперёд больше некуда", ""); return false; }
-  h.i = j; h.kind = ""; const s = h.s[j];
-  H.restoring = true;
-  try {
-    ED.innerHTML = s.html; paint(); imgSel(null);
-    if (s.caret >= 0) {                                   // курсор — туда, где он был
-      let left = s.caret, node = null, off = 0; const w = document.createTreeWalker(ED, NodeFilter.SHOW_TEXT);
-      while (w.nextNode()) { const n = w.currentNode; if (left <= n.nodeValue.length) { node = n; off = left; break; } left -= n.nodeValue.length; }
-      const r = document.createRange(); if (node) r.setStart(node, off); else { r.selectNodeContents(ED); r.collapse(false); }
-      r.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
-      const el = node && node.parentElement; if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
-    }
-  } finally { H.restoring = false; }
-  P.edits++; P.dirty = true; clearTimeout(P.t); P.t = setTimeout(saveNow, 700);
-  status(d < 0 ? "Шаг назад" : "Шаг вперёд", ""); histBtns();
-  return true;
-}
-function histBtns() {
-  const h = H.tabs[P.active], u = $("#b-undo"), r = $("#b-redo"); if (!u || !r) return;
-  u.disabled = !h || h.i <= 0; r.disabled = !h || h.i >= h.s.length - 1;
-}
-ED.addEventListener("beforeinput", (e) => {
-  const t = e.inputType || "";
-  if (t === "historyUndo" || t === "historyRedo") { e.preventDefault(); histGo(t === "historyUndo" ? -1 : 1); return; }   // меню «Правка» и т. п.
-  const sel = getSelection(), one = sel && sel.isCollapsed;
-  H.kind = t === "insertText" && one && !/\s/.test(e.data || "") ? "type" : /^delete(Content)?(Backward|Forward)$/.test(t) && one ? "del1" : t || "edit";
+/* Сам редактор — общий с «Заметками» студии: ui/assets/sheet.js (1.2.11). Здесь — хранение вкладок, картинки и файлы. */
+let lastKey = 0;
+ED.addEventListener("keydown", () => { lastKey = Date.now(); });
+ED.addEventListener("input", () => { P.lastInput = performance.now(); });
+const SHEET = DewiarSheet.make(ED, {
+  key: () => P.active, scroll: $("#sheet"), pics: P.imgCache, status, save: () => saveNow(), ask: (t, v, o) => askText(t, v, o),
+  changed: () => { P.edits++; later(); },
+  deny: () => { if (!P.locked) return false; status(lockLine(), "bad"); openTab(P.active, true); return true; },   // вставка, вырезанное с экрана — не в запертую
+  locked: () => { if (P.locked) lockedSay(P.active); return P.locked; },
+  steps: (back, fwd) => { $("#b-undo").disabled = !back; $("#b-redo").disabled = !fwd; },
+  onKey: (e, k, mod) => { const si = selImg(); if (!si) return false;
+    if (k === "Delete" || k === "Backspace") { e.preventDefault(); imgRemove(si); return true; }
+    if (!mod && k.length === 1) imgSel(null); return false; },
+  unpick: () => imgSel(null),
+  files: (l, at) => { fileAt = at; addFiles(l); },
+  image: (at) => { const b = document.querySelector('.tool[data-c="image"]').getBoundingClientRect();     // 1.1.93: с компьютера или из облака
+    if (window.PadInsMenu) window.PadInsMenu(b.left, b.bottom + 6, at); else pickFile(at); },
+  picture: (link) => core.call("pad_file", { link }).then(r => r.url),
+  painted: () => { if (window.padDiagrams) padDiagrams(); fileSizes(); },                       // схемы Mermaid — картинкой (padai.js, assets/rich.js)
+  open: (u) => { const x = api(); if (x && x.open_url) x.open_url(u); else window.open(u, "_blank"); },
 });
+const { H, histGo, histReset, histPush, histBtns, changed, ensureP, blank, tail, paint, caretIn, curRange, block, insertHtml, clipImage, pasteText, cmd, tidy } = SHEET;
+
 /* Записать лист. -> true, если несохранённого не осталось. Идёт запись — сначала дождаться её (раньше вторую просто
    пропускали, и смена вкладки шла, не дождавшись). Отказ (GitHub №34) — правка остаётся «несохранённой», ошибка видна,
    сами не повторяем: повтор — Ctrl+S или следующая правка; оборвалась связь посреди записи — честно «не знаю,
@@ -302,8 +263,6 @@ async function saveNow() {
   try { await run; } finally { if (P.saveP === run) P.saveP = null; }
   return !P.dirty;
 }
-ED.addEventListener("input", () => { P.lastInput = performance.now(); tidy(); ensureP(); changed(); });
-ED.addEventListener("focus", ensureP);
 window.addEventListener("beforeunload", () => { if (P.dirty) saveNow(); });
 core.on("pad_changed", async (e) => {                 // правка с другого устройства
   if (e.deleted || e.name !== P.active) return refresh();
@@ -311,7 +270,7 @@ core.on("pad_changed", async (e) => {                 // правка с дру�
   const name = P.active, edits = P.edits, seq = P.openSeq;
   const r = await core.call("pad_read", { name }).catch(() => null);
   if (P.active !== name || P.edits !== edits || P.openSeq !== seq || P.dirty || P.saveP) return;   // пока читали — печатали или сменили вкладку
-  if (r && r.mtime !== P.base) { P.base = r.mtime; ED.innerHTML = PadMD.md2html(r.text); paint(); H.kind = "ext"; histPush();
+  if (r && r.mtime !== P.base) { P.base = r.mtime; ED.innerHTML = PadMD.load(r.text); paint(); H.kind = "ext"; histPush();
     const was = P.locked; P.locked = !!r.locked; lockShow();
     status(was !== P.locked ? (P.locked ? "Заперта на другом устройстве — " + lockLine() : "Замок открыт на другом устройстве") : "Обновлено с другого устройства"); }
 });
@@ -322,41 +281,6 @@ core.on("hello", (d) => { try { const u = (d && d.settings && d.settings.ui) || 
 core.on("settings", (e) => { try { const st = (e && e.settings) || e || {}, u = st.ui || {}; if (u.skin || "skin_auto" in u) skin(u.skin || padSkinId, u.skin_auto === true); textSize(u.pad_text, true); colorScheme(u.pad_colors, true); gamesOn(st.features); } catch (x) { } });   // тему сменили в студии        // ядро перезапустилось — перечитать
 
 /* ---------- картинки ---------- */
-/* пустой лист — всегда с абзацем: иначе первая строка — голый текст без блока, и «- », «[] » не срабатывают (WebKitGTK) */
-function ensureP() {
-  if (!ED.firstElementChild || (ED.childNodes.length && [...ED.childNodes].every(n => n.nodeType === 3))) {
-    const t = ED.textContent; ED.innerHTML = "<p>" + (t ? t.replace(/</g, "&lt;") : "<br>") + "</p>";
-    if (document.activeElement === ED) { const r = document.createRange(); r.selectNodeContents(ED.firstChild); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
-  }
-  tail();
-  blank();
-}
-/* 17.12, владелец: «добавил кучу фото, потом хотел дальше печатать — до фото можно, а после нет; с трудом догадался Tab'ом
-   перейти на последнее фото и нажать Enter». В конце листа после картинок, файла, таблицы, схемы или кода всегда есть
-   пустая строка для курсора, а щелчок ниже последнего блока ставит курсор в конец (tail, ED mousedown). */
-const NO_CARET = "table, pre, hr, .dw-diagram, figure";
-function tailNeeded(el) {
-  if (!el) return false;
-  if (el.matches(NO_CARET)) return true;
-  return /^(P|DIV)$/.test(el.tagName) && !el.textContent.replace(/\u200b/g, "").trim() && !!el.querySelector("img, .pfile, .dw-diagram");
-}
-function tail() {
-  const last = ED.lastElementChild;
-  if (tailNeeded(last)) { const p = document.createElement("p"); p.innerHTML = "<br>"; ED.appendChild(p); return true; }
-  return false;
-}
-function blank() { ED.classList.toggle("blank", !ED.textContent.trim() && !ED.querySelector("li, img, table, hr, pre, .dw-diagram")); }
-function paint() {
-  ensureP();
-  for (const img of ED.querySelectorAll("img[data-src]:not([src])")) {
-    const link = img.getAttribute("data-src");
-    if (/^https?:/i.test(link)) { img.src = link; continue; }
-    if (P.imgCache[link]) { img.src = P.imgCache[link]; continue; }
-    core.call("pad_file", { link }).then(r => { P.imgCache[link] = r.url; img.src = r.url; }).catch(() => { img.alt = "картинка не найдена: " + link; });
-  }
-  if (window.padDiagrams) padDiagrams();                       // схемы Mermaid — картинкой (padai.js, assets/rich.js)
-  fileSizes();
-}
 /* ---------- файлы во вкладке (1.1.92, владелец: «прикреплять архивы прямо внутри редактора… нажимаем и скачиваем») ----------
    Файл лежит рядом с картинками («Заметки/Блокнот/Вложения/»), в тексте — плашка «📎 имя · размер» (PadMD: «📎 [имя](…)»).
    Щелчок — открыть программой системы (исполняемое — только в папке), правая кнопка — меню (17.12: «Открыть», «Показать в
@@ -391,19 +315,11 @@ function fileRemove(el) {
   ensureP(); blank(); changed(); status("Файл убран из текста — Ctrl+Z вернёт", "");
   return true;
 }
-// щелчок ниже последнего блока (пустое поле листа под фото) — курсор в конец, в строку после них
-$("#sheet").addEventListener("mousedown", (e) => {
-  if (e.button !== 0 || (e.target !== ED && e.target !== $("#sheet"))) return;
-  const last = ED.lastElementChild; if (!last || e.clientY <= last.getBoundingClientRect().bottom) return;
-  e.preventDefault(); tail();
-  const end = ED.lastElementChild; ED.focus({ preventScroll: true }); caretIn(end); if (end.textContent) { const s = getSelection(); s.collapseToEnd(); }
-});
 window.PadFile = { open: (el) => fileOpen(el, false), folder: (el) => fileOpen(el, true), remove: fileRemove };
 /* куда вставить (1.1.93, владелец 16.12: «не понятно, куда вставляется, — должно туда, где стоит курсор»): курсор
    запоминаем, когда открывают выбор файла (кнопка, меню правой кнопки, «Из «Облака Лиры»»), и при броске — точка броска;
    перед вставкой возвращаем его (окно выбора файла и долгая загрузка уводят фокус из листа) */
 let fileAt = null;
-function curRange() { const s = getSelection(); if (!s || !s.rangeCount) return null; const r = s.getRangeAt(0); return ED.contains(r.commonAncestorContainer) ? r.cloneRange() : null; }
 function here() {
   const r = fileAt; fileAt = null;
   ED.focus({ preventScroll: true });
@@ -494,74 +410,7 @@ async function addImages(files) {
 }
 $("#file").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
 
-/* ---------- вставка: картинки, таблицы, ссылки, Markdown ---------- */
-function insertHtml(html) { ED.focus(); document.execCommand("insertHTML", false, html); }
-/* 24.10, владелец (Ubuntu): «вставить скриншот из буфера — не работает»: WebKitGTK отдаёт странице при вставке только
-   текст, картинки нет. Как у виджета (hud: pasteImage) — берём её у окна (Api.clipboard_image: буфер GTK, на Windows —
-   Pillow) и кладём как файл. */
-async function clipImage() {
-  const a = window.pywebview && window.pywebview.api;
-  const url = a && a.clipboard_image ? await a.clipboard_image().catch(() => "") : "";
-  if (!url) { status("В буфере обмена нет картинки — скопируйте снимок экрана или фото и вставьте ещё раз.", "bad"); return false; }
-  const blob = await (await fetch(url)).blob();
-  addImages([new File([blob], "image.png", { type: blob.type || "image/png" })]);
-  return true;
-}
-ED.addEventListener("paste", (e) => {
-  const dt = e.clipboardData; if (!dt) return;
-  const imgs = [...dt.files].filter(f => /^image\//.test(f.type))
-    .concat([...(dt.items || [])].filter(x => x.kind === "file" && /^image\//.test(x.type)).map(x => x.getAsFile()).filter(Boolean));
-  if (imgs.length) { e.preventDefault(); fileAt = curRange(); addFiles(dt.files.length ? [...dt.files] : imgs); return; }
-  if (dt.files.length) { e.preventDefault(); fileAt = curRange(); addFiles([...dt.files]); return; }       // скопированный в файловом менеджере файл (1.1.92)
-  const html = dt.getData("text/html"), text = dt.getData("text/plain");
-  e.preventDefault();
-  if (!text && (!(html && html.trim()) || /^\s*(?:<meta[^>]*>\s*)?<img[^>]*>\s*$/i.test(html))) { clipImage(); return; }   // ни текста — значит, картинка
-  pasteText(html, text);
-});
-/* «Вставить» в меню правой кнопки (12.12, владелец на Mac: «скопировал текст, хотел вставить — в правой клавише нет
-   вставки, там только ИИ-функции»): буфер читает окно (Api.clip_read — Windows, Linux, Mac), без окна — браузер;
-   дальше — тот же путь, что у Ctrl+V: Markdown и ссылки — в наш вид, нет текста — картинка из буфера. */
-async function pasteClip() {
-  const a = api();
-  let t = null;
-  if (a && a.clip_read) { try { t = await a.clip_read(); } catch (e) { t = null; } }
-  // окно читает буфер само — к navigator не идём (WebView2 спросил бы разрешение, №1363): нет текста — картинка из буфера
-  else { try { t = await navigator.clipboard.readText(); } catch (e) { t = null; } }
-  ED.focus({ preventScroll: true });
-  if (t) { pasteText("", t); return true; }
-  return clipImage();
-}
-window.PadClip = { paste: pasteClip };
-/* 15.12, владелец (Ubuntu): «вставляю фрагмент туда, где был заголовок, — и оно гигантского размера, уменьшить не получается».
-   Таблица и абзацы ложились ВНУТРЬ заголовка и брали его размер; кнопки панели этого не снимали. Теперь куски с абзацами,
-   таблицами и списками в заголовок не входят: пустой заголовок становится абзацем, непустой — вставка идёт строкой ниже
-   (и уже испорченное раньше tidy() раскладывает обратно — headBlocks). */
-function outOfHeading(html) {
-  if (!/<(?:p|table|ul|ol|pre|blockquote|h[1-6]|div)[\s>]/i.test(html)) return;
-  const s = getSelection(); let h = s && s.anchorNode;
-  while (h && h !== ED && !(h.nodeType === 1 && /^H[1-6]$/.test(h.tagName))) h = h.parentNode;
-  if (!h || h === ED) return;
-  if (!s.isCollapsed) s.deleteFromDocument();
-  const p = document.createElement("p"); p.innerHTML = "<br>";
-  if (!h.textContent.trim() && !h.querySelector("img")) h.replaceWith(p); else h.after(p);
-  caretIn(p);
-}
-function pasteText(html, text) {
-  const after = (h) => /<\/(table|pre|ul|ol|blockquote)>$/.test(h) ? h + "<p><br></p>" : h;   // после таблицы и списка — дальше обычной строкой
-  // №1558 (22.12): скопировали код — он ложится блоком «Код», а не заголовками из решёток-комментариев (правило общее с
-  // «Заметками» и телефоном — rich.js). Из редактора кода приходит и html — смотрим на сам текст; внутри блока — как текст
-  const at = getSelection(), inPre = at && at.anchorNode && (at.anchorNode.closest ? at.anchorNode : at.anchorNode.parentElement || ED).closest("pre");
-  if (inPre && text) { document.execCommand("insertText", false, text); changed(); return; }
-  const code = !/<table|<img/i.test(html || "") && window.DewiarRich && DewiarRich.code && (!/\S/.test(html || "") || DewiarRich.code.lang(text)) ? DewiarRich.code.pasted(text, "") : "";   // статья из браузера с кодом внутри — своим оформлением и ссылками
-  if (code) { const h = after(PadMD.md2html(code)); outOfHeading(h); insertHtml(h); changed(); return; }
-  if (html && !/^\s*$/.test(html)) { const h = after(PadMD.md2html(PadMD.html2md(html))); outOfHeading(h); insertHtml(h); }      // сайт, Word, таблица — в наш вид, лишнее прочь
-  else if (/^\s*https?:\/\/\S+\s*$/.test(text)) {
-    const sel = getSelection(); const u = text.trim();
-    if (sel && !sel.isCollapsed) document.execCommand("createLink", false, u); else insertHtml(`<a href="${u.replace(/"/g, "%22")}">${u.replace(/</g, "&lt;")}</a>&nbsp;`);
-  } else if (/(^|\n)\s*([-*+] |\d+[.)] |#{1,3} |\|.*\||```|> )/.test(text) || /\[[^\]]+\]\(|\*\*/.test(text)) { const h = after(PadMD.md2html(text)); outOfHeading(h); insertHtml(h); }
-  else document.execCommand("insertText", false, text);
-  changed();
-}
+window.PadClip = { paste: SHEET.pasteClip };
 /* брошенное (1.1.92–1.1.93): сами файлы — как есть; на Ubuntu файловый менеджер отдаёт только адреса file:// (владелец 16.12:
    «перетягиваю изображения, выделил, тяну — вставляется ссылка только на первое») — пути берёт ядро (pad_attach_path); ни
    того ни другого — следом пути отдаст само окно (ui/app.py _drop_hook → dwNativeDrop → PadFiles.native) */
@@ -604,109 +453,6 @@ async function addPaths(paths) {
   }
 }
 
-/* ---------- клавиши и Markdown на лету ---------- */
-let lastKey = 0;
-const block = () => { let n = getSelection().anchorNode; while (n && n !== ED && !(n.nodeType === 1 && /^(P|DIV|H[1-6]|LI|BLOCKQUOTE|PRE)$/.test(n.tagName))) n = n.parentNode; return n === ED ? null : n; };
-ED.addEventListener("keydown", (e) => {
-  lastKey = Date.now();
-  const k = e.key, mod = e.ctrlKey || e.metaKey;
-  const si = selImg();
-  if (si && (k === "Delete" || k === "Backspace")) { e.preventDefault(); imgRemove(si); return; }
-  if (mod && (k === "z" || k === "я" || k === "Z" || k === "Я" || e.code === "KeyZ")) { e.preventDefault(); histGo(e.shiftKey ? 1 : -1); return; }   // своя история (см. histGo)
-  if (mod && (k === "y" || k === "н" || e.code === "KeyY")) { e.preventDefault(); histGo(1); return; }
-  if (si && !mod && k.length === 1) imgSel(null);
-  if (mod && (k === "b" || k === "и")) { e.preventDefault(); cmd("bold"); return; }
-  if (mod && (k === "i" || k === "ш")) { e.preventDefault(); cmd("italic"); return; }
-  if (mod && (k === "k" || k === "л")) { e.preventDefault(); cmd("link"); return; }
-  if (mod && (k === "s" || k === "ы")) { e.preventDefault(); saveNow(); return; }
-  if (mod && (k === "\\" || e.code === "Backslash") && !e.altKey) { e.preventDefault(); cmd("clear"); return; }   // как в Google Документах
-  if (k === "Tab") { const b = block(); if (b && b.tagName === "LI") { e.preventDefault(); document.execCommand(e.shiftKey ? "outdent" : "indent"); changed(); } else { e.preventDefault(); document.execCommand("insertText", false, "    "); } return; }
-  if ((k === "Backspace" || k === "Delete" || k === "Enter") && !mod && preKey(k, e)) return;
-  if (k === "Enter" && !e.shiftKey) {
-    const b = block();
-    if (b && b.tagName === "LI" && b.classList.contains("task")) setTimeout(() => { const n = block(); if (n && n !== b && n.tagName === "LI") { n.classList.add("task"); n.setAttribute("data-done", "0"); } }, 0);
-    if (b && b.tagName === "P" && /^```\s*$/.test(b.textContent)) { e.preventDefault(); b.outerHTML = "<pre><code>​</code></pre><p><br></p>"; changed(); return; }
-    if (b && b.tagName === "P" && /^(-{3,}|\*{3,})$/.test(b.textContent.trim())) { e.preventDefault(); b.outerHTML = "<hr><p><br></p>"; const p = ED.querySelector("hr + p"); caretIn(p); changed(); return; }
-  }
-  if (k === " ") {                                   // «- », «1. », «[] », «# », «> » в начале строки
-    ensureP();
-    const b = block(); if (!b || b.tagName === "PRE") return;
-    const sel = getSelection(); if (!sel.rangeCount) return;
-    const r = sel.getRangeAt(0);
-    const pre = r.cloneRange(); pre.selectNodeContents(b); pre.setEnd(r.endContainer, r.endOffset);
-    const t = pre.toString();
-    if (!/^(#{1,3}|[-*+]|1[.)]|\[\s?\]|-\s\[\s?\]|>)$/.test(t)) return;
-    e.preventDefault();
-    shortcut(b, t);
-    changed();
-  }
-});
-/* Блок «Код» (№466, 01.11: «добавил блок „Код“ — и его никак не удалить, он только двигается по странице»): Backspace в
-   пустом блоке оставлял его на месте, а Delete втягивал в блок следующий абзац. Теперь как в привычных редакторах:
-   Backspace в начале блока — снова обычный текст (строки — абзацами), Delete в пустом — блок убран, Enter на пустой
-   последней строке — выход из блока абзацем ниже; кнопка «Код» в блоке — убирает его (preUnwrap). */
-const preText = (el) => (el.innerText || el.textContent || "").replace(/\u200b/g, "");
-function preUnwrap(pre) {
-  const lines = preText(pre).replace(/\n$/, "").split("\n");
-  const ps = lines.map(l => { const p = document.createElement("p"); if (l) p.textContent = l; else p.innerHTML = "<br>"; return p; });
-  pre.replaceWith(...ps);
-  caretIn(ps[0]); return ps[0];
-}
-function preKey(k, e) {
-  const b = block(); if (!b || b.tagName !== "PRE") return false;
-  const sel = getSelection(); if (!sel.rangeCount || !sel.isCollapsed) return false;
-  const r = sel.getRangeAt(0);
-  const before = r.cloneRange(); before.selectNodeContents(b); before.setEnd(r.startContainer, r.startOffset);
-  const after = r.cloneRange(); after.selectNodeContents(b); after.setStart(r.endContainer, r.endOffset);
-  const empty = !preText(b).trim();
-  const atStart = !before.toString().replace(/\u200b/g, "") && !before.cloneContents().querySelector("br");
-  const atEnd = !after.toString().replace(/\u200b/g, "").trim();
-  if (k === "Backspace" && (empty || atStart)) {
-    e.preventDefault();
-    if (empty) { const p = document.createElement("p"); p.innerHTML = "<br>"; b.replaceWith(p); caretIn(p); status("Блок кода убран — Ctrl+Z вернёт", ""); }
-    else { preUnwrap(b); status("Блок кода — снова обычный текст", ""); }
-    ensureP(); blank(); changed(); return true;
-  }
-  if (k === "Delete" && empty) {
-    e.preventDefault();
-    const nx = b.nextElementSibling;
-    if (nx) { b.remove(); caretIn(nx); } else { const p = document.createElement("p"); p.innerHTML = "<br>"; b.replaceWith(p); caretIn(p); }
-    status("Блок кода убран — Ctrl+Z вернёт", ""); ensureP(); blank(); changed(); return true;
-  }
-  if (k === "Enter" && !e.shiftKey && atEnd && !empty && /\n\s*$/.test(before.toString() + (before.cloneContents().lastChild && before.cloneContents().lastChild.nodeName === "BR" ? "\n" : ""))) {
-    e.preventDefault();                                // пустая последняя строка + Enter — выйти из блока
-    while (b.lastChild && (b.lastChild.nodeName === "BR" || (b.lastChild.nodeType === 3 && !b.lastChild.nodeValue.replace(/[\n\u200b]/g, "")))) b.lastChild.remove();
-    const last = b.lastChild; if (last && last.nodeType === 3) last.nodeValue = last.nodeValue.replace(/\n+$/, "");
-    const p = document.createElement("p"); p.innerHTML = "<br>"; b.after(p); caretIn(p); changed(); return true;
-  }
-  return false;
-}
-/* Markdown на лету — сами, через DOM: execCommand в WebKitGTK (Ubuntu) ставил список не туда, а текст оставался рядом */
-function shortcut(b, t) {
-  let left = t.length;                                // убрать «- » из начала строки
-  const tw = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
-  while (left > 0 && tw.nextNode()) { const n = tw.currentNode, k = Math.min(left, n.nodeValue.length); n.nodeValue = n.nodeValue.slice(k); left -= k; }
-  const kids = [...b.childNodes].filter(n => !(n.nodeType === 3 && !n.nodeValue) && n.nodeName !== "BR");
-  const fill = (el) => { kids.forEach(n => el.appendChild(n)); if (!el.textContent && !el.querySelector("img")) el.appendChild(document.createElement("br")); return el; };
-  let target;
-  if (b.tagName === "LI") {                           // уже в списке: «[] » — сделать задачей
-    if (/\[/.test(t)) { b.classList.add("task"); b.setAttribute("data-done", "0"); }
-    target = b;
-  } else if (/^#/.test(t)) { target = fill(document.createElement("h" + t.length)); b.replaceWith(target); }
-  else if (t === ">") { const q = document.createElement("blockquote"); target = fill(document.createElement("p")); q.appendChild(target); b.replaceWith(q); }
-  else {
-    const ol = /^1/.test(t), task = /\[/.test(t), li = fill(document.createElement("li"));
-    if (task) { li.className = "task"; li.setAttribute("data-done", "0"); }
-    const prev = b.previousElementSibling;
-    if (prev && prev.tagName === (ol ? "OL" : "UL")) { prev.appendChild(li); b.remove(); }
-    else { const list = document.createElement(ol ? "ol" : "ul"); list.appendChild(li); b.replaceWith(list); }
-    target = li;
-  }
-  const rr = document.createRange(), first = (() => { const w = document.createTreeWalker(target, NodeFilter.SHOW_TEXT); return w.nextNode(); })();
-  if (first) rr.setStart(first, 0); else rr.setStart(target, 0);
-  rr.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rr);
-  blank();
-}
 document.addEventListener("keydown", (e) => {
   document.body.classList.toggle("ctrl", e.ctrlKey || e.metaKey);
   if (e.key === "Escape") { if ($("#tl").classList.contains("on")) tlOpen(false); else if ($("#ask").classList.contains("on")) $("#ask").classList.remove("on"); else padClose(); }
@@ -714,25 +460,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "Tab") { e.preventDefault(); const i = P.tabs.findIndex(t => t.name === P.active); const n = P.tabs[(i + (e.shiftKey ? -1 : 1) + P.tabs.length) % P.tabs.length]; if (n) openTab(n.name); }
 });
 document.addEventListener("keyup", (e) => document.body.classList.toggle("ctrl", e.ctrlKey || e.metaKey));
-function caretIn(el) { if (!el) return; const r = document.createRange(); r.selectNodeContents(el); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
-function makeTasks() {
-  const b = block();
-  if (!b || b.tagName !== "LI") document.execCommand("insertUnorderedList");
-  const li = block(); if (!li || li.tagName !== "LI") return;
-  const list = li.parentNode;
-  if (list.tagName === "OL") { const ul = document.createElement("ul"); ul.innerHTML = list.innerHTML; list.replaceWith(ul); }
-  const cur = block(); if (cur && cur.tagName === "LI") { const on = cur.classList.contains("task"); cur.classList.toggle("task", !on); if (!on) cur.setAttribute("data-done", "0"); else cur.removeAttribute("data-done"); }
-}
-/* галочка: щелчок по квадратику слева от задачи; ссылка: Ctrl+щелчок — открыть */
-ED.addEventListener("mousedown", (e) => {
-  const li = e.target.closest && e.target.closest("li.task");
-  if (li && e.clientX - li.getBoundingClientRect().left < 22) {
-    e.preventDefault(); li.setAttribute("data-done", li.getAttribute("data-done") === "1" ? "0" : "1"); changed();
-  }
-});
 ED.addEventListener("click", (e) => {
-  const a = e.target.closest && e.target.closest("a[href]");
-  if (a && (e.ctrlKey || e.metaKey)) { e.preventDefault(); const x = api(); const u = a.getAttribute("href"); if (/^https?:/i.test(u)) { if (x && x.open_url) x.open_url(u); else window.open(u, "_blank"); } }
   imgSel(e.target.tagName === "IMG" ? e.target : (e.target.closest && e.target.closest(".dw-diagram")) || null);
 });
 /* Картинка: щелчок — рамка и «×»; Delete, Backspace или «×» — убрать; Ctrl+Z сразу после вставки — тоже. 24.10, владелец:
@@ -814,139 +542,9 @@ $("#sheet").addEventListener("scroll", () => { if (selImg()) imgBtn(); }, { pass
 addEventListener("resize", () => { if (selImg()) imgBtn(); });
 ED.addEventListener("mouseover", (e) => { $("#hint").textContent = e.target.closest && e.target.closest("a[href]") ? "Ctrl+щелчок — открыть ссылку" : ""; });
 
-/* Заголовок (владелец 25.11: «выделить текст, нажать H1 — станет крупнее, и так сколько угодно, текст гигантский»).
-   Выделение, начатое не внутри заголовка, давало formatBlock ещё раз — заголовок в заголовке, а размер в em растёт с
-   каждым. Теперь: уже этот заголовок — снова обычный абзац; в пункте списка — сначала строка выходит из списка;
-   вложенные заголовки после команды раскрываются. */
-function heading(c) {
-  const s = getSelection(), at = (n) => { while (n && n !== ED) { if (n.nodeType === 1 && /^H[1-6]$/.test(n.tagName)) return n; n = n.parentNode; } return null; };
-  const h = at(s.anchorNode) || at(s.focusNode), b = block();
-  if (h && h.tagName === c.toUpperCase()) { document.execCommand("formatBlock", false, "p"); flatHeads(); return; }
-  const li = b && b.closest && b.closest("li");
-  if (li) document.execCommand(li.parentNode && li.parentNode.tagName === "OL" ? "insertOrderedList" : "insertUnorderedList");
-  document.execCommand("formatBlock", false, c);
-  flatHeads();
-}
-function flatHeads() {
-  ED.querySelectorAll("h1 h1, h1 h2, h1 h3, h2 h1, h2 h2, h2 h3, h3 h1, h3 h2, h3 h3, li h1, li h2, li h3").forEach(x => {
-    if (x.closest("li") && !x.parentElement.closest("h1,h2,h3")) { const p = document.createElement("span"); p.append(...x.childNodes); x.replaceWith(p); return; }
-    x.replaceWith(...x.childNodes);
-  });
-}
-
-/* «Обычный текст» (15.12, владелец: «не хватает кнопки сброса стиля»): выделенное (или строка с курсором) — обычными
-   абзацами: заголовки, цитата и код — прочь, жирный, курсив, зачёркнутый, моноширинный — тоже; ссылки, списки, таблицы и
-   картинки — на месте (это не стиль, а содержание). Ctrl+\\ — то же (как в Google Документах). Ctrl+Z возвращает. */
-function clearStyle() {
-  const s = getSelection(); if (!s || !s.rangeCount) return;
-  const r = s.getRangeAt(0);
-  // курсор в пункте списка или в ячейке (без выделения) — только эта строка, а не весь список или таблица (ревью 1.1.85)
-  let cell = s.isCollapsed ? r.startContainer : null;
-  while (cell && cell !== ED && !(cell.nodeType === 1 && /^(LI|TD|TH)$/.test(cell.tagName))) cell = cell.parentNode;
-  if (cell === ED) cell = null;
-  const tops = cell ? [] : [...ED.children].filter(n => !n.classList.contains("dw-diagram") && (s.isCollapsed ? n.contains(r.startContainer) || n === r.startContainer : r.intersectsNode(n)));
-  if (!tops.length && !cell) return;
-  const touched = (n) => cell ? cell.contains(n) : s.isCollapsed || r.intersectsNode(n);
-  const marks = [], heads = [];                // что снять — до перестройки блоков (после неё выделение уже другое)
-  for (const t of cell ? [cell] : tops) {
-    if (!t.querySelectorAll) continue;
-    for (const h of t.querySelectorAll("h1, h2, h3, h4, h5, h6")) if (touched(h)) heads.push(h);   // заголовок в ячейке, в пункте
-    for (const x of t.querySelectorAll("strong, b, em, i, s, strike, del, u, code, mark, font, span, sub, sup")) if (touched(x) && !x.closest(".dw-diagram")) marks.push(x);
-  }
-  const out = [];
-  for (const t of tops) {
-    if (/^H[1-6]$/.test(t.tagName)) { const p = document.createElement("p"); p.append(...t.childNodes); t.replaceWith(p); out.push(p); }
-    else if (t.tagName === "BLOCKQUOTE") { const k = [...t.childNodes]; t.replaceWith(...k); out.push(...k.filter(x => x.nodeType === 1)); }
-    else if (t.tagName === "PRE") {
-      const p = document.createElement("p");
-      t.textContent.replace(/\n$/, "").split("\n").forEach((ln, i) => { if (i) p.appendChild(document.createElement("br")); p.appendChild(document.createTextNode(ln)); });
-      t.replaceWith(p); out.push(p);
-    } else out.push(t);
-  }
-  for (const h of heads) if (ED.contains(h)) h.replaceWith(...h.childNodes);
-  for (const x of marks) if (ED.contains(x)) x.replaceWith(...x.childNodes);
-  if (cell) out.push(cell);
-  const first = out.find(x => x.nodeType === 1 && ED.contains(x)), last = [...out].reverse().find(x => x.nodeType === 1 && ED.contains(x));
-  if (first && last) { const nr = document.createRange(); nr.setStartBefore(first); nr.setEndAfter(last); s.removeAllRanges(); s.addRange(nr); }
-  status("Обычный текст — Ctrl+Z вернёт оформление", "");
-}
-
 /* ---------- панель ---------- */
-async function cmd(c) {
-  ED.focus();
-  if (c === "h1" || c === "h2") heading(c);
-  else if (c === "bold" || c === "italic") document.execCommand(c);
-  else if (c === "strike") document.execCommand("strikeThrough");
-  else if (c === "ul") document.execCommand("insertUnorderedList");
-  else if (c === "ol") document.execCommand("insertOrderedList");
-  else if (c === "task") makeTasks();
-  else if (c === "clear") clearStyle();
-  else if (c === "link") {
-    const s = getSelection(); const txt = s ? s.toString() : ""; const keep = s && s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
-    const u = await askText("Адрес ссылки", /^https?:\/\//.test(txt) ? txt : "https://", { ok: "Вставить" }); if (!u || u === "https://") return;
-    ED.focus(); if (keep) { s.removeAllRanges(); s.addRange(keep); }              // окно вопроса забрало выделение — вернуть
-    if (s && !s.isCollapsed) document.execCommand("createLink", false, u); else insertHtml(`<a href="${u.replace(/"/g, "%22")}">${u.replace(/</g, "&lt;")}</a>&nbsp;`);
-  } else if (c === "table") insertHtml("<table><thead><tr><th>Столбец</th><th>Столбец</th></tr></thead><tbody><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>");
-  else if (c === "image") { const b = document.querySelector('.tool[data-c="image"]').getBoundingClientRect();     // 1.1.93: с компьютера или из облака
-    if (window.PadInsMenu) window.PadInsMenu(b.left, b.bottom + 6, curRange()); else pickFile(curRange()); return; }
-  else if (c === "hr" || c === "quote") {            // 24.10, владелец: «не хватает разделителя-черты» — сами, через DOM (как shortcut)
-    ensureP();
-    const b = block(); let top = b; while (top && top.parentNode !== ED) top = top.parentNode;
-    if (c === "hr") {
-      const hr = document.createElement("hr"); let p = document.createElement("p"); p.innerHTML = "<br>";
-      if (!top) { ED.appendChild(hr); ED.appendChild(p); }
-      else {
-        if (top.tagName === "P" && !top.textContent.trim() && !top.querySelector("img")) top.replaceWith(hr); else top.after(hr);
-        const nx = hr.nextElementSibling;
-        if (nx && nx.tagName === "P" && !nx.textContent.trim() && !nx.querySelector("img")) p = nx; else hr.after(p);
-      }
-      caretIn(p);
-    } else if (b) {
-      const q = b.closest("blockquote");
-      if (q) { while (q.firstChild) q.parentNode.insertBefore(q.firstChild, q); q.remove(); }
-      else { const t = b.tagName === "LI" ? b.parentNode : b; const nq = document.createElement("blockquote"); t.replaceWith(nq); nq.appendChild(t); caretIn(t.tagName === "P" ? t : b); }
-    }
-  }
-  else if (c === "code") {
-    const s = getSelection(); const t = s ? s.toString() : ""; const b = block(), pre = b && b.closest("pre");
-    if (pre && ED.contains(pre)) { preUnwrap(pre); status("Блок кода — снова обычный текст", ""); }   // №466: «Код» в блоке — убрать блок
-    else if (t && !t.includes("\n")) insertHtml(`<code>${t.replace(/</g, "&lt;")}</code>&nbsp;`); else document.execCommand("formatBlock", false, "pre");
-  }
-  tidy(); changed();
-}
 $$("#tools .tool[data-c]").forEach(b => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => cmd(b.dataset.c); });
 ["#b-undo", "#b-redo"].forEach((id, i) => { const b = $(id); b.onmousedown = (e) => e.preventDefault(); b.onclick = () => { ED.focus(); histGo(i ? 1 : -1); }; });
-/* Chrome/WebKit при правке иногда оставляют <div> вместо <p> и <span style> — приводим к нашему виду */
-function headBlocks() {             // заголовок с абзацами, таблицами, списками внутри — блоки наружу, под заголовок
-  for (const h of ED.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
-    if (h.closest(".dw-diagram") || !h.querySelector("p, div, table, ul, ol, pre, blockquote, h1, h2, h3, h4, h5, h6")) continue;
-    const kids = [...h.childNodes], i = kids.findIndex(n => n.nodeType === 1 && /^(P|DIV|TABLE|UL|OL|PRE|BLOCKQUOTE|H[1-6])$/.test(n.tagName));
-    if (i < 0) { h.replaceWith(...kids); continue; }                 // блок глубже (в span) — заголовок просто раскрываем
-    let at = h, loose = null;
-    for (const n of kids.slice(i)) {
-      if (n.nodeType === 1 && /^(P|DIV|TABLE|UL|OL|PRE|BLOCKQUOTE|H[1-6])$/.test(n.tagName)) {
-        const b = /^(DIV|H[1-6])$/.test(n.tagName) ? Object.assign(document.createElement("p"), { innerHTML: n.innerHTML }) : n;
-        at.after(b); at = b; loose = null;
-      } else if (n.nodeType === 3 && !n.textContent.trim()) n.remove();
-      else { if (!loose) { loose = document.createElement("p"); at.after(loose); at = loose; } loose.appendChild(n); }
-    }
-    if (!h.textContent.trim() && !h.querySelector("img")) h.remove();
-  }
-}
-function tidy() {
-  headBlocks();
-  for (const d of ED.querySelectorAll(":scope > div:not(.dw-diagram)")) {   // схема (padai.js) — своя, не трогать
-  const p = document.createElement("p"); p.innerHTML = d.innerHTML; d.replaceWith(p); }
-  for (const p of ED.querySelectorAll(":scope > p")) {          // список или таблица внутри абзаца (так делает Chrome) — наружу; курсор остаётся
-    const k = p.firstElementChild;
-    if (k && p.childNodes.length === 1 && /^(UL|OL|TABLE|PRE|BLOCKQUOTE|H[1-3])$/.test(k.tagName)) p.replaceWith(k);
-  }
-  for (const s of ED.querySelectorAll("span[style], font")) if (!s.closest(".dw-diagram")) s.replaceWith(...s.childNodes);
-  for (const b of ED.querySelectorAll("b")) { if (b.closest(".dw-diagram")) continue; const n = document.createElement("strong"); n.innerHTML = b.innerHTML; b.replaceWith(n); }
-  for (const i of ED.querySelectorAll("i")) { if (i.closest(".dw-diagram")) continue; const n = document.createElement("em"); n.innerHTML = i.innerHTML; i.replaceWith(n); }
-  for (const s of ED.querySelectorAll("strike")) { if (s.closest(".dw-diagram")) continue; const n = document.createElement("s"); n.innerHTML = s.innerHTML; s.replaceWith(n); }
-}
-
 /* ---------- размер текста (22.10): «Aa» на панели — ползунок 80–170 %, Ctrl + колёсико, Ctrl+= / Ctrl+− / Ctrl+0;
    хранится в настройках (ui.pad_text) — одинаковый на этом компьютере после перезапуска ---------- */
 let PZ = 1, pzT = 0;
