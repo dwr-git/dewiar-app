@@ -400,7 +400,7 @@ def _parse(text, default_currency="BYN"):
     m = TAIL_LOG_RX.match(t)                     # «вафлю сегодня покупал за 2 рубля, добавь в мои расходы» — запись (15.12)
     if m and amount_of(m.group("rest")):
         t = ("запиши в доход " if (m.group("book") or "").startswith("доход") else "запиши в расходы ") + m.group("rest")
-    t = KOP_RX.sub(lambda m: f"{m.group(1)},{int(m.group(2)):02d} руб", t)      # «8 руб 19 коп» → «8,19 руб»
+    t = kopecks(t)      # «8 руб 19 коп» → «8,19 руб»
     t = _spoken(t)
     if ASK_RX.match(" ".join(t.replace(",", " ").split())):                          # «запиши в расходы» без суммы — спросить сумму или прочитать чек (1.1.65)
         return {"op": "ask"}
@@ -514,7 +514,51 @@ def _verbless(t, default_currency):
             "category": cat, "note": _clean_note(item)[:80], "date": dt.date.today().isoformat()}
 
 
-KOP_RX = re.compile(r"(\d+)\s*(?:рубл\w*|руб\w*|р\.?)\s*(?:и\s+)?(\d{1,2})\s*коп\w*")
+# 22.12 (№1555: «Рубль 90 копеей купил пирожное», «1р90к» — записала с третьей попытки, а «за рубль девяносто» молча
+# записывалось как 90 рублей, «за 90 копеек» — тоже 90): рубли с копейками — одним местом (kopecks) для разбора траты и
+# для «сумму назвал человек» (amounts_in). То же — kopecks в android/assets/www/moneyparse.js
+_KW = "|".join(sorted((w for w in UNITS if w != "ноль"), key=len, reverse=True))
+_KS = "|".join(sorted(SCALES, key=len, reverse=True))
+_KN = r"(?:\d{1,2}(?!\d)|(?:" + _KW + r")(?:\s+(?:" + _KW + r"))?(?![а-яё]))"
+_KEND = r"(?=\s*$|\s*[,.;)]|\s+(?:за|на|и)(?![а-яё]))"      # отдельное «к» — копейки, только если дальше не слово («2 к обеду»)
+KOP_RX = re.compile(r"(?:(?<![\d.,])(\d+)\s*|(?<![а-яё])((?:(?:" + _KW + "|" + _KS + r")\s+){1,5}))?(?<![а-яё])(руб[а-яё]*\.?|р\.?(?![а-яё]))\s*"
+                    r"(?:и\s+)?(" + _KN + r")(\s*коп[а-яё]*\.?(?![а-яё])|(?<=\d)к(?![а-яё])|\s+к" + _KEND + r")?(?=\s*([а-яё%]+)?)")
+KOP_ONLY_RX = re.compile(r"(?<![\d.,а-яё])(" + _KN + r")\s*(?:копе[а-яё]*|коп(?![а-яё])\.?)")
+RUB_ONE_RX = re.compile(r"(?<![а-яё])(за|на|потратил[аи]?|заплатил[аи]?|отдал[аи]?)\s+рубль(?=\s*$|\s+(?:за|на|купил)(?![а-яё])|\s*[,.])")
+# «за рубль 20 штук», «рубль 15 минут назад» — число не копейки, а своё
+_KOP_NOT = re.compile(r"(?:шт|кг|кило|грам|г$|л$|литр|минут|мин$|час|дн|день|недел|месяц|раз|процент|%|человек|пар|пач|бутыл|билет|порц|метр|км$)")
+
+
+def _kn(x):
+    x = (x or "").strip()
+    if x.isdigit():
+        return int(x)
+    total = cur = 0
+    for w in x.split():
+        if w in SCALES:
+            total, cur = total + (cur or 1) * SCALES[w], 0
+        else:
+            cur += UNITS[w]
+    return total + cur
+
+
+def kopecks(t):
+    """«рубль 90 копеек», «1р90к», «за рубль девяносто», «двадцать рублей 5 копеек» → «1,90 руб»; «90 копеек» → «0,90 руб».
+    Рубли цифрами — как есть, строкой: «1 000 р 50 коп» → «1 000,50 руб» (ревью 1.2.9)."""
+    def one(m):
+        dig, words, rub, kop, unit, nxt = m.groups()
+        bare, k = not dig and not words, _kn(kop)
+        if (bare and rub != "рубль") or k > 99:
+            return m.group(0)
+        if not unit and (rub != "рубль" or (k < 10 and nxt) or _KOP_NOT.match(nxt or "")):
+            return m.group(0)
+        return f"{dig or (1 if bare else _kn(words))},{k:02d} руб" + (" " if nxt and m.end() < len(m.string) and not m.string[m.end()].isspace() else "")
+    t = KOP_RX.sub(one, t or "")
+    t = KOP_ONLY_RX.sub(lambda m: f"0,{_kn(m.group(1)):02d} руб" if _kn(m.group(1)) < 100
+                        and not re.search(r"(?:руб[а-яё]*\.?|р\.?)\s*(?:и\s+)?$", m.string[:m.start()]) else m.group(0), t)
+    return RUB_ONE_RX.sub(r"\1 1 руб", t)
+
+
 # «запиши в (мои) расходы …», «занеси в траты …», «запиши трату: …» — дальше сама трата
 # 1.1.53 (№1374, телефон: «Добавь мои расходы заплатил 20 руб за кофе», «Если ещё не добавила то Добавь расходы 21 руб…»):
 # и «мои расходы» без «в», и «расходы», и вступление «если ещё не добавила(,) то» — то же в android/assets/www/moneyparse.js
@@ -1296,7 +1340,7 @@ def _period_words(s, e):
 def amounts_in(text):
     """Все суммы, названные в тексте (цифрами и словами, «8 руб 19 коп», «13 71», «2.000», «3к»), -> set(float)."""
     t = " ".join(re.sub(r"[«»\"“”!?]", " ", (text or "").lower().replace("ё", "е")).split())
-    t = _thousands(KOP_RX.sub(lambda m: f"{m.group(1)},{int(m.group(2)):02d} руб", t))
+    t = _thousands(kopecks(t))
     out = set()
     for src in (t, _spoken(t)):
         for m in re.finditer(r"(?<![\d])(\d[\d ]*(?:[.,]\d{1,2})?)\s*(к(?![а-яё])|k(?![a-z])|тыс\w*|тыщ\w*|млн|миллион\w*)?", src):

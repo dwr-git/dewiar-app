@@ -1,0 +1,80 @@
+name: Mac — один образ
+
+# Один образ Dewiar.app (.dmg) на своём раннере — зовёт mac.yml (Apple Silicon, Intel и повторы). Отдельным файлом, чтобы
+# повтор был той же самой сборкой, а не её копией.
+
+on:
+  workflow_call:
+    inputs:
+      arch:
+        type: string
+        required: true
+      os:
+        type: string
+        required: true
+      release:
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ inputs.arch }} · ${{ inputs.os }}
+    # закрытый репозиторий: Actions выключены (19.10) — работает в открытой копии (dwr-git/dewiar-app)
+    if: github.repository != 'dwr-git/dewiar'
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 45
+    env:
+      DEWIAR_MAC_ARCH: ${{ inputs.arch }}
+      DEWIAR_MAC_UI_SMOKE: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Кэш Python для Mac
+        uses: actions/cache@v4
+        with:
+          path: ~/maccache
+          key: maccache-${{ inputs.arch }}-${{ hashFiles('tools/build_mac.sh') }}
+
+      - name: Сборка и проверка
+        env:
+          MAC_CERT_P12_B64: ${{ secrets.MAC_CERT_P12_B64 }}
+          MAC_CERT_PASS: ${{ secrets.MAC_CERT_PASS }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: bash tools/build_mac.sh dist
+
+      - name: Файл в артефакты запуска
+        uses: actions/upload-artifact@v4
+        with:
+          name: dewiar-mac-${{ inputs.arch }}
+          path: dist/*.dmg
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+
+      # ветка mac-ci: образ ещё и в черновик выпуска «mac-ci-build» (людям не виден) — оттуда его можно скачать по
+      # обычной ссылке выпуска, где хранилище артефактов недоступно; после проверки черновик удаляют вместе с веткой
+      - name: Черновик для проверки (только ветка mac-ci)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/mac-ci'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          R="$GITHUB_REPOSITORY"
+          gh release view mac-ci-build -R "$R" >/dev/null 2>&1 || gh release create mac-ci-build --draft --target mac-ci \
+            --title "Проверка сборки Mac (черновик, удаляется)" --notes "Временный черновик ветки mac-ci." -R "$R" || true
+          for i in 1 2 3; do gh release upload mac-ci-build dist/*.dmg --clobber -R "$R" && break; sleep 10; done
+
+      - name: Приложить к выпуску
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' core/version.py)
+          S=$([ "${{ inputs.arch }}" = x86_64 ] && echo -intel || true)
+          cd dist
+          cp "Dewiar-$V-mac$S.dmg" "Dewiar-mac$S.dmg"
+          gh release upload "v$V" "Dewiar-$V-mac$S.dmg" "Dewiar-mac$S.dmg" --clobber -R "$GITHUB_REPOSITORY"

@@ -89,6 +89,32 @@ function lgBacked(answer, acts) {                    // каждое «сдел�
   }
   return true;
 }
+/* 22.12 (№1544): «задача … запущена на ПК», «передана на выполнение», «отправила задачу компьютеру» — без единой переданной
+   задачи. Это утверждение проверяет программа, а не модель: оно верно, только если start_task удался в этом ходе (или
+   раньше в разговоре, а сейчас новую не просили) */
+const LG_TASK_CLAIM = LBRX("(?<![" + LG_CYR + "a-z])" + /(?:задач[ауи]|поручени[ея])(?![а-яё])[^.!?\n]{0,60}?(?:запущен[аоы]?|передан[аоы]?|отправлен[аоы]?|поставлен[аоы]?\s+(?:в\s+очередь|на\s+компьютер|компьютеру)|ушла|принят[аоы]?|уже\s+выполняется)(?![а-яё])/.source
+  + "|(?<![" + LG_CYR + "a-z])" + /(?:запустил|передал|отправил|поручил|поставил)[аи]?\s+(?:[а-яё]+\s+){0,2}?(?:задач[ауи]|поручение|(?:компьютеру|на\s+(?:компьютер|пк))(?![а-яё]))/.source, "gi");
+const LG_TASK_DID = ["start_task", "answer_task", "pc_documents", "print_file"];
+function lgTaskClaim(answer) {                       // -> фраза-утверждение или ""; «будет запущена», «когда включится» — не утверждение
+  for (const p of lgSentences(answer)) {
+    LG_TASK_CLAIM.lastIndex = 0;
+    const m = LG_TASK_CLAIM.exec(p);
+    if (!m || /(?:^|[^а-яё])(?:будет|будут)(?![а-яё])/i.test(m[0]) || /(?:^|[^а-яё])(?:если|когда|как\s+только|могу|можно|хотите|хочешь)(?![а-яё])/i.test(p.slice(0, m.index))) continue;
+    if (!LG_NEG_BEFORE.test(p.slice(Math.max(0, m.index - 24), m.index)) && !/(?:^|[^а-яё])(?:не|ещё\s+не|еще\s+не)\s+(?:был[аои]?\s+)?[а-яё]+$/i.test(m[0])) return p.trim();
+  }
+  return "";
+}
+/* -> утверждение без основания или "". Без модели решаем только про компьютер: просили поручить ему — или ответ сам говорит,
+   что задача ушла компьютеру; статус уже идущих задач, дела и сообщения — обычной проверке (ревью 1.2.9: поправляла правду) */
+function lgTaskFalse(ask, answer, acts) {
+  const c = lgTaskClaim(answer), asked = typeof pcTaskAsk === "function" && pcTaskAsk(ask), ok = (acts || []).filter(x => x.ok);
+  if (!c || lgInfoAsk(ask) || ok.some(x => LG_TASK_DID.includes(x.name))) return "";
+  if (asked) return c;
+  if (!/(?:^|[^а-яё])(?:компьютер[а-яё]*|пк)(?![а-яё])/i.test(c) || ok.length) return "";
+  if (Object.values((mind() || {}).tasks || {}).some(t => t && !["done", "failed", "error", "cancelled"].includes(t.status))) return "";
+  const now = Date.now();
+  return lgTurns.some(e => now - e.ts < LG_KEEP_MS && e.acts.some(x => LG_TASK_DID.includes(x.name))) ? "" : c;
+}
 function lgJournal(acts) {
   if (!acts.length) return "- " + window.t("ledger.j.none");
   return acts.slice(0, 12).map(x => `- ${x.name}: ${window.t(x.ok ? "ledger.j.ok" : x.noop ? "ledger.j.noop" : "ledger.j.fail")}` + (x.result ? ` (${x.result.replace(LG_HINT, "").trim().slice(0, 400)})` : "")).join("\n");
@@ -106,6 +132,7 @@ function lgParse(raw) {
 /* call(system, user) -> Promise<текст модели>. -> что утверждается без основания ([] — всё сходится или проверка не нужна) */
 async function lgCheck(ask, answer, acts, call) {
   const a = String(ask || ""), ans = String(answer || "").trim();
+  { const t_ = lgTaskFalse(a, ans, acts); if (t_) return [t_]; }
   LG_MAYBE.lastIndex = 0;
   if (!ans || ans.length > 1500 || !LG_MAYBE.test(ans)) return [];
   if (lgInfoAsk(a) && !(lgSaysDone(ans) && !LG_QUESTION.test(a) && !LG_READ_ASK.test(a))) return [];

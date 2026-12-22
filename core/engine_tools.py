@@ -287,6 +287,8 @@ class ToolsMixin(ConfirmMixin, QuickMixin, AlarmMixin, DevicesMixin, DayMixin):
             finally:
                 tools_base.CALL.job = False
             turn.tools_ok = getattr(turn, "tools_ok", []) + [name]
+            if name == "open_url":
+                self._site_opened(args.get("url"))
             if name == "show_images" and asked and GEN_IMG_RX.search(asked):
                 # отчёт 70: «сгенерь картинку „Жека-пулемёт“» — показали найденные в интернете и выдали за ответ; рисовать
                 # картинки Dewiar не умеет — пусть модель скажет это честно

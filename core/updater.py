@@ -594,10 +594,26 @@ class Updater:
             pass
         return at
 
+    def _mac_github(self, info, want):
+        """Образ для Mac на сайте отстал: нужная версия уже на GitHub — её сведения, иначе прежние (без ошибки)."""
+        try:
+            import httpx
+            r = httpx.get(MAC_JSON, timeout=15, follow_redirects=True, headers={"Cache-Control": "no-cache"})
+            r.raise_for_status()
+            gh = mac_info(r.json(), MAC_DL, mac_arch())
+            return gh if gh and gh["version"] == want else info
+        except Exception as e:  # noqa: BLE001
+            log.info("Обновления (Mac): %s ещё собирается (%s)", want, e)
+            return info
+
     def _check_mac(self, m, base, download=True, manual=True, wait=True):
         """Mac: раздел "mac" latest.json (если сайт его публикует) или Dewiar-mac.json с GitHub -> как check()."""
         try:
             info = mac_info(m.get("mac") or {}, base, mac_arch())
+            # 22.12: на сайте у Mac прошлая версия (образ собирается дольше остальных), а у всех уже новая — смотрим и GitHub
+            late = info is not None and vtuple(info["version"]) < vtuple(m.get("version")) and vtuple(info["version"]) <= vtuple(self.version)
+            if late:
+                info = self._mac_github(info, str(m.get("version") or ""))
             if info is None:
                 import httpx
                 r = httpx.get(MAC_JSON, timeout=15, follow_redirects=True, headers={"Cache-Control": "no-cache"})

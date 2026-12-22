@@ -66,7 +66,7 @@ html = re.sub(r'(<(?:script src|link rel="stylesheet" href)=")([^"?]+\.(?:js|css
 html = html.replace(f'<script src="app.js?v={web}"></script>', f'<script src="webver.js?v={web}"></script>\n<script src="webbridge.js?v={web}"></script>\n<script src="app.js?v={web}"></script>')
 assert "webbridge.js" in html, "не нашёл app.js в index.html"
 head = ('<meta name="theme-color" content="#0a0a0f">\n<meta name="apple-mobile-web-app-capable" content="yes">\n'
-        '<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n'
+        '<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="black">\n'
         '<meta name="apple-mobile-web-app-title" content="Dewiar">\n<meta name="description" content="Dewiar — голосовой ассистент с персонажами, в браузере без установки">\n'
         '<link rel="manifest" href="manifest.json">\n<link rel="icon" href="icon-192.png">\n<link rel="apple-touch-icon" href="icon-180.png">\n'
         '<script>if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>\n' + BOOT.replace("{web}", web))

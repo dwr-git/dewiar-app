@@ -396,7 +396,7 @@ function syncApply(it) {
     const l = doneList().filter(x => x.id !== it.id);
     if (!del && d.title && +d.at) l.push({ id: it.id, title: String(d.title).slice(0, 120), at: +d.at, src: d.src || "", rid: d.rid || "" });
     saveDone(l);
-    if ($("#sh-day.on") && dayTab === "rem") renderDay();
+    if ($("#sh-day.on") && dayTab === "rem" && !typingIn("#sh-day")) renderDay();
   } else if (it.kind === "dayturn" || it.kind === "taskreq") {
     return false;                                            // очередь для компьютера — не наше
   }
@@ -414,6 +414,8 @@ function syncApply(it) {
 const SYNC_Q = ["dayturn", "taskreq", "task"];
 let homeNextTry = 0, homeLastErr = "", homeQuickFail = false, homeBusy = null, syncCurKey = "";
 const syncQTry = {};                                   // «вид:id» записи очереди → сколько раз облако не ответило на неё по сети
+// 22.12: пока в листе печатают, обмен его не перерисовывает — набранное стиралось (сейф, «Сделал…» в «Моём дне»)
+const typingIn = (sel) => { const e = document.activeElement; return !!(e && e.closest && e.closest(sel) && /^(INPUT|TEXTAREA)$/.test(e.tagName) && !/^(checkbox|radio|range|button)$/.test(e.type)); };
 async function syncRun(manual) {
   // Экзамен (песочница) — никакого обмена: снимок собирался из песочницы, а состояние обмена — настоящее, и записанное
   // экзаменом (память «в среду встреча с подрядчиком», заметки, расход 450, сделанные дела) уходило в аккаунт и
@@ -463,8 +465,8 @@ async function syncRun(manual) {
     remWatchSet();
     const got = good.reduce((n, r) => n + r.got, 0);
     if (got && qGet("natt_in").length) setTimeout(() => nattIn().catch(() => { }), 0);    // пришла заметка, которую ждали фото с компьютера
-    if (got && $("#sh-day") && $("#sh-day").classList.contains("on") && document.activeElement !== $("#tk-goal")) renderDay();
-    if (got && $("#sh-soul") && $("#sh-soul").classList.contains("on") && soulTab === "diary") renderSoul();
+    if (got && $("#sh-day") && $("#sh-day").classList.contains("on") && !typingIn("#sh-day")) renderDay();
+    if (got && $("#sh-soul") && $("#sh-soul").classList.contains("on") && soulTab === "diary" && !typingIn("#sh-soul")) renderSoul();
   } else if (bad) {
     syncStatus = Object.assign(syncStatus, { ok: false, at: Date.now(), error: bad.err.message, via: bad.c.via, chans: chs });
   }

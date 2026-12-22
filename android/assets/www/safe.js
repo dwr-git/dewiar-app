@@ -54,12 +54,12 @@ function safeApply(it) {                            // из syncApply: -> false 
     return true;
   }
   if (!/^[0-9a-z]{6,24}$/.test(it.id)) return false;
-  if (it.deleted) { delete st.items[it.id]; safeSave(st); if (SF.k) { SF.list = SF.list.filter(x => x.id !== it.id); safeRender(); } return true; }
+  if (it.deleted) { delete st.items[it.id]; safeSave(st); if (SF.k) { SF.list = SF.list.filter(x => x.id !== it.id); safeFresh(); } return true; }
   if (typeof d.c !== "string" || !/^[0-9a-f]{8,32}$/.test(d.kid || "")) return false;
   const mine = st.items[it.id];
   if (mine && +mine.u > +it.updated) return false;                  // здесь правили позже — своё уйдёт следующим обменом
   st.items[it.id] = { kid: d.kid, c: d.c, u: +it.updated || Date.now() }; safeSave(st);
-  if (SF.k) { const x = safeDec(st.items[it.id], it.id); if (x) { SF.list = SF.list.filter(y => y.id !== it.id).concat([x]); safeRender(); } }
+  if (SF.k) { const x = safeDec(st.items[it.id], it.id); if (x) { SF.list = SF.list.filter(y => y.id !== it.id).concat([x]); safeFresh(); } }
   return true;
 }
 
@@ -191,6 +191,13 @@ function openSafe() {
   SF.view = SF.k ? "list" : SF.view; safeRender(); openSheet("#sh-safe");
   if (!SF.k && safeBioOpen()) return;               // включён вход отпечатком — сразу системное подтверждение
   setTimeout(() => { const f = $(SF.k ? "#sf-q" : "#sf-pw"); if (f && $("#sh-safe.on")) f.focus(); }, 280);
+}
+/* Обмен принёс запись с другого устройства (22.12): открытую форму не перерисовываем — набранный пароль стирался на полуслове,
+   и «Сохранить» отвечало «Напишите, что это»; в списке обновляем только строки — поиск и клавиатура на месте */
+function safeFresh() {
+  if (SF.view === "form") return;
+  if (SF.view === "list" && $("#sf-list")) return sfRows();
+  safeRender();
 }
 function safeRender() {
   const box = $("#safe-body"); if (!box) return;

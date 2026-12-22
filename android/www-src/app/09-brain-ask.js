@@ -42,7 +42,13 @@ function forceFirstOn() {
   return v === false ? false : v === true ? true : !!S.llm.cloud;
 }
 /* направление дела — теми же разборами, что быстрые команды (как domains.layer_of на компьютере), и словами о деле */
+/* 22.12 (№1544: «выполни на подключённом компьютере задачу…» четыре раза подряд — «задача запущена на ПК», ни одного вызова
+   start_task: модель повторяла свою прошлую фразу): просьба сделать что-то НА КОМПЬЮТЕРЕ — тоже дело, первый шаг — действием */
+function pcTaskAsk(text) {
+  return !!(S.sync.on && syncChan() && pcSeen()) && !!window.DewiarActAsk && !!DewiarActAsk.pcTask && DewiarActAsk.pcTask(text, LG_QUESTION);
+}
 function actArea(text) {
+  if (pcTaskAsk(text)) return "tasks";
   try { const m = window.DewiarMoney && DewiarMoney.parse(text, CUR); if (m && m.op && m.op !== "query") return "money"; } catch (e) { }
   try { const np = window.DewiarNotes && DewiarNotes.parse(text); if (np && np.op !== "list_more") return "notes"; } catch (e) { }   // «туда же …» — по истории, не сужаем
   try { if (window.DewiarWhen && DewiarWhen.parse(text, new Date())) return "reminders"; } catch (e) { }
@@ -54,7 +60,7 @@ const ACT_LOOK = new Set(["more_tools", "list_reminders", "find_notes", "money_r
   "close_read", "close_where", "phone_screen", "route", "show_images"]);
 /* действия направления для принудительного круга: крупное и его узкие (BIG_REPLACES), поправки и смежные; ничего нет — без принуждения */
 const ACT_TOOLS = { reminders: ["dela", "change_reminder", "calendar_add", "calendar_list"], notes: ["notes", "update_note", "list_add"],
-  money: ["money", "money_fix", "month_summary"] };
+  money: ["money", "money_fix", "month_summary"], tasks: ["start_task", "pc_documents", "print_file", "answer_task", "remove_task"] };
 function actSpecs(specs, area) {
   const big = area === "reminders" ? "dela" : area;
   const want = new Set((ACT_TOOLS[area] || []).concat(BIG_REPLACES[big] || []));
@@ -150,7 +156,8 @@ async function ask(text, opts = {}) {
   // 1.1.88 «первый шаг — действием» (как 1.1.86 на компьютере): просьба о деле, трате, заметке — первый круг модели только
   // вызовом действия; «перенесла» без единого изменения — круг переделывается действием, а не звучит
   const actAreaNow = !opts.hidden && !att.length && !kidsOn() && forceFirstOn() && window.DewiarActAsk ? actArea(text) : "";
-  const actTurn = !!actAreaNow && DewiarActAsk.isAct(text);
+  const actTurn = !!actAreaNow && (actAreaNow === "tasks" || DewiarActAsk.isAct(text));
+  const doneClaim = (t) => DewiarActAsk.claimsDone(t, lgSaysDone) || (actAreaNow === "tasks" && lgTaskClaim(t));
   let actRedo = false, forceNext = actTurn;
   if (actTurn) plog("info", "🎯 act turn (" + actAreaNow + "): first step — action only");
   const rudeNow = !opts.hidden && isRude(text);
@@ -325,13 +332,13 @@ async function ask(text, opts = {}) {
       }
       if (actHold) {
         const held = sink.takeHeld();
-        if (!r.calls.length && !actRedo && round < maxRounds - 2 && DewiarActAsk.claimsDone(held || r.text || "", lgSaysDone)) {
+        if (!r.calls.length && !actRedo && round < maxRounds - 2 && doneClaim(held || r.text || "")) {
           actRedo = true; forceNext = true;
           plog("warn", "✋ said done, nothing changed — redoing the step with an action");
           msgs.push(aMsg(r.text), progMsg(DewiarActAsk.REDO));
           continue;
         }
-        const keep = r.calls.length ? lgSentences(held).filter(x => !DewiarActAsk.claimsDone(x, lgSaysDone)).join("") : held;   // «перенесла» до результата — нет
+        const keep = r.calls.length ? lgSentences(held).filter(x => !doneClaim(x)).join("") : held;   // «перенесла» до результата — нет
         if (keep.trim()) { sink.holdAll(true); sink.push(keep); }   // обратно в придержанное: правила конца круга (числа до calc, «не проверив») — те же
       }
       const updFix = !opts.hidden && !r.calls.length && !xAsked && round < maxRounds - 1 ? updateClaim(text, r.text || "", called) : "";   // №528

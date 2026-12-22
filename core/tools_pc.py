@@ -197,6 +197,9 @@ def t_open_path(a, ctx):
         except ToolError:
             if THIS_FILE.match(cur):
                 raise
+    if not p.exists() and cur and not p.is_absolute() and ctx.get("workspace") is not None:     # и папка — тоже (№1533)
+        root_ = ctx["workspace"].ensure()
+        p = next((c for c in (root_ / cur, root_ / "Лаборатория" / cur) if c.exists()), p)
     if not p.exists() and not base.DRY:
         raise ToolError(f"нет такого пути: {p}")
     base.launch(["xdg-open", str(p)])
@@ -237,6 +240,7 @@ def _file_target(a, ctx, empty_msg):
     if root is not None:
         cands.append(root / want)
         cands.append(root / "Входящие" / Path(want).name)
+        cands.append(root / "Лаборатория" / want)     # №1533: lab_run создал outputs/calc.html — «нет такого пути: outputs»
     parts = [x for x in re.split(r"[/\\]+", want) if x]
     if parts and parts[0].lower() in OPEN_ALIASES:
         cands.append(_known_dir(OPEN_ALIASES[parts[0].lower()]).joinpath(*parts[1:]))

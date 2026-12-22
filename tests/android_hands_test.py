@@ -95,14 +95,13 @@ with sync_playwright() as p:
     ok(opened == "accessibility", "кнопка открывает «Специальные возможности»")
     # основная сборка без «рук» (Dewiar.apk ставится без предупреждений Android) — карточка ведёт к версии с руками
     # №818 (17.11): ссылка — из описания выпуска (latest.json → hands_apk), а не постоянный адрес, которого может не быть
-    pg.evaluate("""() => { D.handsState = () => "none"; window._u = ""; D.openUrl = (x) => { window._u = x; return true; };
+    pg.evaluate("""() => { D.handsState = () => "none"; window._u = ""; D.openUrl = (x) => { window._u = x; return true; }; D.updateGet = (u) => { window._u = u; };   // 1.2.9 (№1536): внутри приложения
         window.http = async () => ({ body: JSON.stringify({ android: { hands_apk: "Dewiar-0.9.52-hands.apk" } }) });
-        renderSettings(); const b = document.querySelector('#hands-dl'); if (b) b.click(); }""")
-    pg.wait_for_timeout(300)
-    url = pg.evaluate("window._u")
-    card2 = pg.evaluate("() => { const c = document.querySelector('#hands-card'); return c ? c.innerText : ''; }")
+        renderSettings(); window._card = (document.querySelector('#hands-card') || {}).innerText || ""; const b = document.querySelector('#hands-dl'); if (b) b.click(); }""")
+    pg.wait_for_timeout(900)
+    url, card2 = pg.evaluate("window._u"), pg.evaluate("window._card")
     ok(url.endswith("/dwrapp/Dewiar-0.9.52-hands.apk") and "расширенная версия" in card2, f"в основной сборке — «Скачать версию с «руками»» из описания выпуска: {url}")
-    pg.evaluate("""() => { window._u = ""; window.http = async () => ({ body: "{}" }); document.querySelector('#hands-dl').click(); }""")
+    pg.evaluate("""() => { window._u = ""; window.http = async () => ({ body: "{}" }); handsInstall(); }""")
     pg.wait_for_timeout(300)
     ok(pg.evaluate("window._u").endswith("/dwrapp/download"), "файла с руками ещё нет (короткий адрес, 1.0.49) — страница «Скачать», а не мёртвая ссылка")
     ok(not errors, f"без ошибок страницы {errors[:2]}")

@@ -38,7 +38,10 @@ YES = ["включи джаз", "включи звуки природы", "вк�
        "включи Не спеши"]                                                         # ревью 1.2.5: короткие названия и «Не…» — музыка
 ph = json.loads(subprocess.run(["node", "-e", js, str(W), json.dumps({"w": [x[0] for x in REM], "m": MON + QRY, "u": MUS + YES},
                                                                      ensure_ascii=False)], capture_output=True, text=True, timeout=60).stdout)
+import datetime as _d0  # noqa: E402
 for (s, want, hm), j in zip(REM, ph["w"]):
+    if s.lower().startswith("сегодня") and _d0.datetime.now().time() >= _d0.time(*hm):
+        continue                                        # прогон поздно вечером: «сегодня в 21:30» уже прошло (полный прогон 1.2.8)
     r = when.parse(s)
     ok(r and want in r["text"] and (r["at"].hour, r["at"].minute) == hm, f"компьютер: «{s[:45]}…» → «{r and r['text']}» {r and r['at']:%H:%M}")
     ok(j and want in j["text"] and (j["h"], j["m"]) == hm, f"телефон: «{s[:45]}…» → «{j and j['text']}»")

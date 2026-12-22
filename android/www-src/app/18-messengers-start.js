@@ -342,30 +342,41 @@ N.on("stt_bt", e => {
 });
 let holdT = null, holdXY = null, holdSwallow = false;
 const HOLD_MS = 320;
-$("#mic").addEventListener("pointerdown", (e) => {
+/* 22.12 (идея №657: «в открытом чате диктовка обрывается, на главном экране — нет»): удержание работало только на большом
+   микрофоне, а в «Разговоре» та же кнопка при удержании была простым нажатием — запись кончалась на первой паузе. Теперь
+   обе кнопки — одно и то же: удержание — говорить без спешки, отпустили — отправлено */
+const MICS = ["#mic", "#hmic"].map(x => $(x)).filter(Boolean);
+const micCls = (op, ...c) => MICS.forEach(b => b.classList[op](...c));
+let holdBtn = null;
+for (const mic of MICS) {
+mic.addEventListener("pointerdown", (e) => {
   if (state === "listening" || e.button > 0) return;            // слушаем — нажатие значит «хватит», как раньше
   holdXY = [e.clientX, e.clientY];
-  try { $("#mic").setPointerCapture(e.pointerId); } catch (x) { }
+  holdBtn = mic;
+  try { mic.setPointerCapture(e.pointerId); } catch (x) { }
   clearTimeout(holdT); holdT = setTimeout(holdStart, HOLD_MS);
 });
-$("#mic").addEventListener("pointermove", (e) => {
+mic.addEventListener("pointermove", (e) => {
   if (!holdTalk || !holdXY) return;
   const far = Math.hypot(e.clientX - holdXY[0], e.clientY - holdXY[1]) > 110;
-  if (far !== holdCancel) { holdCancel = far; $("#mic").classList.toggle("holdx", far); if (state === "listening") setState("listening"); if (far) D.vibrate(12); }
+  if (far !== holdCancel) { holdCancel = far; micCls("toggle", "holdx", far); if (state === "listening") setState("listening"); if (far) D.vibrate(12); }
 });
-for (const t of ["pointerup", "pointercancel"]) $("#mic").addEventListener(t, () => { clearTimeout(holdT); holdT = null; if (holdTalk) holdEnd(); });
+for (const t of ["pointerup", "pointercancel"]) mic.addEventListener(t, () => { clearTimeout(holdT); holdT = null; if (holdTalk) holdEnd(); });
+mic.addEventListener("contextmenu", (e) => e.preventDefault());        // долгое нажатие — наше, а не меню браузера
+}
 async function holdStart() {
   holdT = null; holdTalk = true; holdCancel = false; holdSwallow = true; dict = "";
-  $("#mic").classList.add("hold"); D.vibrate(30);
+  if (holdBtn && holdBtn.id === "hmic") { histLive = true; showYou(""); }      // из «Разговора» — сказанное видно в ленте
+  micCls("add", "hold"); D.vibrate(30);
   if (D.sttQuiet) D.sttQuiet(true);                 // без «тринька» распознавателя на каждой паузе (отзыв 13.10); начало — вибрацией
   if (state !== "idle") interrupt(true);
   plog("info", "🎙 держат кнопку — слушаю, пока не отпустят");
   await listen();
-  if (!sttActive && holdTalk) { holdTalk = false; $("#mic").classList.remove("hold"); if (D.sttQuiet) D.sttQuiet(false); }   // не вышло начать (нет микрофона и т. п.)
+  if (!sttActive && holdTalk) { holdTalk = false; micCls("remove", "hold"); if (D.sttQuiet) D.sttQuiet(false); }   // не вышло начать (нет микрофона и т. п.)
 }
 function holdEnd() {
   const cancel = holdCancel;
-  holdTalk = false; holdCancel = false; $("#mic").classList.remove("hold", "holdx");
+  holdTalk = false; holdCancel = false; micCls("remove", "hold", "holdx");
   if (D.sttQuiet) D.sttQuiet(false);                // звук вернётся чуть позже — после последнего «тринька» (Speech.quiet)
   D.vibrate(cancel ? 12 : 22);                      // отпустили — коротко в руку: принято
   if (cancel) { stopListen(); setState("idle"); showYou(""); toast("Отменено"); plog("info", "🎙 отпустили в стороне — отменено"); return; }

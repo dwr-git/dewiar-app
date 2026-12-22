@@ -92,7 +92,7 @@ def _head(p, cap=None):
         return f.read(cap or TEXT_MAX)
 
 
-def extract(p: Path, ocr=None, info=None) -> str:
+def extract(p: Path, ocr=None, info=None, partial=False) -> str:
     """Текст документа; незнакомый формат — "". PDF — через pypdf (если не установлен — RuntimeError), до 500 страниц.
     Страницы-сканы (без текстового слоя, идея №68): ocr=None — пусто, как раньше (info["scan"] = True — пометка для
     распознавания позже); ocr="local" — распознать локальным движком (ocr.py), если он есть; ocr=функция модели со
@@ -127,7 +127,7 @@ def extract(p: Path, ocr=None, info=None) -> str:
         return sheets.text(p)
     if ext == ".pdf":
         import pdftext                                    # pypdf — в отдельном процессе с пределами (PDF-бомба)
-        pages = pdftext.pages(p, limit=500, cap=TEXT_MAX)
+        pages = pdftext.pages(p, limit=500, cap=TEXT_MAX, partial=partial)
         import ocr as _ocr
         if _ocr.mostly_scan(pages):                       # скан, а не обычный PDF с пустой страницей
             if info is not None:

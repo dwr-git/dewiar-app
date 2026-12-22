@@ -57,9 +57,17 @@ body.lite-ui .taskorb .tko-flow, body.lite-ui .taskorb .tko-plan { animation: no
   function pick(tasks, maxAge) {
     const now = Date.now();
     const ts = Object.entries(tasks || {}).map(([id, t]) => Object.assign({ id }, t))
-      .filter(t => ACTIVE.includes(t.status) && !t.parent && (!maxAge || !t.u || now - (+t.u || 0) < maxAge));
+      .filter(t => ACTIVE.includes(t.status) && !t.parent && (!maxAge || !t.u || now - (+t.u || 0) < maxAge)
+        && !(t.status === "paused" && stale(t, now)));
     ts.sort((a, b) => (+b.u || 0) - (+a.u || 0) || String(b.updated || "").localeCompare(String(a.updated || "")));
     return ts[0] || null;
+  }
+
+  /* 22.12 (№1541: «постоянно крутится такое фото, не знаю, как убрать» — «На паузе · 590:45:47» вместо облика три недели):
+     поставленная на паузу задача держится на облике час, дальше — только в «Задачах» */
+  function stale(t, now) {
+    const at = +t.u || Date.parse(String(t.updated || "").replace(" ", "T")) || 0;
+    return at > 0 && now - at > 3600000;
   }
 
   function parts(t, lite) {

@@ -41,6 +41,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 body[class*="skin-"] #scene { background: var(--skin-bg); }
 
 #top { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 6px; padding: 12px 12px 6px; }
+/* 22.12 (№1554, iPhone, «На экран Домой»): верхняя строка пряталась под часами и связью, а внизу оставалась чёрная полоса —
+   ни меню, ни «Назад». Полоса состояния теперь отдельная (build_web.sh), а где страница всё же под ней — отступ */
+html.web #top { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+html.web { --safe-t: env(safe-area-inset-top, 0px); }
+@media (orientation: portrait) and (max-width: 640px) { html.web #stage { top: calc(62px + env(safe-area-inset-top, 0px)); } }
 #top .sp { flex: 1; min-width: 0; display: flex; justify-content: center; }
 /* радио играет — плашка под пластинкой (в верхней строке ей не хватало места и она наезжала на кнопки): название,
    эквалайзер, пауза и выключить; .paused — пауза, .wait — подключается. Под ней — подсказка: голосом радио
@@ -653,7 +658,7 @@ body.light input::placeholder, body.light textarea::placeholder { color: color-m
 
 /* ---------- неоморфизм: всё из одного материала, выпуклое — двумя тенями, поля и нажатое — вдавлены ---------- */
 body.neu {
-  --brand: linear-gradient(135deg, #6a8dff 0%, #4f6cf0 100%); --accent: #5b7cff;
+  --brand: var(--neu-brand, linear-gradient(135deg, #6a8dff 0%, #4f6cf0 100%)); --accent: var(--neu-accent, #5b7cff);
   --frost: var(--glass); --field: var(--glass); --glass-line: transparent;
   --raise: 6px 6px 14px var(--neu-dark), -6px -6px 14px var(--neu-light);
   --raise-s: 3px 3px 7px var(--neu-dark), -3px -3px 7px var(--neu-light);
@@ -677,6 +682,15 @@ body.neu .tg i { background: var(--glass); box-shadow: inset 2px 2px 5px var(--n
 body.neu .tg input:checked + i { background: var(--brand); box-shadow: inset 2px 2px 5px rgba(0,0,0,.18); }
 body.neu #mic { box-shadow: var(--raise), inset 0 1px 0 rgba(255,255,255,.25); }
 body.neu #stopx { background: var(--glass); box-shadow: var(--raise-s); } body.neu #stopx:active { box-shadow: var(--press); }
+/* «Нефрит» (22.12): вкладки — вогнутый жёлоб, выбранная — выпуклая с цветным текстом; значки плиток — цветные */
+body.skin-jade .tabs { gap: 2px; padding: 4px; border-radius: 16px; box-shadow: var(--press); }
+body.neu.skin-jade :is(.tabs, #_) button { background: transparent; color: var(--muted); box-shadow: none; border-radius: 12px; }
+body.neu.skin-jade :is(.tabs, #_) button.on { background: var(--glass); color: var(--accent); box-shadow: var(--raise-s); }
+body.skin-jade .tile svg, body.skin-jade .rl-i svg { color: #0c7c72; opacity: 1; }
+body.skin-jade :is(.tile, .rl-i):nth-of-type(5n+2) svg { color: #7a4fd6; }
+body.skin-jade :is(.tile, .rl-i):nth-of-type(5n+3) svg { color: #2b6fd6; }
+body.skin-jade :is(.tile, .rl-i):nth-of-type(5n+4) svg { color: #d2661b; }
+body.skin-jade :is(.tile, .rl-i):nth-of-type(5n+5) svg { color: #d23c68; }
 body.neu #mic.busy { background: var(--glass); color: var(--accent); box-shadow: var(--press); }
 body.neu :is(.cl-bar, #exam-bar .xb) { background: var(--glass); box-shadow: inset 2px 2px 4px var(--neu-dark), inset -2px -2px 4px var(--neu-light); }
 
@@ -936,6 +950,8 @@ body.light .nwtry { background: rgba(79,108,240,.1); color: #2c44b0; }   /* св
 #hsend:not(:disabled):active { transform: scale(.94); }
 #hmic.on { background: linear-gradient(135deg, #ff6b8a, #b45cff); color: #fff; animation: pulse 1.4s ease-in-out infinite; }
 #hmic.busy { color: var(--accent, #8b8cf7); }
+#hmic { touch-action: none; -webkit-touch-callout: none; }
+#hmic.hold { transform: scale(1.16); } #hmic.holdx { background: linear-gradient(135deg, #5b5f72, #44475a); }   /* удержание — как у большого микрофона */
 @media (prefers-reduced-motion: reduce) { #hmic.on { animation: none; } }
 body.lite-ui #sh-hist { --hc-bg: rgba(18,18,24,.99); }
 body.lite-ui #hcomp { backdrop-filter: none; -webkit-backdrop-filter: none; }

@@ -3379,7 +3379,13 @@ function forceFirstOn() {
   return v === false ? false : v === true ? true : !!S.llm.cloud;
 }
 /* направление дела — теми же разборами, что быстрые команды (как domains.layer_of на компьютере), и словами о деле */
+/* 22.12 (№1544: «выполни на подключённом компьютере задачу…» четыре раза подряд — «задача запущена на ПК», ни одного вызова
+   start_task: модель повторяла свою прошлую фразу): просьба сделать что-то НА КОМПЬЮТЕРЕ — тоже дело, первый шаг — действием */
+function pcTaskAsk(text) {
+  return !!(S.sync.on && syncChan() && pcSeen()) && !!window.DewiarActAsk && !!DewiarActAsk.pcTask && DewiarActAsk.pcTask(text, LG_QUESTION);
+}
 function actArea(text) {
+  if (pcTaskAsk(text)) return "tasks";
   try { const m = window.DewiarMoney && DewiarMoney.parse(text, CUR); if (m && m.op && m.op !== "query") return "money"; } catch (e) { }
   try { const np = window.DewiarNotes && DewiarNotes.parse(text); if (np && np.op !== "list_more") return "notes"; } catch (e) { }   // «туда же …» — по истории, не сужаем
   try { if (window.DewiarWhen && DewiarWhen.parse(text, new Date())) return "reminders"; } catch (e) { }
@@ -3391,7 +3397,7 @@ const ACT_LOOK = new Set(["more_tools", "list_reminders", "find_notes", "money_r
   "close_read", "close_where", "phone_screen", "route", "show_images"]);
 /* действия направления для принудительного круга: крупное и его узкие (BIG_REPLACES), поправки и смежные; ничего нет — без принуждения */
 const ACT_TOOLS = { reminders: ["dela", "change_reminder", "calendar_add", "calendar_list"], notes: ["notes", "update_note", "list_add"],
-  money: ["money", "money_fix", "month_summary"] };
+  money: ["money", "money_fix", "month_summary"], tasks: ["start_task", "pc_documents", "print_file", "answer_task", "remove_task"] };
 function actSpecs(specs, area) {
   const big = area === "reminders" ? "dela" : area;
   const want = new Set((ACT_TOOLS[area] || []).concat(BIG_REPLACES[big] || []));
@@ -3487,7 +3493,8 @@ async function ask(text, opts = {}) {
   // 1.1.88 «первый шаг — действием» (как 1.1.86 на компьютере): просьба о деле, трате, заметке — первый круг модели только
   // вызовом действия; «перенесла» без единого изменения — круг переделывается действием, а не звучит
   const actAreaNow = !opts.hidden && !att.length && !kidsOn() && forceFirstOn() && window.DewiarActAsk ? actArea(text) : "";
-  const actTurn = !!actAreaNow && DewiarActAsk.isAct(text);
+  const actTurn = !!actAreaNow && (actAreaNow === "tasks" || DewiarActAsk.isAct(text));
+  const doneClaim = (t) => DewiarActAsk.claimsDone(t, lgSaysDone) || (actAreaNow === "tasks" && lgTaskClaim(t));
   let actRedo = false, forceNext = actTurn;
   if (actTurn) plog("info", "🎯 act turn (" + actAreaNow + "): first step — action only");
   const rudeNow = !opts.hidden && isRude(text);
@@ -3662,13 +3669,13 @@ async function ask(text, opts = {}) {
       }
       if (actHold) {
         const held = sink.takeHeld();
-        if (!r.calls.length && !actRedo && round < maxRounds - 2 && DewiarActAsk.claimsDone(held || r.text || "", lgSaysDone)) {
+        if (!r.calls.length && !actRedo && round < maxRounds - 2 && doneClaim(held || r.text || "")) {
           actRedo = true; forceNext = true;
           plog("warn", "✋ said done, nothing changed — redoing the step with an action");
           msgs.push(aMsg(r.text), progMsg(DewiarActAsk.REDO));
           continue;
         }
-        const keep = r.calls.length ? lgSentences(held).filter(x => !DewiarActAsk.claimsDone(x, lgSaysDone)).join("") : held;   // «перенесла» до результата — нет
+        const keep = r.calls.length ? lgSentences(held).filter(x => !doneClaim(x)).join("") : held;   // «перенесла» до результата — нет
         if (keep.trim()) { sink.holdAll(true); sink.push(keep); }   // обратно в придержанное: правила конца круга (числа до calc, «не проверив») — те же
       }
       const updFix = !opts.hidden && !r.calls.length && !xAsked && round < maxRounds - 1 ? updateClaim(text, r.text || "", called) : "";   // №528
@@ -5765,6 +5772,7 @@ function handsWatch(boot) {
   // «службы нет» три запуска подряд — значит, человек сам поставил обычную сборку (ревью 1.1.91), тогда забываем
   if (st === "none") {
     if (S.handsOk && boot) { S.handsNone = (S.handsNone || 0) + 1; if (S.handsNone >= 3) { delete S.handsOk; delete S.handsNone; } saveS(); }
+    if (S.handsOk) handsBack();
     return;
   }
   if (S.handsNone) { delete S.handsNone; saveS(); }
@@ -5774,6 +5782,30 @@ function handsWatch(boot) {
   handsCardShown = true;
   showCard(`<div class="card hands-lost"><p><b>Управлять приложениями — выключено.</b> ${st === "pending" ? "Android не запустил эту службу после обновления: выключите и снова включите Dewiar в «Специальных возможностях»." : "После обновления Android отключил эту службу. Включите её снова — и я опять смогу нажимать в других приложениях."}</p><button class="btn p w" id="hands-again">Включить</button></div>`);
   const b = $("#hands-again"); if (b) b.onclick = () => { handsAsked = Date.now(); if (!D.openSettings("accessibility")) toast("Откройте Настройки Android → Специальные возможности → Dewiar"); showCard(""); };
+}
+/* 22.12 (№1536: руки работали, а после обновления стоит обычная сборка — человек сам искал и качал «с руками» с сайта):
+   откуда бы обычная ни взялась, предлагаем вернуть «руки» сразу — одной кнопкой, внутри приложения, без браузера */
+function handsBack() {
+  if (handsCardShown || busy || $("#card").innerHTML || $(".sheet.on") || typeof D.updateGet !== "function" || (typeof kidsOn === "function" && kidsOn())) return;
+  try { if (JSON.parse(D.info() || "{}").store) return; } catch (e) { }
+  handsCardShown = true;
+  plog("warn", "🖐 hands worked before, plain build now — offering the hands build");
+  showCard(`<div class="card hands-lost"><p><b>Стоит версия без «рук».</b> Раньше я умела нажимать в других приложениях — верну одной кнопкой, всё ваше сохранится.</p><div class="row2"><button class="btn p" id="hands-back" style="flex:1">Вернуть</button><button class="btn" id="hands-no">Не нужно</button></div></div>`);
+  const b = $("#hands-back"), n = $("#hands-no");
+  if (b) b.onclick = () => { showCard(""); handsInstall(); };
+  if (n) n.onclick = () => { delete S.handsOk; delete S.handsNone; saveS(); showCard(""); };
+}
+/* сборка «с руками» — тем же обновлением внутри приложения (sha256, установщик Android), а не файлом в «Загрузках» браузера */
+async function handsInstall() {
+  let a = null;
+  try { a = JSON.parse((await http("GET", UPD_URL, { timeout: 8000 })).body || "{}").android || null; } catch (e) { }
+  const cur = (() => { try { return JSON.parse(D.info() || "{}").version || "0"; } catch (e) { return "0"; } })();
+  if (!a || !a.hands_apk || (a.version && cmpVer(a.version, cur) < 0)) { toast("Версию с управлением приложениями ещё не выложили на сайт — открываю страницу «Скачать»: загляните чуть позже", 6000); D.openUrl(HANDS_PAGE); return; }
+  if (typeof D.updateGet !== "function") { D.openUrl(UPD_URL.replace(/latest\.json$/, a.hands_apk)); return; }
+  updInfo = { version: a.version, url: UPD_URL.replace(/latest\.json$/, a.hands_apk), sha: a.hands_sha256 || "" };
+  plog("info", `🖐 installing hands build ${a.version} in-app`);
+  openSettings("about");
+  setTimeout(() => { updRender(`Dewiar ${esc(a.version)} с «руками».<button class="btn w p" id="upd-go" style="margin-top:8px">Установить</button>`); const g = $("#upd-go"); if (g) g.click(); }, 400);
 }
 const HANDS_TOOLS = [
   { name: "phone_screen", description: "Прочитать, что сейчас на экране телефона (в любом приложении): название приложения и пронумерованные элементы — кнопки, поля ввода, тексты, списки. "
@@ -5848,6 +5880,8 @@ function androidSdk() { try { return +JSON.parse(D.info() || "{}").sdk || 0; } c
 function wireHands() {
   const dl = $("#hands-dl");
   if (dl) dl.onclick = async () => {
+    let store = false; try { store = !!JSON.parse(D.info() || "{}").store; } catch (e) { }
+    if (typeof D.updateGet === "function" && !store) return handsInstall();   // магазинная сборка сама не ставит — браузером
     const u = await handsUrl();
     if (u) return D.openUrl(u);
     toast("Версию с управлением приложениями ещё не выложили на сайт — открываю страницу «Скачать»: загляните чуть позже", 6000);
@@ -8393,7 +8427,8 @@ $("#htyped").onkeydown = (e) => {                    // как на главно
   e.preventDefault(); histSend();
 };
 $("#hsend").onclick = histSend;
-$("#hmic").onclick = () => { if (state === "idle") { histLive = true; showYou(""); } $("#mic").onclick(); };
+$("#hmic").onclick = () => { if (holdSwallow) { holdSwallow = false; return; }      // это было удержание — уже обработано
+  if (state === "idle") { histLive = true; showYou(""); } $("#mic").onclick(); };
 $("#h-clear").onclick = () => { history = []; saveH(); convReset(); $("#b-hist").onclick(); toast("Начинаем заново"); };
 
 /* мой день */
@@ -10917,7 +10952,7 @@ function syncApply(it) {
     const l = doneList().filter(x => x.id !== it.id);
     if (!del && d.title && +d.at) l.push({ id: it.id, title: String(d.title).slice(0, 120), at: +d.at, src: d.src || "", rid: d.rid || "" });
     saveDone(l);
-    if ($("#sh-day.on") && dayTab === "rem") renderDay();
+    if ($("#sh-day.on") && dayTab === "rem" && !typingIn("#sh-day")) renderDay();
   } else if (it.kind === "dayturn" || it.kind === "taskreq") {
     return false;                                            // очередь для компьютера — не наше
   }
@@ -10935,6 +10970,8 @@ function syncApply(it) {
 const SYNC_Q = ["dayturn", "taskreq", "task"];
 let homeNextTry = 0, homeLastErr = "", homeQuickFail = false, homeBusy = null, syncCurKey = "";
 const syncQTry = {};                                   // «вид:id» записи очереди → сколько раз облако не ответило на неё по сети
+// 22.12: пока в листе печатают, обмен его не перерисовывает — набранное стиралось (сейф, «Сделал…» в «Моём дне»)
+const typingIn = (sel) => { const e = document.activeElement; return !!(e && e.closest && e.closest(sel) && /^(INPUT|TEXTAREA)$/.test(e.tagName) && !/^(checkbox|radio|range|button)$/.test(e.type)); };
 async function syncRun(manual) {
   // Экзамен (песочница) — никакого обмена: снимок собирался из песочницы, а состояние обмена — настоящее, и записанное
   // экзаменом (память «в среду встреча с подрядчиком», заметки, расход 450, сделанные дела) уходило в аккаунт и
@@ -10984,8 +11021,8 @@ async function syncRun(manual) {
     remWatchSet();
     const got = good.reduce((n, r) => n + r.got, 0);
     if (got && qGet("natt_in").length) setTimeout(() => nattIn().catch(() => { }), 0);    // пришла заметка, которую ждали фото с компьютера
-    if (got && $("#sh-day") && $("#sh-day").classList.contains("on") && document.activeElement !== $("#tk-goal")) renderDay();
-    if (got && $("#sh-soul") && $("#sh-soul").classList.contains("on") && soulTab === "diary") renderSoul();
+    if (got && $("#sh-day") && $("#sh-day").classList.contains("on") && !typingIn("#sh-day")) renderDay();
+    if (got && $("#sh-soul") && $("#sh-soul").classList.contains("on") && soulTab === "diary" && !typingIn("#sh-soul")) renderSoul();
   } else if (bad) {
     syncStatus = Object.assign(syncStatus, { ok: false, at: Date.now(), error: bad.err.message, via: bad.c.via, chans: chs });
   }
@@ -12620,30 +12657,41 @@ N.on("stt_bt", e => {
 });
 let holdT = null, holdXY = null, holdSwallow = false;
 const HOLD_MS = 320;
-$("#mic").addEventListener("pointerdown", (e) => {
+/* 22.12 (идея №657: «в открытом чате диктовка обрывается, на главном экране — нет»): удержание работало только на большом
+   микрофоне, а в «Разговоре» та же кнопка при удержании была простым нажатием — запись кончалась на первой паузе. Теперь
+   обе кнопки — одно и то же: удержание — говорить без спешки, отпустили — отправлено */
+const MICS = ["#mic", "#hmic"].map(x => $(x)).filter(Boolean);
+const micCls = (op, ...c) => MICS.forEach(b => b.classList[op](...c));
+let holdBtn = null;
+for (const mic of MICS) {
+mic.addEventListener("pointerdown", (e) => {
   if (state === "listening" || e.button > 0) return;            // слушаем — нажатие значит «хватит», как раньше
   holdXY = [e.clientX, e.clientY];
-  try { $("#mic").setPointerCapture(e.pointerId); } catch (x) { }
+  holdBtn = mic;
+  try { mic.setPointerCapture(e.pointerId); } catch (x) { }
   clearTimeout(holdT); holdT = setTimeout(holdStart, HOLD_MS);
 });
-$("#mic").addEventListener("pointermove", (e) => {
+mic.addEventListener("pointermove", (e) => {
   if (!holdTalk || !holdXY) return;
   const far = Math.hypot(e.clientX - holdXY[0], e.clientY - holdXY[1]) > 110;
-  if (far !== holdCancel) { holdCancel = far; $("#mic").classList.toggle("holdx", far); if (state === "listening") setState("listening"); if (far) D.vibrate(12); }
+  if (far !== holdCancel) { holdCancel = far; micCls("toggle", "holdx", far); if (state === "listening") setState("listening"); if (far) D.vibrate(12); }
 });
-for (const t of ["pointerup", "pointercancel"]) $("#mic").addEventListener(t, () => { clearTimeout(holdT); holdT = null; if (holdTalk) holdEnd(); });
+for (const t of ["pointerup", "pointercancel"]) mic.addEventListener(t, () => { clearTimeout(holdT); holdT = null; if (holdTalk) holdEnd(); });
+mic.addEventListener("contextmenu", (e) => e.preventDefault());        // долгое нажатие — наше, а не меню браузера
+}
 async function holdStart() {
   holdT = null; holdTalk = true; holdCancel = false; holdSwallow = true; dict = "";
-  $("#mic").classList.add("hold"); D.vibrate(30);
+  if (holdBtn && holdBtn.id === "hmic") { histLive = true; showYou(""); }      // из «Разговора» — сказанное видно в ленте
+  micCls("add", "hold"); D.vibrate(30);
   if (D.sttQuiet) D.sttQuiet(true);                 // без «тринька» распознавателя на каждой паузе (отзыв 13.10); начало — вибрацией
   if (state !== "idle") interrupt(true);
   plog("info", "🎙 держат кнопку — слушаю, пока не отпустят");
   await listen();
-  if (!sttActive && holdTalk) { holdTalk = false; $("#mic").classList.remove("hold"); if (D.sttQuiet) D.sttQuiet(false); }   // не вышло начать (нет микрофона и т. п.)
+  if (!sttActive && holdTalk) { holdTalk = false; micCls("remove", "hold"); if (D.sttQuiet) D.sttQuiet(false); }   // не вышло начать (нет микрофона и т. п.)
 }
 function holdEnd() {
   const cancel = holdCancel;
-  holdTalk = false; holdCancel = false; $("#mic").classList.remove("hold", "holdx");
+  holdTalk = false; holdCancel = false; micCls("remove", "hold", "holdx");
   if (D.sttQuiet) D.sttQuiet(false);                // звук вернётся чуть позже — после последнего «тринька» (Speech.quiet)
   D.vibrate(cancel ? 12 : 22);                      // отпустили — коротко в руку: принято
   if (cancel) { stopListen(); setState("idle"); showYou(""); toast("Отменено"); plog("info", "🎙 отпустили в стороне — отменено"); return; }
@@ -15472,6 +15520,32 @@ function lgBacked(answer, acts) {                    // каждое «сдел�
   }
   return true;
 }
+/* 22.12 (№1544): «задача … запущена на ПК», «передана на выполнение», «отправила задачу компьютеру» — без единой переданной
+   задачи. Это утверждение проверяет программа, а не модель: оно верно, только если start_task удался в этом ходе (или
+   раньше в разговоре, а сейчас новую не просили) */
+const LG_TASK_CLAIM = LBRX("(?<![" + LG_CYR + "a-z])" + /(?:задач[ауи]|поручени[ея])(?![а-яё])[^.!?\n]{0,60}?(?:запущен[аоы]?|передан[аоы]?|отправлен[аоы]?|поставлен[аоы]?\s+(?:в\s+очередь|на\s+компьютер|компьютеру)|ушла|принят[аоы]?|уже\s+выполняется)(?![а-яё])/.source
+  + "|(?<![" + LG_CYR + "a-z])" + /(?:запустил|передал|отправил|поручил|поставил)[аи]?\s+(?:[а-яё]+\s+){0,2}?(?:задач[ауи]|поручение|(?:компьютеру|на\s+(?:компьютер|пк))(?![а-яё]))/.source, "gi");
+const LG_TASK_DID = ["start_task", "answer_task", "pc_documents", "print_file"];
+function lgTaskClaim(answer) {                       // -> фраза-утверждение или ""; «будет запущена», «когда включится» — не утверждение
+  for (const p of lgSentences(answer)) {
+    LG_TASK_CLAIM.lastIndex = 0;
+    const m = LG_TASK_CLAIM.exec(p);
+    if (!m || /(?:^|[^а-яё])(?:будет|будут)(?![а-яё])/i.test(m[0]) || /(?:^|[^а-яё])(?:если|когда|как\s+только|могу|можно|хотите|хочешь)(?![а-яё])/i.test(p.slice(0, m.index))) continue;
+    if (!LG_NEG_BEFORE.test(p.slice(Math.max(0, m.index - 24), m.index)) && !/(?:^|[^а-яё])(?:не|ещё\s+не|еще\s+не)\s+(?:был[аои]?\s+)?[а-яё]+$/i.test(m[0])) return p.trim();
+  }
+  return "";
+}
+/* -> утверждение без основания или "". Без модели решаем только про компьютер: просили поручить ему — или ответ сам говорит,
+   что задача ушла компьютеру; статус уже идущих задач, дела и сообщения — обычной проверке (ревью 1.2.9: поправляла правду) */
+function lgTaskFalse(ask, answer, acts) {
+  const c = lgTaskClaim(answer), asked = typeof pcTaskAsk === "function" && pcTaskAsk(ask), ok = (acts || []).filter(x => x.ok);
+  if (!c || lgInfoAsk(ask) || ok.some(x => LG_TASK_DID.includes(x.name))) return "";
+  if (asked) return c;
+  if (!/(?:^|[^а-яё])(?:компьютер[а-яё]*|пк)(?![а-яё])/i.test(c) || ok.length) return "";
+  if (Object.values((mind() || {}).tasks || {}).some(t => t && !["done", "failed", "error", "cancelled"].includes(t.status))) return "";
+  const now = Date.now();
+  return lgTurns.some(e => now - e.ts < LG_KEEP_MS && e.acts.some(x => LG_TASK_DID.includes(x.name))) ? "" : c;
+}
 function lgJournal(acts) {
   if (!acts.length) return "- " + window.t("ledger.j.none");
   return acts.slice(0, 12).map(x => `- ${x.name}: ${window.t(x.ok ? "ledger.j.ok" : x.noop ? "ledger.j.noop" : "ledger.j.fail")}` + (x.result ? ` (${x.result.replace(LG_HINT, "").trim().slice(0, 400)})` : "")).join("\n");
@@ -15489,6 +15563,7 @@ function lgParse(raw) {
 /* call(system, user) -> Promise<текст модели>. -> что утверждается без основания ([] — всё сходится или проверка не нужна) */
 async function lgCheck(ask, answer, acts, call) {
   const a = String(ask || ""), ans = String(answer || "").trim();
+  { const t_ = lgTaskFalse(a, ans, acts); if (t_) return [t_]; }
   LG_MAYBE.lastIndex = 0;
   if (!ans || ans.length > 1500 || !LG_MAYBE.test(ans)) return [];
   if (lgInfoAsk(a) && !(lgSaysDone(ans) && !LG_QUESTION.test(a) && !LG_READ_ASK.test(a))) return [];

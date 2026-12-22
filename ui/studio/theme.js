@@ -16,7 +16,7 @@
     return out;
   };
   const VARS = { "--glass": "--sk-glass", "--glass-shadow": "--sk-shadow", "--ink": "--sk-ink", "--muted": "--sk-muted",
-                 "--neu-dark": "--sk-nd", "--neu-light": "--sk-nl" };
+                 "--neu-dark": "--sk-nd", "--neu-light": "--sk-nl", "--neu-brand": "--sk-brand", "--neu-accent": "--sk-accent" };
   let cur = null;
   window.studioSkin = (id, force) => {
     const sk = window.dewiarSkin ? dewiarSkin(id) : { id: "brand" };

@@ -13,6 +13,7 @@ import logging
 import os
 import subprocess
 import sys
+import time
 
 log = logging.getLogger("dewiar.pdftext")
 WIN = os.name == "nt"
@@ -47,10 +48,12 @@ try:
     from pypdf import PdfReader
 except ImportError:
     sys.stdout.write(json.dumps({"error": "nopypdf"})); sys.exit(0)
+import time as _t
+_end = float((sys.argv[6:] or [1e12])[0])     # 22.12 (№1532): большой документ — прочитанное до срока, а не «текста нет»
 r = PdfReader(path)
 if mode == "count":
     sys.stdout.write(json.dumps({"count": len(r.pages)})); sys.exit(0)
-out, total = [], 0
+out, total, late = [], 0, 0
 for pg in r.pages[:limit]:
     try:
         t = pg.extract_text() or ""
@@ -61,16 +64,19 @@ for pg in r.pages[:limit]:
     total += len(t)
     if total >= cap:
         break
+    if _t.time() > _end:
+        late = len(r.pages)
+        break
 # 13.11, жалоба №692 (Windows: «PDF не прочитался (UnicodeEncodeError: 'charmap' …)» — у трубы кодировка cp1252, а в
 # тексте «×», «¢», значки шрифтов): байтами в UTF-8, мимо кодировки консоли
-sys.stdout.buffer.write(json.dumps({"pages": out}, ensure_ascii=False).encode("utf-8", "replace"))
+sys.stdout.buffer.write(json.dumps({"pages": out, "late": late if late > len(out) else 0}, ensure_ascii=False).encode("utf-8", "replace"))
 '''
 
 
-def _run(path, mode, limit=500, cap=CAP, timeout=None, mem=None):
+def _run(path, mode, limit=500, cap=CAP, timeout=None, mem=None, partial=False):
     timeout, mem, job = timeout or TIMEOUT, mem or MEM, None
     try:
-        p = subprocess.Popen([sys.executable, "-I", "-S", "-c", CHILD, str(path), str(int(limit)), str(int(cap)), mode, str(int(mem))],
+        p = subprocess.Popen([sys.executable, "-I", "-S", "-c", CHILD, str(path), str(int(limit)), str(int(cap)), mode, str(int(mem)), str(time.time() + timeout * 0.85 if partial else 1e12)],
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              creationflags=0x08000000 if WIN else 0)
     except OSError as e:
@@ -109,9 +115,18 @@ def _run(path, mode, limit=500, cap=CAP, timeout=None, mem=None):
     return d
 
 
-def pages(path, limit=500, cap=CAP, timeout=None):
-    """Текст PDF постранично: [текст страницы, …] — не больше limit страниц и cap знаков всего."""
-    return [str(x) for x in _run(path, "text", limit, cap, timeout).get("pages") or []]
+def pages(path, limit=500, cap=CAP, timeout=None, partial=False):
+    """Текст PDF постранично: [текст страницы, …] — не больше limit страниц и cap знаков всего.
+    partial — не успели целиком: отдать прочитанное с честной пометкой (вложение в чат). Остальным (указатель «Моих файлов»,
+    распознавание, проверки) неполный текст не отдаём: он осел бы в указателе как полный (ревью 1.2.9)."""
+    d = _run(path, "text", limit, cap, timeout, partial=partial)
+    got = [str(x) for x in d.get("pages") or []]
+    if d.get("late") and any(x.strip() for x in got):       # большой документ: что успели — отдаём и честно говорим сколько
+        got[-1] += f"\n(прочитаны первые {len(got)} страниц из {d['late']} — документ большой)"
+        log.info("PDF: за отведённое время — %d страниц из %d", len(got), d["late"])
+    elif d.get("late"):
+        raise PdfTextError("PDF слишком тяжёлый — за отведённое время текст не нашёлся")
+    return got
 
 
 def count(path, timeout=None):

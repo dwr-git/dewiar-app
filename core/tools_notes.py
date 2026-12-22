@@ -503,7 +503,31 @@ def t_remember(a, ctx):
     return Done(r, cap="memory", op="fix" if rep else "fact", state={"fact": str(a.get("fact") or "").strip()})
 
 
+# 22.12 (№1543: «нужно записать в мой дневник» — ушло в дневник Лиры): дневник человека — папка «Дневник» в его заметках.
+# «Свой дневник» ассистента — только когда о нём и просят («запиши в свой / твой дневник») или когда не просили вовсе
+MY_DIARY_RX = re.compile(r"(?i)(?:запи[сш]|занес|внес|добав|сохран)[а-яё]*(?:\s+[^\s.!?]+){0,8}?\s+(?:в|во)\s+(?!сво|тво)(?:[а-яё]+\s+){0,3}?[«\"]?(?:дневник|папочк[уи][-\s]*дневник)(?:[»\"]|(?![а-яё]))"
+                         r"|(?:в|во)\s+мо[йемё]+\s+(?:личн[а-яё]+\s+)?дневник|это\s+в\s+дневник(?![а-яё])")
+HER_DIARY_RX = re.compile(r"(?i)(?<!не\s)в\s+(?:сво[йемё]+|тво[йемё]+)\s+(?:личн[а-яё]+\s+)?дневник")
+
+
+def my_diary_ask(text):
+    """Просят записать в дневник ЧЕЛОВЕКА (его заметки), а не в дневник ассистента?"""
+    t = str(text or "").split("\n\nВложения:", 1)[0]
+    if re.search(r"(?i)дневник[а-яё]*[»\"]?\s+(?:лир|ассистент|помощни|персонаж|патрик|тво|сво)|(?:^|\s)себе\s+в\s+дневник|не\s+(?:надо\s+|нужно\s+)?(?:запис|пиши|запиш|добавл)[а-яё]*\s+(?:\S+\s+){0,3}?в\s+(?:\S+\s+)?дневник", t):
+        return False                                    # ревью 1.2.9: дневник ассистента, «себе в дневник», «не записывай»
+    if re.match(r"(?i)\W*(?:а\s+)?(?:что|какие|когда|где|кто|ты\s+записал[аи]?)(?![а-яё])[^.!]*\?", t):
+        return False
+    return bool(MY_DIARY_RX.search(t)) and not HER_DIARY_RX.search(t)
+
+
 def t_write_diary(a, ctx):
+    eng = ctx.get("engine")
+    if my_diary_ask(getattr(getattr(eng, "turn", None), "asked", "")):
+        import datetime as _dt
+        from workspace import MONTHS
+        now = _dt.datetime.now()
+        rel = _ws_call(lambda: _ws(ctx).save_note(f"{now.day} {MONTHS[now.month - 1]} {now.year}", a.get("entry", ""), "Дневник", True))
+        return Done(f"Записал в папку «Дневник» заметок пользователя: {rel}", **_note_out("new", rel))
     who = ctx["persona_name"]() if ctx.get("persona_name") else ""
     rel = _ws_call(lambda: _ws(ctx).diary(a.get("entry", ""), who))
     # дневник модель ведёт сама, после тёплого разговора — без фразы программы (на «спасибо» — не «Записал в дневник.»)

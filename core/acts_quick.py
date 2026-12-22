@@ -219,21 +219,60 @@ class QuickMixin:
         self._say_quick(say, text, via, acts=["play_youtube"])
         return True
 
+    # 22.12 (№1548: сайт открыли, человек закрыл вкладку, «открой wink» ещё шесть раз — «открыл» словами, без действия):
+    # что уже открывали в этом разговоре, повторно открывает программа — «открой wink», «ещё раз», «ты не открыл»
+    _AGAIN_RX = re.compile(r"(?:(?:открой|открывай|попробуй|давай|сделай|запусти)(?: ее| его| сайт| страницу)? )?(?:еще раз|снова|заново|повторно)(?: открой| открывай)?(?: пожалуйста)?|"
+                           r"(?:ты )?(?:его |ее |сайт |ничего )?не (?:открыл(?:а|ось|ся|ась)?|открывается|вижу сайта?)|(?:я )?(?:его |ее )?закрыл(?:а)?(?: его| ее| вкладку)? открой(?: еще раз| снова)?")
+    _OPEN_NAME_RX = re.compile(r"(?:да |давай |ну |пожалуйста |лира )*(?:открой|открывай|открыть|запусти)(?: мне)?(?: снова| опять| еще раз)?(?: сайт| страницу)? (?P<n>[a-zа-я0-9][a-zа-я0-9.\- ]{1,40}?)(?: в браузере)?(?: еще раз| снова| опять| заново)?(?: пожалуйста)?")
+
+    def _site_opened(self, url):
+        """Открыли сайт (моделью или командой): помним адрес и имя по домену (wink.ru → «wink» → главная страница сайта)."""
+        url = str(url or "").strip()
+        if not url:
+            return
+        url = url if re.match(r"https?://", url) else "https://" + url
+        host = re.sub(r"^https?://(?:www\.)?", "", url).split("/")[0].lower()
+        o = self.__dict__.setdefault("_opened_sites", {"by": {}, "last": "", "host": "", "at": 0.0})
+        root = "/".join(url.split("/")[:3])                 # имя — это сайт, а не прошлый ролик или статья на нём (ревью 1.2.9)
+        o["by"].update({n: (root, time.time()) for n in {host, host.split(":")[0].rsplit(".", 1)[0]} if len(n) > 1})
+        o["last"], o["host"], o["at"] = url, host, time.time()
+
+    @staticmethod
+    def _plain_ask(text):
+        t = re.sub(r"[?!,«»\"]+|\.(?=\s|$)", " ", str(text or "").split("\n\nВложения:", 1)[0].lower().replace("ё", "е"))
+        return re.sub(r"\s+", " ", t).strip()
+
+    def _reopen_url(self, text):
+        """«открой wink», «ещё раз», «ты не открыл» -> адрес, что уже открывали в этом разговоре, или "". По имени — только имя
+        домена (не «ссылку», «статью», «её»); «ещё раз» — только если прошлый ответ как раз об этом сайте."""
+        o = self.__dict__.get("_opened_sites")
+        if not o or not o["last"]:
+            return ""
+        t = self._plain_ask(text)
+        m = self._OPEN_NAME_RX.fullmatch(t)
+        if m and m.group("n") in o["by"] and time.time() - o["by"][m.group("n")][1] < 7200:
+            return o["by"][m.group("n")][0]
+        if self._AGAIN_RX.fullmatch(t) and time.time() - o["at"] < 900:
+            said = next((str(x.get("content") or "") for x in reversed(self.history[-4:]) if x.get("role") == "assistant"), "")
+            return o["last"] if o["host"] in said.lower() else ""
+        return ""
+
     def _open_link_cmd(self, text, via=None):
         """«Открой в браузере», «открой ссылку», «открой её» — сразу после ответа со ссылкой: открываем ЭТУ ссылку, без модели
         (26.11, владелец: Лира нашла в заметке ссылку на оплату, «Открой в браузере» — модель вызвала show_page, сделала
         страницу-файл, и та открылась в редакторе кода, а не в браузере). Ссылок в ответе нет или их несколько — к модели."""
         t = re.sub(r"[?!.,«»\"]+", " ", (text or "").lower().replace("ё", "е"))
         t = re.sub(r"\s+", " ", t).strip()
-        if not re.fullmatch(r"(?:да |давай |ага |пожалуйста )?(?:открой|открывай|открыть|перейди)(?: (?:ее|его|ссылку|эту ссылку|страницу|"
-                            r"эту страницу|ее в браузере|его в браузере|это|в браузере|по ссылке))*(?: пожалуйста)?", t):
+        again = self._reopen_url(text)
+        if not again and not re.fullmatch(r"(?:да |давай |ага |пожалуйста )?(?:открой|открывай|открыть|перейди)(?: (?:ее|его|ссылку|эту ссылку|страницу|"
+                                          r"эту страницу|ее в браузере|его в браузере|это|в браузере|по ссылке))*(?: пожалуйста)?", t):
             return False
         last = next((m.get("content") for m in reversed(self.history[-4:]) if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
         urls = list(dict.fromkeys(u.rstrip(".,;:!?)»") for u in re.findall(r"https?://[^\s<>«»\"'`]+", last or "")))
-        if len(urls) != 1:
+        if not again and len(urls) != 1:
             return False
         import tools as T
-        url = urls[0]
+        url = again or urls[0]
         self.emit("tool", name="open_url", title="Открыть ссылку", status="run", args={"url": url}, detail=url)
         log.info("🛠  open_url %s (ссылка из прошлого ответа, без модели)", url[:120])
         try:
@@ -243,6 +282,7 @@ class QuickMixin:
             self._say_quick(f"Не получилось открыть ссылку: {e}", text, via)
             return True
         self.emit("tool", name="open_url", title="Открыть ссылку", status="done", detail=url)
+        self._site_opened(url)
         host = re.sub(r"^https?://(?:www\.)?", "", url).split("/")[0]
         self._say_quick(f"Открываю в браузере: {host}.", text, via, acts=["open_url"])
         return True

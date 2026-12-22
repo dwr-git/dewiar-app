@@ -243,6 +243,7 @@ class PromptMixin:
     def new_conversation(self):
         self.conv.archive(self.history)
         self.history = []
+        self.__dict__.pop("_opened_sites", None)           # «открой ещё раз» — про этот разговор (acts_quick)
         self.conv.reset()
         # «Короткая подсказка» (tools.short): новый разговор — и набор действий с чистого листа. Стенд 05.12: группы прошлых
         # разговоров держались 20 минут, и за экзамен копились почти все — 54 действия вместо ядра, подсказка короче на 4 %

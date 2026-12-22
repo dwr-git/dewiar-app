@@ -70,7 +70,32 @@
   const CONVO_RX = new RegExp(NW + "(?:менял|меняли|поменял|сколько\\s+раз|говорил|обсуждал|остановил|закладыва|заложил|планир|трать(?:те)?(?![а-яё]))");   // «не трать мои деньги» — упрёк, не вопрос (19.12)
   const QUERY_RX = new RegExp("(?:сколько|какие|покажи|какой|что\\s+с|каков|мои|расскажи\\s+про)" + NE + ".*" + NW
     + "(?:потратил[а-яё]*|трат[а-яё]*|расход[а-яё]*|доход[а-яё]*|заработал[а-яё]*|получил(?:а|и)?" + NE + "|деньг[а-яё]*|бюджет[а-яё]*|баланс[а-яё]*|финанс[а-яё]*|ушло)");
-  const KOP_RX = /(\d+)\s*(?:рубл[а-яё]*|руб[а-яё]*|р\.?)\s*(?:и\s+)?(\d{1,2})\s*коп[а-яё]*/g;
+  /* 22.12 (№1555: «Рубль 90 копеей купил пирожное», «1р90к» — с третьей попытки, «за рубль девяносто» — 90 рублей): рубли с
+     копейками одним местом — и для траты, и для «сумму назвал человек»; как kopecks в core/money.py (без взгляда назад) */
+  const longFirst = (o) => Object.keys(o).filter(w => w !== "ноль").sort((p, q) => q.length - p.length).join("|");
+  const K_W = longFirst(UNITS), K_S = longFirst(SCALES);
+  const K_N = "(?:\\d{1,2}(?!\\d)|(?:" + K_W + ")(?:\\s+(?:" + K_W + "))?(?![а-яё]))";
+  const K_END = "(?=\\s*$|\\s*[,.;)]|\\s+(?:за|на|и)(?![а-яё]))";
+  const KOP_RX = new RegExp("(^|[^\\d.,а-яё])(?:(\\d+)\\s*|((?:(?:" + K_W + "|" + K_S + ")\\s+){1,5}))?(руб[а-яё]*\\.?|р\\.?(?![а-яё]))\\s*(?:и\\s+)?(" + K_N
+    + ")(\\s*коп[а-яё]*\\.?(?![а-яё])|к(?![а-яё])|\\s+к" + K_END + ")?(?=\\s*([а-яё%]+)?)", "g");
+  const KOP_ONLY_RX = new RegExp("(^|[^\\d.,а-яё])(" + K_N + ")\\s*(?:копе[а-яё]*|коп(?![а-яё])\\.?)", "g");
+  const RUB_ONE_RX = /(^|[^а-яё])(за|на|потратил[аи]?|заплатил[аи]?|отдал[аи]?)\s+рубль(?=\s*$|\s+(?:за|на|купил)(?![а-яё])|\s*[,.])/g;
+  const KOP_NOT = /^(?:шт|кг|кило|грам|г$|л$|литр|минут|мин$|час|дн|день|недел|месяц|раз|процент|%|человек|пар|пач|бутыл|билет|порц|метр|км$)/;
+  const kn = (x) => { x = String(x || "").trim(); if (/^\d+$/.test(x)) return +x; let total = 0, cur = 0;
+    for (const w of x.split(/\s+/)) { if (w in SCALES) { total += (cur || 1) * SCALES[w]; cur = 0; } else cur += UNITS[w] || 0; } return total + cur; };
+  function kopecks(t) {
+    t = String(t || "").replace(KOP_RX, (all, pre, dig, words, rub, kop, unit, nxt, at, src) => {
+      const bare = !dig && !words, k = kn(kop);
+      if ((bare && rub !== "рубль") || k > 99) return all;
+      if (unit === "к" && !/\d$/.test(kop)) return all;
+      if (!unit && (rub !== "рубль" || (k < 10 && nxt) || KOP_NOT.test(nxt || ""))) return all;
+      const end = src[at + all.length];
+      return `${pre}${dig || (bare ? 1 : kn(words))},${String(k).padStart(2, "0")} руб${nxt && end && !/\s/.test(end) ? " " : ""}`;
+    });
+    t = t.replace(KOP_ONLY_RX, (all, pre, x, at, src) => { const k = kn(x);
+      return k > 99 || /(?:руб[а-яё]*\.?|р\.?)\s*(?:и\s+)?$/.test(src.slice(0, at + pre.length)) ? all : `${pre}0,${String(k).padStart(2, "0")} руб`; });
+    return t.replace(RUB_ONE_RX, "$1$2 1 руб");
+  }
   const LOG_RX = new RegExp("^(?:(?:а|и|ну|так|слушай)\\s+)*(?:если\\s+(?:ещ[её]\\s+|еще\\s+)?не\\s+(?:добавил|записал)[аи]?\\s*,?\\s*(?:то\\s+)?)?"
     + "(?:запиши|занеси|внеси|добавь)\\s+(?:(?:мне|пожалуйста)\\s+)*"
     + "(?:(?:в|во)\\s+(?:мои\\s+|мой\\s+)?(?:расход[а-яё]*|трат[а-яё]*)|мои\\s+(?:расход[а-яё]*|трат[а-яё]*)|трату|расход(?:ы|ов)?(?![а-яё]))\\s*[:,—-]?\\s*(?:и\\s+|что\\s+)?(.+)$");
@@ -320,7 +345,7 @@
     if (mixed(t)) return null;   // доход и расход с двумя суммами одной фразой — модели, а не половину (19.12)
     { const fx = fixOf(t, def); if (fx) return fx; }
     { const m_ = TAIL_LOG_RX.exec(t); if (m_ && amountOf(m_[1])) t = (/^доход/.test(m_[2] || "") ? "запиши в доход " : "запиши в расходы ") + m_[1]; }
-    t = t.replace(KOP_RX, (m, r, k) => `${r},${String(+k).padStart(2, "0")} руб`);
+    t = kopecks(t);
     t = spoken(t);
     if (ASK_RX.test(t.replace(/,/g, " ").split(/\s+/).filter(Boolean).join(" "))) return { op: "ask" };
     if (OTHER_DAY_RX.test(t) && (LOG_RX.test(t) || INC_LOG_RX.test(t) || EXP_RX.test(t) || INC_RX.test(t) || FOR_RX.test(t) || EAT_RX.test(t) || bareFor(t))) return null;   // день — модели (№1314)
@@ -401,7 +426,7 @@
   /* 1.1.65 — как core/money.py: сумма только из слов человека или с чека (№1401: модель записала 13,71 из старого разговора) */
   function amountsIn(text) {
     let t = String(text || "").toLowerCase().replace(/ё/g, "е").replace(/[«»"“”!?]/g, " ").replace(/\s+/g, " ").trim();
-    t = thousands(t.replace(KOP_RX, (m, r, k) => `${r},${String(+k).padStart(2, "0")} руб`));
+    t = thousands(kopecks(t));
     const out = new Set();
     for (const src of [t, spoken(t)]) {
       const rx = /(^|[^\d])(\d[\d ]*(?:[.,]\d{1,2})?)\s*(к(?![а-яё])|k(?![a-z])|тыс[а-яё]*|тыщ[а-яё]*|млн|миллион[а-яё]*)?/g;
@@ -506,7 +531,7 @@
     if (QUESTION_RX.test(t) && !RECORD_WORDS.test(t)) return false;
     return RECEIPT_WORDS.test(t);
   }
-  const api = { receiptIntent, receiptAgrees, parse, parseMore, fixOf, sameSpend, curNamed: (t) => new RegExp(CUR_IN).test(String(t || "").toLowerCase()), amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
+  const api = { kopecks, receiptIntent, receiptAgrees, parse, parseMore, fixOf, sameSpend, curNamed: (t) => new RegExp(CUR_IN).test(String(t || "").toLowerCase()), amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
   if (typeof window !== "undefined") window.DewiarMoney = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

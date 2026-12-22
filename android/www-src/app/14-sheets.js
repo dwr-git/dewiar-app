@@ -168,7 +168,8 @@ $("#htyped").onkeydown = (e) => {                    // как на главно
   e.preventDefault(); histSend();
 };
 $("#hsend").onclick = histSend;
-$("#hmic").onclick = () => { if (state === "idle") { histLive = true; showYou(""); } $("#mic").onclick(); };
+$("#hmic").onclick = () => { if (holdSwallow) { holdSwallow = false; return; }      // это было удержание — уже обработано
+  if (state === "idle") { histLive = true; showYou(""); } $("#mic").onclick(); };
 $("#h-clear").onclick = () => { history = []; saveH(); convReset(); $("#b-hist").onclick(); toast("Начинаем заново"); };
 
 /* мой день */

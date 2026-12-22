@@ -102,11 +102,13 @@ class DirectMixin:
             try:
                 # скан PDF (идея №68) — страницы без текста распознаёт локальный движок, если он есть (ocr.py)
                 from knowledge import EXTS as KX                  # №892: и Excel, LibreOffice, PowerPoint — текстом
-                body = extract(dst, ocr="local", info=info) if dst.suffix.lower() in KX | {".xls"} \
+                body = extract(dst, ocr="local", info=info, partial=True) if dst.suffix.lower() in KX | {".xls"} \
                     else (data.decode("utf-8") if len(data) < 400_000 else "")
             except Exception as e:  # noqa: BLE001
                 body = ""
                 log.info("Вложение %s: текст не извлечён (%s)", name, e)
+                if type(e).__name__ == "PdfTextError":       # №1532: «слишком тяжёлый», а не «текста в нём нет»
+                    info["why"] = str(e)
                 if isinstance(e, ValueError) and not isinstance(e, UnicodeDecodeError):   # понятная причина (sheets: «.xls — сохраните как .xlsx»)
                     info["why"] = str(e)
             body = (body or "").strip()

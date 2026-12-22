@@ -179,7 +179,7 @@ html.st-light .msplit::after { background: var(--soft2); }
 
 /* ---------- неоморфизм: один материал, форма от двух теней ---------- */
 html.st-neu {
-  --brand: linear-gradient(135deg, #6a8dff 0%, #4f6cf0 100%); --accent: #4560ea;      /* акцент-текст (вкладки, ссылки) — читаемый на материале */
+  --brand: var(--sk-brand, linear-gradient(135deg, #6a8dff 0%, #4f6cf0 100%)); --accent: var(--sk-accent, #4560ea);      /* акцент-текст (вкладки, ссылки) — читаемый на материале */
   --nd: var(--sk-nd, #c2c9d4); --nl: var(--sk-nl, #fff);
   --raise: 6px 6px 14px var(--nd), -6px -6px 14px var(--nl);
   --raise-s: 3px 3px 7px var(--nd), -3px -3px 7px var(--nl);
@@ -236,6 +236,24 @@ html.st-neu .card .disc { background: var(--sk-glass); box-shadow: var(--press);
 html.st-neu.framed #tbar { background: var(--sk-glass); box-shadow: 0 4px 10px -6px var(--nd); }
 html.st-neu .dpage { background: var(--sk-glass); }
 html.st-neu .dentry.night { background: var(--sk-glass); box-shadow: var(--press); }
+/* «Нефрит» (22.12, макеты владельца): вкладки — вогнутый жёлоб, выбранная — выпуклая с цветным текстом (не залита);
+   значки меню — цветные, по группам: день, дела, люди, работа, знания */
+html[data-skin="jade"] .tabs { display: flex; width: fit-content; max-width: 100%; gap: 2px; padding: 4px; border-radius: 16px; box-shadow: var(--press); }
+html.st-neu[data-skin="jade"] .tabs.tabs button { background: transparent; box-shadow: none; border-radius: 12px; }
+html.st-neu[data-skin="jade"] .tabs.tabs button:hover { color: var(--accent); }
+html[data-skin="jade"] .ft-seg { background: var(--sk-glass); box-shadow: var(--press); }
+html[data-skin="jade"] .ft-seg button[aria-checked="true"] { background: var(--sk-glass); color: var(--accent); box-shadow: var(--raise-s); }
+html[data-skin="jade"] input[type=range] { accent-color: #0c7c72; }
+html[data-skin="jade"] .fd-box { background: var(--sk-glass); box-shadow: var(--press); }
+html[data-skin="jade"] .fd-box:focus-within { box-shadow: var(--press), 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
+html[data-skin="jade"] .fd-box > svg { stroke: var(--accent); }
+html[data-skin="jade"] .brand b { background: linear-gradient(90deg, #0b6b62, #1f2a3d); -webkit-background-clip: text; background-clip: text; }
+html.st-neu[data-skin="jade"] :is(.tabs.tabs, .stabs, .fbtns .seg, .me-tools .seg, .mpanes) button:is(.on, .cur) { background: var(--sk-glass); color: var(--accent); box-shadow: var(--raise-s); }
+html[data-skin="jade"] nav button svg.ni { opacity: 1; color: #0c7c72; }
+html[data-skin="jade"] nav button:is([data-p="chat"], [data-p="tasks"], [data-p="art"], [data-p="council"], [data-p="personas"], [data-p="kids"]) svg.ni { color: #7a4fd6; }
+html[data-skin="jade"] nav button:is([data-p="calendar"], [data-p="docs"], [data-p="sites"], [data-p="sitechat"], [data-p="insight"], [data-p="node"]) svg.ni { color: #2b6fd6; }
+html[data-skin="jade"] nav button:is([data-p="reminders"], [data-p="pay"], [data-p="podcast"], [data-p="clients"], [data-p="mailing"], [data-p="senior"]) svg.ni { color: #d2661b; }
+html[data-skin="jade"] nav button:is([data-p="vault"], [data-p="close"], [data-p="family"], [data-p="ref"], [data-p="pbot"]) svg.ni { color: #d23c68; }
 /* тёмный неоморфизм: текст остаётся светлым, подложки чуть светлее материала */
 html.st-neu:not(.st-light) .switch { border-bottom-color: rgba(255,255,255,.04); }
 

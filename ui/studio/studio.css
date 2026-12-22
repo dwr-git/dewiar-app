@@ -1902,7 +1902,7 @@ html.st-light .chip.shd.on small { opacity: .8 !important; }
 .hm-card { min-width: 0; overflow-wrap: anywhere; }
 .hm-card b, .hm-card span { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .hm-card b { -webkit-line-clamp: 3; line-height: 1.35; } .hm-card span { -webkit-line-clamp: 2; }
-.hm-card.next { background: linear-gradient(135deg, #6a8dff, #4f6cf0); color: #fff; } .hm-card.next small, .hm-card.next span { color: rgba(255,255,255,.8); }
+.hm-card.next { background: var(--sk-brand, linear-gradient(135deg, #6a8dff, #4f6cf0)); color: #fff; } .hm-card.next small, .hm-card.next span { color: rgba(255,255,255,.8); }
 /* «Радар» — обычная карточка «Главной» из материала темы; знак раздела — едва видные круги радара в углу */
 .hm-card.radar { position: relative; overflow: hidden; isolation: isolate; }
 .hm-card.radar::before { content: ""; position: absolute; z-index: -1; right: -46px; top: -46px; width: 180px; height: 180px; border-radius: 50%; pointer-events: none;

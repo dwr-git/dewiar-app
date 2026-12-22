@@ -818,7 +818,10 @@ class Workspace:
             parts = parts[1:]
         # модель в задаче просит положить заметку «в папку задачи» или в другую главную папку — из этого в «Заметках»
         # рождались бы подпапки-двойники «Задачи …»; файлы задачи пишутся в её папку, а заметка — просто в «Заметки»
-        folder = "" if not parts or parts[0] in FOLDERS or parts[0] in ("Задачи", "Финансы") else parts[-1]
+        # 22.12 (№1543): «Дневник» — папка заметок человека (свой дневник ассистент пишет write_diary), а не «главная»:
+        # заметка молча падала в корень «Заметок», человек три раза просил и не находил. И любая папка, что в «Заметках» уже есть
+        own = bool(parts) and (parts[-1] == "Дневник" or (base / _clean_name(parts[-1], "разное")).is_dir())
+        folder = "" if not parts or (not own and (parts[0] in FOLDERS or parts[0] in ("Задачи", "Финансы"))) else parts[-1]
         if folder:
             base = self.safe(str(Path("Заметки") / _clean_name(folder, "разное")))
         base.mkdir(parents=True, exist_ok=True)

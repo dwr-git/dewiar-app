@@ -41,6 +41,7 @@ function handsWatch(boot) {
   // «службы нет» три запуска подряд — значит, человек сам поставил обычную сборку (ревью 1.1.91), тогда забываем
   if (st === "none") {
     if (S.handsOk && boot) { S.handsNone = (S.handsNone || 0) + 1; if (S.handsNone >= 3) { delete S.handsOk; delete S.handsNone; } saveS(); }
+    if (S.handsOk) handsBack();
     return;
   }
   if (S.handsNone) { delete S.handsNone; saveS(); }
@@ -50,6 +51,30 @@ function handsWatch(boot) {
   handsCardShown = true;
   showCard(`<div class="card hands-lost"><p><b>Управлять приложениями — выключено.</b> ${st === "pending" ? "Android не запустил эту службу после обновления: выключите и снова включите Dewiar в «Специальных возможностях»." : "После обновления Android отключил эту службу. Включите её снова — и я опять смогу нажимать в других приложениях."}</p><button class="btn p w" id="hands-again">Включить</button></div>`);
   const b = $("#hands-again"); if (b) b.onclick = () => { handsAsked = Date.now(); if (!D.openSettings("accessibility")) toast("Откройте Настройки Android → Специальные возможности → Dewiar"); showCard(""); };
+}
+/* 22.12 (№1536: руки работали, а после обновления стоит обычная сборка — человек сам искал и качал «с руками» с сайта):
+   откуда бы обычная ни взялась, предлагаем вернуть «руки» сразу — одной кнопкой, внутри приложения, без браузера */
+function handsBack() {
+  if (handsCardShown || busy || $("#card").innerHTML || $(".sheet.on") || typeof D.updateGet !== "function" || (typeof kidsOn === "function" && kidsOn())) return;
+  try { if (JSON.parse(D.info() || "{}").store) return; } catch (e) { }
+  handsCardShown = true;
+  plog("warn", "🖐 hands worked before, plain build now — offering the hands build");
+  showCard(`<div class="card hands-lost"><p><b>Стоит версия без «рук».</b> Раньше я умела нажимать в других приложениях — верну одной кнопкой, всё ваше сохранится.</p><div class="row2"><button class="btn p" id="hands-back" style="flex:1">Вернуть</button><button class="btn" id="hands-no">Не нужно</button></div></div>`);
+  const b = $("#hands-back"), n = $("#hands-no");
+  if (b) b.onclick = () => { showCard(""); handsInstall(); };
+  if (n) n.onclick = () => { delete S.handsOk; delete S.handsNone; saveS(); showCard(""); };
+}
+/* сборка «с руками» — тем же обновлением внутри приложения (sha256, установщик Android), а не файлом в «Загрузках» браузера */
+async function handsInstall() {
+  let a = null;
+  try { a = JSON.parse((await http("GET", UPD_URL, { timeout: 8000 })).body || "{}").android || null; } catch (e) { }
+  const cur = (() => { try { return JSON.parse(D.info() || "{}").version || "0"; } catch (e) { return "0"; } })();
+  if (!a || !a.hands_apk || (a.version && cmpVer(a.version, cur) < 0)) { toast("Версию с управлением приложениями ещё не выложили на сайт — открываю страницу «Скачать»: загляните чуть позже", 6000); D.openUrl(HANDS_PAGE); return; }
+  if (typeof D.updateGet !== "function") { D.openUrl(UPD_URL.replace(/latest\.json$/, a.hands_apk)); return; }
+  updInfo = { version: a.version, url: UPD_URL.replace(/latest\.json$/, a.hands_apk), sha: a.hands_sha256 || "" };
+  plog("info", `🖐 installing hands build ${a.version} in-app`);
+  openSettings("about");
+  setTimeout(() => { updRender(`Dewiar ${esc(a.version)} с «руками».<button class="btn w p" id="upd-go" style="margin-top:8px">Установить</button>`); const g = $("#upd-go"); if (g) g.click(); }, 400);
 }
 const HANDS_TOOLS = [
   { name: "phone_screen", description: "Прочитать, что сейчас на экране телефона (в любом приложении): название приложения и пронумерованные элементы — кнопки, поля ввода, тексты, списки. "
@@ -124,6 +149,8 @@ function androidSdk() { try { return +JSON.parse(D.info() || "{}").sdk || 0; } c
 function wireHands() {
   const dl = $("#hands-dl");
   if (dl) dl.onclick = async () => {
+    let store = false; try { store = !!JSON.parse(D.info() || "{}").store; } catch (e) { }
+    if (typeof D.updateGet === "function" && !store) return handsInstall();   // магазинная сборка сама не ставит — браузером
     const u = await handsUrl();
     if (u) return D.openUrl(u);
     toast("Версию с управлением приложениями ещё не выложили на сайт — открываю страницу «Скачать»: загляните чуть позже", 6000);

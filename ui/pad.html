@@ -16,8 +16,8 @@
           --line: rgba(255,255,255,.08); --chip: rgba(255,255,255,.06); --chip2: rgba(255,255,255,.11); --acc: #8B8CF7;
           --acc-soft: rgba(139,140,247,.16); --sel: rgba(139,140,247,.28); --code: rgba(255,255,255,.07); --shadow: none; }
   body.light { --bg: #e7edf6; --ink: #24324a; --muted: rgba(36,50,74,.62); --faint: rgba(36,50,74,.4); --line: rgba(36,50,74,.1);
-               --chip: rgba(36,50,74,.06); --chip2: rgba(36,50,74,.1); --acc: #4f6cf0; --acc-soft: rgba(79,108,240,.12);
-               --sel: rgba(79,108,240,.22); --code: rgba(36,50,74,.07); }
+               --chip: rgba(36,50,74,.06); --chip2: rgba(36,50,74,.1); --acc: var(--neu-accent, #4f6cf0); --acc-soft: color-mix(in srgb, var(--acc) 12%, transparent);
+               --sel: color-mix(in srgb, var(--acc) 22%, transparent); --code: rgba(36,50,74,.07); }
   /* фон листа — фон темы виджета (--skin-bg), если он у темы есть; своё имя, без ссылки на саму себя (WebKitGTK: цикл
      переменных — фон пропадал, лист был тёмным при светлой теме) */
   body { --paper: var(--skin-bg, var(--bg)); }

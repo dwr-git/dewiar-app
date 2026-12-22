@@ -95,10 +95,10 @@
   body.neu .btn:hover, body.neu .ab:hover { background: transparent; box-shadow: inset 3px 3px 6px var(--neu-dark), inset -3px -3px 6px var(--neu-light); }
   body.neu #bar { opacity: .9; }
   /* как в наборах неоморфизма: поле ввода — вогнутое, акцент — чистый синий (точка «слушаю», черта «ваша очередь», кнопки) */
-  body.neu { --brand: linear-gradient(135deg, #6a8dff 0%, #4f6cf0 100%); --accent: #5b7cff; }
+  body.neu { --brand: var(--neu-brand, linear-gradient(135deg, #6a8dff 0%, #4f6cf0 100%)); --accent: var(--neu-accent, #5b7cff); }
   body.neu .askbox, body.neu .askbox:focus-within { background: var(--glass); box-shadow: inset 4px 4px 9px var(--neu-dark), inset -4px -4px 9px var(--neu-light); }
   body.neu #bubble.live::before { background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 70%, transparent); }
-  body.neu #bubble::after { background: linear-gradient(90deg, transparent, var(--accent) 25%, #7fd6ff 50%, var(--accent) 75%, transparent); }
+  body.neu #bubble::after { background: linear-gradient(90deg, transparent, var(--accent) 25%, var(--neu-glow, #7fd6ff) 50%, var(--accent) 75%, transparent); }
   body.neu #yn button:not(.yes) { background: var(--glass); box-shadow: 3px 3px 7px var(--neu-dark), -3px -3px 7px var(--neu-light); }
   body.neu #team { background: var(--glass); box-shadow: 8px 8px 20px var(--neu-dark), -8px -8px 20px var(--neu-light); }
 
