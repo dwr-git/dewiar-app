@@ -198,12 +198,10 @@ class PromptMixin:
             self.emit("conversation", **self.conv.public(self.history))
 
     def _scene_on(self):
-        """Сцена разговора включена? llm.scene True (экзамен --scene, проба) — да; llm.scene_on True / False — как сказано;
+        """Сцена разговора включена? llm.scene_on True / False — как сказано;
         None (по умолчанию с 1.0.54) — у облака Dewiar да: замер владельца 20.11 — судья 10 против 8,6, по смыслу 8 из 8 против
         7 из 8, ничего не просело; пишет её лёгкий мозг облака (X-Dewiar-Bg), главный не нагружается. Своя модель и ключ
-        сервиса — второй запрос за их счёт: только по выбору. (llm.scene=False сохранён у всех прежним умолчанием — не выбор.)"""
-        if self.s.get("llm", "scene") is True:
-            return True
+        сервиса — второй запрос за их счёт: только по выбору."""
         v = self.s.get("llm", "scene_on")
         if v is None:
             try:
@@ -213,7 +211,7 @@ class PromptMixin:
         return bool(v)
 
     def _conv_scene(self):
-        """Сцена разговора (llm.scene): пишет активная модель коротким запросом в фоне, по свежей истории."""
+        """Сцена разговора: пишет активная модель коротким запросом в фоне, по свежей истории."""
         prof = self.s.active_llm()
         if not prof:
             return
@@ -414,7 +412,6 @@ class PromptMixin:
                  "появляешься на имя; «покажись» — вернуть виджет; «отключись» — выйти из Dewiar совсем (включить снова — "
                  "Dewiar в меню приложений).")
         if with_tools:
-            lean = self.s.get("llm", "lean_prompt") if lean is None else lean
             base += IDEA_RULE                          # «Идеи Лиры» (0.61): чего не умеешь — предложить разработчику
             base += self._tool_rules()             # «Дела» — в начале правил действий (_tool_rules)
             base += self.skills.prompt_lean() if (lean or self._slim_prompt(with_tools)) else self.skills.prompt()
@@ -455,7 +452,7 @@ class PromptMixin:
         набор действий хода неизвестен (_rule_names — None) — все правила, как раньше."""
         names = getattr(self, "_rule_names", None)
         dm = __import__("domains")
-        if (keys and names is not None and self.s.get("llm", "lean_rules") is not False
+        if (keys and names is not None
                 and (all(k in dm.DESC_RULES for k in keys)
                      or (not any(k in names for k in keys) and dm.rule_in_skill(keys, set(names) | dm.big_on(self.s.get))))):
             # вычитание (1.1.81): правило — в описании самого действия или крупного (skills.json), у любого мозга. Решает
@@ -568,9 +565,9 @@ class PromptMixin:
         if with_tools:
             base += self.toolbox.off_note()            # выключенные человеком умения — «выключено», а не «не умею»
             try:
-                # «Близкие»: кому можно написать (close.py); с крупным «Близкие» и llm.lean_rules — только имена (вычитание 1.1.83)
+                # «Близкие»: кому можно написать (close.py); с крупным «Близкие» — только имена (вычитание 1.1.83)
                 _dm = __import__("domains")
-                base += self.close.prompt(lean="close" in _dm.big_on(self.s.get) and self.s.get("llm", "lean_rules") is not False)
+                base += self.close.prompt(lean="close" in _dm.big_on(self.s.get))
             except Exception:  # noqa: BLE001
                 log.debug("близкие: подсказка", exc_info=True)
             try:
@@ -671,7 +668,7 @@ class PromptMixin:
                 note = (note + " " + self.conv.scene_note()).strip()
         except Exception:  # noqa: BLE001
             note = ""
-        if (self.s.get("llm", "lean_prompt") or self._slim_prompt() or self._short_prompt()) and text:   # описания навыков — к подходящему вопросу
+        if (self._slim_prompt() or self._short_prompt()) and text:   # описания навыков — к подходящему вопросу
             try:
                 hint = self.skills.hint_for(ask_core(text))
             except Exception:  # noqa: BLE001

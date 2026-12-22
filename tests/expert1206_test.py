@@ -88,7 +88,7 @@ base = f"http://127.0.0.1:{UP}/v1"
 def run(ask):
     tmp = Path(tempfile.mkdtemp()); (tmp / "cfg").mkdir()
     PORT = free()
-    llm = {"active": "m", "tools_probe_v": 2, "tools_modes": {f"{base}|m": "native"}, "talk_lean": False,
+    llm = {"active": "m", "tools_probe_v": 2, "tools_modes": {f"{base}|m": "native"},  
            "profiles": {"m": {"name": "mock", "kind": "openai", "base_url": base, "model": "m"}}}
     (tmp / "cfg/settings.json").write_text(json.dumps({
         "persona": "lira", "stt": {"engine": "vosk"}, "tts": {"engine": "off"}, "audio": {"sounds": False}, "ui": {"intro": "done"},

@@ -31,15 +31,6 @@ ok(ledger._reason("Ошибка: None") == "Ошибка" and ledger._reason("н
 src = (ROOT / "core/tools_money.py").read_text(encoding="utf-8")
 ok('if a.get("amount") in (None, "", 0, "0"):' in src and "сумма не названа" in src, "money_add без суммы — своя причина, а не «суммы None»")
 st = (ROOT / "core/settings.py").read_text(encoding="utf-8")
-ok('"force_first": False,' in st, "llm.force_first выключен по стенду (94 % → 90 %)")
-# ревью 1.1.91: у кого 1.1.86–1.1.90, в файле лежит прежнее "auto" — один раз переводим; выбранное потом не трогаем
-import json, tempfile  # noqa: E402
-import settings  # noqa: E402
-f = Path(tempfile.mkdtemp()) / "settings.json"
-f.write_text(json.dumps({"llm": {"force_first": "auto"}}), encoding="utf-8")
-s1 = settings.Settings(f)
-ok(s1.get("llm", "force_first") is False, f"файл 1.1.90 (auto) → выключено: {s1.get('llm', 'force_first')!r}")
-f.write_text(json.dumps({"llm": {"force_first": "auto", "ff_v2": True}}), encoding="utf-8")
-ok(settings.Settings(f).get("llm", "force_first") == "auto", "auto, выбранное после перевода, — не трогаем")
+ok('"force_first"' not in st, "первый шаг — действием на компьютере: стенд 94 % → 90 %, с 1.2.15 убран")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

@@ -18,8 +18,8 @@ def ok(c, m):
 
 class S:
     def __init__(self, on): self.on = on
-    # 1.2.8: крупные — в коде (llm.big_all нет); здесь — правила в подсказке (lean_rules=false), именами крупных (as_big)
-    def get(self, *k, default=None): return {("llm", "rules_with_tools"): self.on, ("llm", "lean_rules"): False}.get(k, default)
+    # 1.2.8: крупные — в коде (llm.big_all нет); здесь — правила в подсказке именами крупных (as_big); с 1.2.15 нет и lean_rules
+    def get(self, *k, default=None): return {("llm", "rules_with_tools"): self.on}.get(k, default)
 
 
 import domains as DM  # noqa: E402
@@ -39,16 +39,16 @@ full = "".join(t for _, t in A.TOOL_RULES)
 import done as D  # noqa: E402 — «Дела» (1.1.42) — в начале правил действий, частями: планы — с set_reminder, отметки — с mark_done
 ok(full.startswith("\n\nУ тебя есть инструменты") and "СЧЁТ:" in full and full.rstrip().endswith("«запомни пароль от …: …»."),
    "куски склеиваются в прежний текст правил (начало, середина, конец)")
-e.s, e._rule_names = S(False), {"web_search"}
-ok(e._tool_rules().startswith(big(D.rules() + full, {"web_search"})) and "МУЗЫКА" in e._tool_rules() and "разобраться с компьютером" in e._tool_rules() and e._rule_on(A.MUSIC_TOOLS) and e._rule_on(("run_command",)), "выключено — все правила, как раньше")
-e.s = S(True)
+e.s, e._rule_names = S(False), None
+ok(e._tool_rules().startswith(big(D.rules() + full)) and "МУЗЫКА" in e._tool_rules() and "разобраться с компьютером" in e._tool_rules() and e._rule_on(A.MUSIC_TOOLS) and e._rule_on(("run_command",)), "выключено — все правила, как раньше")
+e.s, e._rule_names = S(True), {"web_search"}
 part = e._tool_rules()
 ok("СЛОВА НЕ ДЕЙСТВУЮТ" in part and "Пароли, пин-коды" in part and "СХЕМЫ:" in part, "общее — всегда (схемы; картинки — с show_images)")
 ok("СЧЁТ:" not in part and "money_add" not in part and "lab_write" not in part and "БЕЗОПАСНОСТЬ" not in part,
    f"чужие правила не идут: {len(part)} из {len(full)} знаков")
 ok(not e._rule_on(A.MUSIC_TOOLS) and not e._rule_on(("run_command",)), "музыка и «разобраться с компьютером» — без своих действий не идут")
 e._rule_names = A.spec_names([{"name": "calc"}, {"type": "function", "function": {"name": "play_radio"}}])
-ok("СЧЁТ:" in e._tool_rules() and e._rule_on(A.MUSIC_TOOLS), "с calc — «СЧЁТ», с play_radio — «МУЗЫКА» (описания обоих видов)")
+ok("СЧЁТ:" not in e._tool_rules() and e._rule_on(A.MUSIC_TOOLS), "с play_radio — «МУЗЫКА»; «СЧЁТ» — в описании самого calc (описания обоих видов)")
 e._rule_names = None
 ok(e._tool_rules().startswith(big(D.rules() + full)) and "МУЗЫКА" in e._tool_rules(), "набор действий неизвестен — все правила")
 # 1.1.42: «Дела» по частям — планы делами идут с напоминаниями, отметки «сделано» — с mark_done / done_report

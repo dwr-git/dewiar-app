@@ -360,10 +360,6 @@ class ExamJob(threading.Thread):
             args.append("--long")
         if j.get("big"):                        # большие задачи (кабинет → «Экзамен» → галочка «Большие задачи»)
             args.append("--big")
-        if j.get("lean"):                       # проба короткой инструкции (кабинет → «Экзамен» → галочка)
-            args.append("--lean")
-        if j.get("scene"):                      # «Ум Лиры», шаг 1: сцена разговора (кабинет → «Экзамен» → галочка)
-            args.append("--scene")
         if j.get("only"):
             args += ["--only", ",".join(j["only"])]
         if j.get("groups") or j.get("sets") or int(j.get("repeat") or 1) > 1:   # «Стенд гипотез» (core/stand.py)

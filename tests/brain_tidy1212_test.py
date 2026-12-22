@@ -19,12 +19,12 @@ def ok(c, m):
 
 # все поля и кнопки «Мозга» в 1.1.82 (до перестройки)
 OLD_IDS = ["p-brain", "cloud-card", "cc-sub", "cc-pct", "cc-fill", "cc-turns", "cc-top", "cc-use", "cc-ref", "cc-pair", "cc-off", "cc-per", "cc-prev", "cc-prev-t", "cc-prev-go", "cc-co", "cc-co-t", "cc-co-go", "cc-join", "cc-join-code", "cc-join-go", "cc-join-res", "cc-new-open", "cc-pair-res", "cc-pay", "cc-ym", "cc-ym-sums", "cc-ym-own", "cc-ym-go", "cc-ym-note", "cc-cx", "cc-cx-seg", "cc-cx-qr", "cc-cx-addr", "cc-cx-addr-cp", "cc-cx-code", "cc-cx-code-cp", "cc-cx-warn", "cc-cx-rate", "cc-cx-open", "cc-cx-note", "cc-man", "cc-man-h", "cc-topup", "cp-amount", "cp-note", "cp-shot", "cp-shot-t", "cp-shot-s", "cp-img", "cp-file", "cp-send", "cp-res", "cp-list", "cc-usage", "cc-model-w", "cc-model", "cc-fb", "cc-lim", "cc-lim-d", "cc-lim-m", "cc-auto", "cc-auto-t", "cc-auto-on", "cc-auto-below", "cc-auto-amt", "cc-auto-cap", "cc-auto-st", "cc-auto-forget", "cc-stt-w", "cc-stt", "wz", "w-dwkey", "dk-have", "dk-have-go", "dk-join", "jn-name", "jn-contact", "jn-note", "jn-go", "jn-res", "dk-acc", "dk-or", "dk-key", "dk-go", "dk-url", "dk-res", "w-server", "sv-host", "sv-port", "sv-go", "sv-found", "sv-what", "sv-model", "sv-use", "sv-res", "w-local", "discover", "discres", "lc-how", "lc-steps", "w-cloud", "ck-prov", "ck-url-f", "ck-url", "ck-key", "ck-go", "ck-hint", "ck-px", "ck-pxbox", "ck-found", "ck-sel-f", "ck-model", "ck-own-f", "ck-model-own", "ck-use", "ck-res", "w-done", "w-toconnect", "profiles", "own-fb-w", "own-fb-res", "own-fb", "presets"]
-OLD_KEYS = ["llm.think_auto", "llm.lean_prompt", "llm.history_turns", "llm.history_reset_seconds"]
+OLD_KEYS = ["llm.think_auto", "llm.history_turns", "llm.history_reset_seconds"]
 html = (ROOT / "ui/settings.html").read_text(encoding="utf-8")
 sec = html[html.index('<section id="p-brain">'):html.index('<section id="p-ears">')]
 now = set(re.findall(r'\bid="([^"]+)"', sec))
 ok(not [i for i in OLD_IDS if i not in now], f"все {len(OLD_IDS)} полей и кнопок прежнего «Мозга» на месте: нет {[i for i in OLD_IDS if i not in now]}")
-ok(all(f'data-k="{k}"' in sec for k in OLD_KEYS), "настройки размышлений, инструкции и памяти разговора — на месте")
+ok(all(f'data-k="{k}"' in sec for k in OLD_KEYS), "настройки размышлений и памяти разговора — на месте (проба «короткая инструкция» убрана в 1.2.15)")
 ok(all(f'data-w="{w}"' in sec for w in ("dwkey", "local", "server", "cloud")), "четыре способа подключения — на месте")
 
 import settings  # noqa: E402

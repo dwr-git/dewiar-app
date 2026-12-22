@@ -6,7 +6,7 @@
     python3 tools/prompt_weight.py                # 25 самых тяжёлых кусков и итог
     python3 tools/prompt_weight.py --all          # все куски
     python3 tools/prompt_weight.py --json out.json
-    python3 tools/prompt_weight.py --set llm.lean_rules=false   # с другим значением настройки"""
+    python3 tools/prompt_weight.py --set llm.short_prompt=true   # с другим значением настройки"""
 import asyncio
 import json
 import os

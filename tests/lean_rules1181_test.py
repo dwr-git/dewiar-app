@@ -1,8 +1,8 @@
-"""Вычитание 1.1.81 (llm.lean_rules, по умолчанию включено): правила «Дел», «Заметок», «Денег», «СЧЁТ» и «КАРТИНКИ» — не
+"""Вычитание 1.1.81 (с 1.2.15 — без переключателя llm.lean_rules): правила «Дел», «Заметок», «Денег», «СЧЁТ» и «КАРТИНКИ» — не
 отдельным куском подсказки, а в описании самого действия (data/skills.json — крупные, core/tools.py — calc, show_images):
 одно место у способности, подсказка короче на ~1,5 тыс. знаков. Решает набор включённых крупных, а не действия хода —
 иначе кэш начала запроса пропадает (prefix_cache1104). Узкое в ходе само (детский режим, дело по расписанию) — правило
-остаётся; lean_rules=false или big_all≠true — всё как было. Телефон — так же (doneRules)."""
+остаётся; набор действий неизвестен — все правила. Телефон — так же (doneRules)."""
 import json, os, re, subprocess, sys
 from pathlib import Path
 ROOT = Path(os.environ.get("DEWIAR_ROOT") or Path(__file__).resolve().parent.parent)
@@ -32,7 +32,7 @@ class E(A.PromptMixin):
 
 
 def rules(names, **kw):
-    e = E(); e.s, e._rule_names = S(**kw), set(names); e._music_service = lambda: "radio"
+    e = E(); e.s, e._rule_names = S(**kw), None if names is None else set(names); e._music_service = lambda: "radio"
     return e._tool_rules()
 
 
@@ -41,9 +41,11 @@ lean_a, lean_b = rules({"dela", "notes", "money", "calc", "show_images", "web_se
 ok(not any(x in lean_a for x in (PLAN, NOTE, MONEY, CALC, PIC)), "крупные включены — правил дел, заметок, денег, счёта и картинок в подсказке нет")
 ok(lean_a == lean_b, "одинаково в любом ходе (есть ли крупные в этом ходе или нет) — кэш начала запроса цел")
 ok("СЛОВА НЕ ДЕЙСТВУЮТ" in lean_a and "СХЕМЫ:" in lean_a, "общее (слова не действуют, схемы) — на месте")
-full = rules({"set_reminder", "save_note", "money_add", "calc", "show_images"}, lean_rules=False)
-ok(all(x in full for x in (PLAN, NOTE, MONEY, CALC, PIC)), "llm.lean_rules=false — все правила, как раньше")
-ok(rules({"web_search"}, big_all=False) == rules({"web_search"}), "1.2.8: сохранённое «big_all: false» не читается — правила те же")
+full = rules(None)
+import domains as DM  # noqa: E402
+big = lambda x: DM.as_big(x, DM.big_on(None))   # noqa: E731 — в подсказке действия названы крупными именами
+ok(all(big(x) in full for x in (PLAN, NOTE, MONEY, CALC, PIC)), "набор действий хода неизвестен — все правила")
+ok(rules({"web_search"}, big_all=False, lean_rules=False) == rules({"web_search"}), "сохранённые «big_all: false» (1.2.8) и «lean_rules: false» (1.2.15) не читаются — правила те же")
 kids = rules({"set_reminder", "mark_done", "save_note"})
 ok(PLAN in kids and "mark_done" in kids and NOTE in kids, "узкие в ходе (детский режим, дело по расписанию) — их правила остаются")
 ok(len(full) - len(lean_a) > 1200, f"подсказка короче на {len(full) - len(lean_a)} знаков")
@@ -53,7 +55,7 @@ sk = json.loads((ROOT / "data/skills.json").read_text(encoding="utf-8"))
 MEM, DIARY, TASK = "запомни одной фразой (remember)", "запиши туда (write_diary)", "запусти фоновую задачу (start_task)"
 lean_t = rules({"tasks", "remember", "write_diary", "web_search"}, tasks1=True)
 ok(not any(x in lean_t for x in (MEM, DIARY, TASK)), "remember, дневник и «Задачи» — правил в подсказке нет")
-ok(all(x in rules({"start_task", "remember", "write_diary"}, lean_rules=False) for x in (MEM, DIARY, TASK)), "без lean_rules — как было")
+ok(all(big(x) in full for x in (MEM, DIARY, TASK)), "и они — когда набор неизвестен")
 ok(TASK in rules({"start_task"}), "узкий start_task в ходе (дело по расписанию) — его правило остаётся")
 ok("без лишних вопросов" in sk["remember"]["text"] and "длина и стиль ответов" in sk["remember"]["text"], "remember: «сразу, без вопросов; как любит, чтобы работали» — в описании")
 ok("твой опыт жизни" in T.TOOLS["write_diary"][0] and "результат-файл" in T.TOOLS["tasks"][0] and "media-transcribe" in T.TOOLS["tasks"][0],
@@ -66,9 +68,9 @@ import tools as T  # noqa: E402
 ok("покажи сам расчёт" in T.TOOLS["calc"][0] and "как о показанных" in T.TOOLS["show_images"][0], "calc и show_images — правила в своём описании")
 # телефон
 app = (ROOT / "android/assets/www/app.js").read_text(encoding="utf-8")
-ok("function leanRules() { try { return bigOn() && (S.llm || {}).lean_rules !== false;" in app
+ok("function leanRules() { try { return bigOn(); }" in app
    and "if (!leanRules()) parts.push(doneRules())" in app and '(leanRules() ? "" : "СЧЁТ:' in app and '(leanRules() ? "СХЕМЫ: " : "КАРТИНКИ И СХЕМЫ:' in app,
-   "телефон: правила дел, счёта и картинок — с крупными в описании действий, без крупных (детский режим, big_all=false, lean_rules=false) — в подсказке")
+   "телефон: правила дел, счёта и картинок — с крупными в описании действий, без крупных (детский режим, big_all=false) — в подсказке")
 ok("покажи сам расчёт с числами" in app and "говори о них как о показанных; не говори «вот изображение»" in app, "телефон: calc и show_images — правила в своём описании")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

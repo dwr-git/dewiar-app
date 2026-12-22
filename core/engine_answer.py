@@ -76,28 +76,6 @@ def _dom_lower(call, get):
     return domains.lower(call)
 
 
-
-# 1.1.86 «Надёжное действие»: направления, где просьба — это дело (первый шаг — только действием, llm.force_first)
-FORCE_FIRST = {"reminders", "money", "notes"}
-# просьба или вопрос — один слой с телефоном (core/actask.py ↔ android/assets/www/actask.js, набор data/act_ask.json)
-from actask import (ACT_IMP_RX, ASK_AFTER_IMP_RX, ASK_ONLY_RX, ASK_WORD_AFTER_RX, DID_YOU_RX, WHEN_OR_NUM_RX,  # noqa: E402,F401
-                    act_ask, claims_done)
-
-
-def changed_any(done_calls):
-    """За ход было действие-изменение (удачное или нет)? Только смотрела (список, поиск, отчёт, more_tools) — нет."""
-    import domains
-    from quality_answer import LOOK_TOOLS
-    for c in done_calls or []:
-        try:
-            n = str(domains.lower({"name": c.get("name"), "args": c.get("args") or {}}).get("name") or c.get("name") or "")
-        except Exception:  # noqa: BLE001
-            n = str(c.get("name") or "")
-        if n and n not in LOOK_TOOLS and n != "more_tools":
-            return True
-    return False
-
-
 class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin):
     # ---------- ответ ----------
     CODER_RX = re.compile(r"coder|codellama|codegemma|starcoder|codestral|devstral|sqlcoder|code-?llama|wizardcoder", re.I)
@@ -701,11 +679,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 # попали «обед с картой», «серия» и «всего 65 дел»; поручение «без инструментов» модель не держала)
                 specs = []
             turn.lean = False
-            # переключатель — llm.talk_lean (стенд: llm.talk_lean=false — как раньше)
-            tl_ = self.s.get("llm", "talk_lean")
-            # не задан (None) — включён: у обновившихся с 1.0.59 в настройках сохранилось прежнее «null», и оно перебивало новое
-            # «включено для всех» (отчёт №959, 22.11); выключает только явное False
-            if specs and tl_ is not False and not getattr(turn, "via_job", False) and not getattr(turn, "raw", False) \
+            if specs and not getattr(turn, "via_job", False) and not getattr(turn, "raw", False) \
                     and not images:
                 # «Чистый разговор» (владелец 21.11: «через Лиру — как у 4B»): просто беседа — характер, разговор и главное, без
                 # правил действий и почти без самих действий; понадобилось дело — модель попросит (more_tools, core/talk_lean.py)
@@ -748,14 +722,6 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 if sub_:
                     log.info("🎯 Эксперт «%s»: %d действий вместо %d", ex_, len(sub_), len(specs))
                     specs, turn.expert = sub_, ex_
-                    # 1.1.86 «Надёжное действие» (владелец 15.12, живой тест: «нужно перенести на 23 января» — модель «перенесла»
-                    # словами, не вызвав действия): просьба о делах, деньгах, заметках — первый шаг ТОЛЬКО действием (tool_choice
-                    # required): сказать «сделала» без действия модель не может; что сделано — по итогу действия. Вопрос («что у
-                    # меня завтра?», «напомни, что за ссылка?») — как раньше. Переключатель llm.force_first, стенд «Живые просьбы»
-                    if ex_ in FORCE_FIRST and act_ask(ask_core(text)) and PromptMixin._llm_switch(self, "force_first", prof):
-                        turn.force_call = True
-                        turn.act_turn = True
-                        log.info("🎯 Эксперт «%s»: первый шаг — только действием", ex_)
                 if ex_:                                    # настоящее состояние направления — к вопросу (видеть, а не догадываться);
                     turn.expert_state = _dom.state_line(self, ex_)   # и без своих действий: «почта не подключена» — это и есть ответ
             if specs and not getattr(turn, "raw", False):
@@ -1079,7 +1045,6 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             place_checked = False                            # №510: в запросе поиска нет места из вопроса — попросили искать заново (раз за ход)
             plug_checked = False                             # №507: ответила фактами по памяти, не вызвав подходящий плагин (раз за ход)
             deed_checked = False                             # экзамен ПК 0.81.1: «открыла» без open_url, погода без weather… (раз за ход)
-            act_redo = False                                 # 1.1.86: «сделала» без действия в просьбе о деле — переделать действием (раз за ход)
             prev_said = {_norm_answer(m.get("content")) for m in self.history[-8:] if m.get("role") == "assistant" and m.get("content")}
             prev_asked = {_norm_answer(m.get("content")) for m in self.history[-9:-1] if m.get("role") == "user" and isinstance(m.get("content"), str)}
             for step in range(6):                       # модель → действия → результаты → модель…
@@ -1105,8 +1070,6 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 hold[0] = step == 0 and any(x.get("name") == "web_search" for x in specs or [])
                 gate[0] = step < 5 and bool(specs) and not deed_checked
                 strict[0] = gate[0] and _hold_step(ask0, called_n, names0)    # весь шаг — только пока нужный инструмент не вызван
-                if gate[0] and getattr(turn, "act_turn", False) and not changed_any(done_calls):
-                    strict[0] = True       # 1.1.86: просьба о деле, а изменений ещё нет (только смотрела) — «сделала» не звучит до проверки
                 if blind_key in self._blind and _has_images(msgs):
                     msgs = _drop_images(msgs)
                 if step and econ_main is not None:       # после действий продолжает основная модель
@@ -1427,26 +1390,6 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                             turn.full += " "
                         self.set_state("thinking")
                         continue
-                if not calls and not turn.cancel.is_set() and getattr(turn, "act_turn", False) and not act_redo and step < 4 and specs \
-                        and not changed_any(done_calls):
-                    # 1.1.86 «Надёжное действие» (владелец 15.12: «Перенесла… Поправлюсь: на самом деле не сделано»): в просьбе о
-                    # деле ответ говорит «сделала», а журнал хода этого не подтверждает — не извиняться, а доделать: шаг заново,
-                    # только действием (tool_choice). Не вышло и тогда — честно скажут ворота «Каркаса хода» в конце
-                    # переделка — только когда за ход не было ни одного изменения (удачного или нет): действие было и не вышло —
-                    # честный ответ «не нашла такого напоминания» не трогаем; было и вышло — «перенесла» правда
-                    if claims_done(step_text):            # «перенесла», «готово», «напоминание перенесено» (ревью 1.1.88)
-                        act_redo = True
-                        log.warning("✋ Сказала «сделала», а действия нет — переделываю шаг действием (llm.force_first)")
-                        retract(drop=True)
-                        turn.force_call = True
-                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"},
-                                       _prog("ПРОВЕРКА: ты написала, что сделала, но действия не было — ничего не изменилось. Сделай это "
-                                             "сейчас действием (по просьбе человека выше), а потом одной фразой скажи, что именно изменилось. "
-                                             "Прошлый ответ человек не видел — не извиняйся.")]
-                        if turn.full.strip() and not turn.full.endswith(" "):
-                            turn.full += " "
-                        self.set_state("thinking")
-                        continue
                 if not calls and not turn.cancel.is_set() and not style_saved:
                     style_saved = True
                     import memrules
@@ -1476,6 +1419,12 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                ("pics", lambda: found_pics_claim(ask_said, step_text, called_n)), ("action", lambda: action_claim(ask_said, step_text, called_n)),
                                ("done", lambda: bare_done(ask_said, step_text, called_n)),
                                ("task", lambda: task_claim(step_text, called_n) if "start_task" in _names else ""))
+                    if self.s.get("llm", "one_gate") is True:
+                        # 1.2.15: у своей модели — одно правило вместо девяти: просили сделать, говорит «сделала», а журнал хода пуст.
+                        # Остаются две проверки о несказанном: напоминание не поставлено, почта не открыта. Включим по стенду
+                        import ledger as _lg
+                        _checks = tuple(x for x in _checks if x[0] in ("reminder", "mail_fresh")) + (
+                            ("journal", lambda: _lg.unbacked_done(ask_said, step_text, done_calls)),)
                     fix, fired = "", ""
                     for fired, fn_ in _checks:
                         fix = fn_()
@@ -1575,7 +1524,6 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     from quality import agenda_invented, council_missing, feature_deny, invented_numbers, open_claim, poem_check, \
                         songs_count, url_unread, writing_missing, agenda_missed, weather_invented, system_invented, plugin_offer_missed, habit_said, \
                         looked_claim, LOOK_TOOLS
-                    from quality_answer import unfound_facts
                     names_ = __import__("domains").narrow_of_big({x.get("name") for x in specs or []})   # и узкие за крупными
                     gs_ = self.s.get("llm", "general_slim") is True and not getattr(turn, "plans_only", False) \
                         and not getattr(turn, "lean", False)       # ревью 1.2.1: «Чистый разговор» — без проверок действий, как было
@@ -1593,8 +1541,6 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         or (url_unread(ask_u, step_text, called) if "read_webpage" in names_ else "") \
                         or (invented_numbers(text, step_text, called, known=text + "\n" + "\n".join(c for c in ctx if c))
                             if names_ & {"weather", "web_search"} else "") \
-                        or (unfound_facts(text, step_text, getattr(turn, "found", ""), known="\n".join(c for c in ctx if c))
-                            if getattr(turn, "searched", False) and self.s.get("llm", "grounded") is True else "") \
                         or (writing_missing(ask0, step_text, called) if "writing_today" in names_ else "") \
                         or (system_invented(ask0, step_text, called, getattr(self, "_prev_ask", "")) if "system_status" in names_ else "") \
                         or (council_missing(ask0, step_text, called) if "council" in names_ else "") \
@@ -1700,9 +1646,6 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                 specs = []
                                 log.warning("✋ %s (%s): третий отказ подряд — дальше без действий", nm_, c.get("name"))
                     results.append(r_)
-                    if c.get("name") in ("web_search", "read_webpage", "search_documents", "ask_knowledge"):
-                        turn.searched = True                 # ответ после поиска — по найденному (unfound_facts)
-                    turn.found = (getattr(turn, "found", "") + "\n" + str(r_))[-400000:]   # всё, что вернули действия хода
                     done_calls.append({"name": c_run.get("name"), "args": c_run.get("args") or {}, "result": __import__("outside_guard").plain(r_raw)[:300],
                                        **({"as": {"name": c.get("name"), "args": c.get("args") or {}}} if c_run is not c else {})})
                 if turn.cancel.is_set():

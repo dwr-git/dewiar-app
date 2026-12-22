@@ -653,7 +653,7 @@ async function examReport(job, o) {
 }
 
 /* Весь экзамен: песочница → сценарии → итог в кабинет → перезагрузка (всё как было). onStep(i, n, title) — ход. */
-/* «llm.talk_lean=false; llm.scene=true» -> { talk_lean: false, scene: true }: только ключи мозга (llm.*), значения — true/false/число/слово */
+/* «llm.short_prompt=true; llm.temperature=0.3» -> { short_prompt: true, temperature: 0.3 }: только ключи мозга (llm.*), значения — true/false/число/слово */
 function examSets(raw) {
   const out = {};
   for (const x of (Array.isArray(raw) ? raw : String(raw || "").split(/[;\n,]+/))) {
@@ -678,7 +678,7 @@ async function examRun(onStep, job) {
   SANDBOX = { prefs: {}, files: {}, dev: [] };                                           // eslint-disable-line no-global-assign
   EXAM = { tools: [], alarms: [], calendar: [], stop: false };
   const keepText = S.textMode; S.textMode = true;                               // ничего не озвучивать
-  // 1.0.61 — стенд на телефоне: группы и переключатель llm.* из кабинета («llm.talk_lean=false»); после — как было
+  // 1.0.61 — стенд на телефоне: группы и переключатель llm.* из кабинета («llm.short_prompt=true»); после — как было
   const groups = Array.isArray(job && job.groups) ? job.groups.map(String) : [], sets = examSets(job && job.sets), base = examSets(job && job.base);
   const pair = Object.keys(sets).length && Object.keys(base).length;   // 1.2.12: «до» и «после» одним запуском — каждый сценарий дважды подряд, рядом
   const list = groups.length ? EXAM_PHONE.filter(sc => groups.includes(sc.group)) : EXAM_PHONE;

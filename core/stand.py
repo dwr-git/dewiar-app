@@ -8,7 +8,7 @@
   - по группе: доля сданных, среднее время;
   - почему: из рентгена ходов (core/xray.py) — путь (команда или модель), вес подсказки, вызванные действия, проверки.
 
-    python3 tools/stand.py --key dw-… --group "Напоминания,Честность" --set llm.scene=true --repeat 3
+    python3 tools/stand.py --key dw-… --group "Напоминания,Честность" --set llm.scene_on=true --repeat 3
     (кабинет → «Экзамен» → «Стенд гипотез»: группы, переключатель, повторы — исполнитель зовёт core/exam.py --group/--set/--repeat)
     python3 tools/stand.py --llm '{"kind":"openai","base_url":"http://127.0.0.1:1234/v1","model":"qwen3-4b"}' \\
         --group Память --repeat 5                    # без --set: только «как сейчас» — разброс одной модели

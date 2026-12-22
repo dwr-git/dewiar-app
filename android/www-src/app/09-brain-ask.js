@@ -36,11 +36,8 @@ function netRetryTry() {
 }
 window.addEventListener("online", () => setTimeout(netRetryTry, 1500));
 document.addEventListener("visibilitychange", () => { if (!document.hidden && netRetry) setTimeout(netRetryTry, 1500); });
-/* 1.1.88 «первый шаг — действием» на телефоне (как llm.force_first на компьютере): "auto" — у облака Dewiar */
-function forceFirstOn() {
-  const v = S.llm.force_first;
-  return v === false ? false : v === true ? true : !!S.llm.cloud;
-}
+/* 1.1.88 «первый шаг — действием» на телефоне — у облака Dewiar */
+const forceFirstOn = () => !!S.llm.cloud;
 /* направление дела — теми же разборами, что быстрые команды (как domains.layer_of на компьютере), и словами о деле */
 /* 22.12 (№1544: «выполни на подключённом компьютере задачу…» четыре раза подряд — «задача запущена на ПК», ни одного вызова
    start_task: модель повторяла свою прошлую фразу): просьба сделать что-то НА КОМПЬЮТЕРЕ — тоже дело, первый шаг — действием */

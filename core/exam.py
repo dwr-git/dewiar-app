@@ -161,9 +161,9 @@ from exam_big import BIG_CHECKS, make_fixture  # noqa: E402,F401
 class Core:
     """Ядро Dewiar в режиме сервера во временных папках; команды и события — по WebSocket, как у студии."""
 
-    def __init__(self, profile, tmp, log=print, lean=False, scene=False, overrides=None):
-        self.profile, self.tmp, self.log, self.lean, self.scene = profile, Path(tmp), log, bool(lean), bool(scene)
-        self.overrides = dict(overrides or {})      # стенд (tools/stand.py): переключатели гипотезы — {"llm.scene": true, …}
+    def __init__(self, profile, tmp, log=print, overrides=None):
+        self.profile, self.tmp, self.log = profile, Path(tmp), log
+        self.overrides = dict(overrides or {})      # стенд (tools/stand.py): переключатели гипотезы — {"llm.scene_on": true, …}
         self.port = _free_port()
         self.proc = None
         self.ws = None
@@ -185,9 +185,8 @@ class Core:
             # и «дни рождения Ани и Пети» оказались в «Обо мне» настоящего человека)
             "sync": {"enabled": False},
             "tasks": {"auto_run": True, "self_check": True},
-            # --scene («Ум Лиры», шаг 1): сцена разговора; следующий шаг идёт сразу — ждём дописанную сцену до 30 с
-            "llm": {"active": "exam", "profiles": {"exam": self.profile}, "lean_prompt": self.lean,
-                    **({"scene": True, "scene_wait": 30} if self.scene else {"scene": False, "scene_on": False})}}
+            # сцена разговора — только по стенду (llm.scene_on=true): следующий шаг идёт сразу — ждём дописанную до 30 с
+            "llm": {"active": "exam", "profiles": {"exam": self.profile}, "scene_on": False, "scene_wait": 30}}
         apply_overrides(conf, self.overrides)        # стенд гипотез: «раздел.ключ» -> значение
         (cfg / "settings.json").write_text(json.dumps(conf, ensure_ascii=False), encoding="utf-8")
         env = dict(os.environ, DEWIAR_CONFIG_DIR=str(cfg), DEWIAR_STATE_DIR=str(st), DEWIAR_WORKSPACE_DIR=str(ws),
@@ -1369,10 +1368,10 @@ def load_partial(path):
         return None
 
 
-async def run_exam(profile, judge_prof=None, only=None, long=False, log=print, keep=None, lean=False, partial=None, resume=False, big=False,
-                   scene=False, groups=None, overrides=None, label=""):
+async def run_exam(profile, judge_prof=None, only=None, long=False, log=print, keep=None, partial=None, resume=False, big=False,
+                   groups=None, overrides=None, label=""):
     """groups — только эти группы сценариев («Напоминания», «Честность»…); overrides — переключатели гипотезы для ядра
-    экзамена ({"llm.scene": True}); label — подпись прогона (стенд «до / после»)."""
+    экзамена ({"llm.scene_on": True}); label — подпись прогона (стенд «до / после»)."""
     from version import VERSION
     data = json.loads(SCEN.read_text(encoding="utf-8"))
     if groups:
@@ -1389,7 +1388,7 @@ async def run_exam(profile, judge_prof=None, only=None, long=False, log=print, k
     if judge_prof and judge_prof is not profile:
         judge_preflight(judge_prof, log)
     tmp = Path(keep) if keep else Path(tempfile.mkdtemp(prefix="dewiar-exam-"))
-    core = Core(profile, tmp / "core", log, lean=lean, scene=scene, overrides=overrides)
+    core = Core(profile, tmp / "core", log, overrides=overrides)
     started = dt.datetime.now()
     results = []
     prev = load_partial(partial) if (partial and resume) else None
@@ -1451,8 +1450,7 @@ async def run_exam(profile, judge_prof=None, only=None, long=False, log=print, k
     rep = {"version": VERSION, "started": started.isoformat(timespec="seconds"), "duration_s": round((dt.datetime.now() - started).total_seconds()),
            "label": label, "overrides": dict(overrides or {}),
            # проба короткой инструкции — в подписи модели: в кабинете и отчёте сразу видно, какой прогон с чем сравнивать
-           "model": (profile.get("title") or profile.get("model") or "?") + (" · короткая инструкция" if lean else "") + (" · сцена разговора" if scene else ""),
-           "lean": bool(lean), "scene": bool(scene),
+           "model": (profile.get("title") or profile.get("model") or "?"),
            # кто судил (26.11: «вроде заработала оценка от Джемини» — а в отчёте не было видно, Gemini это или та же модель)
            "judge": (judge_prof.get("title") or judge_prof.get("model") or "?") if judge_prof and judge_prof is not profile else "та же модель",
            "host": platform.node()[:40],
@@ -1464,7 +1462,7 @@ async def run_exam(profile, judge_prof=None, only=None, long=False, log=print, k
 
 
 def apply_overrides(conf, overrides):
-    """{"llm.scene": True, "tools.enabled_all": False} -> вложенные ключи настроек (стенд гипотез, tools/stand.py)."""
+    """{"llm.scene_on": True, "tools.enabled_all": False} -> вложенные ключи настроек (стенд гипотез, tools/stand.py)."""
     for k, v in (overrides or {}).items():
         d = conf
         *head, last = str(k).split(".")
@@ -1542,15 +1540,13 @@ def main():
     ap.add_argument("--out", default=".", help="куда положить отчёт")
     ap.add_argument("--upload", action="store_true", help="отправить отчёт в кабинет (тем же ключом)")
     ap.add_argument("--keep", help="папка для временных файлов ядра (не удалять — для разбора)")
-    ap.add_argument("--lean", action="store_true", help="короткая инструкция модели (llm.lean_prompt) — проба")
-    ap.add_argument("--scene", action="store_true", help="«Ум Лиры», шаг 1: сцена разговора (llm.scene) — проба")
     ap.add_argument("--json-out", help="записать отчёт JSON (с md) ещё и в этот файл — так его забирает исполнитель")
     ap.add_argument("--partial", help="после каждого сценария — сделанное в этот файл (для --resume)")
     ap.add_argument("--resume", action="store_true", help="продолжить по файлу --partial: пройденные сценарии не повторять")
     ap.add_argument("--group", default="", help="стенд гипотез: группы сценариев через запятую («Напоминания,Честность»)")
     ap.add_argument("--set", action="append", help="стенд: переключатель «после» ключ=значение (можно несколько)")
     ap.add_argument("--base", action="append", help="стенд: переключатель «до» ключ=значение (по умолчанию «до» — как у людей); "
-                                                    "«--base llm.force_first=false --set llm.force_first=true» — честное «без / с»")
+                                                    "«--base llm.short_prompt=false --set llm.short_prompt=true» — честное «без / с»")
     ap.add_argument("--thrift", action="store_true", help="стенд: сначала все сценарии по разу, повторы — только у тех, где провал или разница")
     ap.add_argument("--max-tokens", type=int, default=0, help="остановиться, когда потрачено столько токенов (0 — без предела)")
     ap.add_argument("--pay", default="", help="за кого платим: exam, judge (через запятую)")
@@ -1585,7 +1581,7 @@ def main():
         rep = asyncio.run(stand.run_stand(prof, jp, groups, stand.parse_sets(a.base), stand.parse_sets(a.set), max(1, min(5, a.repeat)),
                                           log=lambda t: print(t, flush=True), partial=a.partial, resume=a.resume, thrift=a.thrift))
     else:
-        rep = asyncio.run(run_exam(prof, jp, set(a.only.split(",")) if a.only else None, a.long, keep=a.keep, lean=a.lean, scene=a.scene,
+        rep = asyncio.run(run_exam(prof, jp, set(a.only.split(",")) if a.only else None, a.long, keep=a.keep,
                                    log=lambda t: print(t, flush=True), partial=a.partial, resume=a.resume, big=a.big))
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

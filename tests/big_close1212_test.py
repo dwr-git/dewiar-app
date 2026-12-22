@@ -80,7 +80,7 @@ ok("close_send" in full and "Мама" in full, "без крупного — п�
 ok("Мама, Андрей" in lean and "close_send" not in lean and "Людмила" not in lean and len(lean) < len(full) / 2,
    f"с крупным — только имена и «через Dewiar» ({len(full)} → {len(lean)} знаков)")
 ap = (ROOT / "core/answer_prompt.py").read_text(encoding="utf-8")
-ok('self.close.prompt(lean="close" in _dm.big_on(self.s.get) and self.s.get("llm", "lean_rules") is not False)' in ap,
+ok('self.close.prompt(lean="close" in _dm.big_on(self.s.get))' in ap,
    "короткая подсказка — по включённым крупным, а не по ходу (кэш начала запроса)")
 
 # телефон: то же действие, те же op и ещё «где» и «помахать»
