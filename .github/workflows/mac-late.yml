@@ -29,6 +29,7 @@ jobs:
       arm: ${{ steps.c.outputs.arm }}
       intel: ${{ steps.c.outputs.intel }}
       os: ${{ steps.c.outputs.os }}
+      json: ${{ steps.c.outputs.json }}
     steps:
       - uses: actions/checkout@v5
       - id: c
@@ -42,6 +43,13 @@ jobs:
           n=$(gh run list -w release.yml -R "$GITHUB_REPOSITORY" --limit 5 --json status --jq '[.[] | select(.status != "completed")] | length')
           [ "$n" = 0 ] || { echo "выпуск ещё собирается"; exit 0; }
           has() { jq -e --arg n "$1" 'any(.assets[]; .name == $n)' <<<"$J" >/dev/null; }
+          # выпуску больше двух суток, а образа всё нет — сборка падает сама по себе: повторять каждые полчаса незачем
+          [ $(( $(date +%s) - $(date -d "$(jq -r '.published_at // "now"' <<<"$J")" +%s) )) -lt 172800 ] || { echo "выпуску больше двух суток"; exit 0; }
+          # образы на месте, а сведения для обновления не записались (или записались без одного из них) — только сведения
+          M=$(gh release download "v$V" -p Dewiar-mac.json -O - -R "$GITHUB_REPOSITORY" 2>/dev/null || echo '{}')
+          for x in "arm64:" "x86_64:-intel"; do
+            has "Dewiar-$V-mac${x#*:}.dmg" && ! jq -e --arg v "$V" --arg a "${x%%:*}" '.version == $v and has($a)' <<<"$M" >/dev/null && echo "json=1" >> "$GITHUB_OUTPUT"
+          done
           has "Dewiar-$V-mac.dmg" || echo "arm=1" >> "$GITHUB_OUTPUT"
           has "Dewiar-$V-mac-intel.dmg" || echo "intel=1" >> "$GITHUB_OUTPUT"
           # через раз — на других машинах: очереди у них разные
@@ -71,6 +79,6 @@ jobs:
 
   manifest:
     name: Mac — сведения для обновления
-    needs: [arm, intel]
-    if: ${{ !cancelled() && (needs.arm.result == 'success' || needs.intel.result == 'success') }}
+    needs: [check, arm, intel]
+    if: ${{ !cancelled() && (needs.arm.result == 'success' || needs.intel.result == 'success' || needs.check.outputs.json == '1') }}
     uses: ./.github/workflows/mac-manifest.yml

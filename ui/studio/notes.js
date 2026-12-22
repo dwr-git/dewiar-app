@@ -67,7 +67,7 @@ const NT_URL = /(^|[\s(«])(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)»])/g;
 function ntRender(text) {
   if (!String(text || "").trim()) return "";
   const tpl = document.createElement("template");
-  tpl.innerHTML = md(String(text));
+  tpl.innerHTML = md(window.DewiarRich && DewiarRich.code ? DewiarRich.code.fenced(text) : String(text));   // №1558: код без ``` — тоже блоком
   tpl.content.querySelectorAll('a[target="_blank"]').forEach(a => {
     const h = a.getAttribute("href") || "";
     a.removeAttribute("target");
@@ -101,6 +101,7 @@ const NT_FMT = [
   ["ol", "Нумерованный список", NT_SVG('<path d="M4 6h2v4M4 10h3M4 14h3l-3 4h3M10 7h10M10 12h10M10 17h10"/>')],
   ["task", "Дела с галочками", NT_SVG('<rect x="3.5" y="4.5" width="6" height="6" rx="1.5"/><path d="m5 7.5 1.2 1.2L8.5 6M3.5 14.5h6v6h-6zM13 7.5h7M13 17.5h7"/>')],
   ["quote", "Цитата", NT_SVG('<path d="M7 7H4v5h3v-1a3 3 0 0 1-3 3M17 7h-3v5h3v-1a3 3 0 0 1-3 3"/>')],
+  ["code", "Код", NT_SVG('<path d="m9 7-5 5 5 5M15 7l5 5-5 5"/>')],
 ];
 const NT_FMT_HTML = `<div class="nt-fmt" role="toolbar" aria-label="Оформление текста">${NT_FMT.map(x => x ? `<button type="button" data-f="${x[0]}" title="${x[1]}" aria-label="${x[1]}">${x[2]}</button>` : '<i aria-hidden="true"></i>').join("")}</div>`;
 const NT_WRAP = { b: ["**", "**"], i: ["_", "_"], s: ["~~", "~~"], mark: ["==", "=="] };
@@ -108,6 +109,7 @@ const NT_LINE = { h1: "# ", h2: "## ", h3: "### ", p: "", ul: "- ", ol: "1. ", t
 const NT_LEAD = /^(?:#{1,6}\s+|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+|>\s?)/;
 function ntFmt(t, f) {
   const v = t.value, a = t.selectionStart, z = t.selectionEnd;
+  if (f === "code") return ntCode(t, v, a, z);
   if (NT_WRAP[f]) {
     const [l, r] = NT_WRAP[f], sel = v.slice(a, z);
     if (v.slice(a - l.length, a) === l && v.slice(z, z + r.length) === r) {          // уже оформлено — снять
@@ -127,7 +129,40 @@ function ntFmt(t, f) {
   }
   t.focus(); t.dispatchEvent(new Event("input"));
 }
+/* «Код» (№1558, 22.12): одна строка — `код`, несколько или пусто — блок ```; второй раз — снять. Вставка — через insertText:
+   Ctrl+Z возвращает как было */
+function ntPut(t, a, z, text, from, to) {
+  t.focus(); t.setSelectionRange(a, z);
+  if (!document.execCommand("insertText", false, text)) { t.setRangeText(text, a, z, "end"); t.dispatchEvent(new Event("input")); }
+  t.setSelectionRange(a + from, a + to);
+}
+function ntCode(t, v, a, z) {
+  // курсор или выделение внутри своего блока — снять ограждение
+  const up = v.lastIndexOf("\n```", a - 1), o = v.startsWith("```") && up < 0 ? 0 : up < 0 ? -1 : up + 1, before = v.slice(0, a);
+  if (o >= 0 && (before.match(/^[ \t]*```/gm) || []).length % 2) {
+    const s = v.indexOf("\n", o) + 1, c = v.indexOf("\n```", Math.max(s - 1, z - 1));
+    if (s && s <= a && c >= 0) { const e = v.indexOf("\n", c + 1), body = c >= s ? v.slice(s, c) : ""; return ntPut(t, o, e < 0 ? v.length : e, body, 0, body.length); }
+  }
+  const sel = v.slice(a, z), m = /^```[^\n]*\n([\s\S]*?)\n?```$/.exec(sel.trim());
+  if (m) return ntPut(t, a, z, m[1], 0, m[1].length);
+  if (sel && !sel.includes("\n")) {
+    if (v[a - 1] === "`" && v[z] === "`") return ntPut(t, a - 1, z + 1, sel, 0, sel.length);
+    return ntPut(t, a, z, "`" + sel + "`", 1, 1 + sel.length);
+  }
+  const lang = sel && DewiarRich.code.lang(sel), l = "```" + (lang && lang !== "text" ? lang : "") + "\n", body = sel.replace(/\n+$/, "");
+  const pre = a && v[a - 1] !== "\n" ? "\n" : "", post = z < v.length && v[z] !== "\n" ? "\n" : "";
+  ntPut(t, a, z, pre + l + body + "\n```" + post, pre.length + l.length, pre.length + l.length + body.length);
+}
+let ntRaw = 0;                                            // Ctrl+Shift+V — вставить как есть
+function ntPasteCode(t, e) {
+  const text = e.clipboardData && e.clipboardData.getData("text/plain"); if (!text || Date.now() - ntRaw < 1500) return;
+  const code = DewiarRich.code.pasted(text, t.value.slice(0, t.selectionStart)); if (!code) return;
+  e.preventDefault(); const a = t.selectionStart; ntPut(t, a, t.selectionEnd, code, code.length, code.length);
+  toast("Код вставлен блоком. Обычным текстом — Ctrl+Shift+V", 3200);
+}
 function ntFmtBind(t) {
+  t.addEventListener("paste", (e) => ntPasteCode(t, e));
+  t.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyV") ntRaw = Date.now(); }, true);
   $$("#nt-view .nt-fmt button").forEach(b => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => ntFmt(t, b.dataset.f); });
   t.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;

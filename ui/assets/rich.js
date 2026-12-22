@@ -297,5 +297,89 @@ pre[data-mmd="bad"]{border-left:3px solid rgba(255,143,166,.7)}
 .dw-credit{grid-column:1/-1;font-size:11px;opacity:.6}`;
   (document.head || document.documentElement).appendChild(css);
 
-  window.DewiarRich = { diagrams, gallery, isDiagram, KW, picture };
+  /* Код без ``` (№1558, 22.12, владелец: «сырым текстом ставлю, при сохранении решётка в комментариях к коду превращается в
+     заголовок»). Одно место на блокнот, «Заметки» студии и телефон: вставили код — он ложится блоком; старая заметка с
+     «голым» кодом показывается блоком, файл не меняем. Узнаём не по языку, а по виду строк: код — когда таких строк не
+     меньше половины, а обычных фраз почти нет. */
+  const C_COM = /^[ \t]*(?:#(?!!)|\/\/|--\s|\/\*|\*\/|\*\s|<!--|;)/, C_MD = /^[ \t]*(?:[-*+]\s|\d+[.)]\s|>\s|\||```)/;
+  const C_ANY = /[=(){};<>]|^[ \t]*(?:#|sudo |\$ |git |npm |pip|docker )|:[ \t]*$/m;       // без этого — точно не код
+  const C_RX = [
+    ["", /^\s*[)}\]]+[;,]?\s*$/], ["", /^[^а-яё]*[{};]\s*(?:(?:\/\/|#).*)?$/i],
+    ["python", /^\s*(?:def|class|async def)\s+\w+[^.]*:\s*(?:#.*)?$|^\s*(?:import\s+[\w.]+(?:\s*,\s*[\w.]+|\s+as\s+\w+)*|from\s+[\w.]+\s+import\s+.+)\s*(?:#.*)?$|^\s*for\s+[\w, ()]+\sin\s.+:\s*(?:#.*)?$|^\s*(?:if|elif|while)\s+(?:(?:not\s+)?[\w.]+|[^.!?]*[=<>()[\]][^!?]*):\s*(?:#.*)?$|^\s*(?:try|else|finally|except(?:\s+[\w.(), ]+)?|with\s.+\sas\s+\w+)\s*:\s*(?:#.*)?$/],
+    ["javascript", /^\s*(?:export\s+)?(?:const|let|var)\s+[\w{[$][^.!?]*=|^\s*(?:export\s+)?(?:async\s+)?function\b.*\(|\)\s*=>\s*\S|\w\s*=>\s*[{(]|^\s*import\s.+from\s+["']/],
+    ["bash", /^#!\/|^\s*(?:\$\s+)?(?:sudo|apt(?:-get)?|dnf|pip3?|npm|npx|yarn|pnpm|git|docker(?:-compose)?|mkdir|curl|wget|chmod|chown|systemctl|journalctl|ssh|scp|rsync|brew\s+(?:install|update|upgrade|tap))\s+[-~./\w"'$]|^\s*(?:\$\s+)?(?:cd|export|source|nano|vim|unzip|tar|python3?|node|cat|rm|cp|mv|echo)\s+(?!=)(?:\S*[-/~.=$"']\S*|\S+\s+[-/~.>|]\S*)|^\s*\$\s+\w+(?:\s|$)/],
+    ["sql", /^\s*(?:SELECT\s.+|INSERT\s+INTO\s.+|UPDATE\s+\S+\s+SET\s.*|DELETE\s+FROM\s.+|CREATE\s+(?:TABLE|INDEX|VIEW)\s.+|ALTER\s+TABLE\s.+|(?:LEFT |INNER )?JOIN\s.+\sON\s.+|(?:FROM|WHERE|GROUP BY|ORDER BY)\s+\w.*)$/],
+    ["json", /^\s*"[^"]+"\s*:\s*(?:["{[\d-]|true\b|false\b|null\b)/], ["html", /^\s*<\/?(?!(?:b|i|u|s|a|br|em|strong|mark|sub|sup|span|small)\b)[a-z][\w-]*(?:\s[^>]*)?\/?>/i],
+    ["css", /^\s*[.#@]?[\w-]+(?:[ :.#>][\w-]+)*\s*\{/],
+    ["", /^\s*@\w[\w.]*(?:\(.*\))?\s*$/], ["", /^\s*(?:return|yield|raise|throw|await)\b[^а-яё]*$|^\s*(?:break|continue|pass)\s*;?\s*$/i], ["", /^\s*[\w.$[\]"'-]+\s*(?:=|:=|\+=|-=)\s*\S/],
+    ["", /^\s*[\w$]+(?:\.[\w$]+)*\(.*\)?\s*[),;:{]?\s*(?:#.*|\/\/.*)?$/],
+  ];
+  /* Язык не узнан — нужен хоть один верный признак кода: строк вида «слово = что-то» и «слово(…)» мало — так пишут
+     словарики («dog = собака»), траты («rent = 500»), реквизиты, формулы и тренировки (рецензия 1.2.10) */
+  const C_SURE = /[{}]|\)\s*(?:=>|->)|::|[=!<>]==?|&&|\|\||\w\(\s*\)|\)\s*;\s*$|\$[a-z_]|^\s*(?:return|yield)\s+(?:[\w.]*[(["'{]|\d|(?:None|True|False|null|true|false)\b)|^\s*(?:raise|throw)\s+\w+.*\(|=\s*["'][^"']*["']|^\s*[A-Z][A-Z0-9]*_[A-Z0-9_]*\s*=|^\s*\[[A-Z]\w+\]\s*$|=\/\w/;
+  const cLine = (l) => { for (const [k, rx] of C_RX) if (rx.test(l)) return k || "x"; return ""; };
+  /** Это код? -> "" или язык ("text", когда язык не ясен). Одна строка — не код: команду в тексте оставляем текстом. */
+  function codeLang(text) {
+    if (!C_ANY.test(text || "") || /^[ \t]*[-*+]\s+\[[ xX]\]\s/m.test(text)) return "";      // есть дела с галочками — это заметка
+    // пояснения внутри кода ("""…""", /* … */) — его часть: по ним не судим; у длинной строки хватает начала (регулярки не «зависают»)
+    const L = String(text).replace(/\r/g, "").replace(/("""|\'\'\')[\s\S]*?\1/g, '""').replace(/\/\*[\s\S]*?\*\//g, "").split("\n").filter(x => x.trim()).map(x => x.slice(0, 600)), n = L.length, by = {};
+    if (n < 2 || n > 5000) return "";
+    let hit = 0, com = 0, prose = 0;
+    const keys = L.filter((l, i) => /^ {2,}(?:- )?[\w.-]+:(?:\s+\S.*)?$/.test(l) || (/^[\w.-]+:\s*$/.test(l) && /^ {2,}\S/.test(L[i + 1] || "")));
+    const yaml = keys.length > 2 && !keys.some(l => /^\s*(?:- )?[A-Z]/.test(l));                // настройки с отступами; «Monday:» — расписание
+    for (const l of L) {
+      if (yaml && /^\s*(?:- .*|[\w.-]+:(?:\s+\S.*)?)$/.test(l)) { hit++; by.yaml = (by.yaml || 0) + 1; continue; }
+      const k = C_COM.test(l) && !/^\s*#!\//.test(l) && !/^\s*#include\b/.test(l) ? "" : cLine(l);
+      if (k) { hit++; by[k] = (by[k] || 0) + 1; }
+      else if (C_COM.test(l) && !/^\s*\*\s/.test(l)) com++;
+      else if (C_MD.test(l) || /^\s*[«"(]?[А-ЯЁа-яё]/.test(l) || (/^\s*[A-Z][^{}=;()]*$/.test(l) && /\S\s+\S/.test(l))) prose++;
+    }
+    if (prose > n * 0.03 || hit * 2 < n - com || (hit < 2 && !(hit && com && !prose))) return "";
+    delete by.x;
+    const known = Object.keys(by).sort((a, b) => by[b] - by[a])[0];
+    return known && (known !== "json" || /[{[]\s*$/m.test(text)) ? known : L.some(l => C_SURE.test(l)) ? "text" : "";
+  }
+  /** Куски «голого» кода в тексте -> [[с какой строки, по какую, язык], …]; то, что уже в ```, не трогаем. */
+  function codeRanges(text) {
+    const L = String(text || "").replace(/\r/g, "").split("\n");
+    if (!C_ANY.test(text || "")) return [];
+    // «## Шаг 1» и «# Название» с пустой строкой после — заголовки заметки, а не комментарии кода
+    const head = (i) => { while (i < L.length && (/^#{2,6}\s+\S/.test(L[i]) || !L[i].trim() || (/^#\s+\S/.test(L[i]) && !(L[i + 1] || "").trim()))) i++; return i; };
+    const bl = []; let fence = false, cur = null;
+    L.forEach((l, i) => {
+      if (/^\s*```/.test(l)) { fence = !fence; cur = null; return; }
+      if (fence) return;
+      if (!l.trim()) { cur = null; return; }
+      if (!cur) bl.push(cur = [i, i]); else cur[1] = i;
+    });
+    if (!bl.length) return [];
+    if (!/^[ \t]*```/m.test(text)) { const k = codeLang(text); if (k) return [[head(bl[0][0]), bl[bl.length - 1][1], k]].filter(r => r[0] <= r[1]); }
+    const out = [], kind = bl.map(([a, z]) => codeLang(L.slice(a, z + 1).join("\n")));
+    bl.forEach(([a, z], i) => {
+      const last = out[out.length - 1], prev = last && last[3] === i - 1 && !L.slice(last[1] + 1, a).some(x => x.trim());
+      // между двумя кусками кода — одинокая строка («main()», комментарий): тоже код
+      const mid = !kind[i] && prev && kind[i + 1] && L.slice(a, z + 1).every(x => C_COM.test(x) || cLine(x)) ;
+      const tail = !kind[i] && prev && a === z && cLine(L[a]) && !C_COM.test(L[a]);
+      if (!kind[i] && !mid && !tail) return;
+      if (prev) { last[1] = z; last[3] = i; } else out.push([a, z, kind[i] || "text", i]);
+    });
+    return out.map(([a, z, k]) => [head(a), z, k]).filter(r => r[0] <= r[1]);
+  }
+  const fence = (code, lang) => "```" + (lang && lang !== "text" ? lang : "") + "\n" + String(code).replace(/\r/g, "").replace(/^\n+/, "").trimEnd() + "\n```";
+  /** Текст заметки для показа: голый код — в ``` (сам файл не меняется). */
+  function fenced(text) {
+    const L = String(text || "").replace(/\r/g, "").split("\n");
+    codeRanges(text).reverse().forEach(([a, z, k]) => L.splice(a, z - a + 1, "```" + (k === "text" ? "" : k), ...L.slice(a, z + 1), "```"));
+    return L.join("\n");
+  }
+  /** Что вставить вместо скопированного кода -> текст с ``` или "" (не код или курсор уже внутри блока). */
+  function pasted(text, before) {
+    if ((String(before || "").match(/^[ \t]*```/gm) || []).length % 2) return "";
+    if (/^[ \t]*```/m.test(text || "")) return "";
+    const k = codeLang(text), mix = k || !codeRanges(text).length ? "" : fenced(text); if (!k && !mix) return "";   // текст вперемешку с кодом — код блоками
+    const b = String(before || "");
+    return (b && !b.endsWith("\n") ? "\n\n" : b && !b.endsWith("\n\n") ? "\n" : "") + (k ? fence(text, k) : mix) + "\n";
+  }
+
+  window.DewiarRich = { diagrams, gallery, isDiagram, KW, picture, code: { lang: codeLang, ranges: codeRanges, fenced, fence, pasted } };
 })();

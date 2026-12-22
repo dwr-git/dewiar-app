@@ -2696,6 +2696,10 @@ function parseToolCall(raw) {
 }
 /* №529 (04.11): отказ сервера не из-за полей запроса — модель с опечаткой в имени, ключ, окно контекста, картинка.
    Такие отказы не повод запоминать «функции текстом» и «без chat_template_kwargs». */
+// деньги на ключе кончились (тот же класс слов, что NO_MONEY_RX в core/llm.py); «quota exhausted» — минутный предел, не деньги
+const NO_MONEY_RX = /insufficient (balance|quota|funds)|no resource package|exceeded your current quota|credit balance is too low|payment required|недостаточно средств|no credits (?:remaining|left)|used up (?:all )?(?:of )?(?:your |the )?credits|billing hard limit|balance is (?:0|zero)\b|insufficient credits|can only afford|add (more |usage )?credits|out of credits|prompt tokens limit exceeded|out of budget|add (some )?money to (your )?balance|(?:credits?|balance|funds|prepayment)\b[^.:;\n]{0,40}\b(?:depleted|exhausted|used up|ran out|run out|is empty|too low)|\b(?:out of|no) (?:funds|money|prepaid balance)\b/i;
+const RATE_RX = /retry in \d|try again in \d|per[ _-]?minute|per[ _-]?second|rate[ _-]?limit(?!s)/i, DAY_RX = /per[ _-]?day|daily/i;
+const noMoney = (t) => NO_MONEY_RX.test(t) && !/Dewiar/.test(t) && !(RATE_RX.test(t) && !DAY_RX.test(t));      // «слишком часто» — подождать, а не пополнять
 const MODEL_GONE_RX = /model[^.\n]{0,60}?(?:not\s+(?:be\s+)?found|does\s*n[o']t\s+exist|not\s+exist|is\s+unknown|unknown|not\s+available)|(?:unknown|invalid|no\s+such|unsupported)\s+model|model_not_found|модель[^.\n]{0,40}не\s+найден/i;
 const NOT_FIELDS_RX = new RegExp(MODEL_GONE_RX.source + "|context[ _]length|context window|maximum context|too many tokens|prompt is too long|reduce the length|api[ _-]?key|unauthori[sz]ed|image|vision|multimodal", "i");
 /* отметка «функции текстом»: модель и версия приложения — после смены модели или обновления сперва снова полем tools */
@@ -3066,7 +3070,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     // Gemini из России и др. (пакет 22.10): «User location is not supported» — повторять бесполезно, сказать, что делать
     if (/location is not supported|unsupported_country|not available in your (country|region)/i.test(String(msg)))
       throw Object.assign(new Error(`${brainName()}: Gemini недоступен из вашей страны. Включите VPN, подключите Gemini через OpenRouter или выберите другой мозг: Настройки → Мозг.`), { human: true });
-    if (/insufficient (balance|quota|funds)|no resource package|exceeded your current quota/i.test(String(msg)))
+    if (noMoney(String(msg)))
       throw Object.assign(new Error(`${brainName()}: на ключе нет оплаченного пакета или закончились деньги — пополните баланс у сервиса или выберите другой мозг.`), { human: true });
     /* Сервер модели отклонил сам запрос (400/422; через облако Dewiar или шлюз — 502 с текстом «…400…», «отклонил»).
        Обычно виноваты функции полем tools или chat_template_kwargs: «Проверить» (без них) проходит, а разговор — нет. */
@@ -7760,8 +7764,12 @@ function noteHtml(t) {
     out.push(`<div class="tbl"><table>${rows.map((r, i) => `<tr>${r.map(c => i ? `<td>${c}</td>` : `<th>${c}</th>`).join("")}</tr>`).join("")}</table></div>`);
     table = [];
   };
+  const cr = window.DewiarRich && DewiarRich.code ? DewiarRich.code.ranges(t) : [];   // №1558: код без ``` — блоком (строки не сдвигаем: по ним отмечают дела)
   lines.forEach((raw, ln) => {
     const l = raw.trim(); let m;
+    const rg = cr.find(x => ln >= x[0] && ln <= x[1]);
+    if (rg) { if (ln === rg[0]) { flushList(); flushTable(); flushQuote(); code = { lang: rg[2], rows: [] }; } code.rows.push(raw);
+      if (ln === rg[1]) { out.push(`<pre><code class="language-${code.lang}">${esc(code.rows.join("\n"))}</code></pre>`); code = null; } return; }
     if (/^```/.test(l)) {
       if (code === null) { flushList(); flushTable(); flushQuote(); code = { lang: l.slice(3).trim(), rows: [] }; }
       else { out.push(`<pre><code class="language-${code.lang.replace(/[^\w-]/g, "")}">${esc(code.rows.join("\n"))}</code></pre>`); code = null; }
@@ -7835,7 +7843,7 @@ function renderNote() {
   $("#nt-h").textContent = n ? "Правка" : "Новая заметка"; $("#nt-lock").hidden = true;
   const folds = noteFolders(), cur = n ? folderName(n.folder || "") : folderName(ntFolder || "");
   $("#note-body").innerHTML = `<input id="nt-title" placeholder="Заголовок" maxlength="120" value="${esc(n ? n.title : "")}" aria-label="Заголовок">
-    <div class="ntmd" role="toolbar" aria-label="Оформление"><button data-md="h">Заголовок</button><button data-md="b"><b>Ж</b></button><button data-md="li">• Пункт</button><button data-md="task">☐ Дело</button></div>
+    <div class="ntmd" role="toolbar" aria-label="Оформление"><button data-md="h">Заголовок</button><button data-md="b"><b>Ж</b></button><button data-md="li">• Пункт</button><button data-md="task">☐ Дело</button><button data-md="code" aria-label="Код">&lt;/&gt;</button></div>
     <textarea id="nt-text" placeholder="Текст заметки…" aria-label="Текст заметки">${esc(n ? noteShown(n.text) : "")}</textarea>
     <div class="ntlbl">${NT_IC.fold}Папка</div>
     <div class="ntfolds pick" id="nt-folds" role="radiogroup" aria-label="Папка">${["", ...folds.filter(f => f !== cur), ...(cur ? [cur] : [])].sort((a, b) => a === "" ? -1 : b === "" ? 1 : 0)
@@ -7867,9 +7875,20 @@ function renderNote() {
       i.replaceWith(b); $("#nt-folder").value = v; };
     i.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); take(); } }; i.onblur = take;
   };
+  ta.addEventListener("paste", (e) => {                 // №1558: скопированный код — блоком, правило общее со студией (rich.js)
+    const text = e.clipboardData && e.clipboardData.getData("text/plain"), code = text && DewiarRich.code.pasted(text, ta.value.slice(0, ta.selectionStart));
+    if (!code) return;
+    e.preventDefault(); const a = ta.selectionStart;
+    if (!document.execCommand("insertText", false, code)) { ta.setRangeText(code, a, ta.selectionEnd, "end"); grow(); }
+    toast("Код вставлен блоком", 2200); });
   $$(".ntmd button").forEach(b => { b.onmousedown = (e) => e.preventDefault(); b.onclick = () => {
     const v = ta.value, a = ta.selectionStart, z = ta.selectionEnd, k = b.dataset.md;
     if (k === "b") { const sel = v.slice(a, z) || "жирный"; ta.setRangeText(`**${sel}**`, a, z, "end"); }
+    else if (k === "code") {                             // одна строка — `код`, несколько или пусто — блок
+      const sel = v.slice(a, z);
+      if (sel && !sel.includes("\n")) ta.setRangeText("`" + sel + "`", a, z, "end");
+      else { const lang = sel && DewiarRich.code.lang(sel), l = (a && v[a - 1] !== "\n" ? "\n" : "") + "```" + (lang && lang !== "text" ? lang : "") + "\n", body = sel.replace(/\n+$/, "");
+        ta.setRangeText(l + body + "\n```" + (z < v.length && v[z] !== "\n" ? "\n" : ""), a, z, "end"); ta.setSelectionRange(a + l.length + body.length, a + l.length + body.length); } }
     else { const ls = v.lastIndexOf("\n", a - 1) + 1, pre = { h: "## ", li: "- ", task: "- [ ] " }[k], line = v.slice(ls);
       if (line.startsWith(pre)) ta.setRangeText("", ls, ls + pre.length, "end"); else ta.setRangeText(pre, ls, ls, "end"); }
     ta.focus(); grow(); }; });

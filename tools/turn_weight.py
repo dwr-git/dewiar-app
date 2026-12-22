@@ -21,10 +21,23 @@ os.environ.setdefault("DEWIAR_CONFIG_DIR", tempfile.mkdtemp())
 os.environ.setdefault("DEWIAR_STATE_DIR", tempfile.mkdtemp())
 
 
+def warm_says():
+    """Фразы разогрева (шаг {"warm": true}, 1.2.10) — из core/exam.py: ходы разговора те же, что были, считаем и их."""
+    import ast
+    src = (ROOT / "core/exam.py").read_text(encoding="utf-8")
+    for node in ast.parse(src).body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "WARM":
+            return [m["content"] for m in ast.literal_eval(node.value) if m["role"] == "user"]
+    raise SystemExit("core/exam.py: нет WARM")
+
+
 def phrases():
+    warm = warm_says()
     sc = json.loads((ROOT / "data/exam/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
     for x in sc:
-        steps = [(s.get("say") if isinstance(s, dict) else s) for s in x.get("steps") or []]
+        steps = []
+        for s in x.get("steps") or []:
+            steps += warm if isinstance(s, dict) and s.get("warm") else [s.get("say") if isinstance(s, dict) else s]
         yield x["id"], x.get("group", ""), [s for s in steps if s]
 
 

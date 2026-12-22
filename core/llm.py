@@ -169,12 +169,28 @@ def _base(p):
 # бессмысленно: пакет 22.10 — по 3 повтора с ожиданием до минуты на каждый вопрос, человек минутами ждал тишину.
 NO_MONEY_RX = re.compile(r"insufficient (balance|quota|funds)|no resource package|exceeded your current quota|"
                          r"credit balance is too low|payment required|недостаточно средств|"
-                         r"no credits remaining|insufficient credits|can only afford|add (more |usage )?credits|out of credits|"
+                         r"no credits (?:remaining|left)|used up (?:all )?(?:of )?(?:your |the )?credits|billing hard limit|balance is (?:0|zero)\b|insufficient credits|can only afford|add (more |usage )?credits|out of credits|"
                          # OpenRouter без денег: «Prompt tokens limit exceeded: 17987 > 17725 … upgrade to a paid account» —
                          # это не окно модели, а предел бесплатного ключа (сбои 18.11: тот же компьютер, тот же час)
                          r"prompt tokens limit exceeded|"
                          # VseGPT (пакет 17.12, два компьютера): «Potentially out of budget … add some money to balance» — по-английски
-                         r"out of budget|add (some )?money to (your )?balance", re.I)   # №324, OpenRouter
+                         r"out of budget|add (some )?money to (your )?balance|"
+                         # Gemini (стенд 22.12): «Your prepayment credits are depleted» — 79 ответов подряд по-английски.
+                         # Слова — классом: что кончилось + как сказано («quota exhausted» — это минутный предел, не деньги)
+                         r"(?:credits?|balance|funds|prepayment)\b[^.:;\n]{0,40}\b(?:depleted|exhausted|used up|ran out|run out|is empty|too low)|"
+                         r"\b(?:out of|no) (?:funds|money|prepaid balance)\b", re.I)   # №324, OpenRouter
+# рецензия 1.2.10: бесплатный Gemini — «exceeded your current quota… limit: 10… retry in 32.5s» — это минутный предел: подождать
+# и повторить, а не «кончились деньги»; дневной предел (PerDay) ждать бессмысленно
+RATE_RX = re.compile(r"retry in \d|try again in \d|per[ _-]?minute|per[ _-]?second|rate[ _-]?limit(?!s)", re.I)      # «higher rate limits» в совете пополнить — не предел
+DAY_RX = re.compile(r"per[ _-]?day|daily", re.I)
+
+
+def no_money(text):
+    """Сервис говорит, что на ключе нет денег (а не «слишком часто»)?"""
+    t = str(text or "")
+    return bool(NO_MONEY_RX.search(t)) and not (RATE_RX.search(t) and not DAY_RX.search(t))
+
+
 LOCATION_RX = re.compile(r"location is not supported|unsupported_country|not available in your (country|region)", re.I)
 
 
@@ -301,7 +317,7 @@ def _humanize(e, base_url, model=""):
         if LOCATION_RX.search(body + " " + msg):
             return ("Gemini недоступен из вашей страны — Google не пускает к API отсюда. Включите VPN или прокси "
                     "(«Подключение» → «Прокси»), подключите Gemini через OpenRouter или выберите другой сервис")
-        if NO_MONEY_RX.search(body + " " + msg) and "Dewiar" not in msg:
+        if no_money(body + " " + msg) and "Dewiar" not in msg:
             zai = "z.ai" in str(base_url or "")
             name, page = topup_page(base_url)
             if "ollama.com" in (body + " " + msg):
@@ -1218,7 +1234,7 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
                 # «много запросов» — подождать (денег нет — не ждать; свой лимит дня или месяца облака Dewiar — тоже: до завтра;
                 # лимит пробного разговора — на час: №1451, 12.12 — «тупой» ждал ответа 245 с, четыре круга по 15+30+60 с,
                 # а каждый повтор ещё и съедал пробные ответы)
-                if r.status_code == 429 and n < len(RATE_WAIT) and not NO_MONEY_RX.search(err) \
+                if r.status_code == 429 and n < len(RATE_WAIT) and not no_money(err) \
                         and not re.search(r'"(?:user_limit|day_limit|trial_limit|trial_busy)"', err):
                     try:
                         wait = min(90.0, float(r.headers.get("retry-after") or RATE_WAIT[n]))

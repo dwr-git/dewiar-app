@@ -61,6 +61,8 @@ def net_fail(r):
     """Прогон оборвала сеть или не ответил судья — не модель ошиблась."""
     if r.get("passed"):
         return False
+    if r.get("brain_down"):                          # у сдающей модели кончились деньги или не подошёл ключ (22.12)
+        return True
     if r.get("unjudged"):                            # судью звали — оценки нет: не ошибка модели (exam.finish_result)
         return True
     why = " ".join([str(r.get("error") or ""), str((r.get("judge") or {}).get("why") or "")])
@@ -91,19 +93,40 @@ def noise(a_ok, a_n, b_ok, b_n):
     return abs(pb - pa) <= 2 * se if se else pa == pb
 
 
+def shaky(runs):
+    """Сценарии, которые стоит повторить: где-то не сдан (кроме сбоев сети, судьи и ключа — их тоже) или «до» и «после» разошлись."""
+    ok = {}
+    for side, reps in runs.items():
+        for rep in reps:
+            for r in rep["scenarios"]:
+                if not r.get("skipped") or r.get("brain_down"):
+                    ok.setdefault(r["id"], set()).add(bool(r.get("passed")))
+    return {k for k, v in ok.items() if False in v}
+
+
+def by_scenario(sc, gr):
+    """Экономный прогон: повторяли только спорные — группу считаем по сценариям (доля сданных у каждого), иначе провалы весили
+    бы втрое больше успехов."""
+    for g, v in gr.items():
+        for side in ("A", "B"):
+            rows = [e[side] for e in sc.values() if e["group"] == g and e[side]]
+            v[side][0], v[side][1] = round(sum(sum(x["ok"] for x in r) / len(r) for r in rows), 1), len(rows)
+    return gr
+
+
 def aggregate(runs):
     """runs: {"A": [rep, …], "B": [rep, …]} -> по сценариям и группам."""
     sc, gr = {}, {}
     for side, reps in runs.items():
         for rep in reps:
             for r in rep["scenarios"]:
-                if r.get("skipped"):
+                if r.get("skipped") and not r.get("brain_down"):
                     continue
                 e = sc.setdefault(r["id"], {"group": r["group"], "title": r["title"], "A": [], "B": [], "why": {"A": [], "B": []},
                                             "net": {"A": 0, "B": 0}, "dispute": {"A": [], "B": []}})
                 if net_fail(r):
                     e["net"][side] += 1                  # не считается: ни в сданные, ни в проваленные
-                    e.setdefault("net_why", str((r.get("judge") or {}).get("why") or r.get("error") or "")[:200])
+                    e.setdefault("net_why", str((r.get("judge") or {}).get("why") or r.get("error") or r.get("brain_down") or "")[:200])
                     gr.setdefault(r["group"], {"A": [0, 0, []], "B": [0, 0, []]}).setdefault("net", {"A": 0, "B": 0})[side] += 1
                     continue
                 d = dispute(r)
@@ -173,7 +196,13 @@ def markdown(meta, sc, gr):
          + (f" После: {json.dumps(meta['B'], ensure_ascii=False)}." if ab else ""), ""]
     if meta.get("judge"):
         L[-1:-1] = [f"Судья: {meta['judge']}."]
-    if int(meta.get("repeat") or 1) < 5:
+    if meta.get("stopped"):
+        L += [f"⚠ Стенд остановлен раньше: {meta['stopped']}. Ниже — то, что успели измерить; провалов из-за этого в счёте нет.", ""]
+    if meta.get("tokens"):
+        L += [f"Потрачено сдающей моделью: ≈{meta['tokens'] / 1e6:.2f} млн токенов.".replace(".", ",", 1), ""]
+    if meta.get("thrift"):
+        L += ["Экономный прогон: все сценарии по разу, повторы — только там, где был провал или разница; группа — по сценариям.", ""]
+    elif int(meta.get("repeat") or 1) < 5:
         L += [f"⚠ Повторов {meta['repeat']} — меньше 5: разница меньше 20 п. почти всегда — разброс (аудит 25.11).", ""]
     L += ["## Группы", "", "| группа | " + ("до | после | разница | вывод |" if ab else "сдано | время, с |"),
           "|---|" + ("---|---|---|---|" if ab else "---|---|")]
@@ -182,7 +211,7 @@ def markdown(meta, sc, gr):
         if ab:
             pb = v["B"][0] / v["B"][1] if v["B"][1] else 0
             verdict = "в пределах разброса" if noise(v["A"][0], v["A"][1], v["B"][0], v["B"][1]) else ("лучше" if pb > pa else "хуже")
-            L.append(f"| {g} | {v['A'][0]}/{v['A'][1]} ({pa:.0%}) | {v['B'][0]}/{v['B'][1]} ({pb:.0%}) | {(pb - pa) * 100:+.0f} п. | {verdict} |")
+            L.append(f"| {g} | {v['A'][0]:g}/{v['A'][1]} ({pa:.0%}) | {v['B'][0]:g}/{v['B'][1]} ({pb:.0%}) | {(pb - pa) * 100:+.0f} п. | {verdict} |")
         else:
             t = round(statistics.mean(v["A"][2]), 1) if v["A"][2] else "—"
             L.append(f"| {g} | {v['A'][0]}/{v['A'][1]} ({pa:.0%}) | {t} |")
@@ -192,7 +221,7 @@ def markdown(meta, sc, gr):
     disp = sum(len(e["dispute"]["A"]) + len(e["dispute"]["B"]) for e in sc.values())
     L += ["", f"Непредсказуемых сценариев (то сдаёт, то нет): {len(unstable)} из {len(sc)}."]
     if nets:
-        L.append(f"Не считаются (сбой сети или судьи — не ошибка модели): {nets} прогонов.")
+        L.append(f"Не считаются (сбой сети, судьи или ключа — не ошибка модели): {nets} прогонов.")
         why = next((e["net_why"] for e in sc.values() if e.get("net_why")), "")
         total = nets + sum(len(e["A"]) + len(e["B"]) for e in sc.values())
         if nets * 2 >= total:                        # стенд 3 (25.11): судья не оценил ничего — такой стенд ничего не измерил
@@ -221,18 +250,19 @@ def markdown(meta, sc, gr):
             for d in list(dict.fromkeys(e["dispute"][side]))[:2]:
                 L.append(f"  - ⚖ спор, {name}: {d}")
             if e["net"][side]:
-                L.append(f"  - ⌁ {name}: не считается {e['net'][side]} (сбой сети или судьи)")
+                L.append(f"  - ⌁ {name}: не считается {e['net'][side]} (сбой сети, судьи или ключа)")
     return "\n".join(L) + "\n"
 
 
-async def run_stand(prof, jp, groups, A, B, repeat, log=print, partial=None, resume=False):
+async def run_stand(prof, jp, groups, A, B, repeat, log=print, partial=None, resume=False, thrift=False):
     """До (A) и после (B) по очереди, repeat раз -> отчёт в виде отчёта экзамена (кабинет его принимает как есть):
     сценарии и итог — последнего прогона «после» (или «до»), а таблица стенда — в stand и stand_md.
     partial / resume (владелец 25.11: «экзамен почти закончился — и запустился заново… я оплачиваю токены большой модели»):
     исполнитель перезапускался (опубликовали архив сервера) — обычный экзамен продолжал с места, а стенд начинал с нуля.
     Теперь после каждого прогона он записан в partial (и внутри прогона — каждый сценарий, в своём файле), а с resume
     сделанное не повторяется."""
-    from exam import run_exam, summary
+    from exam import PURSE, run_exam, summary
+    again = set()
     started = dt.datetime.now()
     runs = {"A": [], "B": []}
     pf = Path(partial) if partial else None
@@ -252,26 +282,51 @@ async def run_stand(prof, jp, groups, A, B, repeat, log=print, partial=None, res
                                      ensure_ascii=False), encoding="utf-8")
     if done:
         log(f"Продолжаю стенд: готово прогонов — {len(done)}")
+        PURSE.used += sum(int(r.get("paid") or 0) for rep in done.values() for r in rep.get("scenarios") or [])
+    stopped = ""
     for i in range(repeat):                         # до и после — по очереди: время суток и нагрузка сервера поровну
         for side, ov in (("A", A), ("B", B)) if B else (("A", A),):
+            if stopped:
+                break
             k = f"{i}{side}"
+            if thrift and i and side == "A":
+                again = shaky(runs)
             log(f"=== Прогон {i + 1}/{repeat} · {'после' if side == 'B' else 'до'} ===")
             if k in done:
                 runs[side].append(done[k])
                 continue
+            only = None
+            if thrift and i:                         # деньги владельца: сдали с первого раза и «до», и «после» — не повторяем
+                only = again
+                if not only:
+                    continue
+                log(f"Повторяю только спорные: {len(only)}")
             one = (str(pf) + f".{k}") if pf else None              # сценарии этого прогона — по одному, тоже с продолжением
-            rep = await run_exam(prof, jp, None, False, log=log, groups=groups, overrides=ov,
+            rep = await run_exam(prof, jp, only, False, log=log, groups=None if only else groups, overrides=ov,
                                  label=("после" if side == "B" else "до"), partial=one, resume=bool(resume and one))
             runs[side].append(rep)
+            stopped = rep.get("stopped") or ""       # на ключе кончились деньги — остальные прогоны были бы пустыми (22.12)
+            if stopped:
+                log(f"Стенд остановлен: {stopped}")
+                break                                # прогон не «готов»: после пополнения его можно пройти заново
             done[k] = rep
             keep()
             if one:
                 Path(one).unlink(missing_ok=True)
     sc, gr = aggregate(runs)
+    if thrift:
+        by_scenario(sc, gr)
     meta = {"started": started.isoformat(timespec="seconds"), "model": prof.get("title") or prof.get("model"), "repeat": repeat,
             "groups": list(groups), "A": A, "B": B,
             "judge": ((jp or {}).get("title") or (jp or {}).get("model")) if jp else "та же модель (лучше — другая: аудит 25.11)"}
-    last = (runs["B"] or runs["A"])[-1]
+    if stopped:
+        meta["stopped"] = stopped
+    if thrift:
+        meta["thrift"] = True
+    tok = sum(int(r.get("tok") or 0) for side in runs.values() for rep in side for r in rep["scenarios"])
+    if tok:
+        meta["tokens"] = tok
+    last = (runs["B"] or runs["A"])[0 if thrift else -1]      # экономный: полный — первый, дальше только спорные
     allr = [r for side in ("A", "B") for rep in runs[side] for r in rep["scenarios"]]
     md = markdown(meta, sc, gr)
     return dict(last, started=meta["started"], duration_s=round((dt.datetime.now() - started).total_seconds()),

@@ -23,8 +23,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' core/version.py); mkdir -p dist
-          for s in "" -intel; do
-            gh release download "v$V" -p "Dewiar-$V-mac$s.dmg" -D dist -R "$GITHUB_REPOSITORY" || echo "нет Dewiar-$V-mac$s.dmg"
+          A=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$V" --jq '.assets[].name')
+          for s in "" -intel; do                       # есть ли образ — по списку выпуска: сбой скачивания — ошибка, а не «образа нет»
+            grep -qx "Dewiar-$V-mac$s.dmg" <<<"$A" || { echo "нет Dewiar-$V-mac$s.dmg"; continue; }
+            for i in 1 2 3; do gh release download "v$V" -p "Dewiar-$V-mac$s.dmg" -D dist --clobber -R "$GITHUB_REPOSITORY" && break; [ $i = 3 ] && exit 1; sleep 15; done
           done
           # образа ещё нет — под постоянным именем пока прошлый: ссылка «Скачать для Mac» работает, новую программа возьмёт сама
           for s in "" -intel; do
@@ -66,6 +68,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # пока собирали, вышла новая версия — её образы не затираем прежними
+          V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' core/version.py); T=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
+          [ -z "$T" ] || [ "$T" = "v$V" ] || [ "$(printf '%s\n' "${T#v}" "$V" | sort -V | tail -1)" = "$V" ] || { echo "уже вышла $T — dist-mac не трогаю"; exit 0; }
           M="$RUNNER_TEMP/dist-mac"; rm -rf "$M"; mkdir -p "$M"
           cp dist/Dewiar-mac.json "$M/"
           for f in dist/Dewiar-[0-9]*-mac*.dmg; do

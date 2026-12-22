@@ -548,6 +548,12 @@ function outOfHeading(html) {
 }
 function pasteText(html, text) {
   const after = (h) => /<\/(table|pre|ul|ol|blockquote)>$/.test(h) ? h + "<p><br></p>" : h;   // после таблицы и списка — дальше обычной строкой
+  // №1558 (22.12): скопировали код — он ложится блоком «Код», а не заголовками из решёток-комментариев (правило общее с
+  // «Заметками» и телефоном — rich.js). Из редактора кода приходит и html — смотрим на сам текст; внутри блока — как текст
+  const at = getSelection(), inPre = at && at.anchorNode && (at.anchorNode.closest ? at.anchorNode : at.anchorNode.parentElement || ED).closest("pre");
+  if (inPre && text) { document.execCommand("insertText", false, text); changed(); return; }
+  const code = !/<table|<img/i.test(html || "") && window.DewiarRich && DewiarRich.code && (!/\S/.test(html || "") || DewiarRich.code.lang(text)) ? DewiarRich.code.pasted(text, "") : "";   // статья из браузера с кодом внутри — своим оформлением и ссылками
+  if (code) { const h = after(PadMD.md2html(code)); outOfHeading(h); insertHtml(h); changed(); return; }
   if (html && !/^\s*$/.test(html)) { const h = after(PadMD.md2html(PadMD.html2md(html))); outOfHeading(h); insertHtml(h); }      // сайт, Word, таблица — в наш вид, лишнее прочь
   else if (/^\s*https?:\/\/\S+\s*$/.test(text)) {
     const sel = getSelection(); const u = text.trim();

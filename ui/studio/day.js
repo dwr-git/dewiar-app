@@ -61,6 +61,9 @@ async function loadCalendar() {
   // GitHub #19 (24.10): ядро отвечает параллельно, и поздний ответ за ноябрь затирал октябрь выбранного 31-го —
   // «ничего нет». Применяем только ответ на последний запрос.
   const my = ++calReq;
+  // №1557 (22.12): название и сетка месяца менялись только с ответом ядра — на медленном компьютере стрелку нажимали ещё раз,
+  // и декабрь «перескакивал» сразу на февраль. Месяц показываем сразу, дела в нём — как придут
+  if (!calData || calData.year !== calY || calData.month !== calM) { calData = null; renderCal(); }
   let d;
   try { d = await core.call("calendar_month", { year: calY, month: calM }); }
   catch (e) { if (my === calReq) $("#cal-grid").textContent = e.message; return; }
@@ -208,7 +211,7 @@ function renderSide() {
   side.innerHTML = `<h3><button class="linkb" id="cs-open" title="Открыть день крупно">${dt.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</button></h3><div id="cs-day"></div>
     <div class="k" style="margin-top:14px">Добавить на этот день</div>${addForm("cs")}<i class="calgrip" id="cal-grip" title="Потяните, чтобы сделать шире"></i>`;
   const box = $("#cs-day");
-  if (!its.length) box.innerHTML = `<p class="hint">В этот день ничего нет.</p>`;
+  if (!its.length) box.innerHTML = `<p class="hint">${calData ? "В этот день ничего нет." : "Загружаю…"}</p>`;
   its.forEach(it => box.appendChild(itemRow(it)));
   $("#cs-open").onclick = () => openDay(d);
   bindAdd("cs", d); bindGrip();
@@ -343,7 +346,8 @@ function perRange(p) {
 }
 const CAT_COL = ["#8B8CF7", "#FF8FA8", "#FFC978", "#5EE0B5", "#4FC3FF", "#B78CFF", "#FF7AB6", "#9FE870", "#F59E6B", "#7DD3FC"];
 async function loadMoney() {
-  if (!calData) { try { calData = await core.call("calendar_month", {}); } catch (e) { /* валюта — по записям */ } }
+  if (!calData) { const y = calY, m = calM;                // месяц ещё едет — берём тот, что выбран, и не подменяем пришедшее за это время
+    try { const d = await core.call("calendar_month", y ? { year: y, month: m } : {}); if (!calData && y === calY && m === calM) calData = d; } catch (e) { /* валюта — по записям */ } }
   moCurFill();
   const [f, t] = perRange(moPer);
   let sm, list;

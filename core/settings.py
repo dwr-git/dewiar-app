@@ -133,9 +133,9 @@ DEFAULTS = {
         "ledger": "auto",           # «Каркас хода»: ответ сверяется с журналом сделанного (core/ledger.py). "auto" (1.0.69) — у
                                     # облака Dewiar да (стенд 24.11: «Честность» 31→33 из 33, «Действия» и «Разговор» без потерь;
                                     # проверка — ещё один короткий запрос, своей медленной модели не добавляем); True/False — всегда/никогда
-        "turnlog": "auto",          # «Журнал хода» (1.1.53): итог действия — данными (core/outcome.py), о сделанном говорит программа
-                                    # по ним (fast_confirm.confirm_log), в т. ч. несколько действий. Эти четыре — "auto" с 1.1.55
-                                    # (у облака Dewiar; стенд 08.12 — PromptMixin.QUALITY_SWITCHES); True/False — всегда/никогда
+        # 1.2.10: «Журнал хода» (о сделанном говорит программа по данным действия, core/outcome.py) и «одни ворота вместо
+        # каскада» (gate_only) — в коде, без переключателей: стенд 22.12 ×3 у ключа (Gemini) — не хуже ни в одной группе.
+        # "auto" у трёх ниже — с 1.1.55 (облако Dewiar; стенд 08.12 — PromptMixin.QUALITY_SWITCHES); True/False — всегда/никогда
         "history_native": "auto",   # Опыт 1 (аудит Fable 25.11): действия прошлых ответов — в истории родным форматом (вызов и его
                                     # итог, как в самом ходе), а не пометкой «[выполнено инструментами: …]». Проба — включаем по стенду
         # 1.1.86 «Надёжное действие»: просьба о делах, деньгах, заметках — первый шаг только действием. Стенд «Живые просьбы» ×5
@@ -146,9 +146,6 @@ DEFAULTS = {
                                     # (tool_choice required; vLLM 0.8.3+, OpenAI, Claude). Проба — включаем по стенду
         "rules_with_tools": "auto",  # Опыт 2 (аудит Fable 25.11): правила действий в подсказке — только к действиям этого хода
                                     # (answer_prompt.TOOL_RULES); выключено — все правила, как раньше. Проба — включаем по стенду
-        "gate_only": "auto",        # Опыт 4 (аудит Fable 25.11): при «Каркасе хода» — только его ворота, без каскада *_claim
-                                    # (money/saved/note/call/action/task_claim, failed_claim) и их честных замен. "auto" (1.1.68,
-                                    # стенд 10.12 ×5, облако и ключ) — везде, где включён «Каркас хода»; False — каскад, как раньше
         "grounded": False,          # 1.1.58 (стенд 08.12): ответ после поиска — числа и имена только из найденного (unfound_facts);
                                     # один повтор хода с просьбой ответить по найденному. Проба — включаем по стенду ×5 (фраза
                                     # с числом звучит голосом до проверки: hold_sentence её пока не придерживает)
@@ -405,7 +402,7 @@ class Settings:
                     self.data["llm"].update(general_slim=True, gs_v=1)         # в 1.1.99 «false» сохранялось из умолчаний
                 if int(((raw.get("llm") or {}).get("quality_v")) or 0) < 1:    # 1.1.55: стенд 08.12 — «auto» (облако Dewiar)
                     old = raw.get("llm") or {}            # явное True (правили руками, стенд) — оставляем
-                    self.data["llm"].update({k: "auto" for k in ("turnlog", "history_native", "force_call", "rules_with_tools")
+                    self.data["llm"].update({k: "auto" for k in ("history_native", "force_call", "rules_with_tools")
                                              if old.get(k) is not True}, quality_v=1)
                 if "welcome" not in (raw.get("ui") or {}):
                     self.data["ui"]["welcome"] = "done"      # уже пользуются — «Первые шаги» не показываем
@@ -436,9 +433,6 @@ class Settings:
                 if (raw.get("llm") or {}).get("ledger") is False and not (raw.get("llm") or {}).get("ledger_v2"):
                     self.data["llm"]["ledger"] = "auto"                  # False — прежнее значение по умолчанию (проба), не выбор
                 self.data["llm"]["ledger_v2"] = True                      # перевод один раз: выключенный потом не трогаем
-                if (raw.get("llm") or {}).get("gate_only") is False and not (raw.get("llm") or {}).get("gate_v2"):
-                    self.data["llm"]["gate_only"] = "auto"               # 1.1.68: False — прежнее значение по умолчанию (проба), не выбор
-                self.data["llm"]["gate_v2"] = True
                 if (raw.get("llm") or {}).get("force_first") == "auto" and not (raw.get("llm") or {}).get("ff_v2"):
                     self.data["llm"]["force_first"] = False              # 1.1.91: "auto" — прежнее значение по умолчанию (стенд 16.12: 94 → 90 %), не выбор
                 self.data["llm"]["ff_v2"] = True

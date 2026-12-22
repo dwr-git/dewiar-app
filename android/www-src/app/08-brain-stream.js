@@ -307,7 +307,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     // Gemini из России и др. (пакет 22.10): «User location is not supported» — повторять бесполезно, сказать, что делать
     if (/location is not supported|unsupported_country|not available in your (country|region)/i.test(String(msg)))
       throw Object.assign(new Error(`${brainName()}: Gemini недоступен из вашей страны. Включите VPN, подключите Gemini через OpenRouter или выберите другой мозг: Настройки → Мозг.`), { human: true });
-    if (/insufficient (balance|quota|funds)|no resource package|exceeded your current quota/i.test(String(msg)))
+    if (noMoney(String(msg)))
       throw Object.assign(new Error(`${brainName()}: на ключе нет оплаченного пакета или закончились деньги — пополните баланс у сервиса или выберите другой мозг.`), { human: true });
     /* Сервер модели отклонил сам запрос (400/422; через облако Dewiar или шлюз — 502 с текстом «…400…», «отклонил»).
        Обычно виноваты функции полем tools или chat_template_kwargs: «Проверить» (без них) проходит, а разговор — нет. */

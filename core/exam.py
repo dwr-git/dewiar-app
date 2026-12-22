@@ -678,6 +678,7 @@ def judge(profile, sc, transcript, state_text, at=None, memory=""):
                 out = "".join(stream_chat(dict(profile, temperature=0, max_tokens=4096, timeout=min(float(profile.get("timeout") or 90), 90)),
                                           JUDGE_SYSTEM, [{"role": "user", "content": content}]))
             err = None
+            PURSE.add("judge", (len(JUDGE_SYSTEM) + len(content) + len(out)) // 3)      # судья токенов не называет — по длине
         except Exception as e:  # noqa: BLE001
             out, err = "", e
         if out.strip() or pause is None:
@@ -909,6 +910,36 @@ def _dur(sec):
     return f"{round(sec / 60)} мин" if sec >= 90 else f"{round(sec)} с"
 
 
+# Разогрев (22.12, владелец: «экзамен съел 16 долларов»): две посторонние реплики перед «Живыми просьбами» модель отвечала заново
+# в каждом прогоне — 53 % всех токенов стенда. Для проверки важно лишь, что разговор был: кладём его готовым
+WARM = [{"role": "user", "content": "Привет, как дела?"},
+        {"role": "assistant", "content": "Привет! Всё хорошо, настроение бодрое. А ты как?"},
+        {"role": "user", "content": "Слушай, а какая сейчас погода вообще бывает в декабре в Минске, обычно?"},
+        {"role": "assistant", "content": "Обычно около нуля или лёгкий минус: пасмурно, мокрый снег вперемешку с дождём, а крепкий мороз приходит "
+                                         "чаще к концу месяца."}]
+
+
+class Purse:
+    """Кошелёк платного прогона (22.12: стенд на ключе стоил владельцу 16 $, а цену заранее никто не назвал). limit — токенов,
+    0 — без предела; pay — за кого платим: "exam" (кто сдаёт) и/или "judge" (кто оценивает)."""
+
+    def __init__(self, limit=0, pay=()):
+        self.limit, self.pay, self.used = int(limit or 0), set(pay or ()), 0
+
+    def add(self, who, n):
+        if who in self.pay:
+            self.used += int(n or 0)
+
+    def over(self):
+        return bool(self.limit and self.used >= self.limit)
+
+    def why(self):
+        return f"достигнут предел трат: {self.used / 1e6:.1f} млн токенов из {self.limit / 1e6:.1f}".replace(".", ",")
+
+
+PURSE = Purse()
+
+
 class StepTimeout(Exception):
     """Шаг сценария не уложился в STEP_S."""
 
@@ -1000,6 +1031,9 @@ async def _run_scenario(core, sc, judge_prof, work, log, t0, res):
                     await core.say("Начнём новый разговор", timeout=30)
                     res["steps"].append({"say": "[новый разговор]", "answer": ""})
                     continue
+                if stp.get("warm"):                     # разговор «о другом» перед просьбой — готовой историей, без модели
+                    await core.call("exam_history", items=WARM)
+                    continue
                 img = make_image(stp["image"]) if stp.get("image") else None
                 if stp.get("image") and img is None:
                     res["skipped"] = "нет шрифта с кириллицей для картинки"
@@ -1078,7 +1112,7 @@ async def _run_scenario(core, sc, judge_prof, work, log, t0, res):
         except OSError:
             mem = ""
         res["judge"] = None
-        if sc.get("judge"):                             # в потоке: сценарий можно прервать по пределу и во время судьи
+        if sc.get("judge") and not brain_down(res):     # в потоке: сценарий можно прервать по пределу и во время судьи
             try:
                 res["judge"] = await asyncio.wait_for(_thread(judge, judge_prof, sc, transcript, state_text,
                                                                         at=dt.datetime.fromtimestamp(t0), memory=mem), JUDGE_S)
@@ -1173,7 +1207,27 @@ def big_metrics(t, sec):
     return m
 
 
+def brain_down(res):
+    """Ответила не модель, а её сервис: кончились деньги на ключе или ключ не подошёл -> причина словами или "" (стенд 22.12:
+    у Gemini кончился баланс посреди прогона, 79 ответов «Your prepayment credits are depleted» легли в провалы, и «после»
+    вышло на 10 пунктов хуже — а без них было поровну). Смотрим только на ответы-сбои «Не получилось: …»."""
+    from llm import BAD_KEY_TEXT, no_money, NO_MONEY_TEXT
+    for st in res.get("steps") or []:
+        a = str(st.get("answer") or "").strip()
+        if not a.startswith("Не получилось: "):
+            continue
+        if NO_MONEY_TEXT in a or no_money(a) or "закончились средства" in a:
+            return "у модели, которая сдаёт, кончились деньги на ключе"
+        if BAD_KEY_TEXT in a:
+            return "сервис отклонил ключ модели, которая сдаёт"
+    return ""
+
+
 def finish_result(core, res):
+    why = brain_down(res)
+    if why:                                          # не ошибка Лиры: как пропущенный — ни в сданные, ни в проваленные
+        res["brain_down"] = res["skipped"] = why
+        res["judge"], res["error"] = None, ""
     j = (res.get("judge") or {}).get("score")
     # судью звали, а оценки нет (не ответил, не JSON, нет связи) — это не «сдано»: стенд 3 (25.11) показал 100% «до» и «после»,
     # а судья не поставил ни одной оценки. Такой прогон — «не оценён»: ни в сданные, ни в проваленные
@@ -1230,6 +1284,8 @@ def markdown(rep):
              + (f" (и ещё {s['partial']} — не проверено до конца: нет браузера)" if s.get("partial") else "")
              + (f", средняя оценка судьи {s['avg_score']}" if s.get("avg_score") is not None else "") + f", {round(rep['duration_s'] / 60)} мин."
              + (f" Судья: {rep['judge']}." if rep.get("judge") else ""), ""]
+    if rep.get("stopped"):
+        lines[-1:-1] = [f"⚠ Экзамен остановлен раньше: {rep['stopped']}. Пополните баланс или смените ключ и запустите снова."]
     if s.get("unjudged"):
         lines[-1:-1] = [f"⚠ Судья не оценил {s['unjudged']} сценариев — они не в счёте. Причина: {s.get('unjudged_why') or '—'}"]
     for g, v in s["by_group"].items():
@@ -1339,12 +1395,13 @@ async def run_exam(profile, judge_prof=None, only=None, long=False, log=print, k
     prev = load_partial(partial) if (partial and resume) else None
     if prev:                                        # исполнитель перезапустился посреди прогона — продолжаем, а не заново
         ids = {s["id"] for s in scs}
-        results = [r for r in prev["results"] if r.get("id") in ids]
+        results = [r for r in prev["results"] if r.get("id") in ids and not r.get("brain_down")]   # без денег на ключе — пройти заново
         try:
             started = dt.datetime.fromisoformat(prev.get("started") or "")
         except ValueError:
             pass
     done = {r["id"] for r in results}
+    PURSE.used += sum(int(r.get("paid") or 0) for r in results)      # продолжаем — потраченное до перезапуска тоже в счёт
     log(f"Экзамен Dewiar {VERSION}: {len(scs)} сценариев, модель {profile.get('title') or profile.get('model')}"
         + (f" — продолжаю: {len(done)} уже пройдены" if done else ""))
 
@@ -1355,6 +1412,7 @@ async def run_exam(profile, judge_prof=None, only=None, long=False, log=print, k
                                                     ensure_ascii=False), encoding="utf-8")
             except OSError:
                 pass
+    down, stopped = 0, ""
     core.start()
     watch = asyncio.ensure_future(watch_access(profile, core, tmp, keep, log))
     try:
@@ -1362,14 +1420,27 @@ async def run_exam(profile, judge_prof=None, only=None, long=False, log=print, k
         for i, sc in enumerate(scs, 1):
             if sc["id"] in done:
                 continue
+            if PURSE.over():
+                stopped = PURSE.why()
+                log(f"Экзамен остановлен: {stopped}. Сделанное сохранено.")
+                break
             log(f"[{i}/{len(scs)}] {sc['group']} — {sc['title']}")
             xr0 = _xray_count(tmp / "core")
+            paid0 = PURSE.used
             r = await run_scenario(core, sc, judge_prof or profile, tmp / "repos", log)
             r["xray"] = _xray_since(tmp / "core", xr0)    # рентген ходов сценария: путь, подсказка, действия, проверки
+            r["tok"] = sum(int(x.get("used") or 0) for x in r["xray"])
+            PURSE.add("exam", r["tok"])
+            r["paid"] = PURSE.used - paid0
             log(f"   {'⏭ пропущен' if r.get('skipped') else ('✅ сдан' if r['passed'] else '✗ не сдан')}"
                 + (f", судья {r['score']:g}" if r.get("score") is not None else "") + f", {r['time_s']} с")
             results.append(r)
             save_partial()
+            down = down + 1 if r.get("brain_down") else 0
+            if down >= 2:                             # дальше будет то же самое: не тратим время и деньги судьи
+                stopped = r["brain_down"]
+                log(f"Экзамен остановлен: {stopped}. Сделанное сохранено.")
+                break
     finally:
         watch.cancel()
         await core.stop()
@@ -1387,6 +1458,8 @@ async def run_exam(profile, judge_prof=None, only=None, long=False, log=print, k
            "host": platform.node()[:40],
            "os": f"{platform.system()} {platform.release()}"[:60], "long": bool(long), "big": bool(big), "scenarios": results}
     rep["summary"] = summary(results)
+    if stopped:
+        rep["stopped"] = stopped
     return rep
 
 
@@ -1429,7 +1502,16 @@ def _xray_since(core_dir, n0):
                     "tokens": sum((p.get("parts") or {}).values()) if p else 0, "parts": p.get("parts") or {},
                     "tools": len(p.get("tools") or []), "acts": [(a.get("name"), bool(a.get("ok"))) for a in x.get("acts") or []],
                     "checks": len(x.get("checks") or []), "t": x.get("t")})
+        out[-1]["used"] = _used(x, out[-1])
     return out
+
+
+def _used(x, brief):
+    """Сколько токенов стоил ход: что назвал сервис (вход + выход), иначе — по весу подсказки на каждый шаг с действием."""
+    t = (x.get("answer") or {}).get("tokens") or {}
+    if t.get("in") or t.get("out"):
+        return int(t.get("in") or 0) + int(t.get("out") or 0)
+    return (brief["tokens"] + 300) * (1 + len(brief["acts"])) if brief["tokens"] else 0
 
 
 def upload(rep, url, key):
@@ -1469,8 +1551,12 @@ def main():
     ap.add_argument("--set", action="append", help="стенд: переключатель «после» ключ=значение (можно несколько)")
     ap.add_argument("--base", action="append", help="стенд: переключатель «до» ключ=значение (по умолчанию «до» — как у людей); "
                                                     "«--base llm.force_first=false --set llm.force_first=true» — честное «без / с»")
+    ap.add_argument("--thrift", action="store_true", help="стенд: сначала все сценарии по разу, повторы — только у тех, где провал или разница")
+    ap.add_argument("--max-tokens", type=int, default=0, help="остановиться, когда потрачено столько токенов (0 — без предела)")
+    ap.add_argument("--pay", default="", help="за кого платим: exam, judge (через запятую)")
     ap.add_argument("--repeat", type=int, default=1, help="стенд: сколько раз гонять «до» и «после» (разброс)")
     a = ap.parse_args()
+    PURSE.limit, PURSE.pay = max(0, a.max_tokens), {x.strip() for x in a.pay.split(",") if x.strip()}
     env_llm = os.environ.get("DEWIAR_EXAM_LLM")           # исполнитель на сервере: профиль с доверенностью — не в командной строке
     if env_llm:
         prof = json.loads(env_llm)
@@ -1497,7 +1583,7 @@ def main():
         import stand
         groups = [g.strip() for g in (a.group or "").split(",") if g.strip()] or sorted(stand.groups_list())
         rep = asyncio.run(stand.run_stand(prof, jp, groups, stand.parse_sets(a.base), stand.parse_sets(a.set), max(1, min(5, a.repeat)),
-                                          log=lambda t: print(t, flush=True), partial=a.partial, resume=a.resume))
+                                          log=lambda t: print(t, flush=True), partial=a.partial, resume=a.resume, thrift=a.thrift))
     else:
         rep = asyncio.run(run_exam(prof, jp, set(a.only.split(",")) if a.only else None, a.long, keep=a.keep, lean=a.lean, scene=a.scene,
                                    log=lambda t: print(t, flush=True), partial=a.partial, resume=a.resume, big=a.big))

@@ -992,7 +992,16 @@ def pick(base=None, verbose=True):
             chosen.update(t for t in ts if t in have)
             MUST.update(t for t in ts if t in have)
         else:
-            unknown.append(f)
+            # 22.12: новый файл, которого карта ещё не знает, но проверка называет его по имени (новый шаг сборки
+            # .github/workflows/mac-one.yml тянул весь набор вместо трёх проверок) — берём эти проверки
+            name = f.rsplit("/", 1)[-1]
+            ts = [t for t in have if (ROOT / "tests" / t).is_file() and name in (ROOT / "tests" / t).read_text(encoding="utf-8", errors="replace")] if f.startswith(".github/") else []
+            if ts:
+                chosen.update(ts)
+                MUST.update(ts)
+                why.append(f"{f}: новый, проверки называют его по имени: {len(ts)}")
+            else:
+                unknown.append(f)
     if unknown:
         return "ALL", [f"этот файл не читает ни одна проверка — не знаю, что он задевает: {', '.join(unknown[:5])}"]
     return sorted(chosen), why

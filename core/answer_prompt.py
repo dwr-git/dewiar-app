@@ -111,7 +111,7 @@ class PromptMixin:
     # стенд владельца 08.12 (×5, облако Dewiar, судья Gemini): все четыре вместе — Честность 50 → 52 из 55, Напоминания 58 → 60
     # из 60, Действия 30 → 30 из 35, «Из отчётов» 49 → 51 из 60 (210 прогонов: 187 → 193), дольше 30 с в «Напоминаниях» —
     # ни разу (было до 118 с). Включены там, где измерены: "auto" — у облака Dewiar; True/False — всегда/никогда
-    QUALITY_SWITCHES = ("turnlog", "history_native", "force_call", "rules_with_tools")
+    QUALITY_SWITCHES = ("history_native", "force_call", "rules_with_tools")
 
     def _llm_switch(self, key, prof=None):
         """Переключатель llm.<key> для этого хода: True/False — как задан; "auto" — у облака Dewiar (как «Каркас хода»).

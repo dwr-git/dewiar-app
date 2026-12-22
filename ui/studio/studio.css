@@ -1328,7 +1328,7 @@ html.st-light .cl-day span { background: rgba(0,0,0,.05); }
 .nt-view { min-height: 420px; border-radius: 26px; background: var(--glass); box-shadow: var(--raise-s, 0 10px 30px -18px rgba(0,0,0,.5)); padding: 30px 36px 34px; }
 .nt-view:empty { display: none; }
 .nt-top { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid rgba(127,127,160,.16); flex-wrap: wrap; }
-.nt-h { font: 600 24px/1.25 "Unbounded", sans-serif; margin: 0 0 4px; overflow-wrap: anywhere; }
+.nt-h { font: 750 24px/1.25 "Manrope", "Ubuntu", sans-serif; margin: 0 0 4px; overflow-wrap: anywhere; }
 .nt-act { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .nt-body { max-width: 72ch; font-size: 15.5px; line-height: 1.75; color: var(--ink); -webkit-user-select: text; user-select: text; cursor: text; }
 .nt-body p { margin: 0 0 10px; } .nt-body h4 { font-size: 15.5px; margin: 16px 0 6px; } .nt-body ul { margin: 0 0 12px 20px; }
@@ -1992,7 +1992,7 @@ html.st-light .nt-body[data-cs="sea"] { --h1c: #145a68; --h2c: #23807f; --warm: 
 html.st-light .nt-body[data-cs="dusk"] { --h1c: #573487; --h2c: #8a3c7c; --warm: #c03d64; --mk: #8a5cc8; }
 .nt-body[data-cs="plain"], html.st-light .nt-body[data-cs="plain"] { --h1c: var(--ink); --h2c: var(--ink); --warm: var(--ink); --mk: var(--dim); }
 .nt-body h1, .nt-body h2, .nt-body h3, .nt-body h4 { margin: 18px 0 6px; line-height: 1.3; }
-.nt-body h1 { font: 700 21px/1.3 "Unbounded", "Manrope", sans-serif; color: var(--h1c); } .nt-body > h1:first-child { margin-top: 0; }
+.nt-body h1 { font: 750 21px/1.3 "Manrope", "Ubuntu", sans-serif; letter-spacing: -.01em;   /* №1558: не «Unbounded» — в тексте выглядел чужим */ color: var(--h1c); } .nt-body > h1:first-child { margin-top: 0; }
 .nt-body h2 { font-size: 17px; font-weight: 800; color: var(--h2c); } .nt-body h3, .nt-body h4 { font-size: 15.5px; font-weight: 700; color: var(--h2c); }
 .nt-body strong, .nt-body b { color: var(--warm); font-weight: 700; }
 .nt-body ol { margin: 0 0 12px 22px; } .nt-body li::marker { color: var(--mk); } .nt-body ol > li::marker { font-weight: 700; }
@@ -2001,8 +2001,8 @@ html.st-light .nt-body[data-cs="dusk"] { --h1c: #573487; --h2c: #8a3c7c; --warm:
   background: linear-gradient(90deg, color-mix(in srgb, var(--mk) 12%, transparent), transparent 70%); }
 .nt-body blockquote p:last-child { margin-bottom: 0; }
 .nt-body code { font-size: .9em; padding: 1px 5px; border-radius: 6px; color: var(--warm); background: color-mix(in srgb, var(--warm) 11%, transparent); }
-.nt-body pre { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: rgba(127,127,127,.1); overflow-x: auto; }
-.nt-body pre code { color: inherit; background: none; padding: 0; }
+.nt-body pre { margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; background: rgba(127,127,127,.1); overflow-x: auto; font: 13.5px/1.6 "JetBrains Mono", ui-monospace, "Ubuntu Mono", Consolas, monospace; color: var(--ink); white-space: pre; tab-size: 4; }
+.nt-body pre code { color: inherit; background: none; padding: 0; font: inherit; }
 .nt-body hr { border: 0; height: 2px; border-radius: 2px; margin: 16px 0; background: linear-gradient(90deg, transparent, var(--mk), transparent); opacity: .5; }
 .nt-body table { border-collapse: collapse; margin: 0 0 12px; font-size: 14px; } .nt-body th, .nt-body td { padding: 6px 10px; box-shadow: inset 0 -1px 0 rgba(127,127,127,.2); text-align: left; }
 .nt-body th { color: var(--muted); font-weight: 700; }
@@ -5820,7 +5820,7 @@ html.st-neu #p-notes .nt-row.cur { background: var(--sk-glass); box-shadow: var(
 #p-notes .nt-view { background: var(--nt-sheet); box-shadow: 0 24px 60px -34px rgba(0,0,0,.6); border-radius: 24px; padding: 32px 48px 40px; min-height: calc(100vh - 150px); }
 html.st-neu #p-notes .nt-view { box-shadow: var(--raise); }
 #p-notes .nt-top { border-bottom: 0; padding-bottom: 0; margin-bottom: 14px; }
-#p-notes .nt-h { font-family: "Unbounded", "Ubuntu", sans-serif; font-size: var(--nt-t1); line-height: 1.25; }
+#p-notes .nt-h { font-family: "Manrope", "Ubuntu", sans-serif; font-weight: 750; letter-spacing: -.01em; font-size: var(--nt-t1); line-height: 1.25; }
 #p-notes .nt-top small, #p-notes .nt-meta { font-size: var(--nt-t3); }
 #p-notes .nt-body { font-size: var(--nt-t2); line-height: 1.75; max-width: 72ch; }
 #p-notes .nt-body h1 { font-size: 20px; } #p-notes .nt-body h2 { font-size: 17px; } #p-notes .nt-body h3 { font-size: var(--nt-t2); }

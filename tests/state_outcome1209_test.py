@@ -74,7 +74,7 @@ for ask, name, args in (("у меня заболела собака Бобик, 
                         ("посмотри, на каком автобусе ехать до вокзала. Запомни: я живу на Ленина 5", "remember", {"fact": "Живёт на Ленина 5"}),
                         ("спасибо, ты мне очень помогла сегодня", "write_diary", {"entry": "Тёплый разговор"})):
     r = (TN.t_remember if name == "remember" else TN.t_write_diary)({"entry": args.get("entry"), **args}, ctx)
-    ok(F.confirm(ask, [{"name": name, "args": args}], [r], turnlog=True) == "",
+    ok(F.confirm(ask, [{"name": name, "args": args}], [r]) == "",
        f"попутное действие ({name}) не заканчивает ход фразой программы: «{ask}»")
 r = TN.t_write_diary({"entry": "Хороший день"}, ctx)
 ok((out_of(r) or {}).get("op") == "diary" and not say_of(r), "дневник — данными, без фразы")
@@ -173,7 +173,7 @@ ok(o.get("cap") == "music" and o.get("state", {}).get("title") == "Bombay Dreams
    and say_of(r) == "Следующий трек: «Bombay Dreams» — Bujaa Beats.", f"⏭ — какой трек теперь, по плееру: {say_of(r)}")
 ok(F.confirm("дальше", [{"name": "media_control"}], [r]) == "Следующий трек: «Bombay Dreams» — Bujaa Beats.",
    "быстрый итог (прежний разбор) понимает трек с названием")
-ok(F.confirm("дальше", [{"name": "media_control"}], [r], turnlog=True) == say_of(r), "итог по журналу хода — та же фраза")
+ok(F.confirm("дальше", [{"name": "media_control"}], [r]) == say_of(r), "итог по журналу хода — та же фраза")
 (tmp / "title.mode").write_text("stuck")
 r = TM.t_media({"action": "next"}, mctx)
 ok(say_of(r) == "Следующий трек." and "Bombay" not in say_of(r) and "Rraka" not in say_of(r),
@@ -206,9 +206,9 @@ ok((out_of(r) or {}).get("state", {}).get("status") == "Playing", "продол�
 
 # ---------- быстрый итог по данным: заметка ----------
 r = TN.t_save_note({"title": "Пароль от вайфая", "text": "на роутере"}, ctx)
-ok(F.confirm("запиши в заметку пароль от вайфая на роутере", [{"name": "save_note"}], [r], turnlog=True) == "Записал: «Пароль от вайфая».",
+ok(F.confirm("запиши в заметку пароль от вайфая на роутере", [{"name": "save_note"}], [r]) == "Записал: «Пароль от вайфая».",
    "заметка через модель — итог говорит программа, без второго круга")
-ok(F.confirm("запиши в заметку и расскажи, что там", [{"name": "save_note"}], [r], turnlog=True) == "",
+ok(F.confirm("запиши в заметку и расскажи, что там", [{"name": "save_note"}], [r]) == "",
    "просьба ждёт и слов — говорит модель")
 
 print("ИТОГ: " + ("всё прошло" if not fails else f"провалов {len(fails)}"))

@@ -462,6 +462,10 @@ function parseToolCall(raw) {
 }
 /* №529 (04.11): отказ сервера не из-за полей запроса — модель с опечаткой в имени, ключ, окно контекста, картинка.
    Такие отказы не повод запоминать «функции текстом» и «без chat_template_kwargs». */
+// деньги на ключе кончились (тот же класс слов, что NO_MONEY_RX в core/llm.py); «quota exhausted» — минутный предел, не деньги
+const NO_MONEY_RX = /insufficient (balance|quota|funds)|no resource package|exceeded your current quota|credit balance is too low|payment required|недостаточно средств|no credits (?:remaining|left)|used up (?:all )?(?:of )?(?:your |the )?credits|billing hard limit|balance is (?:0|zero)\b|insufficient credits|can only afford|add (more |usage )?credits|out of credits|prompt tokens limit exceeded|out of budget|add (some )?money to (your )?balance|(?:credits?|balance|funds|prepayment)\b[^.:;\n]{0,40}\b(?:depleted|exhausted|used up|ran out|run out|is empty|too low)|\b(?:out of|no) (?:funds|money|prepaid balance)\b/i;
+const RATE_RX = /retry in \d|try again in \d|per[ _-]?minute|per[ _-]?second|rate[ _-]?limit(?!s)/i, DAY_RX = /per[ _-]?day|daily/i;
+const noMoney = (t) => NO_MONEY_RX.test(t) && !/Dewiar/.test(t) && !(RATE_RX.test(t) && !DAY_RX.test(t));      // «слишком часто» — подождать, а не пополнять
 const MODEL_GONE_RX = /model[^.\n]{0,60}?(?:not\s+(?:be\s+)?found|does\s*n[o']t\s+exist|not\s+exist|is\s+unknown|unknown|not\s+available)|(?:unknown|invalid|no\s+such|unsupported)\s+model|model_not_found|модель[^.\n]{0,40}не\s+найден/i;
 const NOT_FIELDS_RX = new RegExp(MODEL_GONE_RX.source + "|context[ _]length|context window|maximum context|too many tokens|prompt is too long|reduce the length|api[ _-]?key|unauthori[sz]ed|image|vision|multimodal", "i");
 /* отметка «функции текстом»: модель и версия приложения — после смены модели или обновления сперва снова полем tools */

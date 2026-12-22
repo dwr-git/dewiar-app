@@ -407,7 +407,7 @@ ok(time.monotonic() - t0 < 3 and "Подкаст начат" in out and "Лир�
    f"инструмент отвечает сразу: {out[:120]}")
 ok(any(k == "podcast" and kw.get("open") for k, kw in host.events), "студия «Подкасты» открывается")
 ok(wait_for(lambda: P.cur and P.cur.get("done"), 60) and P.state()["status"] == "done", "выпуск по файлу из «Входящих» собран")
-ok(host.said and "готов" in host.said[-1], "позвали голосом — о готовности Лира говорит сама")
+ok(wait_for(lambda: host.said and "готов" in host.said[-1], 10), "позвали голосом — о готовности Лира говорит сама")
 try:
     T.t_make_podcast({"files": ["нет-такого.pdf"]}, {"engine": host})
     wait_for(lambda: P.cur and P.cur.get("done"), 20)

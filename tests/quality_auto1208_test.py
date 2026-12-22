@@ -19,7 +19,7 @@ import settings as ST  # noqa: E402
 from answer_prompt import PromptMixin  # noqa: E402
 
 KEYS = PromptMixin.QUALITY_SWITCHES
-ok(set(KEYS) == {"turnlog", "history_native", "force_call", "rules_with_tools"}, "четыре переключателя стенда")
+ok(set(KEYS) == {"history_native", "force_call", "rules_with_tools"}, "три переключателя стенда (turnlog — в коде с 1.2.10)")
 ok(all(ST.DEFAULTS["llm"][k] == "auto" for k in KEYS), "по умолчанию — auto")
 
 CLOUD = {"cloud": True, "model": "chat", "kind": "openai"}
@@ -52,7 +52,7 @@ for k in KEYS:
 
 e = E("auto", OWN)
 e._turn_prof = CLOUD
-ok(e._llm_switch("turnlog") is True, "мозг хода (_turn_prof) важнее мозга персонажа: облако упало → запасной, пробный")
+ok(e._llm_switch("history_native") is True, "мозг хода (_turn_prof) важнее мозга персонажа: облако упало → запасной, пробный")
 e = E("auto", CLOUD)
 e._turn_prof = OWN
 ok(e._llm_switch("rules_with_tools") is False, "ход идёт запасной своей моделью — опыты выключены, как и при подгрузке групп")
@@ -65,7 +65,7 @@ class Broken(E):
         raise RuntimeError("нет мозга")
 
 
-ok(Broken("auto", None)._llm_switch("turnlog") is False, "мозга нет — выключено, без падения")
+ok(Broken("auto", None)._llm_switch("history_native") is False, "мозга нет — выключено, без падения")
 
 # переключаем один раз: «false» из умолчаний до 1.1.55 -> auto; после — выбор человека
 d = Path(tempfile.mkdtemp())
@@ -73,9 +73,9 @@ p = d / "settings.json"
 p.write_text(json.dumps({"llm": {k: False for k in KEYS}}), encoding="utf-8")
 s = ST.Settings(p)
 ok(all(s.get("llm", k) == "auto" for k in KEYS) and s.get("llm", "quality_v") == 1, "старые настройки с false — auto (один раз)")
-p.write_text(json.dumps({"llm": {"turnlog": True, "force_call": False}}), encoding="utf-8")
+p.write_text(json.dumps({"llm": {"history_native": True, "force_call": False}}), encoding="utf-8")
 s = ST.Settings(p)
-ok(s.get("llm", "turnlog") is True and s.get("llm", "force_call") == "auto", "явное True (правили руками) миграция не трогает")
+ok(s.get("llm", "history_native") is True and s.get("llm", "force_call") == "auto", "явное True (правили руками) миграция не трогает")
 p.write_text(json.dumps({"llm": dict({k: False for k in KEYS}, quality_v=1)}), encoding="utf-8")
 s = ST.Settings(p)
 ok(all(s.get("llm", k) is False for k in KEYS), "выключил сам после переключения — так и остаётся")

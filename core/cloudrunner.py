@@ -370,6 +370,11 @@ class ExamJob(threading.Thread):
             args += (["--group", ",".join(j.get("groups") or [])] if j.get("groups") else []) \
                 + [x for s_ in (j.get("sets") or []) for x in ("--set", str(s_))] \
                 + [x for s_ in (j.get("base") or []) for x in ("--base", str(s_))] + ["--repeat", str(int(j.get("repeat") or 1))]
+        pay = [w for w, on in (("exam", j.get("model") == "ext"), ("judge", j.get("judge") == "ext")) if on]
+        if pay and int(j.get("max_tokens") or 0) > 0:        # платный ключ владельца: предел трат и экономный порядок (22.12)
+            args += ["--pay", ",".join(pay), "--max-tokens", str(int(j["max_tokens"]))]
+        if j.get("thrift"):
+            args.append("--thrift")
         args += ["--partial", str(part)] + (["--resume"] if resume else [])
         self.post("running", note="Продолжаю экзамен с места, где исполнитель перезапустился" if resume else "Экзамен идёт")
         if self.cancel:                              # остановили, пока готовились, — не начинаем
