@@ -1,0 +1,78 @@
+name: Mac — сведения для обновления
+
+# Dewiar-mac.json (версия и sha256 образов — по нему программа на Mac находит обновление) и ветка dist-mac (образы частями —
+# быстрый путь для сервера сайта). Зовут mac.yml (сразу после выпуска) и mac-late.yml (образ догнал позже): образы берём
+# из самого выпуска, поэтому неважно, каким запуском и когда они собраны.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+
+jobs:
+  manifest:
+    name: Dewiar-mac.json и dist-mac
+    if: github.repository != 'dwr-git/dewiar'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Образы этого выпуска
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' core/version.py); mkdir -p dist
+          for s in "" -intel; do
+            gh release download "v$V" -p "Dewiar-$V-mac$s.dmg" -D dist -R "$GITHUB_REPOSITORY" || echo "нет Dewiar-$V-mac$s.dmg"
+          done
+          # образа ещё нет — под постоянным именем пока прошлый: ссылка «Скачать для Mac» работает, новую программа возьмёт сама
+          for s in "" -intel; do
+            [ -f "dist/Dewiar-$V-mac$s.dmg" ] && continue
+            for t in $(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --limit 12 --json tagName --jq '.[].tagName'); do
+              [ "$t" = "v$V" ] && continue
+              if gh release download "$t" -p "Dewiar-mac$s.dmg" -D old --clobber -R "$GITHUB_REPOSITORY"; then
+                gh release upload "v$V" "old/Dewiar-mac$s.dmg" --clobber -R "$GITHUB_REPOSITORY"
+                echo "Dewiar-mac$s.dmg — пока из $t"; break
+              fi
+            done
+          done
+
+      - name: Dewiar-mac.json — версия и sha256 образов
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' core/version.py)
+          python3 - "$V" <<'PY'
+          import hashlib, json, sys, time
+          from pathlib import Path
+          v = sys.argv[1]
+          out = {"version": v, "date": time.strftime("%Y-%m-%d"), "tag": f"v{v}"}
+          for key, suf in (("arm64", ""), ("x86_64", "-intel")):
+              f = Path("dist") / f"Dewiar-{v}-mac{suf}.dmg"
+              if f.is_file():
+                  out[key] = {"dmg": f.name, "sha256": hashlib.sha256(f.read_bytes()).hexdigest(), "size": f.stat().st_size}
+          if "arm64" not in out and "x86_64" not in out:
+              sys.exit("нет ни одного образа Mac")
+          Path("dist/Dewiar-mac.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+          print(json.dumps(out, ensure_ascii=False, indent=1))
+          PY
+          gh release upload "v$V" dist/Dewiar-mac.json --clobber -R "$GITHUB_REPOSITORY"
+
+      # 17.12 (владелец: «на маке не скачивается… чрезвычайно медленно»): образы — ещё и в ветку dist-mac частями по 90 МБ
+      # (у GitHub в ветке файл не больше 100 МБ). Сервер сайта берёт её одним архивом codeload («Взять с GitHub»), склеивает,
+      # сверяет sha256 с Dewiar-mac.json и отдаёт Mac обновление с сайта — как Windows (server/dwrapp/cloud/updates.php upd_mac_dist)
+      - name: Быстрый путь для сервера сайта (ветка dist-mac)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          M="$RUNNER_TEMP/dist-mac"; rm -rf "$M"; mkdir -p "$M"
+          cp dist/Dewiar-mac.json "$M/"
+          for f in dist/Dewiar-[0-9]*-mac*.dmg; do
+            [ -f "$f" ] || continue
+            split -b 90m -d -a 2 "$f" "$M/$(basename "$f").part"
+          done
+          cd "$M"
+          git init -q -b dist-mac && git add -A
+          git -c user.name=dewiar-release -c user.email=release@dewiar.pro commit -qm "Mac $(python3 -c 'import json;print(json.load(open("Dewiar-mac.json"))["version"])')"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git" dist-mac || echo "::warning::ветка dist-mac не обновилась — Mac возьмёт образ с GitHub"

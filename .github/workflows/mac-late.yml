@@ -1,0 +1,76 @@
+name: Mac догоняет
+
+# 22.12 (владелец: «под Mac не всегда собиралась»): у GitHub бывает по нескольку часов не хватает свободных Mac — задание
+# снимается через 15 минут, и три попытки подряд при выпуске (mac.yml) не спасают. Каждые полчаса смотрим последний выпуск:
+# нет образа — собираем только его и обновляем сведения (mac-manifest.yml). Всё на месте — запуск длится секунды.
+
+on:
+  schedule:
+    - cron: "13,43 * * * *"
+  push:
+    branches: [main]
+    paths: [.github/workflows/mac-late.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: mac-late
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Чего не хватает
+    if: github.repository != 'dwr-git/dewiar'
+    runs-on: ubuntu-24.04
+    outputs:
+      arm: ${{ steps.c.outputs.arm }}
+      intel: ${{ steps.c.outputs.intel }}
+      os: ${{ steps.c.outputs.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' core/version.py)
+          J=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")
+          [ "$(jq -r .tag_name <<<"$J")" = "v$V" ] || { echo "выпуск $V ещё не вышел"; exit 0; }
+          # выпуск собирается прямо сейчас — его попытки свои
+          n=$(gh run list -w release.yml -R "$GITHUB_REPOSITORY" --limit 5 --json status --jq '[.[] | select(.status != "completed")] | length')
+          [ "$n" = 0 ] || { echo "выпуск ещё собирается"; exit 0; }
+          has() { jq -e --arg n "$1" 'any(.assets[]; .name == $n)' <<<"$J" >/dev/null; }
+          has "Dewiar-$V-mac.dmg" || echo "arm=1" >> "$GITHUB_OUTPUT"
+          has "Dewiar-$V-mac-intel.dmg" || echo "intel=1" >> "$GITHUB_OUTPUT"
+          # через раз — на других машинах: очереди у них разные
+          if [ $(( GITHUB_RUN_NUMBER % 2 )) = 1 ]; then echo "os=macos-15" >> "$GITHUB_OUTPUT"; else echo "os=macos-26" >> "$GITHUB_OUTPUT"; fi
+
+  arm:
+    name: Apple Silicon
+    needs: check
+    if: needs.check.outputs.arm == '1'
+    uses: ./.github/workflows/mac-one.yml
+    with:
+      arch: arm64
+      os: ${{ needs.check.outputs.os }}
+      release: true
+    secrets: inherit
+
+  intel:
+    name: Intel
+    needs: check
+    if: needs.check.outputs.intel == '1'
+    uses: ./.github/workflows/mac-one.yml
+    with:
+      arch: x86_64
+      os: macos-15-intel
+      release: true
+    secrets: inherit
+
+  manifest:
+    name: Mac — сведения для обновления
+    needs: [arm, intel]
+    if: ${{ !cancelled() && (needs.arm.result == 'success' || needs.intel.result == 'success') }}
+    uses: ./.github/workflows/mac-manifest.yml
