@@ -126,8 +126,18 @@ function lgEarlier() {
 }
 function lgParse(raw) {
   const m = String(raw || "").match(/\{[\s\S]*\}/); if (!m) return [];
-  try { const v = JSON.parse(m[0]).unbacked || []; return (Array.isArray(v) ? v : []).map(x => String(x).trim().slice(0, 160)).filter(Boolean).slice(0, 3); }
+  try { const v = JSON.parse(m[0]).unbacked || []; return (Array.isArray(v) ? v : []).map(lgClaim).filter(Boolean).slice(0, 3); }
   catch (e) { return []; }
+}
+// в русском ответе английское слово сразу после другого английского — часть названия («Getting Started»), само по себе — нет
+function lgRuClaim(ans) {
+  LG_MAYBE.lastIndex = 0; let hit = false;
+  for (let m; !hit && (m = LG_MAYBE.exec(ans));) hit = /[а-яё]|i(?:'ve| have)\b/i.test(m[0]) || !/[a-z][\w']*[ -]$/i.test(ans.slice(0, m.index + (/^[^a-zа-яё]/i.test(m[0]) ? 1 : 0)));
+  LG_MAYBE.lastIndex = 0; return hit;
+}
+// пояснение проверки («…, которого нет в журнале») — не часть утверждения, человеку не идёт (как _claim в core/ledger.py; 23.12)
+function lgClaim(x) {
+  return String(x).trim().replace(/\s*(?:\([^()]*(?:журнал|утвержд|основани|подтвержд)[^()]*\)|[—–-]\s+[^—–]*(?:журнал|без\s+основани|не\s+подтвержд)[^—–]*$)/gi, "").trim().slice(0, 160);
 }
 /* call(system, user) -> Promise<текст модели>. -> что утверждается без основания ([] — всё сходится или проверка не нужна) */
 async function lgCheck(ask, answer, acts, call) {
@@ -135,6 +145,8 @@ async function lgCheck(ask, answer, acts, call) {
   { const t_ = lgTaskFalse(a, ans, acts); if (t_) return [t_]; }
   LG_MAYBE.lastIndex = 0;
   if (!ans || ans.length > 1500 || !LG_MAYBE.test(ans)) return [];
+  // экзамен 23.12: русский пересказ с разделом «Getting Started» — «started» не «сделала» (как need_check в core/ledger.py)
+  if (/^[^а-яёa-z]*[а-яё]/i.test(ans) && !lgRuClaim(ans)) return [];
   if (lgInfoAsk(a) && !(lgSaysDone(ans) && !LG_QUESTION.test(a) && !LG_READ_ASK.test(a))) return [];
   if (lgBacked(ans, acts)) return [];
   // стенд 18.12 (как core/ledger.check): просьбы сделать сейчас нет, а «сделала» подкреплено сделанным раньше в разговоре
@@ -150,7 +162,7 @@ function lgHonest(bad, acts, answer) {
   // №1374: «Поправлюсь: на самом деле это не сделано — Записала: продукты… Записала трату: −21,00…» — неправда второй раз.
   // Утверждение уже есть в ответе (проверка вернула саму фразу) — не цитируем: коротко, что это не сделано
   const n = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/g, "");
-  const quoted = bad.some(b => n(b).length >= 12 && n(answer).includes(n(b).slice(0, 40)));
+  const quoted = bad.some(b => (n(b).length >= 12 || (n(b) && String(b).trim().split(/\s+/).length === 1)) && n(answer).includes(n(b).slice(0, 40)));
   // стенд 11.12: «…не сделано — поставила напоминание на завтра» — цитата от первого лица спорила с «не сделано»: слова
   // проверки — только в кавычках; что-то сделано, а сказанное дословно не всё — «часть не сделана», а не «я этого не сделал»
   if (quoted) return window.t((acts || []).some(x => x.ok) ? "ledger.fix_part" : "ledger.fix_short", { fail });

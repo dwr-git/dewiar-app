@@ -544,9 +544,9 @@
   const REC_SMALL = new Set(("и а ну да это его её ее этот чек тоже туда наверное может можно надо нужно бы мне мои наши мой в во расход расходы траты трату бюджет деньги "
     + "финансы что как думаешь скажешь давай пожалуйста лира").split(" "));
   // «да» на «Записать в расходы?» — короткое и целиком о чеке (как money.receipt_yes): «запиши в заметки купить хлеб» — другая просьба
-  const REC_YES = /^\s*(?:да|давай|ага|угу|конечно|можно|хорошо|ладно|ок|окей|запиши|записывай|добавь|добавляй|внеси|сохрани)(?![а-яё])/i;
+  const REC_YES = /^\s*(?:да|давай|ага|угу|конечно|можно|хорошо|ладно|ок|окей|запиши|записывай|добавь|добавляй|внеси|занеси|учти|сохрани)(?![а-яё])/i;
   const REC_YES_W = new Set([...REC_SMALL].concat(("давайте ага угу конечно хорошо ладно ок окей запиши запишем записывай добавь добавим добавляй внеси внесем внесём сохрани спасибо все всё "
-    + "верно правильно туда себе сумму итог он за покупку").split(" ")));
+    + "верно правильно туда себе сумму итог он за покупку занеси занесём занесем учти учёт учет").split(" ")));
   const receiptYes = (text) => { const t = String(text || ""); return REC_YES.test(t) && !REC_NO.test(t) && (t.toLowerCase().match(/[а-яёa-z]+/g) || []).every(w => REC_YES_W.has(w)); };
   function receiptFollow(text, def) {
     const t = String(text || ""), spend = TO_SPEND.test(t); if (REC_NO.test(t) || !(spend || REC_OBJ.test(t))) return false;
@@ -561,7 +561,16 @@
     if (QUESTION_RX.test(t) && !RECORD_WORDS.test(t)) return false;
     return RECEIPT_WORDS.test(t);
   }
-  const api = { kopecks, receiptIntent, receiptYes, receiptFollow, receiptAgrees, parse, parseMore, fixOf, sameSpend, curNamed: (t) => new RegExp(CUR_IN).test(String(t || "").toLowerCase()), amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
+  // фото прислали раньше (age секунд назад) — как money.receipt_past: говорят о нём самом или просят записать сразу после него
+  const PAST_PIC = /(?:^|[^а-яё])(?:чек|квитанц|бумажк|фото|снимк|снимок|картинк|скрин|эт(?:у|от|и|ой)\s+(?:трат|покупк|расход))/i;
+  const PAST_NO = /(?:^|[^а-яё])(?:(?:не|нет|ни)(?![а-яё])|замет|номер|адрес|телефон|спис[ок]|назван|состав|рецепт|напомн|календар)/i;
+  function receiptPast(text, age, def) {
+    if (receiptFollow(text, def)) return true;
+    const t = String(text || ""), op = (parse(text, def) || {}).op || "";
+    if (PAST_PIC.test(t)) return ["", "ask", "add"].includes(op) && !PAST_NO.test(t) && !!(op || REC_DO.test(t) || TO_SPEND.test(t));   // «удали чек», «это не чек» — не запись (ревью 1.2.19)
+    return op === "ask" && age < 180;
+  }
+  const api = { kopecks, receiptIntent, receiptPast, receiptYes, receiptFollow, receiptAgrees, parse, parseMore, fixOf, sameSpend, curNamed: (t) => new RegExp(CUR_IN).test(String(t || "").toLowerCase()), amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
   if (typeof window !== "undefined") window.DewiarMoney = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

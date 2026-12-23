@@ -50,6 +50,6 @@ ok(len(calls) == 5, f"после перезапуска — только ост�
 ok(calls[0]["resume"] is True, "оборванный прогон — продолжает по своим сценариям")
 ok(rep["stand"]["groups"]["Честность"]["A"][1] == 5 and rep["stand"]["groups"]["Честность"]["B"][1] == 5, "итог — по всем 10 прогонам")
 src = (ROOT / "core/exam.py").read_text(encoding="utf-8")
-ok("partial=a.partial, resume=a.resume, thrift=a.thrift, long=a.long))" in src.split("stand.run_stand(")[1][:300], "exam.py передаёт стенду --partial и --resume исполнителя")
+ok("partial=a.partial, resume=a.resume, thrift=a.thrift, long=a.long," in src.split("stand.run_stand(")[1][:300], "exam.py передаёт стенду --partial и --resume исполнителя")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

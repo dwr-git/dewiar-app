@@ -879,6 +879,12 @@ async def reset_state(core):
                 await core.call("done_undo", id=x.get("id"))
             except Exception:  # noqa: BLE001
                 pass
+    # отвечает Лира (23.12): после jarvis_irony и talk_critic персонаж оставался — 121 задание из 228 сдавали Джарвис и Патрик
+    # («Сэр, вы обратились к Лире…»). Ожидания и фото прошлого испытания убирает «Начнём новый разговор» (new_conversation)
+    try:
+        await core.call("persona_set", id="lira")
+    except Exception:  # noqa: BLE001
+        pass
     try:                                           # «Собери совет» прошлого испытания не должен договаривать итог в этом
         await core.call("council_stop")
     except Exception:  # noqa: BLE001
@@ -1074,7 +1080,8 @@ async def _run_scenario(core, sc, judge_prof, work, log, t0, res):
                 # {"tried": true} — довольно попытки: инструмент сам честно ответил «сайта нет» (site_article без сайта, 15.11)
                 tried = isinstance(sc["tool"][name], dict) and sc["tool"][name].get("tried")
                 res["checks"].append({"name": f"действие {name} " + ("вызвано" if tried else "выполнено"),
-                                      "ok": any(x["name"] == name and (x["ok"] or tried) for s in res["steps"] for x in s.get("tools") or []),
+                                      # «watch|schedule_job» — любое из действий: дело сделано и так, и так (site_watch_791, 23.12)
+                                      "ok": any(x["name"] in name.split("|") and (x["ok"] or tried) for s in res["steps"] for x in s.get("tools") or []),
                                       "detail": ", ".join(used)})
             # «как в жизни» (18.10: на съёмке «позвони», «включи видео» срабатывали раз, а потом — одни слова; «Я Лира.»
             # повторялось слово в слово): действие — на каждую просьбу, а не только на первую; ответы — не копия прошлых
@@ -1579,7 +1586,8 @@ def main():
         import stand
         groups = [g.strip() for g in (a.group or "").split(",") if g.strip()]     # пусто — весь экзамен
         rep = asyncio.run(stand.run_stand(prof, jp, groups, stand.parse_sets(a.base), stand.parse_sets(a.set), max(1, min(5, a.repeat)),
-                                          log=lambda t: print(t, flush=True), partial=a.partial, resume=a.resume, thrift=a.thrift, long=a.long))
+                                          log=lambda t: print(t, flush=True), partial=a.partial, resume=a.resume, thrift=a.thrift, long=a.long,
+                                          only=set(a.only.split(",")) if a.only else None))
     else:
         rep = asyncio.run(run_exam(prof, jp, set(a.only.split(",")) if a.only else None, a.long, keep=a.keep,
                                    log=lambda t: print(t, flush=True), partial=a.partial, resume=a.resume, big=a.big))

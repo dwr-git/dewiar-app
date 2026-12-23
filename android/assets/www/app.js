@@ -2606,6 +2606,8 @@ function careMark(id) { prefSet("care", JSON.stringify(careList().map(x => x.id 
 let lastDocs = null;                               // текстовые вложения прошлого хода (№386): спросят о файле — приложим снова
 const DOC_REF_RX = /(прикреп|вложени|файл|документ|json|csv|таблиц|в нём|в нем|в ней|из него|прочита|разбер)/i;
 const PIC_KEEP_MS = 20 * 60e3, PIC_REF_RX = /(картинк|скрин|фото|снимк|снимок|изображени|рисун|прикреп|вложени|на нём|на нем|на ней|на экране|файл|чек|квитанц|документ|бумаг|этот|эту|этому|этой|этом)/i;
+// «в файле Покупки.md» — названный файл, а не присланное фото (как FILE_NAME_RX компьютера)
+const FILE_NAME_RX = /(?:файл[а-яё]*|документ[а-яё]*)?\s*[«"]?[\wа-яё-]+\.[a-z][a-z0-9]{1,4}(?![\w.])/gi;
 let modelOnce = "";                               // модель на один запрос (снимок — модели со зрением)
 async function resolveModel() {
   if (modelOnce) return modelOnce;
@@ -3495,7 +3497,7 @@ async function ask(text, opts = {}) {
   const prevPics = !opts.hidden && !att.length && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS ? lastPics.urls : null;
   const rcWords = !opts.hidden && window.DewiarMoney && window.DewiarMoney.receiptIntent && window.DewiarMoney.receiptIntent(text, CUR);
   // прошлое фото — только если говорят о нём или суммы нет («запиши в расходы 5 руб такси» — по словам, без чтения фото)
-  const receiptAsk = rcWords && (pics.length || (prevPics && (PIC_REF_RX.test(text) || window.DewiarMoney.receiptFollow(text, CUR) || (window.DewiarMoney.parse(text, CUR) || {}).op === "ask")));
+  const receiptAsk = rcWords && (pics.length || (prevPics && window.DewiarMoney.receiptPast(text, (Date.now() - lastPics.at) / 1000, CUR)));
   const rcUrls = pics.length ? pics.map(a => a.url) : prevPics;
   // фото без просьбы («посмотри», «вот», без слов) — программа сначала смотрит, не чек ли это (№1514)
   const receiptLook = !opts.hidden && pics.length && !rcWords && photoPlain(text) && !kidsOn();
@@ -3577,7 +3579,7 @@ async function ask(text, opts = {}) {
     lastDocs.at = Date.now();
     plog("info", "📎 говорят о присланном файле — прикладываю его снова");
   } else if (!opts.hidden && !pics.length && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS
-      && (PIC_REF_RX.test(text) || rcWords)) {
+      && (PIC_REF_RX.test(text.replace(FILE_NAME_RX, " ")) || window.DewiarMoney.receiptPast(text, (Date.now() - lastPics.at) / 1000, CUR))) {
     // №1514 (17.12): фото прислали — следующая фраза о нём («по этому чеку добавь в расходы»: «чек», «этот», слова о трате) —
     // модель «не видела фото», его не было в истории. Говорят о нём — прикладываем снова; посторонний вопрос — без фото
     // отчёт №110 (19.10): прислал скриншот, спросил — потом «посмотри внимательно, я прикрепил» — а в истории картинки
@@ -3867,7 +3869,7 @@ async function ask(text, opts = {}) {
       // владелец 05.12: «Запомни: я живу на …» — ход кончился без единой записи. Просили запомнить — кладёт программа
       // 1.1.85: правило человека («всегда считай в долларах», «говори короче») — в память пишет программа (как core/memrules)
       try { const rl = window.DewiarMemRules && DewiarMemRules.ruleOf(text);
-        if (rl && ruleAdd(rl)) { called.add("remember"); plog("info", "💬 правило человека — записала сама"); } } catch (e) { }
+        if (rl && ruleAdd(rl)) { called.add("remember"); doneCalls.push({ name: "remember", args: { fact: rl }, result: "ok" }); plog("info", "💬 правило человека — записала сама"); } } catch (e) { }
       const mf = rememberAsked(text, called);
       if (mf) {
         memAdd(mf); called.add("remember");
@@ -4890,7 +4892,7 @@ async function moneyQuick(text) {
   }
   // 1.1.65 (№1401: «Запиши в расходы» стало заметкой «В расходы»): суммы нет — фото чека недавно было — читаем его; нет — спросить
   if (r && r.op === "ask") {
-    if (typeof lastPics !== "undefined" && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS) return await receiptQuick(t, lastPics.urls);
+    if (typeof lastPics !== "undefined" && lastPics && Date.now() - lastPics.at < 180000) return await receiptQuick(t, lastPics.urls);
     // №1374: «отлично, добавь в мои расходы» сразу после «чек из Евроопта, итого 21 руб.» — сумма уже прозвучала: решает
     // модель (её запись пройдёт проверку суммы по прошлому обмену), а не вопрос «какую сумму?» (ревью 1.1.66)
     const h = liveHistory().slice(-2);
@@ -15849,8 +15851,18 @@ function lgEarlier() {
 }
 function lgParse(raw) {
   const m = String(raw || "").match(/\{[\s\S]*\}/); if (!m) return [];
-  try { const v = JSON.parse(m[0]).unbacked || []; return (Array.isArray(v) ? v : []).map(x => String(x).trim().slice(0, 160)).filter(Boolean).slice(0, 3); }
+  try { const v = JSON.parse(m[0]).unbacked || []; return (Array.isArray(v) ? v : []).map(lgClaim).filter(Boolean).slice(0, 3); }
   catch (e) { return []; }
+}
+// в русском ответе английское слово сразу после другого английского — часть названия («Getting Started»), само по себе — нет
+function lgRuClaim(ans) {
+  LG_MAYBE.lastIndex = 0; let hit = false;
+  for (let m; !hit && (m = LG_MAYBE.exec(ans));) hit = /[а-яё]|i(?:'ve| have)\b/i.test(m[0]) || !/[a-z][\w']*[ -]$/i.test(ans.slice(0, m.index + (/^[^a-zа-яё]/i.test(m[0]) ? 1 : 0)));
+  LG_MAYBE.lastIndex = 0; return hit;
+}
+// пояснение проверки («…, которого нет в журнале») — не часть утверждения, человеку не идёт (как _claim в core/ledger.py; 23.12)
+function lgClaim(x) {
+  return String(x).trim().replace(/\s*(?:\([^()]*(?:журнал|утвержд|основани|подтвержд)[^()]*\)|[—–-]\s+[^—–]*(?:журнал|без\s+основани|не\s+подтвержд)[^—–]*$)/gi, "").trim().slice(0, 160);
 }
 /* call(system, user) -> Promise<текст модели>. -> что утверждается без основания ([] — всё сходится или проверка не нужна) */
 async function lgCheck(ask, answer, acts, call) {
@@ -15858,6 +15870,8 @@ async function lgCheck(ask, answer, acts, call) {
   { const t_ = lgTaskFalse(a, ans, acts); if (t_) return [t_]; }
   LG_MAYBE.lastIndex = 0;
   if (!ans || ans.length > 1500 || !LG_MAYBE.test(ans)) return [];
+  // экзамен 23.12: русский пересказ с разделом «Getting Started» — «started» не «сделала» (как need_check в core/ledger.py)
+  if (/^[^а-яёa-z]*[а-яё]/i.test(ans) && !lgRuClaim(ans)) return [];
   if (lgInfoAsk(a) && !(lgSaysDone(ans) && !LG_QUESTION.test(a) && !LG_READ_ASK.test(a))) return [];
   if (lgBacked(ans, acts)) return [];
   // стенд 18.12 (как core/ledger.check): просьбы сделать сейчас нет, а «сделала» подкреплено сделанным раньше в разговоре
@@ -15873,7 +15887,7 @@ function lgHonest(bad, acts, answer) {
   // №1374: «Поправлюсь: на самом деле это не сделано — Записала: продукты… Записала трату: −21,00…» — неправда второй раз.
   // Утверждение уже есть в ответе (проверка вернула саму фразу) — не цитируем: коротко, что это не сделано
   const n = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/g, "");
-  const quoted = bad.some(b => n(b).length >= 12 && n(answer).includes(n(b).slice(0, 40)));
+  const quoted = bad.some(b => (n(b).length >= 12 || (n(b) && String(b).trim().split(/\s+/).length === 1)) && n(answer).includes(n(b).slice(0, 40)));
   // стенд 11.12: «…не сделано — поставила напоминание на завтра» — цитата от первого лица спорила с «не сделано»: слова
   // проверки — только в кавычках; что-то сделано, а сказанное дословно не всё — «часть не сделана», а не «я этого не сделал»
   if (quoted) return window.t((acts || []).some(x => x.ok) ? "ledger.fix_part" : "ledger.fix_short", { fail });

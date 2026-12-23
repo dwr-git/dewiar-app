@@ -66,11 +66,15 @@ try:
         # проверка: когда спрашивает модель и что ей показывает
         r = ev("""async () => { const seen = []; const call = async (s, u) => { seen.push(u); return '{"unbacked": ["трата 500 на продукты"]}'; };
             const a = await lgCheck('Запиши 500 на продукты', 'Записала: 500 на продукты.', [], call);
+            window.__st = await lgCheck('Посмотри сайт и коротко напиши, что там есть', 'На главной — разделы: Get Started, Docs, а в навигации Getting Started и Help.', [{name:'read_webpage', ok:true, result:'Welcome'}], call);
             const b = await lgCheck('Запиши 500 на продукты', 'Записала: 500 на продукты.', [{name:'money_add', ok:true, result:'Записано: −500 RUB, Продукты.'}], call);
             const c = await lgCheck('Какая завтра погода?', 'Завтра +3, облачно.', [], call);
             const d = await lgCheck('Отмени будильник на 7', 'Отменила будильник на 7:00.', [{name:'cancel_reminder', ok:false, result:'Ошибка: не нашла'}], call);
             return { a, b, c, d, n: seen.length, u: seen[0] || '' }; }""")
         ok(r["a"] == ["трата 500 на продукты"] and "ничего не выполняла" in r["u"] and "Запиши 500" in r["u"], f"без действий «записала» — к модели, с журналом: {r['a']}")
+        ok(ev("""() => lgHonest(lgParse('{"unbacked": ["записала (утверждение о действии, которого нет в журнале)"]}'), [], 'Записала.')""").startswith("Поправлюсь: на самом деле я этого не сделал"), "поправка — без пояснений проверки (23.12)")
+        ok(ev("""() => ["Конечно! I've sent the email to Olga.", "Ок, done.", "Напоминание на 9:00 — created", "Готово, отправила."].every(lgRuClaim) && !lgRuClaim("Разделы: Docs, Getting Started и Help.")"""), "английское «сделала» само по себе — проверяется, часть названия — нет")
+        ok(ev("() => window.__st.length") == 0, "экзамен 23.12: «Getting Started» в русском ответе — не «сделала»")
         ok(r["b"] == [], "подкреплено money_add — модель не спрашиваем")
         ok(r["c"] == [], "ответ без «сделала» — проверки нет")
         ok(r["d"] == ["трата 500 на продукты"] and r["n"] == 2, "отмена не вышла, а «отменила» — к модели")

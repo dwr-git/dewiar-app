@@ -110,7 +110,7 @@ async function ask(text, opts = {}) {
   const prevPics = !opts.hidden && !att.length && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS ? lastPics.urls : null;
   const rcWords = !opts.hidden && window.DewiarMoney && window.DewiarMoney.receiptIntent && window.DewiarMoney.receiptIntent(text, CUR);
   // прошлое фото — только если говорят о нём или суммы нет («запиши в расходы 5 руб такси» — по словам, без чтения фото)
-  const receiptAsk = rcWords && (pics.length || (prevPics && (PIC_REF_RX.test(text) || window.DewiarMoney.receiptFollow(text, CUR) || (window.DewiarMoney.parse(text, CUR) || {}).op === "ask")));
+  const receiptAsk = rcWords && (pics.length || (prevPics && window.DewiarMoney.receiptPast(text, (Date.now() - lastPics.at) / 1000, CUR)));
   const rcUrls = pics.length ? pics.map(a => a.url) : prevPics;
   // фото без просьбы («посмотри», «вот», без слов) — программа сначала смотрит, не чек ли это (№1514)
   const receiptLook = !opts.hidden && pics.length && !rcWords && photoPlain(text) && !kidsOn();
@@ -192,7 +192,7 @@ async function ask(text, opts = {}) {
     lastDocs.at = Date.now();
     plog("info", "📎 говорят о присланном файле — прикладываю его снова");
   } else if (!opts.hidden && !pics.length && lastPics && Date.now() - lastPics.at < PIC_KEEP_MS
-      && (PIC_REF_RX.test(text) || rcWords)) {
+      && (PIC_REF_RX.test(text.replace(FILE_NAME_RX, " ")) || window.DewiarMoney.receiptPast(text, (Date.now() - lastPics.at) / 1000, CUR))) {
     // №1514 (17.12): фото прислали — следующая фраза о нём («по этому чеку добавь в расходы»: «чек», «этот», слова о трате) —
     // модель «не видела фото», его не было в истории. Говорят о нём — прикладываем снова; посторонний вопрос — без фото
     // отчёт №110 (19.10): прислал скриншот, спросил — потом «посмотри внимательно, я прикрепил» — а в истории картинки
@@ -482,7 +482,7 @@ async function ask(text, opts = {}) {
       // владелец 05.12: «Запомни: я живу на …» — ход кончился без единой записи. Просили запомнить — кладёт программа
       // 1.1.85: правило человека («всегда считай в долларах», «говори короче») — в память пишет программа (как core/memrules)
       try { const rl = window.DewiarMemRules && DewiarMemRules.ruleOf(text);
-        if (rl && ruleAdd(rl)) { called.add("remember"); plog("info", "💬 правило человека — записала сама"); } } catch (e) { }
+        if (rl && ruleAdd(rl)) { called.add("remember"); doneCalls.push({ name: "remember", args: { fact: rl }, result: "ok" }); plog("info", "💬 правило человека — записала сама"); } } catch (e) { }
       const mf = rememberAsked(text, called);
       if (mf) {
         memAdd(mf); called.add("remember");

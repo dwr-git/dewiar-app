@@ -75,7 +75,7 @@ e.vision_ask = lambda b64, prompt, system: '{"receipt": false}'
 ok(not e._receipt_offer("Посмотри, пожалуйста.", ["AAAA"]), "компьютер: на фото не чек — отвечает модель (видит фото)")
 ok(not e._receipt_offer("какая это порода собаки?", ["AAAA"]), "компьютер: фото с вопросом о другом — сразу модели, чек не ищем")
 src = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok("self._receipt_answer(text, via) or ((PIC_REF_RX.search(text)" in src and "self._receipt_cmd(text, lp[0], via)" in src
+ok("self._receipt_answer(text, via) or (__import__(\"money\").receipt_past(text" in src and "self._receipt_cmd(text, lp[0], via)" in src
    and "self._receipt_offer(text, images, via)" in src and "прикладываю его снова" in src,
    "компьютер: следующая фраза — по прошлому фото (запись чека; модели — вместе с фото)")
 from answer_rules import PIC_REF_RX  # noqa: E402
@@ -123,7 +123,7 @@ with sync_playwright() as p:
     b.close()
 app = (ROOT / "android/assets/www/app.js").read_text(encoding="utf-8")
 ok("receiptLook ? ((await receiptPropose(rcUrls)) || attQuick())" in app and "rcAns ? rcAns" in app
-   and "&& (PIC_REF_RX.test(text) || rcWords)) {" in app,
+   and "window.DewiarMoney.receiptPast(text, (Date.now() - lastPics.at) / 1000, CUR)" in app,
    "телефон: фото без просьбы — проверка чека; «да» — запись; модели следующая фраза — вместе с фото")
 print("—" * 40)
 print("Провалов:", len(fails))

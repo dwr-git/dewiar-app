@@ -355,6 +355,12 @@ class MusicMixin:
                 if k[1]:
                     days.setdefault(k, set()).add(d)
 
+        def _today(x, day):
+            try:
+                return datetime.fromtimestamp(int(x.get("at") or 0) / 1000).date() == day
+            except (TypeError, ValueError, OverflowError, OSError):
+                return False
+
         hstems = [{w[:4] for w in h.split() if len(w) >= 4} for h in hn]
 
         def part_of(t):
@@ -373,6 +379,8 @@ class MusicMixin:
             t, r = norm(title), str(rid or "")
             return bool((r and r in ids) or (t and (t in hn or any(len(h) >= 8 and (h in t or t in h) for h in hn) or part_of(t)
                                                      or len(days.get(("t", t), ())) >= 2)) or (r and len(days.get(("r", r), ())) >= 2))
+        habit.today = [str(x.get("title")) for x in list(getattr(getattr(self, "done", None), "items", None) or [])
+                       if str(x.get("title") or "").strip() and _today(x, today) and habit(x.get("title"), x.get("rid"))]
         habit.titles = sorted(hn | {k[1] for k, v in days.items() if k[0] == "t" and len(v) >= 2})
         return habit
 

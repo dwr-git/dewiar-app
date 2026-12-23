@@ -241,6 +241,7 @@ class PromptMixin:
     def new_conversation(self):
         self.conv.archive(self.history)
         self.history = []
+        self._last_pics = self._receipt_wait = None       # фото и вопрос «записать в расходы?» — тоже прошлого разговора (как lastPics телефона)
         self.__dict__.pop("_opened_sites", None)           # «открой ещё раз» — про этот разговор (acts_quick)
         self.conv.reset()
         # новый разговор — и набор действий с чистого листа. Стенд 05.12: группы прошлых

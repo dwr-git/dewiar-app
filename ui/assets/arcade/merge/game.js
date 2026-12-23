@@ -68,7 +68,9 @@ function slide(g, dir) {
     }
     if (gained) { if (LAND) g.fx.text(CL, 150, '+' + gained, { size: 38, color: '#fff' }); else g.fx.text(BX + SZ / 2, BY - 40, '+' + gained, { size: 34, color: '#fff' }); }
   }
-  setTimeout(() => { addTile(); if (!canMove()) S.over = .001; else keep(); }, 110);
+  // 23.12: заставка двигает плитки сама — «Продолжить» в этот миг получало от неё лишнюю плитку в партию человека
+  const mine = S;
+  setTimeout(() => { if (S !== mine) return; addTile(); if (!canMove()) S.over = .001; else keep(); }, 110);
   return true;
 }
 /* Партия запоминается после каждого хода (идеи №77/78, 30.10: «возможность сохранить текущее состояние, чтобы позже

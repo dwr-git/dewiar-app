@@ -24,6 +24,7 @@ with sync_playwright() as p:
     pg.locator("#aOverlay button").first.click(); pg.wait_for_timeout(300)
     for k in ["ArrowLeft", "ArrowDown", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "ArrowDown", "ArrowLeft"]:
         pg.keyboard.press(k); pg.wait_for_timeout(260)
+    pg.wait_for_timeout(600)                       # последняя плитка хода появляется и сохраняется через 110 мс
     sv = pg.evaluate("JSON.parse(localStorage.getItem('arcade.save.merge') || 'null')")
     ok(sv and sum(v > 0 for r in sv["g"] for v in r) >= 3, f"после ходов партия сохранена: {sv}")
     pg.close()
@@ -39,6 +40,15 @@ with sync_playwright() as p:
     pg.goto(URL); pg.wait_for_timeout(700)
     pg.locator("#aOverlay button", has_text="Новая игра").click(); pg.wait_for_timeout(300)
     ok(pg.evaluate("localStorage.getItem('arcade.save.merge')") is None, "«Новая игра» — сохранение забыто, поле новое")
+    pg.close()
+    # 23.12: нажали в миг, когда заставка сама сдвинула плитки, — её плитка не попадает в партию человека
+    late = 0
+    for i in range(14):
+        pg = ctx.new_page(); pg.goto(URL); pg.evaluate("v => localStorage.setItem('arcade.save.merge', JSON.stringify(v))", sv); pg.reload()
+        pg.wait_for_timeout(420 + i * 37)
+        pg.locator("#aOverlay button", has_text="Продолжить").click(); pg.wait_for_timeout(260)
+        late += pg.evaluate("JSON.parse(localStorage.getItem('arcade.save.merge'))")["g"] != sv["g"]; pg.close()
+    ok(late == 0, f"«Продолжить» в любой миг заставки — поле то же (лишняя плитка: {late} из 14)")
     b.close()
 ok(not errs, f"без ошибок на странице: {errs[:3]}")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")

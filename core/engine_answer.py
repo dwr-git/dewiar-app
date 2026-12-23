@@ -11,7 +11,7 @@ from answer_rules import (
     crash_blocks, _CRASH_RX, DATE_ASK_RX, device_os, DISK_ASK_RX, facts_shown, giveup_answer, honest_rest, IDEA_RULE, INFO_TOOLS, told,
     JOB_ASK_RX, user_words, LAW_CODE_RX, LAW_REF_RX, law_unsourced, model_label, _MONTH_NOM, _MONTH_RX, month_year_wrong,
     month_years, MORNING_RX, _no_money, _norm_answer, _plural, POEM_READ_RX, poem_unsourced, PRIVACY_ASK_RX,
-    PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, RESUME_RX, SAY_AGAIN_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, LIVE_ASK_RX, NOW_AGAIN_RX, LIVE_Q_RX, PIC_REF_RX, shown_q, SONGS_ASK_RX,
+    PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, RESUME_RX, SAY_AGAIN_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, LIVE_ASK_RX, NOW_AGAIN_RX, LIVE_Q_RX, PIC_REF_RX, FILE_NAME_RX, shown_q, SONGS_ASK_RX,
     SPEED_RX, TALER_RX, TASK_ASK_RX, TASK_GIVE_RX, team_window, think_ask, _thumb, turn_hints, VISION_HINT, hist_calls)  # noqa: F401 — прежние имена на месте
 from answer_prompt import PromptMixin, prompt_parts, spec_names
 from xray import current as xray_current, turned as xray_turned
@@ -236,8 +236,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return                                       # «второе», «на пятницу», «да» — ответ на «Какое перенести?»; «верни» после переноса
         lp = getattr(self, "_last_pics", None)
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and lp and time.monotonic() - lp[1] < 1200 \
-                and (self._receipt_answer(text, via) or ((PIC_REF_RX.search(text) or __import__("money").receipt_follow(text) or (__import__("money").parse(text, self._default_currency())
-                                                                                       or {}).get("op") == "ask") and self._receipt_cmd(text, lp[0], via))):
+                and (self._receipt_answer(text, via) or (__import__("money").receipt_past(text, time.monotonic() - lp[1], self._default_currency())
+                                                          and self._receipt_cmd(text, lp[0], via))):
             return                                       # №1514: «да» на «Записать в расходы?», «по этому чеку добавь в расходы»
         if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._money_cmd(text, via):
             return
@@ -379,7 +379,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         # №1514 (17.12): фото прислали — следующая фраза о нём («по этому чеку…», «а что там внизу?») идёт модели без фото, и она
         # «не видит фото». Говорят о нём (20 мин: «чек», «этот», «фото», слова о трате) — прикладываем его снова
         if not images and not raw and lp and time.monotonic() - lp[1] < 1200 and "\n\nВложения:" not in text and (
-                PIC_REF_RX.search(text) or __import__("money").receipt_intent(text)):   # посторонний вопрос — без фото
+                PIC_REF_RX.search(FILE_NAME_RX.sub(" ", text)) or __import__("money").receipt_past(text, time.monotonic() - lp[1])):   # посторонний вопрос — без фото
             images = lp[0]
             self._last_pics = (images, time.monotonic())
             log.info("📎 говорят о присланном фото — прикладываю его снова")
@@ -1395,7 +1395,10 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     rule = memrules.rule_of(user_words(text, getattr(turn, "raw", False)))
                     if rule:                                 # №651, 1.1.85: «говори короче», «всегда считай в долларах» — правило
                         try:                                 # пишет программа, не модель: в «Обо мне» (видно, синхронизируется)
-                            self.workspace.remember(memrules.mark(rule), who="", dates=False, mark_ok=True)   # общая «Обо мне», с меткой
+                            said_ = self.workspace.remember(memrules.mark(rule), who="", dates=False, mark_ok=True)   # общая «Обо мне», с меткой
+                            # экзамен 23.12 (style_rule651): правило записано, а в журнале хода его не было — к «Записала» прирастало
+                            # «Поправлюсь: на самом деле не сделано». Что программа сделала сама — в журнал, как любое действие
+                            self.emit("tool", name="remember", title="Запомнить", status="done", args={"fact": rule}, result=said_)
                             called.add("remember")             # «записала» теперь правда: проверки «сделала без действия» молчат
                             called_n.add("remember")           # и «просили запомнить — не записала» (remember_asked) тоже
                             log.info("💬 Правило человека — записала сама: «%s»", rule[:80])
@@ -1769,8 +1772,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 saved_fact = False
                 if fact:                                 # №675/677/678: человек учил — факт в память кладёт программа
                     try:
-                        self.workspace.remember(fact)
+                        said_ = self.workspace.remember(fact)
                         saved_fact = True
+                        self.emit("tool", name="remember", title="Запомнить", status="done", args={"fact": fact}, result=said_)                 # и в журнал хода (23.12)
                         called.add("remember")
                         log.info("🧠 Модель «запомнила» без памяти — записала сама: «%s»", fact[:80])
                     except Exception:  # noqa: BLE001

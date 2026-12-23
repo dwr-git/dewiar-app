@@ -105,6 +105,12 @@ def earlier_text(earlier):
 
 def need_check(answer):
     a = (answer or "").strip()
+    if re.match(r"[^а-яёa-z]*[а-яё]", a, re.I):                     # ответ начинается по-русски
+        # экзамен 23.12 (web_site_review): русский пересказ страницы с разделом «Getting Started» — «started» сочли за «сделала»,
+        # и к верному ответу прирос хвост «Поправлюсь: на самом деле не сделано…». В русском ответе английское слово сразу после
+        # другого английского — часть названия; само по себе («Ок, done.», «I've sent…») — проверяется
+        return len(a) <= 1500 and any(re.match(r"[а-яё]|i(?:'ve| have)\b", m.group(0), re.I) or not re.search(r"[a-z][\w']*[ -]$", a[:m.start()], re.I)
+                                      for m in MAYBE.finditer(a))
     return bool(a) and len(a) <= 1500 and bool(MAYBE.search(a))
 
 
@@ -124,6 +130,9 @@ def _claim(x):
     """Утверждение — как часть фразы человеку: модель-проверка пишет «Утверждение о том, что фото готово…» (владелец 07.12:
     «Поправлюсь: на самом деле это не сделано — Утверждение о том, что фото готово…») -> «фото готово…»."""
     t = re.sub(r"^(?:утверждени[ея]|заявлени[ея]|фраза|слова)\s+(?:о\s+том,?\s*)?(?:что\s+)?", "", str(x).strip(), flags=re.I)
+    # экзамен 23.12: «записала (утверждение о выполнении действия записи, которого нет в журнале)» ушло человеку целиком —
+    # пояснение проверки про журнал и основание не часть утверждения
+    t = re.sub(r"\s*(?:\([^()]*(?:журнал|утвержд|основани|подтвержд)[^()]*\)|[—–-]\s+[^—–]*(?:журнал|без\s+основани|не\s+подтвержд)[^—–]*$)", "", t, flags=re.I)
     t = t.strip(" .\"").strip()[:160]
     return (t[0].lower() + t[1:]) if len(t) > 1 and not t[:2].isupper() else t
 
@@ -361,7 +370,7 @@ def honest(unbacked, acts, answer=""):
         what_ = "; ".join(f"«{str(u).strip(' «».')}»" for u in other)
         return "Поправлюсь, на деле так: " + " ".join(says) + f" А {what_} — не сделано.{tail} Скажите ещё раз — сделаю."
     n = lambda x: re.sub(r"[^а-яa-z0-9]+", "", str(x or "").lower().replace("ё", "е"))  # noqa: E731
-    if any(len(n(u)) >= 12 and n(u)[:40] in n(answer) for u in unbacked or []):
+    if any((len(n(u)) >= 12 or len(str(u).split()) == 1) and n(u) and n(u)[:40] in n(answer) for u in unbacked or []):
         return (f"Поправлюсь: часть сказанного не сделана.{tail} Скажите ещё раз — сделаю." if did else
                 f"Поправлюсь: на самом деле я этого не сделал.{tail} Скажите ещё раз — сделаю.")
     what = "; ".join(f"«{str(u).strip(' «».')}»" for u in unbacked)

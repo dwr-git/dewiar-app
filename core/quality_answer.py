@@ -1256,12 +1256,38 @@ def _habit_stems(title):
     return {w[:4] for w in re.findall(r"[а-яa-z]{4,}", str(title or "").lower().replace("ё", "е")) if w[:4] not in _HABIT_STOP}
 
 
+# связки итога вокруг дела: «сегодня закрыли три дела», «уже позади», «отмечено»
+_HABIT_LINK = re.compile(r"(?:сегодн|привет|добр|вечер|закры|сдела|отме[чт]|дела$|дело$|дел$|всего|один|одно|четыр|пять|позади|тоже|также|снова|опять|"
+                         r"плюс|было|были|была|собой|готов|выполн|успе|мног|ваши?$|твои$|итог|день$|дня$)")
+
+
+def _habit_nouns(title):
+    """Предметы короткой отметки («Карту взяла» → {карт}); глаголы не в счёт — «взяла» бывает и в разовом деле."""
+    ws = [w for w in re.findall(r"[а-яa-z]{4,}", str(title or "").lower().replace("ё", "е")) if w[:4] not in _HABIT_STOP]
+    return {w[:4] for w in ws if not re.search(r"(?:ть|ться|ла|ло|ли|лся|лась)$", w)}
+
+
 def habit_said(answer, habit):
     """Ответ итога называет привычку (habit.titles — их названия) -> подсказка модели или ""."""
     titles = getattr(habit, "titles", None) or []
     if not titles or not (answer or "").strip():
         return ""
     low = answer.lower().replace("ё", "е")
+    # экзамен 23.12 (evening_no_habits1117, 0 из 5): отметила «обед» и «карту взяла» двумя делами, а в итоге — «пообедали, взяли
+    # карту и отправили договор»: от названия привычки в каждом куске одно слово. Отмеченное сегодня по привычке программа
+    # знает (habit.today) — кусок с его предметом («обед», «карт») и есть привычка
+    # ревью 1.2.19: одного предмета мало — «купили таблетки за 300», «заблокировали карту в банке», «сразу после обеда» выпадали из
+    # итога. Кусок — привычка, только если в нём, кроме её же слов и связок, ничего нет
+    marks = list(getattr(habit, "today", None) or [])
+    today = [n for n in (_habit_nouns(t) for t in marks) if n]
+    own = {w[:3] for t in list(titles) + marks for w in re.findall(r"[а-яa-z]{4,}", t.lower().replace("ё", "е"))} if today else set()
+    for sent in re.split(r"[.!?;:]\s+|,\s+|\s+(?:и|плюс|а также)\s+", low) if today else ():
+        ws = [x[2:] if x.startswith("по") and len(x) > 6 and x[2:5] in own else x for x in re.findall(r"[а-яa-z]{4,}", sent)]
+        words = {w[:4] for w in ws}
+        if any(n <= words for n in today) and all(w[:3] in own or _HABIT_LINK.match(w) for w in ws) and not re.search(r"\d\s*(?:руб|р\b|₽|byn|\$|€)", sent):
+            return ("ПРОВЕРКА: ты назвал(а) привычку («" + "», «".join(habit.today[:3]) + "») — это по ежедневному (будничному) "
+                    "напоминанию, в итоге дня о нём не говорят и в счёт дел не берут. Скажи то же без неё: только разовые дела, "
+                    "встречи и траты. Прошлый ответ человек не видел.")
     # куски по запятым («обед с картой, звонок маме») и целые фразы: «Скоро обед, не забудь взять карту» — привычка
     # разбита запятой на два куска по одному слову (владелец 01.12, приветствие)
     for sent in re.split(r"(?<=[.!?;:])\s+|,\s+|\s+(?:плюс|и ещё|а также)\s+", low) + re.split(r"(?<=[.!?;])\s+", low):

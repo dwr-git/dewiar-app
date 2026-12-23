@@ -254,7 +254,7 @@ def markdown(meta, sc, gr):
     return "\n".join(L) + "\n"
 
 
-async def run_stand(prof, jp, groups, A, B, repeat, log=print, partial=None, resume=False, thrift=False, long=False):
+async def run_stand(prof, jp, groups, A, B, repeat, log=print, partial=None, resume=False, thrift=False, long=False, only=None):
     """До (A) и после (B) по очереди, repeat раз -> отчёт в виде отчёта экзамена (кабинет его принимает как есть):
     сценарии и итог — последнего прогона «после» (или «до»), а таблица стенда — в stand и stand_md.
     partial / resume (владелец 25.11: «экзамен почти закончился — и запустился заново… я оплачиваю токены большой модели»):
@@ -262,7 +262,8 @@ async def run_stand(prof, jp, groups, A, B, repeat, log=print, partial=None, res
     Теперь после каждого прогона он записан в partial (и внутри прогона — каждый сценарий, в своём файле), а с resume
     сделанное не повторяется.
     groups пусто — весь экзамен: долгие (код, презентация) — только с long, как и в обычном экзамене (23.12: кабинет обещал
-    1105 заданий, а шло 1140 — весь список групп, названный по именам, брал и долгие); группа названа — в ней всё."""
+    1105 заданий, а шло 1140 — весь список групп, названный по именам, брал и долгие); группа названа — в ней всё.
+    only — названные сценарии (перепроверка несданного: 63 вместо 221), группы тогда не нужны."""
     from exam import PURSE, run_exam, summary
     again = set()
     started = dt.datetime.now()
@@ -297,14 +298,14 @@ async def run_stand(prof, jp, groups, A, B, repeat, log=print, partial=None, res
             if k in done:
                 runs[side].append(done[k])
                 continue
-            only = None
+            pick = set(only) if only else None
             if thrift and i:                         # деньги владельца: сдали с первого раза и «до», и «после» — не повторяем
-                only = again
-                if not only:
+                pick = again
+                if not pick:
                     continue
-                log(f"Повторяю только спорные: {len(only)}")
+                log(f"Повторяю только спорные: {len(pick)}")
             one = (str(pf) + f".{k}") if pf else None              # сценарии этого прогона — по одному, тоже с продолжением
-            rep = await run_exam(prof, jp, only, long, log=log, groups=None if only else (groups or None), overrides=ov,
+            rep = await run_exam(prof, jp, pick, long, log=log, groups=None if pick else (groups or None), overrides=ov,
                                  label=("после" if side == "B" else "до"), partial=one, resume=bool(resume and one))
             runs[side].append(rep)
             stopped = rep.get("stopped") or ""       # на ключе кончились деньги — остальные прогоны были бы пустыми (22.12)
