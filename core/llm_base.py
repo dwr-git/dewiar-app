@@ -59,3 +59,18 @@ class LLMError(Exception):
         super().__init__(*a)
         self.say = getattr(a[0], "say", "") if a else ""
         self.topup = bool(getattr(a[0], "topup", False)) if a else False
+
+
+def brain_kind(prof):
+    """Где думает ассистент — словом, без адреса: dewiar | local | server | cloud | none."""
+    if not prof:
+        return "none"
+    url = str(prof.get("base_url") or "").lower()
+    host = re.sub(r"^\w+://", "", url).split("/")[0].split(":")[0]
+    if "dewiar" in host or prof.get("cloud"):
+        return "dewiar"
+    if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0") or not host:
+        return "local"
+    if re.match(r"^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)", host) or host.endswith(".local") or "." not in host:
+        return "server"
+    return "cloud"

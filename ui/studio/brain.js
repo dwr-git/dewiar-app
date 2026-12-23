@@ -636,10 +636,13 @@ function renderPresets() {
     box.appendChild(el);
   });
 }
-async function loadReminders() {
+let remLoading = null;                               // список уже грузится — второй раз не просим: он стёр бы подсветку «Посмотреть»
+function loadReminders() { return remLoading || (remLoading = remLoad().finally(() => { remLoading = null; })); }
+async function remLoad() {
+  let got = false;
   try { renderDone(await core.call("done")); } catch (e) { $("#d-list").textContent = e.message; }
-  try { renderReminders(await core.call("reminders")); } catch (e) { $("#r-list").textContent = e.message; }
-  if (REM_SEE) remSee();
+  try { renderReminders(await core.call("reminders")); got = true; } catch (e) { $("#r-list").textContent = e.message; }
+  if (REM_SEE && got) remSee();                      // не загрузился — ждём следующего раза, а не «этого напоминания уже нет»
 }
 /* «Посмотреть» из виджета (22.12): вкладка, где эта запись видна, — и сама запись, подсвеченной */
 function remSee() {

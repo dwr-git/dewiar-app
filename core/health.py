@@ -21,6 +21,7 @@ import threading
 import time
 
 from engine_base import STATE_DIR, VERSION, log, mask_personal
+from llm_base import brain_kind  # noqa: F401 — прежнее имя health.brain_kind на месте
 
 PULSE_EVERY = 6 * 3600
 # «сообщи об ошибке: …», «передай разработчику, что …», «пожалуйся разработчику: …», «отправь жалобу …»
@@ -121,21 +122,6 @@ def _cpu_total():
         return sum(v) - idle, sum(v)
     except Exception:  # noqa: BLE001
         return None
-
-
-def brain_kind(prof):
-    """Где думает ассистент — словом, без адреса: dewiar | local | server | cloud | none."""
-    if not prof:
-        return "none"
-    url = str(prof.get("base_url") or "").lower()
-    host = re.sub(r"^\w+://", "", url).split("/")[0].split(":")[0]
-    if "dewiar" in host or prof.get("cloud"):
-        return "dewiar"
-    if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0") or not host:
-        return "local"
-    if re.match(r"^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)", host) or host.endswith(".local") or "." not in host:
-        return "server"
-    return "cloud"
 
 
 WHY_RX = (("timeout", r"не ответил вовремя|timed? ?out|таймаут"), ("connect", r"подключ|connect|resolve|сеть|network|refused"),

@@ -71,6 +71,8 @@ class H(BaseHTTPRequestHandler):
                 out = '{"verdict": "ok"}' if sysm.startswith("Ты — строгий") else '{"lessons": []}'
                 chunks = [{"choices": [{"delta": {"content": out}}]}]
                 tc = None
+            elif "ЗАДАЧА: Одни слова" in sysm:              # 23.12: и текстом не берётся за дело
+                chunks, tc = [{"choices": [{"delta": {"content": "Я бы начала с того, что подумала."}}]}], None
             elif "ЗАДАЧА: Без действий" in sysm:            # модель не понимает инструменты полем — только текстом
                 if body.get("tools"):
                     chunks = [{"choices": [{"delta": {"content": "Хорошо, подумаю, как это сделать."}}]}]
@@ -227,6 +229,19 @@ tg = tm2.create("Без действий", "Проверка: модель бе�
 ok(wait_for(lambda: tg.status == "done", 25), f"модель без родных функций — задача сделана через текст ({tg.status} {tg.error})")
 ok(plain and "↻ Модель не вызывает действия — описываю их ей текстом" in (tg.dir / "журнал.md").read_text(encoding="utf-8"),
    "в журнале — перешли на описание действий текстом")
+# ревью 1.2.17: облачный исполнитель без numpy и звука — совет берётся без них
+import subprocess  # noqa: E402
+r_ = subprocess.run([sys.executable, "-c", "import sys; sys.modules.update(numpy=None, sounddevice=None, onnxruntime=None); sys.path.insert(0, sys.argv[1]); "
+                     "import tasks; print(tasks.brain_kind({'base_url': 'https://dewiar.pro/x'}), 'health' in sys.modules)", str(ROOT / "core")], capture_output=True, text=True)
+ok(r_.stdout.strip() == "dewiar False", f"«где думает» — без numpy: {r_.stdout.strip()} {r_.stderr[-200:]}")
+# 23.12 («так и не взялась за дело» — 19 устройств): совет — по тому, где думает: свою модель — сменить, облако Dewiar — нет
+for cloud, want, no in ((False, "Выберите в «Мозге»", "скажите, что получить"), (True, "скажите, что получить", "Выберите в «Мозге»")):
+    base = host2.llm_profile()
+    host2.llm_profile = lambda base=base, cloud=cloud: dict(base, cloud=cloud)
+    tw = tm2.create("Одни слова", "Проверка: модель только рассуждает")
+    ok(wait_for(lambda: tw.status == "failed", 40) and "не взялась за дело" in tw.error and want in tw.error and no not in tw.error,
+       f"{'облако Dewiar' if cloud else 'своя модель'}: {tw.status} {tw.error}")
+    del host2.llm_profile
 # ---------- 5. сообщение готовой задаче — дополнение, работа продолжается ----------
 tm2.tell(d2.id, "Ещё проверь, пришло ли письмо")
 ok(wait_for(lambda: d2.status == "done" and d2.steps >= 3, 15), f"готовая задача приняла дополнение и снова закрылась ({d2.status}, шагов {d2.steps})")

@@ -199,7 +199,7 @@ with sync_playwright() as p:
             ok("36, 50, 74" in sh, f"«Дела»: верхний блок с чёткой кромкой, не сливается с листом (№244): {sh[:60]}")
             pg.evaluate("""saveNotes([{ id: 'n1', title: 'Главное', folder: 'Блокнот', time: Date.now(),
               text: '## Ответы\\n**Ответы для GitHub** — по одному.\\n> Спасибо за *точное* описание\\n- [x] готово\\n- пункт [ссылка](https://x.y)\\n```mermaid\\nflowchart TD\\nA-->B\\n```' }]);
-              dayTab = 'notes'; renderDay()"""); pg.wait_for_timeout(400)
+              dayTab = 'notes'; ntFolder = 'Блокнот'; renderDay()"""); pg.wait_for_timeout(400)      # «Все» — без Блокнота (№1561, 1.2.13)
             pv = pg.inner_text(".it.note .ntpv")
             ok(not any(x in pv for x in ("**", "##", "> ", "[x]", "](", "```")) and "Ответы для GitHub" in pv and "☑" in pv
                and pg.locator(".it.note .ntpv b").count() == 0, f"заметки на телефоне — без сырого Markdown (№246), превью сплошным текстом без жирного (03.11): {pv[:120]!r}")

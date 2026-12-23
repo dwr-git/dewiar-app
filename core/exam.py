@@ -1577,9 +1577,9 @@ def main():
             sys.exit(2)
     if a.group or a.set or a.base or a.repeat > 1:              # стенд гипотез (core/stand.py): группы, «до / после», повторы
         import stand
-        groups = [g.strip() for g in (a.group or "").split(",") if g.strip()] or sorted(stand.groups_list())
+        groups = [g.strip() for g in (a.group or "").split(",") if g.strip()]     # пусто — весь экзамен
         rep = asyncio.run(stand.run_stand(prof, jp, groups, stand.parse_sets(a.base), stand.parse_sets(a.set), max(1, min(5, a.repeat)),
-                                          log=lambda t: print(t, flush=True), partial=a.partial, resume=a.resume, thrift=a.thrift))
+                                          log=lambda t: print(t, flush=True), partial=a.partial, resume=a.resume, thrift=a.thrift, long=a.long))
     else:
         rep = asyncio.run(run_exam(prof, jp, set(a.only.split(",")) if a.only else None, a.long, keep=a.keep,
                                    log=lambda t: print(t, flush=True), partial=a.partial, resume=a.resume, big=a.big))

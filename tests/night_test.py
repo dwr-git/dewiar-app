@@ -114,6 +114,34 @@ sent2.clear(); nw2.data = {}; nw2.run()
 ok(sent2, "дело не удалось из-за ошибки программы — отчёт уходит, как раньше")
 h2.reminders = types.SimpleNamespace(items=[])
 
+# №1567 (23.12): задача ждёт ответа человека — не сбой: отчёта нет; а в отчёте о настоящем сбое — ни вопроса, ни названия
+tasks2["w"] = T("w", "Гирлянды «Нева» на дачу", status="waiting", question="Собрал подборку гирлянд, оформить заказ не могу")
+sent2.clear(); nw2.data = {}; r5 = nw2.run()
+ok(not sent2 and any("подборку гирлянд" in x for x in r5["left"]), f"ждёт ответа — человеку скажем, разработчику не шлём: {r5['left']}")
+h2.reminders = types.SimpleNamespace(items=[{"kind": "job", "last_ok": False, "text": "Позвонить «Марине» в банк", "last_error": "KeyError: 'deliver'"}])
+sent2.clear(); nw2.data = {}; nw2.run()
+note = sent2[0]["note"] if sent2 else ""
+ok("KeyError" in note and not any(w in note for w in ("гирлянд", "Нева", "дачу", "Марин", "банк")), f"в отчёте — сбой без личного: {note[-160:]}")
+ok(sent2 and "не решено 1" in sent2[0]["summary"], "ждущая задача в счёт сбоев не идёт")
+tasks2.clear(); h2.reminders = types.SimpleNamespace(items=[])
+# ревью 1.2.17: замечания модели, обрезанная кавычка, пути, кавычки в названии — тоже не разработчику
+tasks2["u"] = T("u", "Письмо", status="failed", fail_kind="unfinished", failed_at=now_iso, night_retry=True,
+                error="не выполнено: проверка итога не согласилась 2 раза — в письме Марине Ивановой нет суммы долга")
+tasks2["p"] = T("p", "Иск", status="failed", fail_kind="access", failed_at=now_iso, error="[Errno 13] Permission denied: '/home/ivan/Документы/Развод с Мариной/иск.docx'")
+tasks2["n"] = T("n", "Письмо «Ромашке» про долг Марины", status="failed", fail_kind="failed", failed_at=now_iso, error="модель или сеть не ответили")
+h2.reminders = types.SimpleNamespace(items=[{"kind": "job", "last_ok": False, "text": "Сверка", "last_error":
+    "KeyError при разборе «Договор займа с Мариной Ивановой на сумму долга и прочие длинные условия, которые не поместятся в строку отчёта целиком и обрежутся» конец"}])
+h2.incidents = lambda since: [{"ts": time.time() - 30, "kind": "error", "text": "dewiar.docs: не открылся C:\\Users\\Иван\\Марина\\иск.docx"}] * 3
+sent2.clear(); nw2.data = {}; r6 = nw2.run()
+rep = " ".join(str(v) for v in (sent2[0] if sent2 else {}).values())
+ok("проверка итога не согласилась" in rep and "Permission denied" in rep and "KeyError" in rep and "dewiar.docs" in rep and "запущена снова" in rep,
+   f"сбои в отчёте есть: {rep[:600]}")
+ok(not [w for w in ("Марин", "Ромашк", "Иван", "ivan", "Договор", "иск", "Развод") if w in rep], "личного — нет")
+ok(any("Марине Ивановой" in x for x in r6["left"]), "человеку — всё как есть")
+ok(N._tech("Ошибка и/или сбой 5 из 10 (KeyError: 'deliver')") == "Ошибка и/или сбой # из # (KeyError: 'deliver')", "обычный текст сбоя не портится")
+h2.incidents = lambda since: []
+tasks2.clear(); h2.reminders = types.SimpleNamespace(items=[])
+
 # второй обход: та же задача снова упала — повтора нет; согласия на отчёты нет — не шлём; спокойно — молчим
 tasks["a"].data.update(failed_at=dt.datetime.now().isoformat(timespec="seconds"))
 nw.data["last_day"], nw.data["last_ts"] = "", time.time() - 5

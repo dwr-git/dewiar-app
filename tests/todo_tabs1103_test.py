@@ -174,6 +174,42 @@ with sync_playwright() as p:
     pg.wait_for_timeout(900)
     ok(not pg.is_checked("#cal-done") and pg.locator("#cal-grid .ev.closed").count() == 0, "выбор «Показывать выполненные» запомнился")
     ok(not errs, f"без ошибок: {errs}")
+    # 23.12 (владелец: «кнопка просмотра просто открывает главную страницу»): студия была закрыта — окно открывается сразу по адресу
+    # записи (#rem:<id>), связь с ядром приходит позже. Любой вид «вид:номер», который знает studioGo, открывается и так
+    HELLO = """const said = (f, t) => window.studioGo && document.readyState === "complete" ? setTimeout(f, t) : setTimeout(() => said(f, t), 20);
+      said(() => core.emit("hello", { settings: { ui: { skin: "brand", pult_seen: true }, features: {}, llm: { active: "x", profiles: { x: { name: "x", kind: "openai" } } }, reminders: {},
+      stt: {}, tts: {}, audio: {}, skills: {} }, personas: [], persona: "lira", presets: {}, piper_voices: [], voice_fx: [] }), %d); core.call = async"""
+    kinds = re.findall(r"= /\^([a-z-]+):\(\[", (ROOT / "ui/studio/dewiar.js").read_text(encoding="utf-8"))
+    ok({"rem", "insight", "close", "sites-blog"} <= set(kinds), f"виды записей studioGo: {kinds}")
+    for ms_ in (100, 1200):
+        c2 = b.new_context(viewport={"width": 1300, "height": 1000}); p2 = c2.new_page()
+        p2.route(re.compile(r"^https?://"), lambda r: r.abort())
+        p2.add_init_script(FAKE.replace("core.call = async", HELLO % ms_))
+        p2.goto(url + "#rem:r2")
+        try:
+            p2.wait_for_selector(".ritem.see", timeout=6000)
+        except Exception:  # noqa: BLE001
+            pass
+        see = p2.evaluate("[...document.querySelectorAll('.ritem.see')].filter(e => e.offsetParent).map(e => e.querySelector('.rtext').textContent)")
+        cur = p2.evaluate("(document.querySelector('nav button.cur') || {dataset: {}}).dataset.p")
+        ok(see == ["Отправить отчёт"] and cur == "reminders", f"студия была закрыта, ядро ответило через {ms_} мс — та самая запись: {cur} {see}")
+        if SHOTS: p2.screenshot(path=SHOTS + "/studio-rem1223.png")
+        c2.close()
+    # ядро отвечает медленно: список просим один раз — второй ответ стирал подсветку
+    c2 = b.new_context(viewport={"width": 1300, "height": 1000}); p2 = c2.new_page()
+    p2.route(re.compile(r"^https?://"), lambda r: r.abort())
+    p2.add_init_script(FAKE.replace("core.call = async (c, a) => { calls.push([c, a]);", (HELLO % 300) + " (c, a) => { calls.push([c, a]); if (c === 'reminders' || c === 'done') await new Promise(r => setTimeout(r, 700));"))
+    p2.goto(url + "#rem:r2")
+    p2.wait_for_selector(".ritem.see", timeout=9000); p2.wait_for_timeout(2000)
+    ok(p2.locator(".ritem.see").count() == 1, f"медленное ядро — подсветка держится (список просили {p2.evaluate('calls.filter(c => c[0] === `reminders`).length')} раз)")
+    c2.close()
+    for k in kinds + ["plg"]:
+        c2 = b.new_context(); p2 = c2.new_page(); p2.route(re.compile(r"^https?://"), lambda r: r.abort())
+        p2.add_init_script(FAKE.replace("core.call = async", HELLO % 300))
+        p2.add_init_script("window.went = []; const w = setInterval(() => { if (window.studioGo && !studioGo.spy) { const f = studioGo; window.studioGo = (x) => { went.push(x); return f(x); }; studioGo.spy = 1; clearInterval(w); } }, 5);")
+        p2.goto(url + f"#{k}:a1b2"); p2.wait_for_timeout(1300)
+        ok(p2.evaluate("went") == [f"{k}:a1b2"], f"#{k}:<номер> при закрытой студии — открывается один раз: {p2.evaluate('went')}")
+        c2.close()
     b.close()
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

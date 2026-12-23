@@ -583,9 +583,7 @@
   window.rdRead = rdRead;
   // материал по ссылке data-rid — где бы он ни был в разделе (лента, бриф, «Наблюдаемое» в «Разуме»)
   q("#p-insight").addEventListener("click", (e) => { const a = e.target.closest("[data-rid]"); if (!a) return; e.preventDefault(); rdRead(a.dataset.rid); });
-  // открыли студию прямо на материале (весточка виджета при закрытой студии): #insight:<id>
-  setTimeout(() => { const m = /^#insight:([\w-]+)$/.exec(location.hash || ""); if (!m) return;
-    const b = q('nav button[data-p="insight"]'); if (b) b.click(); setTimeout(() => rdRead(m[1]), 300); }, 400);
+  // студию открыли прямо на материале (#insight:<id>) — ведёт studioGo (dewiar.js, «hello»)
 
   /* ---------- вкладки, загрузка, вопрос ---------- */
   function tab(t) {

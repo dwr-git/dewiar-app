@@ -98,14 +98,15 @@ class MicMixin:
     def _audio_loop(self):
         """Поток audio: держит микрофон открытым и переоткрывает его после сбоя или restart_audio;
         нет микрофона — ждём подключения, отвечать можно по написанному. Для wav-файла (тесты) — один проход и «eof»."""
-        last_err = None
+        last_err = once = None                      # once — ошибка открытия, которую простили один раз
         while not self.stopping.is_set():
             if self._mic_rest_due():
                 self._mic_rest()                     # №622: выключен ещё до открытия (замок «только кнопка», текстовый режим)
                 continue
+            opened = soft = False
             try:
                 self._open_audio()
-                last_err = None
+                opened, last_err, once = True, None, None
                 self._listen()
             except Exception as e:  # noqa: BLE001
                 no_mic = any(s in str(e) for s in NO_MIC_ERR)
@@ -122,9 +123,14 @@ class MicMixin:
                         self.note("Не слышу микрофон и не могу говорить: " + why + ". Писать мне можно и сейчас.")
                     elif disk_full(e):
                         log.warning("Нет места на диске (%s) — звук и настройки не работают", e)
+                    elif not opened and once is None and e.__class__.__name__ == "PortAudioError":
+                        # №1566: микрофон на миг пропал (Realtek переключил вход) — Windows отвечает «Invalid sample rate», а со
+                        # второй попытки он открывается. Ошибка с отчётом — только если и вторая попытка не удалась
+                        log.warning("Микрофон не открылся (%s) — пробую ещё раз", e)
+                        once, soft = str(e), True
                     else:
                         log.exception("Сбой аудиопотока")
-                    last_err = str(e)
+                    last_err = None if soft else str(e)
                 else:
                     log.debug("Сбой аудиопотока (повтор): %s", e)
             if self.capture:

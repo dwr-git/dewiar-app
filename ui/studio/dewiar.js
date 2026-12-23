@@ -909,7 +909,9 @@ core.on("hello", d => {
   else if (q.get("note") && !DW.noteShown) { DW.noteShown = true; ntGoto(q.get("note")); }    // заметка из окна напоминания
   else if (location.hash === "#topup") setTimeout(openTopup, 300);
   else if (!DW.hashLoaded && location.hash === "#wxcity") { DW.hashLoaded = true; setTimeout(() => window.studioGo("wxcity"), 300); }
-  else if (!DW.hashLoaded && /^#(?:plg|close|insight):[\w-]+$/.test(location.hash)) { DW.hashLoaded = true; setTimeout(() => window.studioGo(location.hash.slice(1)), 300); }
+  // адрес записи «вид:номер» (напоминание, переписка, статья, плагин, весточка) — любой, одним правилом: раньше виды были перечислены,
+  // и «Посмотреть» у напоминания при закрытой студии открывало «Главную» (владелец 23.12)
+  else if (!DW.hashLoaded && /^#[a-z-]+:[\w-]+$/.test(location.hash)) { DW.hashLoaded = true; setTimeout(() => window.studioGo(location.hash.slice(1)), 300); }
   else if (!S.llm.active && !location.hash) $('nav button[data-p="brain"]').click();
   // владелец 17.11: «из блокнота „Всё облако — в студии“ — „Мои файлы“ пустые, а через другой раздел — всё есть». Студию
   // открыли сразу на разделе (#docs): кнопку раздела нажали при загрузке, ещё до связи с ядром (S нет — данные раздела не

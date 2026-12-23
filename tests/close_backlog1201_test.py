@@ -96,7 +96,7 @@ else:
 js = (ROOT / "ui/studio/close.js").read_text(encoding="utf-8")
 ok("clIsVid(f) && f.path" in js and 'class="cl-ph vid"' in js and "noposter" in js, "студия: видео — плиткой с ▶ (кадра нет — плитка с именем)")
 dw = (ROOT / "ui/studio/dewiar.js").read_text(encoding="utf-8")
-ok("/^close:([\\w-]+)$/" in dw and "clOpen(cp[1])" in dw and "(?:plg|close|insight)" in dw, "студия: «close:<кто>» — сразу его переписка (и при открытии окна)")
+ok("/^close:([\\w-]+)$/" in dw and "clOpen(cp[1])" in dw and "/^#[a-z-]+:[\\w-]+$/.test(location.hash)" in dw, "студия: «close:<кто>» — сразу его переписка (и при открытии окна)")
 hud = (ROOT / "ui/hud.html").read_text(encoding="utf-8")
 ok('open_settings(CLB.pid ? "close:" + CLB.pid : "close")' in hud, "плашка «Открыть переписку» — в переписку этого человека")
 pp = (ROOT / "ui/padpult.js").read_text(encoding="utf-8")

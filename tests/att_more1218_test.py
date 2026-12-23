@@ -93,6 +93,14 @@ ok("att_more.next_ctx(" in src and '| {"docs"}' in src, "ход: продолж�
 ok("att_more.record(" in (ROOT / "core/answer_direct.py").read_text(encoding="utf-8"), "вложения: что не дочитано — запоминается")
 ok('and not getattr(turn, "lean", False)' in src and "self.toolbox.policy(n_)[0]" in src and "att_more.commit(" in src,
    "ревью 1.2.1: «Чистый разговор» без проверок действий; проверки — только по доступному здесь; позиции — после ответа")
+# 23.12: проверка фразы перед озвучкой шла по всему присланному файлу — длинный файл слабый компьютер читал минуту
+import quality_answer as QA  # noqa: E402
+import tools as TT  # noqa: E402
+big = "Посмотри вложение и коротко скажи, что в нём.\n\nВложения:\n" + "\n".join(f"Обращение {i}: житель просит починить горку, ответ — сделаем к зиме." for i in range(1500))
+t0 = time.process_time()
+for i in range(20):
+    QA.hold_sentence("Посмотри вложение и коротко скажи, что в нём.", big, f"Обращение {i}: житель просит починить горку.", [], set(TT.TOOLS), big, "", "")
+ok(time.process_time() - t0 < 4, f"фраза ответа о длинном файле проверяется быстро: {(time.process_time() - t0) / 20:.2f} с на фразу")
 # живое ядро с моделью-заглушкой: прислал длинный файл → «дочитывай всё» → продолжение в вопросе модели, и действия файлов есть
 import asyncio, base64, json, socket, subprocess  # noqa: E401,E402
 import websockets  # noqa: E402

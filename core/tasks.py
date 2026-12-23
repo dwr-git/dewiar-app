@@ -22,6 +22,7 @@ import quality as Q
 import sandbox as SBX
 import snapshots as SNAP
 from codework import CodeError, CodeWork
+from llm_base import brain_kind      # не из health: он тянет звук и numpy, а у облачного исполнителя их нет
 from llm import LLMError, ctx_full, est_tokens, prompt_tools_mode, stream_chat, stream_events, take_usage, tool_turn_messages
 
 from tasks_base import (
@@ -869,7 +870,10 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
                         if not acted:                               # модель вообще не вызывает инструменты — это провал
                             raise LLMError(("модель пишет действия в виде, который Dewiar не смог разобрать, — ни одно не выполнилось. "
                                             if bad >= 2 else "модель так и не взялась за дело — только рассуждала, ни одного действия. ") +
-                                           "Выберите в «Мозге» модель, которая умеет действия (инструменты), и запустите задачу снова")
+                                           # 23.12 (19 устройств): в облаке Dewiar «выберите другую модель» — совет не по адресу
+                                           ("Запустите задачу снова и скажите, что получить в итоге — например, «таблицу» или «файл»"
+                                            if brain_kind(prof) == "dewiar" else
+                                            "Выберите в «Мозге» модель, которая умеет действия (инструменты), и запустите задачу снова"))
                         if not chance:
                             # №448, №460: после пары шагов модель отвечала текстом (отчёт без finish, вызовы текстом) — и
                             # задача сразу вставала «не выполнено». Сначала второй шанс: прямо сказать, что от неё нужно

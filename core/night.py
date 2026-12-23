@@ -51,6 +51,20 @@ def _sig(text, n=160):
     return (cut if len(cut) > n // 2 else s[:n]).rstrip(" ,.:;—-") + "…"
 
 
+def _tech(text, n=120):
+    """Текст сбоя для разработчика (№1567): без слов человека — названия в «…» (и вложенные, и незакрытые), пути, адреса, почта;
+    после « — » в тексте задачи стоят замечания модели, их нет вовсе."""
+    s = re.sub(r"\s+", " ", str(text or ""))
+    while re.search(r"«[^«»]*»", s):
+        s = re.sub(r"«[^«»]*»", "…", s)
+    s = re.sub(r"«.*", "…", s)
+    s = re.sub(r"\w+://\S+", "<адрес>", s)
+    s = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "<почта>", s)
+    s = re.sub(r"(['\"])(?:[A-Za-zА-Яа-я]:[\\/]|\\\\|[/~])[^'\"]*\1", "<путь>", s)
+    s = re.sub(r"(?<!\w)(?:[A-Za-z]:[\\/]|\\\\|~?/(?=\w))[^'\"]*", "<путь>", s)
+    return _sig(s, n)
+
+
 class NightWatch:
     def __init__(self, host):
         self.host = host
@@ -97,6 +111,7 @@ class NightWatch:
         since = float(self.data.get("last_ts") or (time.time() - 86400))
         h = self.host
         problems, repaired, left, setup_left = [], [], [], set()
+        dev = {}                     # строка «не решено» -> она же для разработчика: без названий, вопросов и текста человека
 
         # 1) журнал сбоев за сутки
         inc = [r for r in (h.incidents(since) if hasattr(h, "incidents") else []) if r.get("ts", 0) > since]
@@ -116,6 +131,7 @@ class NightWatch:
                         hint = (" — ей не хватает прав на файл или папку: дайте доступ (или выберите другую папку) и запустите "
                                 "задачу снова" if d.get("fail_kind") == "access" else "")
                         left.append(f"Задача «{t.title}» остановилась: {str(d.get('error') or '')[:160]}{hint}")
+                        dev[left[-1]] = f"Задача остановилась ({d.get('fail_kind') or 'failed'}): {_tech(str(d.get('error') or '').split(' — ')[0])}"
                         continue
                     d["night_retry"] = True
                     t.save()
@@ -123,8 +139,10 @@ class NightWatch:
                             + "»). Попробуй ещё раз довести её до конца — сверься с планом и блокнотом; если мешает то же самое, "
                               "обойди это или честно напиши в итоге, что не получилось и почему.")
                     repaired.append(f"задача «{t.title}» запущена снова")
+                    dev[repaired[-1]] = "задача запущена снова"
                 elif d.get("status") == "waiting" and d.get("question"):
                     left.append(f"Задача «{t.title}» ждёт ответа: {str(d.get('question'))[:160]}")
+                    dev[left[-1]] = ""            # ждёт человека — не сбой программы, а вопрос — его личное (№1567)
             except Exception as e:  # noqa: BLE001
                 log.info("🌙 обход, задача: %s", e)
 
@@ -134,6 +152,7 @@ class NightWatch:
                 if it.get("kind") == "job" and it.get("last_ok") is False:
                     err = str(it.get('last_error') or '')
                     left.append(f"Дело по расписанию «{str(it.get('text') or '')[:80]}» не удалось: {_sig(err, 120)}")
+                    dev[left[-1]] = f"Дело по расписанию не удалось: {_tech(err)}"
                     if setup_issue(err):
                         setup_left.add(left[-1])
         except Exception:  # noqa: BLE001
@@ -176,8 +195,10 @@ class NightWatch:
         # дело по расписанию, не удавшееся из-за заряда, ключа или сети, — тоже настройки человека (№235)
         ours = sum(p["n"] for p in problems if p.get("kind") != "task" and not str(p["text"]).startswith("Модель")
                    and not (p.get("kind") == "job" and setup_issue(p["text"])))
-        left_ours = [x for x in left if not x.startswith("Модель") and x not in setup_left]
-        sent = self._report(now, problems, repaired, left) if left_ours or ours >= 3 else None
+        left_ours = [x for x in left if not x.startswith("Модель") and x not in setup_left and dev.get(x, x)]
+        plain = lambda xs: [y for y in (dev.get(x) if x in dev else _tech(x, 160) for x in xs) if y]
+        shown = [dict(p, text=_tech(str(p["text"]).split(" — ")[0] if p.get("kind") == "task" else p["text"], 160)) for p in problems]
+        sent = self._report(now, shown, plain(repaired), plain(left)) if left_ours or ours >= 3 else None
         log.info("🌙 Ночной обход: сбоев %d, починила %d, осталось %d%s", sum(p["n"] for p in problems), len(repaired), len(left),
                  f", отчёт №{sent}" if sent else "")
         return {"day": now.date().isoformat(), "problems": problems, "repaired": repaired, "left": left, "note": note,
@@ -238,8 +259,8 @@ class NightWatch:
             return None
         note = ("Ночной разбор " + f"{now:%d.%m.%Y}" + "\n\nСбои за сутки:\n"
                 + "\n".join(f"- [{p['kind']}] {p['text']} — {p['n']}" for p in problems)
-                + "\n\nСделано ночью:\n" + "\n".join(f"- {re.sub(r'«[^»]*»', '«…»', x)}" for x in repaired)
-                + "\n\nНе решено:\n" + "\n".join(f"- {re.sub(r'«[^»]*»', '«…»', x)}" for x in left))   # без названий задач и дел
+                + "\n\nСделано ночью:\n" + "\n".join(f"- {x}" for x in repaired)
+                + "\n\nНе решено:\n" + "\n".join(f"- {x}" for x in left))   # уже без личного: _tech и dev (run)
         summary = f"Ночной разбор: сбоев {sum(p['n'] for p in problems)}, не решено {len(left)}" + (
             f" — {problems[0]['text'][:120]}" if problems else "")
         try:

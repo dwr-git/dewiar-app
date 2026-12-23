@@ -38,7 +38,7 @@ e = types.SimpleNamespace(said=[]); e._say_quick = lambda msg, said, via=None, *
 clock = types.MethodType(AQ.QuickMixin._clock_cmd, e)
 WD = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
 for t, k, n in (("Какое завтра число?", "Завтра", 1), ("Лира, какой день будет послезавтра", "Послезавтра", 2), ("какой завтра день недели", "Завтра", 1)):
-    d = dt.date.today() + dt.timedelta(days=n)
+    d = dt.date.today() + dt.timedelta(days=n - (dt.datetime.now().hour < 4))      # до 4 утра «завтра» — наступающий день (№1253)
     ok(clock(t) and e.said[-1].startswith(f"{k} {WD[d.weekday()]}, {d.day} "), f"компьютер: «{t}» — {e.said[-1:]}")
 ok(clock("какое сегодня число") and e.said[-1].startswith("Сегодня "), "«какое сегодня число» — как раньше")
 

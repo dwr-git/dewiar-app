@@ -30,7 +30,8 @@ ok(s.startswith("Напомню ") and "позвонить маме" in s and "9
 r2 = TR.t_reminder({"text": "Будильник", "at": at.replace(hour=6, minute=41).strftime("%Y-%m-%d %H:%M")}, {"reminders": rem})
 s = F.confirm("разбуди меня завтра в 6:41", [{"name": "set_reminder"}], [r2])
 ok(s.startswith("Будильник — ") and "6:41" in s, f"будильник: «{s}»")
-past = (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M")
+past = datetime.now() - timedelta(hours=1) if datetime.now().hour else datetime.now().replace(minute=0)      # в первый час ночи «час назад» — ещё вчера
+past = past.strftime("%Y-%m-%d %H:%M")
 r3 = TR.t_reminder({"text": "Выпить таблетку", "at": past}, {"reminders": rem})
 ok(F.confirm("напомни выпить таблетку", [{"name": "set_reminder"}], [r3]).startswith("Сегодня это время уже прошло — напомню завтра"), "время сегодня уже прошло — программа так и говорит (1.2.10, по данным действия)")
 ok(F.confirm("напомни позвонить маме и расскажи про погоду", [{"name": "set_reminder"}], [r1]) == "", "составная просьба — модель")

@@ -179,6 +179,56 @@ th3 = run(e3)
 ok(wait(lambda: Mic.reads > 20) and Mic.live, "audio.mic_release = false — поток остаётся открытым, как раньше")
 e3.stopping.set(); th3.join(2)
 
+# ── 6б. №1566 (23.12, Windows 11, Realtek): вход на миг пропал — «Invalid sample rate», со второй попытки открылся. Один раз —
+# предупреждение, без отчёта; подряд дважды — ошибка с подробностями; сбой уже открытого потока — ошибка сразу
+import engine_base  # noqa: E402
+
+
+class PortAudioError(Exception):
+    pass
+
+
+import ears_mic  # noqa: E402
+logs = []
+real = ears_mic.log
+ears_mic.log = types.SimpleNamespace(**{k: (lambda *a, k=k, **kw: logs.append((k, a[0] % a[1:] if a[1:] else a[0])))
+                                        for k in ("info", "warning", "debug", "error", "exception")})
+
+
+def mic_case(fail_open=0, fail_listen=0):
+    logs.clear()
+    Mic.reads = 0
+    x = Eng()
+    x.stopping.wait = lambda *_a: time.sleep(0.01) or x.stopping.is_set()
+    left = {"o": fail_open, "l": fail_listen}
+    op, li = x._open_audio, x._listen
+
+    def open_():
+        if left["o"]:
+            left["o"] -= 1
+            raise PortAudioError("Invalid sample rate [PaErrorCode -9997]")
+        op()
+
+    def listen():
+        if left["l"]:
+            left["l"] -= 1
+            raise PortAudioError("Unanticipated host error")
+        li()
+    x._open_audio, x._listen = open_, listen
+    th = run(x)
+    good = wait(lambda: Mic.reads > 5, 15)
+    x.stopping.set(); th.join(2)
+    return good, [k for k, m in logs if k == "exception"], [m for k, m in logs if "пробую ещё раз" in m]
+
+
+g, bad, warn = mic_case(fail_open=1)
+ok(g and not bad and len(warn) == 1, f"не открылся один раз — открыт со второго, без отчёта об ошибке ({bad}, {warn})")
+g, bad, warn = mic_case(fail_open=3)
+ok(g and len(bad) == 1, f"не открывается подряд — ошибка, один раз ({bad})")
+g, bad, warn = mic_case(fail_listen=1)
+ok(g and len(bad) == 1 and not warn, f"сбой уже открытого потока — ошибка сразу ({bad})")
+ears_mic.log = real
+
 # ── 7. «Отдых» выключает микрофон через set_mute — в исходниках ──
 src = (ROOT / "core/engine_rest.py").read_text(encoding="utf-8")
 ok("self.set_mute(True)" in src, "«Отдых» выключает микрофон через set_mute — значит, поток закрывается тем же путём")

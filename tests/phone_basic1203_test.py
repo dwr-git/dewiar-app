@@ -96,7 +96,8 @@ with sync_playwright() as p:
     clear()
     import datetime as dt
     WD = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
-    tm = dt.date.today() + dt.timedelta(days=1)
+    # до 4 утра «завтра» — наступающий день (№1253), то есть нынешнее число: прогон 23.12 в 00:30 падал
+    tm = dt.date.today() + dt.timedelta(days=0 if dt.datetime.now().hour < 4 else 1)
     r = q("какое завтра число")
     ok(r and r.startswith("Завтра " + WD[tm.weekday()]) and f" {tm.day} " in r, f"«какое завтра число» — по часам: {r!r}")
     r = q("какой сегодня день недели")

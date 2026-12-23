@@ -651,8 +651,7 @@ window.addEventListener("message", async (e) => {
 });
 
 /* ---------- связь с ядром ---------- */
-core.on("hello", () => { setTimeout(plpCatalog, 0);
-  const m = /^#plg:([\w-]+)/.exec(location.hash || ""); if (m) setTimeout(() => plpOpen(m[1]), 300); })
+core.on("hello", () => { setTimeout(plpCatalog, 0); })                // #plg:<id> в адресе — studioGo (dewiar.js)
   .on("settings", (e) => {                                          // установили или удалили плагин где угодно — меню догоняет
     const on = Object.keys(((e && e.settings && e.settings.plugins) || {}).on || {}).sort().join(",");
     const have = PLP.cat.filter(p => p.installed).map(p => p.id).sort().join(",");
