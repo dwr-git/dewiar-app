@@ -7,6 +7,11 @@ name: Mac догоняет
 on:
   schedule:
     - cron: "13,43 * * * *"
+  # 23.12: «каждые полчаса» GitHub на деле исполняет раз в 4–7 часов (1.2.19 осталась без Mac на весь вечер) — поэтому ещё и
+  # сразу, как закончился выпуск
+  workflow_run:
+    workflows: ["Метка версии"]
+    types: [completed]
   push:
     branches: [main]
     paths: [.github/workflows/mac-late.yml]
