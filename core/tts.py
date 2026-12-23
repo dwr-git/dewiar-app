@@ -10,12 +10,14 @@ voice_cfg — голос персонажа (piper, vosk, remote, length_scale) 
 
 import base64
 import os
+import contextlib
 import json
 import logging
 import re
 import shutil
 import subprocess
 import threading
+import time
 import zipfile
 from pathlib import Path
 
@@ -192,6 +194,10 @@ class PiperError(RuntimeError):
     """Piper на этом компьютере не запустится (eSpeak не откроет словари) — взять другой голос."""
 
 
+class VoiceDown(RuntimeError):
+    """Голос упал целиком (его процесса больше нет): эту же фразу говорит следующий голос, а не «пропускаем фразу»."""
+
+
 class PiperTTS:
     name = "Piper"
 
@@ -199,6 +205,32 @@ class PiperTTS:
         self.voices = {}
         self.mirror = None              # {"url": ".../models/piper/", "files": {имя: sha256}} — свой сайт
         self._lock = threading.Lock()
+        self.proc = None                # PiperProc — на Windows синтез в отдельном процессе
+        self.keep = False               # Piper — основной голос: процесс держим наготове
+        self.falls = 0                  # сколько раз он упал за этот запуск
+
+    @staticmethod
+    def apart():
+        """Синтез — отдельным процессом? Windows — да (№1570); DEWIAR_PIPER_PROC=1/0 — проверки."""
+        return os.environ.get("DEWIAR_PIPER_PROC", "1" if os.name == "nt" else "0") == "1"
+
+    def usable(self, voice_id):
+        """Голос скачан и не роняет свой процесс: упал дважды — до перезапуска говорит другой голос."""
+        return self.falls < 2 and self.has(voice_id)
+
+    def _apart_synth(self, voice_id, text, scale):
+        try:
+            with self._lock:
+                if self.proc is None:
+                    self.proc = PiperProc()
+            return self.proc.say(*self.paths(voice_id), text, scale, keep=self.keep)
+        except RuntimeError as e:
+            if self.proc is not None and self.proc.p is not None:
+                raise                                  # процесс жив — не справился с одной этой фразой
+            self.falls += 1
+            log.warning("Голос Piper (%s) упал: %s — фразу скажет другой голос%s", voice_id, e,
+                        "; до перезапуска Piper не беру" if self.falls > 1 else "")
+            raise VoiceDown(str(e)) from e
 
     def paths(self, voice_id):
         return VOICES_DIR / f"{voice_id}.onnx", VOICES_DIR / f"{voice_id}.onnx.json"
@@ -245,9 +277,8 @@ class PiperTTS:
             return self.voices[voice_id]
 
     def synth(self, text, voice_cfg, speed=1.0, norm=True):
-        from piper import SynthesisConfig
-        v = self._voice(voice_cfg.get("piper", "ru_RU-denis-medium"))
-        cfg = SynthesisConfig(length_scale=float(voice_cfg.get("length_scale", 1.0)) / max(0.5, speed))
+        vid = voice_cfg.get("piper", "ru_RU-denis-medium")
+        scale = float(voice_cfg.get("length_scale", 1.0)) / max(0.5, speed)
         if norm:                                                # английскому голосу числа по-русски не нужны (norm=False)
             from speechnorm import speech_norm
             text = speech_norm(text, latin=False) or text      # 1437,50 руб. → «тысяча … рублей пятьдесят копеек»
@@ -257,6 +288,11 @@ class PiperTTS:
         # 29.10, отчёт №400 (Windows, 0.45.3): «Windows fatal exception: access violation» в piper/phonemize_espeak — eSpeak
         # не переносит двух фраз сразу (ответ, заготовка следующей фразы, напоминание, «послушать» — из разных потоков), и
         # ядро падало целиком. Синтез — по очереди; фраза короткая, ждать соседу — доли секунды.
+        if self.apart():
+            yield self._apart_synth(vid, text, scale)
+            return
+        from piper import SynthesisConfig
+        v, cfg = self._voice(vid), SynthesisConfig(length_scale=scale)
         with _PIPER_LOCK:
             chunks = [(c.sample_rate, c.audio_int16_bytes) for c in v.synthesize(text, syn_config=cfg)]
         yield from chunks
@@ -306,6 +342,9 @@ class VoskProc:
     """Синтез Vosk TTS в отдельном процессе (core/tts_worker.py) — тот же вызов synth_audio, что у vosk_tts.Synth.
     Загрузка модели и синтез держат GIL десятками секунд: в процессе ядра они замораживали ответы студии и виджета.
     Конструктор ждёт, пока модель загрузится (вызывать в фоне). Процесс упал — следующий вызов поднимет его снова."""
+    title = "Vosk TTS"
+    heavy = True                 # загрузка тяжёлая — по очереди со слухом (ortcfg.HEAVY)
+    limit = None                 # сколько секунд ждать ответа; дольше — процесс завис, закрываем
 
     def __init__(self, path, timeout=600):
         self.path, self.timeout, self.p = str(path), timeout, None
@@ -320,38 +359,68 @@ class VoskProc:
         kw = {"creationflags": 0x08000000} if os.name == "nt" else {"preexec_fn": lambda: os.nice(5)}
         try:
             import ortcfg                               # не одновременно с загрузкой слуха (GigaAM): по очереди
-            heavy = ortcfg.HEAVY
+            heavy = ortcfg.HEAVY if self.heavy else contextlib.nullcontext()
         except Exception:  # noqa: BLE001
-            import contextlib
             heavy = contextlib.nullcontext()
         with heavy:
             self.p = subprocess.Popen([sys.executable, str(Path(__file__).with_name("tts_worker.py")), self.path],
                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **kw)
-            r = self._read_json()
+            try:
+                with self._watch():
+                    r = self._read_json()
+            except Exception:                       # упал, не успев загрузиться
+                self.close()
+                raise
         if not r.get("ok"):
             self.close()
             raise RuntimeError(r.get("error") or "процесс голосов не запустился")
 
+    @contextlib.contextmanager
+    def _watch(self):
+        """Завис, а не упал: через limit секунд закрываем процесс — чтение оборвётся, дальше как при падении."""
+        if not self.limit:
+            yield
+            return
+        t = threading.Timer(self.limit, self.p.kill)
+        t.daemon = True
+        t.start()
+        try:
+            yield
+        finally:
+            t.cancel()
+
+    def _code(self):
+        """С каким кодом упал процесс — в журнал и отчёт (0xC0000374 — порча памяти внутри библиотеки)."""
+        try:
+            c = self.p.wait(2)
+        except Exception:  # noqa: BLE001
+            return ""
+        return f" (код {c & 0xFFFFFFFF:#x})" if c else ""
+
     def _read(self):
         h = self.p.stdout.read(4)
         if len(h) < 4:
-            raise RuntimeError("процесс голосов Vosk TTS завершился")
+            raise RuntimeError(f"процесс голосов {self.title} завершился" + self._code())
         n = int.from_bytes(h, "big")
         b = self.p.stdout.read(n)
         if len(b) < n:
-            raise RuntimeError("процесс голосов Vosk TTS оборвал ответ")
+            raise RuntimeError(f"процесс голосов {self.title} оборвал ответ" + self._code())
         return b
 
     def _read_json(self):
         return json.loads(self._read())
 
     def synth_audio(self, text, speaker_id=0, speech_rate=None):
-        q = json.dumps({"text": text, "speaker_id": speaker_id, "speech_rate": speech_rate}, ensure_ascii=False).encode()
+        return self._ask({"text": text, "speaker_id": speaker_id, "speech_rate": speech_rate})[1]
+
+    def _ask(self, q):
+        """Один запрос процессу. -> (ответ JSON, звук int16)."""
+        q = json.dumps(q, ensure_ascii=False).encode()
         with self._lock:
             for attempt in (0, 1):
                 if self.p is None or self.p.poll() is not None:
                     if self.p is not None:
-                        log.info("Процесс голосов Vosk TTS перезапускаю")
+                        log.info("Процесс голосов %s перезапускаю", self.title)
                     self.close()
                     self._start()
                 try:
@@ -360,18 +429,19 @@ class VoskProc:
                 except OSError:                        # процесс умер, а poll() ещё не заметил — поднимаем и повторяем раз
                     self.close()
                     if attempt:
-                        raise RuntimeError("процесс голосов Vosk TTS не отвечает")
+                        raise RuntimeError(f"процесс голосов {self.title} не отвечает")
                     continue
                 try:
-                    r = self._read_json()
-                    if not r.get("ok"):
-                        raise ValueError(r.get("error") or "синтез не удался")
-                    return np.frombuffer(self._read(), dtype=np.int16)
+                    with self._watch():
+                        r = self._read_json()
+                        if not r.get("ok"):
+                            raise ValueError(r.get("error") or "синтез не удался")
+                        return r, np.frombuffer(self._read(), dtype=np.int16)
                 except ValueError as e:                # ошибка синтеза этой фразы — процесс жив, отвечаем исключением
                     raise RuntimeError(str(e)) from e
                 except (OSError, RuntimeError) as e:   # процесс упал посреди фразы — следующая поднимет его заново
                     self.close()
-                    raise RuntimeError(f"процесс голосов Vosk TTS: {e}") from e
+                    raise RuntimeError(f"процесс голосов {self.title}: {e}") from e
 
     def close(self):
         p, self.p = self.p, None
@@ -380,6 +450,46 @@ class VoskProc:
                 p.kill()
             except OSError:
                 pass
+
+
+class PiperProc(VoskProc):
+    """Piper в отдельном процессе (Windows). №1570 (23.12): у нового человека ядро падало с 0xC0000374 через 7 секунд после
+    каждого запуска — на приветствии голосом Piper, — и он видел только «нет связи с ядром»; раньше на том же месте — №400,
+    №895. Голос Windows и Vosk уже вынесены (№323); теперь сбой и здесь — только у маленького процесса.
+    Без работы IDLE секунд процесс закрывается: Piper чаще запасной, и память держать незачем."""
+    title = "Piper"
+    heavy = False                # он и нужен, пока грузятся слух и основной голос: очередь к ним — тишина вместо приветствия
+    limit = 90
+    IDLE = 300
+
+    def __init__(self, timeout=600):
+        self._t, self._last, self._keep = None, 0.0, False
+        super().__init__("--piper", timeout)
+
+    def say(self, model, config, text, length_scale, keep=False):
+        """keep — Piper здесь основной голос: процесс не закрываем, иначе после паузы первая фраза ждёт загрузки."""
+        try:
+            r, pcm = self._ask({"model": str(model), "config": str(config), "text": text, "length_scale": length_scale})
+            return int(r["rate"]), pcm.tobytes()
+        finally:
+            self._last, self._keep = time.monotonic(), keep
+            if not keep and (self._t is None or not self._t.is_alive()):
+                self._arm(self.IDLE)
+
+    def _arm(self, sec):
+        self._t = threading.Timer(sec, self._rest)
+        self._t.daemon = True
+        self._t.start()
+
+    def _rest(self):
+        with self._lock:
+            left = self.IDLE - (time.monotonic() - self._last)
+            if self._keep:
+                return
+            if left > 0.01:                        # с тех пор говорили — ждём дальше
+                self._arm(left)
+            else:
+                self.close()
 
 
 class VoskTTS:

@@ -40,7 +40,7 @@ class VoiceMixin:
         if piper is not None and not any(e is piper for e in out):
             vid = voice.get("piper") or ("ru_RU-denis-medium" if voice.get("_gender") == "male" else "ru_RU-irina-medium")
             try:
-                if piper.has(vid):
+                if piper.usable(vid):
                     out.append(piper)
             except Exception:  # noqa: BLE001
                 pass

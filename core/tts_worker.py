@@ -1,4 +1,5 @@
-"""Голоса Vosk TTS в отдельном процессе (его запускает и с ним говорит tts.VoskProc).
+"""Голоса Vosk TTS в отдельном процессе (его запускает и с ним говорит tts.VoskProc); с «--piper» — голоса Piper
+(tts.PiperProc, Windows): запрос {"model", "config", "text", "length_scale"}, в ответе ещё "rate" — частота звука.
 
 Зачем: загрузка модели (сессии onnxruntime и словарь ударений на сотни тысяч строк) и сам синтез держат GIL Python
 десятки секунд. В том же процессе ядро всё это время не отвечало: студия пустела («нет связи с ядром»), виджет
@@ -176,32 +177,65 @@ def load_model(path):
     return m
 
 
-def main():
-    out, inp = sys.stdout.buffer, sys.stdin.buffer
-    sys.stdout = sys.stderr                      # печать библиотек — в журнал, а не в канал обмена
+def piper_say():
+    """-> функция: запрос -> (частота, PCM int16). Модели — по мере надобности, каждая один раз."""
+    from tts import espeak_dir                   # ввоз ядра — здесь: у Vosk он не нужен
     try:
-        import numpy as np
-        from vosk_tts import Synth
-        synth = Synth(load_model(sys.argv[1]))
-    except Exception as e:  # noqa: BLE001
-        _frame_out(out, json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}, ensure_ascii=False).encode())
-        return 1
+        import ortcfg
+        ortcfg.limit()
+    except Exception:  # noqa: BLE001
+        pass
+    from piper import PiperVoice, SynthesisConfig
+    voices = {}
+
+    def say(q):
+        m = q["model"]
+        if m not in voices:
+            try:
+                voices[m] = PiperVoice.load(m, config_path=q["config"], espeak_data_dir=espeak_dir())
+            except TypeError:                    # старый piper-tts (до 1.3) — без своего пути к словарям
+                voices[m] = PiperVoice.load(m, config_path=q["config"])
+        got = [(c.sample_rate, c.audio_int16_bytes) for c in
+               voices[m].synthesize(q.get("text") or "", syn_config=SynthesisConfig(length_scale=float(q.get("length_scale") or 1.0)))]
+        return (got[0][0] if got else 22050), b"".join(b for _, b in got)
+    return say
+
+
+def serve(out, inp, say):
+    """Запросы один за другим, пока ядро не закроет канал. say(запрос) -> (частота, PCM int16)."""
     _frame_out(out, json.dumps({"ok": True, "ready": True}).encode())
     while True:
         raw = _frame_in(inp)
         if raw is None:
             return 0
         try:
-            q = json.loads(raw)
-            kw = {"speaker_id": int(q.get("speaker_id") or 0)}
-            if q.get("speech_rate") is not None:
-                kw["speech_rate"] = float(q["speech_rate"])
-            audio = np.asarray(synth.synth_audio(q.get("text") or "", **kw), dtype=np.int16).tobytes()
+            rate, audio = say(json.loads(raw))
         except Exception as e:  # noqa: BLE001
             _frame_out(out, json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}, ensure_ascii=False).encode())
             continue
-        _frame_out(out, json.dumps({"ok": True, "n": len(audio)}).encode())
+        _frame_out(out, json.dumps({"ok": True, "n": len(audio), "rate": rate}).encode())
         _frame_out(out, audio)
+
+
+def main():
+    out, inp = sys.stdout.buffer, sys.stdin.buffer
+    sys.stdout = sys.stderr                      # печать библиотек — в журнал, а не в канал обмена
+    try:
+        if sys.argv[1] == "--piper":
+            return serve(out, inp, piper_say())
+        import numpy as np
+        from vosk_tts import Synth
+        synth = Synth(load_model(sys.argv[1]))
+    except Exception as e:  # noqa: BLE001
+        _frame_out(out, json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}, ensure_ascii=False).encode())
+        return 1
+
+    def say(q):
+        kw = {"speaker_id": int(q.get("speaker_id") or 0)}
+        if q.get("speech_rate") is not None:
+            kw["speech_rate"] = float(q["speech_rate"])
+        return 22050, np.asarray(synth.synth_audio(q.get("text") or "", **kw), dtype=np.int16).tobytes()
+    return serve(out, inp, say)
 
 
 if __name__ == "__main__":

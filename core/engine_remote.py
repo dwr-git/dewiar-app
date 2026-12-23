@@ -439,10 +439,17 @@ class RemoteMixin:
         if eng == "vosk" and self.vosk_tts.ready and not self.vosk_tts.error and voice.get("prefer") != "piper":
             return [self.vosk_tts]                 # голос персонажа один: Vosk не справился с фразой — пропуск, не Piper
         vid = voice.get("piper", "ru_RU-denis-medium")
-        if eng in ("piper", "remote", "elevenlabs", "vosk") and self.piper.has(vid):
-            chain.append(self.piper)
+        if eng in ("piper", "remote", "elevenlabs", "vosk"):
+            self.piper.keep = eng == "piper"
+            if self.piper.usable(vid):
+                chain.append(self.piper)
+            elif eng == "piper" and self.piper.has(vid) and self.vosk_tts.ready and not self.vosk_tts.error:
+                chain.append(self.vosk_tts)          # Piper здесь падает, а Vosk готов
         if self.espeak.available():
             chain.append(self.espeak)
+        if not chain and getattr(self.piper, "falls", 0) > 1 and not getattr(self, "_piper_note", False):
+            self._piper_note = True
+            self.note("Голос Piper на этом компьютере даёт сбой — отвечаю текстом. Выберите другой голос: студия → «Голос».")
         return chain
 
     def _listen_remote(self, eng):
@@ -488,23 +495,29 @@ class RemoteMixin:
                 cache[key] = got
             yield from cache[key]
             return
-        from tts import LANG_VOICES, resample, split_lang
+        from tts import LANG_VOICES, VoiceDown, resample, split_lang
         parts = split_lang(text) if not isinstance(eng, RemoteTTS) and self.s.get("tts", "english") is not False else [("ru", text)]
         g = "male" if voice.get("_gender") == "male" else "female"
         vid = {lang: LANG_VOICES[lang][g] for lang in LANG_VOICES}
         missing = {lang for lang, _ in parts if lang != "ru" and not self.piper.has(vid[lang])}
         for lang in missing:
             self._en_voice_fetch(vid[lang])
+        missing |= {lang for lang, _ in parts if lang != "ru" and lang not in missing and not self.piper.usable(vid[lang])}
         if all(lang == "ru" or lang in missing for lang, _ in parts):
             yield from eng.synth(pronounce(text, remote=isinstance(eng, RemoteTTS)), voice, sp)
             return
         target = None
         for lang, seg in parts:
-            gen = (self.piper.synth(seg.strip(), dict(voice, piper=vid[lang], length_scale=1.0), sp, norm=False)
-                   if lang != "ru" and lang not in missing else eng.synth(pronounce(seg), voice, sp))
-            for rate, pcm in gen:
-                target = target or rate
-                yield target, resample(pcm, rate, target)
+            for other in ((True, False) if lang != "ru" and lang not in missing else (False,)):
+                try:
+                    for rate, pcm in (self.piper.synth(seg.strip(), dict(voice, piper=vid[lang], length_scale=1.0), sp, norm=False)
+                                      if other else eng.synth(pronounce(seg), voice, sp)):
+                        target = target or rate
+                        yield target, resample(pcm, rate, target)
+                    break
+                except VoiceDown:
+                    if not other or eng is self.piper:       # английский голос упал — кусок читает голос персонажа
+                        raise
 
     def _en_voice_fetch(self, en_id):
         """Скачать голос Piper второго языка (английский, немецкий; ~60 МБ) в фоне — один раз за запуск; стоп-кран «ничего
@@ -607,6 +620,7 @@ class RemoteMixin:
             voice = fix_voice(voice, voice.get("_gender"), self._voice_cfg())
         fx_name = fx_override or self._fx_name(voice)
         pitch = voicefx.pitch_of(fx_name)
+        from tts import VoiceDown
         ready = queue.Queue(maxsize=2)                  # готовящиеся фразы: ("say", s, text, chunks) | ("skip", s) | ("sync", ev) | None
         done = threading.Event()                        # звук закончил (отмена или конец) — синтезу больше не ждать
 
@@ -647,7 +661,8 @@ class RemoteMixin:
                     chunks = queue.Queue()
                     if not put(("say", s, text, chunks)):
                         return
-                    for eng in ([locked] if locked is not None else self._engines_for_speech(voice, force)):
+                    line = [locked] if locked is not None else self._engines_for_speech(voice, force)
+                    for eng in line:
                         sent = False
                         try:
                             # высота голоса без отдельной обработки: синтезируем в 1/pitch раз быстрее, а играем с частотой
@@ -677,6 +692,10 @@ class RemoteMixin:
                             locked = eng                # весь ответ — одним голосом
                             break
                         except Exception as e:  # noqa: BLE001
+                            if isinstance(e, VoiceDown) and not sent:      # №1570: голос упал — эту же фразу скажет следующий
+                                locked = None
+                                line += [x for x in self._engines_for_speech(voice, force) if x not in line]
+                                continue
                             if locked is not None or sent:      # посреди ответа голос не меняем: пробуем упростить фразу
                                 simple = re.sub(r"[^А-Яа-яЁё0-9 ,.!?-]+", " ", text).strip()
                                 try:

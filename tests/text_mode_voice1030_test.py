@@ -31,7 +31,7 @@ class Fake(RemoteMixin):
     def __init__(self, d):
         self.s = S(d)
         self.tts_remote = None
-        self.piper = type("P", (), {"has": lambda *a: False})()
+        self.piper = type("P", (), {"has": lambda *a: False, "usable": lambda *a: False})()
         self.espeak = type("E", (), {"available": lambda *a: False})()
         self.vosk_tts = type("V", (), {"ready": False, "error": ""})()
     def _voice_cfg(self, pid=None): return {}

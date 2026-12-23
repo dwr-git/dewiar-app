@@ -25,7 +25,7 @@ def free():
 # ядро: голос персонажа «Всегда Piper» при готовом Vosk TTS — звучит Piper с его голосом
 sys.path.insert(0, str(ROOT / "core"))
 from engine_remote import RemoteMixin  # noqa: E402
-piper = SimpleNamespace(has=lambda vid: True)
+piper = SimpleNamespace(has=lambda vid: True, usable=lambda vid: True)
 fake = SimpleNamespace(s=SimpleNamespace(get=lambda *k, **kw: "vosk"), tts_remote=None, piper=piper,
                        vosk_tts=SimpleNamespace(ready=True, error=None), espeak=SimpleNamespace(available=lambda: False))
 ok(RemoteMixin._engines_for_speech(fake, {"piper": "ru_RU-ruslan-medium", "prefer": "piper"}) == [piper], "«Всегда Piper» при готовом Vosk — звучит Piper")

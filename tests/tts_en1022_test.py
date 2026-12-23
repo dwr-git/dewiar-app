@@ -44,6 +44,9 @@ class Eng:
 class Piper:
     def __init__(self, has):
         self._has, self.said = has, []
+    def usable(self, vid):
+        return self.has(vid)
+
     def has(self, vid):
         return self._has
     def synth(self, text, voice, sp, norm=True):

@@ -74,9 +74,9 @@ ok(SEEN[-1]["body"]["voice"] == "serena", "голос героинь не зад
 import types  # noqa: E402
 import engine as E  # noqa: E402
 fake = types.SimpleNamespace(s=types.SimpleNamespace(get=lambda *k: "elevenlabs" if k == ("tts", "engine") else None),
-                             tts_remote=e, vosk_tts=types.SimpleNamespace(ready=False, error=""), piper=types.SimpleNamespace(has=lambda v: True),
+                             tts_remote=e, vosk_tts=types.SimpleNamespace(ready=False, error=""), piper=types.SimpleNamespace(has=lambda v: True, usable=lambda v: True),
                              espeak=types.SimpleNamespace(available=lambda: True), _voice_cfg=lambda: {"piper": "ru_RU-denis-medium"})
-fake.piper = types.SimpleNamespace(has=lambda v: True)
+fake.piper = types.SimpleNamespace(has=lambda v: True, usable=lambda v: True)
 chain = E.Engine._engines_for_speech(fake)
 ok(chain and chain[0] is e and len(chain) == 3, f"цепочка голоса: ElevenLabs, потом Piper и eSpeak на случай сбоя: {[type(x).__name__ for x in chain]}")
 srv.shutdown()
