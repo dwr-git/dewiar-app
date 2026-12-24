@@ -85,11 +85,11 @@
   const passCol = (v) => { const k = v.filter(passLike).length; return v.length > 1 && (k >= v.length * .6 || k >= v.length / 3 && v.every(token)); };
   /* названия столбцов и подписи — целым словом (и, может быть, ещё одним: «Код домофона», «Пароль 1»): «Ключи», «Секретарь»,
      «Passport» — не секреты, а строка с данными — не шапка */
-  const SEC_WORD = "парол[ья]|пин(?:-?код)?|код|ключ|токен|секрет|seed(?:[- ]?фраза)?|мнемоника|password|pass|pwd|pin|key|api[- ]?key|token|secret|cvv|cvc";
+  const SEC_WORD = /парол[ья]|пин(?:-?код)?|код|ключ|токен|секрет|seed(?:[- ]?фраза)?|мнемоника|password|pass|pwd|pin|key|api[- ]?key|token|secret|cvv|cvc/.source;
   const LABEL = new RegExp("^(?:" + SEC_WORD + ")(?:\\s*\\d{1,2}|\\s+[^\\s\\d:=]+)?\\s*[:=]?$", "i");
-  const HEAD = new RegExp("^(?:" + SEC_WORD + "|№|id|фио|имя|фамилия|название|логин|почта|e-?mail|сайт|сервис|адрес|ссылка|url|пользователь|аккаунт|кто|что|где|порт|сервер|хост|ip|база"
-    + "|телефон|номер|карта|банк|кошел[её]к|сеть|срок|дата|примечани[ея]|заметк[аи]|комментарий|login|user(?:name)?|name|account|site|service|host|port|server|phone|notes?|wallet)"
-    + "(?:\\s*\\d{1,2}|\\s+[^\\s\\d]+)?\\s*:?$", "i");
+  const HEAD = new RegExp("^(?:" + SEC_WORD + /|№|id|фио|имя|фамилия|название|логин|почта|e-?mail|сайт|сервис|адрес|ссылка|url|пользователь|аккаунт|кто|что|где|порт|сервер|хост|ip|база/.source
+    + /|телефон|номер|карта|банк|кошел[её]к|сеть|срок|дата|примечани[ея]|заметк[аи]|комментарий|login|user(?:name)?|name|account|site|service|host|port|server|phone|notes?|wallet/.source
+    + ")(?:\\s*\\d{1,2}|\\s+[^\\s\\d]+)?\\s*:?$", "i");
 
   const ICON = {
     eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',

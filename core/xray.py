@@ -42,6 +42,7 @@ CMD_NAMES = {
     "_job_cmd": "Работа", "_disk_cmd": "Место на диске", "_vault_cmd": "Сейф", "_home_cmd": "Умный дом", "_pc_cmd": "Компьютер",
     "_window_cmd": "Окна", "_speed_cmd": "Скорость речи", "_first_word_cmd": "Заговаривать первой", "_alarm_off_cmd": "Снять будильник", "_alarm_list_cmd": "Какие будильники и напоминания", "_rem_del_cmd": "Снять напоминание", "_rem_move_cmd": "Перенести напоминание", "_task_stop_cmd": "Остановить задачу", "_list_read_cmd": "Что в списке", "_notes_show_cmd": "Мои заметки", "_list_del_cmd": "Вычеркнуть из списка", "_playing_cmd": "Что играет", "_alarm_ask_cmd": "Будильник: на какое время", "_undo_cmd": "Отменить только что поставленное", "_bug_cmd": "Сообщить об ошибке", "_draft_cmd": "Черновик книги",
     "_mail_table_cmd": "Таблица по почте", "_mail_seen_cmd": "Почта: всё прочитано", "_file_cmd": "Мои файлы", "_rem_reply_cmd": "Перенести напоминание", "_youtube_cmd": "YouTube", "_open_link_cmd": "Ссылка из ответа", "_people_cmd": "Близким: написать или позвонить", "_plan_cmd": "План дня", "_task_del_cmd": "Удалить задачу", "_task_talk_cmd": "Как идёт задача", "_memory_cmd": "Память: забыть, откуда известно", "_mark_cmd": "Отметка дела",
+    "_quick_cmd": "Быстрая команда",
     "_direct_call": "Позвать персонажа", "_direct_update": "Обновление", "_direct_look": "Образ персонажа",
 }
 _CMD_RX = re.compile(r"^_(?:\w+_cmd|direct_\w+)$")
@@ -135,6 +136,20 @@ def note_route(name):
     xr = current()
     if xr is not None and not xr["route"]:
         xr["route"] = {"kind": "cmd", "name": name, "label": CMD_NAMES.get(name, name.strip("_").replace("_", " "))}
+
+
+def quick_said(engine, text):
+    """Быстрый ответ не из «_…_cmd» («Напомни сегодня в 23:58…» ставит разбор времени) говорит о сделанном — тоже в журнал хода.
+    Экзамен 24.12 (morning_tell): судья не видел ни действия, ни команды и ставил 3–4 за «выдуманное» напоминание. Команда из
+    _wrap запишет себя сама (depth > 0)."""
+    if getattr(_tl, "depth", 0):
+        return
+    try:
+        import ledger
+        if ledger.need_check(text):
+            quick_act(engine, "_quick_cmd")
+    except Exception:  # noqa: BLE001 — журнал не должен ломать ответ
+        log.debug("рентген: быстрый ответ", exc_info=True)
 
 
 def quick_act(engine, name):

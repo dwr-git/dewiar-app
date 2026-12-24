@@ -345,14 +345,17 @@ async function drvReq(method, path, opts) {
   if (r.status >= 400) throw new Error((d.error && d.error.message) || "облако ответило " + r.status);
   return d;
 }
+const drvSig = () => (syncCred() || {}).token + "|" + !!e2eKey();   // включили шифрование, вошли — прежний ответ уже не о том
 async function drvLoad() {
+  // №1571 (23.12, «„Мои файлы“ в „Заметках“ — программа виснет намертво»): без шифрования или ключа время проверки не ставилось —
+  // экран перерисовывался, снова проверял и снова перерисовывался, без единой паузы. Время — при любом исходе
+  DRV.at = Date.now(); DRV.sig = drvSig();
   const k = e2eKey();
   if (!syncCred()) return (DRV.st = { why: "nokey", files: [] });
   if (!k) return (DRV.st = { why: "e2e", files: [] });
   const d = await drvReq("GET", "/drive", { timeout: 20000 });
   d.files = (d.files || []).map(f => { try { return Object.assign(f, JSON.parse(DC().fromUtf8(DC().unseal(k, DC().b64d(f.meta))))); } catch (e) { return null; } })
     .filter(f => f && f.name);
-  DRV.at = Date.now();
   return (DRV.st = d);
 }
 const drvHex = (b) => [...b].map(x => x.toString(16).padStart(2, "0")).join("");
@@ -415,6 +418,7 @@ function drvHtml() {
   if (!st) return `<div class="drv"><p class="hint">Открываю облако…</p></div>`;
   if (st.why) return `<div class="drv off"><b>Облако Лиры</b><p class="hint">${st.why === "e2e" ? "Облако хранит файлы зашифрованными — ключ есть только у ваших устройств. Включите шифрование, и файлы с компьютера будут здесь."
     : "Облаку нужен ключ Dewiar или вход аккаунтом."}</p>${st.why === "e2e" ? `<button class="btn p" id="drv-on">Включить шифрование</button>` : ""}</div>`;
+  if (st.err) return `<div class="drv off"><b>Облако Лиры</b><p class="hint">Облако не ответило: ${esc(st.err)}. Файлы на месте — попробуйте ещё раз.</p><button class="btn w" id="drv-again">Повторить</button></div>`;
   const used = st.used || 0, quota = st.quota || 200 * 1048576, pct = Math.min(100, Math.round(used / quota * 100));
   return `<div class="drv"><div class="drv-top"><span class="drv-ico" aria-hidden="true">☁️</span><div><b>Облако Лиры</b><small>${drvMB(used)} из ${drvMB(quota)} · на всех устройствах</small></div></div>`
     + `<div class="drv-bar"><i style="width:${pct}%"></i></div>`
@@ -428,13 +432,14 @@ function drvHtml() {
 }
 function drvWire(box) {
   const f = $("#drv-file", box); if (f) f.onchange = (e) => { const fs = [...e.target.files]; e.target.value = ""; drvAdd(fs); };
+  const ag = $("#drv-again", box); if (ag) ag.onclick = () => { DRV.st = null; renderDay(); };
   const on = $("#drv-on", box); if (on) on.onclick = () => { e2eEnable(true); DRV.st = null; renderDay(); };
   $$("[data-drv]", box).forEach(el => el.onclick = (e) => { if (e.target.closest("[data-drvx]")) return;
     const f = ((DRV.st || {}).files || []).find(x => x.id === el.dataset.drv);           // запись с выжимкой на телефоне — её карточка (1.1.93)
     const j = f && typeof recJobs === "function" ? recJobs().slice().reverse().find(x => x.file === f.name) : null;
     if (j) recOpen(j.id); else drvOpen(el.dataset.drv); });
   $$("[data-drvx]", box).forEach(b => b.onclick = (e) => { e.stopPropagation(); drvDel(b.dataset.drvx); });
-  if (!DRV.st || Date.now() - DRV.at > 60000) drvLoad().then(() => { if (dayTab === "notes" && ntFolder === DOC_F) renderDay(); }).catch(e => { DRV.st = { why: "", files: [], used: 0, quota: 0, err: e.message }; });
+  if (!DRV.st || DRV.sig !== drvSig() || Date.now() - DRV.at > 60000) drvLoad().then(() => { if (dayTab === "notes" && ntFolder === DOC_F) renderDay(); }).catch(e => { DRV.st = { why: "", files: [], used: 0, quota: 0, err: e.message }; if (dayTab === "notes" && ntFolder === DOC_F) renderDay(); });
 }
 // «Мой день» — какой сегодня день: «Среда, 15 октября» (просьба 15.10: «почему он не пишет число и день недели?»)
 function dayDate(d = new Date()) { const w = WD[d.getDay()]; return `${w[0].toUpperCase()}${w.slice(1)}, ${d.getDate()} ${MON[d.getMonth()]}`; }
@@ -535,7 +540,7 @@ function renderDay() {
       : !ntFolder && folds.includes("Блокнот") ? `<div class="empty">Кроме Блокнота, заметок нет.</div>`
       : `<div class="empty">Заметок нет.<br>Скажите: «запиши в заметки: купить хлеб и молоко» — или нажмите «Новая заметка».</div>`);
     $("#nt-new").onclick = () => openNote("");
-    $$(".ntfolds button", box).forEach(b => b.onclick = () => { ntFolder = b.dataset.f; renderDay(); });
+    $$(".ntfolds button", box).forEach(b => b.onclick = () => { ntFolder = b.dataset.f; if (ntFolder === DOC_F && DRV.st && DRV.st.err) DRV.st = null; renderDay(); });
     $$(".it.note:not(.doc)", box).forEach(el => el.onclick = () => openNote(el.dataset.id));
     $$(".it.doc", box).forEach(el => el.onclick = () => docOpen(el.dataset.doc));
     if (ntFolder === DOC_F) drvWire(box);

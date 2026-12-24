@@ -22,7 +22,7 @@ fc = re.search(r"not failed_checked and getattr\(turn, \"tools_err\", None\)[^\n
 ok(bool(fc), "failed_claim при gate_only молчит")
 ok("if saved_checked and not called" in src and "if failed_checked and not turn.cancel.is_set()" in src,
    "честные замены после хода — только если каскад сработал (при gate_only — нет)")
-ok("bad_ = ledger.check(user_words(text), turn.full, acts_, _ask_" in src, "ворота журнала на месте")
+ok("_ledger.check(user_words(text), turn.full, acts_, _ask_" in src and src.count("journal_bad()") >= 3, "ворота журнала на месте: сначала — сделать (в ходе), в конце — правда словами")
 sys.path.insert(0, str(ROOT / "core"))
 import ledger as _L  # noqa: E402
 ok(_L.on("auto", {"cloud": True}) and _L.on("auto", {"base_url": "https://api.example.com/v1", "api_key": "k"})

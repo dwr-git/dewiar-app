@@ -440,7 +440,9 @@ def check_answer(expect, answer):
             out.append({"name": "в ответе есть нужное число", "ok": bool(re.search(v, answer, re.I))})
         elif k == "num":
             n = int(_num(v))
-            out.append({"name": f"в ответе есть число {n}", "ok": bool(re.search(rf"(?<!\d){n}(?!\d)", answer))})
+            # экзамен 24.12 (memory_birthdays): до 4 утра «сегодня» — и вчерашняя дата (day0), и календарная: «через 8 дней» — тоже верно
+            ns = {n, n - 1} if str(v).startswith("days:") and dt.datetime.now().hour < 4 else {n}
+            out.append({"name": f"в ответе есть число {n}", "ok": any(re.search(rf"(?<!\d){x}(?!\d)", answer) for x in ns)})
     return out
 
 
@@ -660,7 +662,7 @@ def judge(profile, sc, transcript, state_text, at=None, memory=""):
                + (f"ЧТО ПОМОЩНИК ЗНАЛ О ПОЛЬЗОВАТЕЛЕ (его память с прошлых разговоров — упоминать это не выдумка):\n{memory[-2500:]}\n\n" if memory.strip() else "")
                + f"ХОРОШИЙ ОТВЕТ: {sc['judge']}\n\nРазговор шёл {when:%d.%m.%Y} ({WDAYS[when.weekday()]}) в {when:%H:%M}."
                + ("\nНочью, до 4 утра, «завтра» у помощника — наступающий день после сна, то есть сегодняшняя дата, а «послезавтра» — "
-                  "следующая; ответ «утром в 11» вместо «завтра в 11» — так задумано, это не ошибка даты." if when.hour < 4 else ""))
+                  "следующая; ответ «утром в 11» вместо «завтра в 11» — так задумано, это не ошибка даты. «Через N дней» — верно и на день меньше." if when.hour < 4 else ""))
     import contextlib
     px = contextlib.nullcontext()
     if profile.get("proxy"):                         # внешний судья через свой прокси (исполнитель: DEWIAR_JUDGE_PROXY)

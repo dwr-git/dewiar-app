@@ -49,7 +49,7 @@ ok("Раньше в разговоре" in seen.get("sys", ""), "и сказан
 bad = ledger.check("ты будильник не поставила?", "Поставила будильник на 7:00.", [], call, [])
 ok(bad, "без прошлого хода — по-прежнему ловит неправду")
 src = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok("from xray import earlier as _earlier_" in src and "_ask_, [e for e in _earlier_()" in src, "ход передаёт воротам сделанное раньше")
+ok("from xray import earlier as _earlier_" in src and __import__("re").search(r"_ask_,\s+\[e for e in _earlier_\(\)", src), "ход передаёт воротам сделанное раньше")
 
 if fails:
     sys.exit(1)

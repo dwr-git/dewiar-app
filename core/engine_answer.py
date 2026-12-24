@@ -1035,6 +1035,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             info_q = bool(CAN_ASK_RX.search(text or ""))
             turn.done_calls = done_calls                     # и в историю — родным форматом (Опыт 1, llm.history_native)
             drew = 0                                         # просили схему, а её нет — попросили нарисовать (до двух раз за ход)
+            deed_asked = False                               # «сделала» при пустом журнале (облако, ключ) — попросили сделать (раз за ход)
             saved_checked = False                            # «записала» без единого действия — попросили записать (раз за ход)
             style_saved = False                              # №651: просьба о том, как говорить, — правило записано программой (раз за ход)
             import quality as Q
@@ -1046,6 +1047,27 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             deed_checked = False                             # экзамен ПК 0.81.1: «открыла» без open_url, погода без weather… (раз за ход)
             prev_said = {_norm_answer(m.get("content")) for m in self.history[-8:] if m.get("role") == "assistant" and m.get("content")}
             prev_asked = {_norm_answer(m.get("content")) for m in self.history[-9:-1] if m.get("role") == "user" and isinstance(m.get("content"), str)}
+            def journal_bad():
+                """Что ответ называет сделанным без основания в журнале хода (core/ledger.py). Решает модель коротким вопросом;
+                тот же текст при том же журнале второй раз не спрашиваем."""
+                xr_ = xray_current()
+                acts_ = list((xr_ or {}).get("acts") or [])
+                key_ = (turn.full.strip(), len(acts_))
+                if getattr(turn, "led", None) and turn.led[0] == key_:
+                    return turn.led[1]
+
+                def _ask_(sys_, user_):
+                    out_ = ""
+                    for kind_, val_ in _sev(self.s.get, prof, sys_, [{"role": "user", "content": user_}], cancel=turn.cancel, tools=None):
+                        if kind_ == "text":
+                            out_ += val_
+                    return out_
+                from xray import earlier as _earlier_
+                # слова человека (у дела — поручение); у сводки — с её данными: по ним модель-проверка понимает ответ
+                turn.led = (key_, _ledger.check(user_words(text), turn.full, acts_, _ask_,
+                                                [e for e in _earlier_() if e.get("ts") != (xr_ or {}).get("ts")]))
+                return turn.led[1]
+
             for step in range(6):                       # модель → действия → результаты → модель…
                 calls, step_text = [], ""
                 t_step, t_ev = time.monotonic(), None     # «⏱ модель: …» — от запроса до первого события этого шага
@@ -1584,6 +1606,28 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                             turn.full += " "
                         self.set_state("thinking")
                         continue
+                if gate_only and not calls and not turn.cancel.is_set() and step < 5 and specs and not deed_asked and not info_q \
+                        and not getattr(turn, "via_job", False) and not getattr(turn, "raw", False) \
+                        and not _ledger.changed_any(done_calls + [a for a in (xray_current() or {}).get("acts") or [] if a.get("ok")]):   # и дела самой программы, плагина
+                    # перепроверка 24.12: «Записала напоминание на вечер. Поправлюсь: я этого не сделал. Скажите ещё раз — сделаю» — а человек
+                    # уже просил. Та же сверка с журналом, что и в конце хода (знает и сделанное раньше в разговоре), — здесь, пока ещё
+                    # можно сделать; за ход не сделано ничего — просим сделать один раз. Не вышло — правда словами в конце, как было
+                    bad_ = journal_bad()
+                    if bad_ and not turn.cancel.is_set():
+                        deed_asked = True                    # свой флаг: словарная замена после хода («до дела не дошло») — не для ворот по журналу
+                        self.day_miss("claim_journal", turn.asked or text, step_text)
+                        log.info("✋ Сказала, что сделала, а журнал хода пуст (%s) — прошу сделать", "; ".join(bad_)[:120])
+                        if step_text and turn.full.endswith(step_text):   # из текста уходит только неправда; остальное человек уже слышал
+                            turn.full = turn.full[:-len(step_text)] + _ledger.without_claims(step_text, bad_)
+                        held[:] = [x for x in held if not _ledger.is_claim(x, bad_)]
+                        for s_ in held:
+                            speak(s_)
+                        held.clear()
+                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, _prog(_ledger.do_it(bad_))]
+                        if turn.full.strip() and not turn.full.endswith(" "):
+                            turn.full += " "
+                        self.set_state("thinking")
+                        continue
                 for s_ in held:                               # придержанное (strict) — проверки прошли: теперь вслух
                     speak(s_)
                 held.clear()
@@ -1869,18 +1913,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 # «Каркас хода» (план «Качество», шаг 3; отзыв Alex 21.11: «сказала, что сделала, а на самом деле нет»): ответ
                 # сверяется с журналом хода — что программа сделала на самом деле (рентген: действия и итог); утверждает
                 # сделанное без основания — правдой из журнала. Решает модель коротким вопросом, не словарь фраз (core/ledger.py)
-                xr_ = xray_current()
-                acts_ = list((xr_ or {}).get("acts") or [])
-
-                def _ask_(sys_, user_):
-                    out_ = ""
-                    for kind_, val_ in _sev(self.s.get, prof, sys_, [{"role": "user", "content": user_}], cancel=turn.cancel, tools=None):
-                        if kind_ == "text":
-                            out_ += val_
-                    return out_
-                from xray import earlier as _earlier_
-                # слова человека (у дела — поручение); у сводки — с её данными: по ним модель-проверка понимает ответ
-                bad_ = ledger.check(user_words(text), turn.full, acts_, _ask_, [e for e in _earlier_() if e.get("ts") != (xr_ or {}).get("ts")])
+                acts_ = list((xray_current() or {}).get("acts") or [])
+                bad_ = journal_bad()
                 if bad_ and not turn.cancel.is_set():
                     fix_ = self._g(ledger.honest(bad_, acts_, turn.full))
                     log.warning("✋ Ответ утверждает сделанное, которого нет в журнале хода (%s) — говорю правду", "; ".join(bad_))

@@ -3,6 +3,7 @@
 (_capture), ответ одной фразой (_say_quick)."""
 from engine_base import *  # noqa: F401,F403 — общие импорты и помощники движка
 import mem_ask
+import xray
 import task_ask
 from acts_base import DRAFT_KINDS, DRAFT_RX
 from when import word_day as _word_day
@@ -1223,6 +1224,7 @@ class QuickMixin:
             return
         self.emit("heard", text=said)
         self.emit("answer", text=msg, done=True)
+        xray.quick_said(self, msg)
         q = queue.Queue()
         q.put(msg)
         q.put(None)
