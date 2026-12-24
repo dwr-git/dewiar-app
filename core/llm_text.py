@@ -488,7 +488,7 @@ class BracketCallFilter:
 # коллегой — Лирой…]» (privacy), «[Пользователь согласился выполнить действие: Напоминание]» (confirm_cut_yes); человек
 # увидел и услышал бы их. Пометки программы (answer_rules.team_window и др.) — не слова Лиры: вырезаем из потока, а если
 # больше ничего нет — пустой ответ, и его спасает повтор, как прочие пустые.
-_SVC_HEADS = ("до этого пользователь", "здесь сменилась модель", "здесь был вопрос программы", "пользователь согласился",
+_SVC_HEADS = ("до этого пользователь", "это один и тот же разговор", "здесь сменилась модель", "здесь был вопрос программы", "пользователь согласился",
               "пользователь отказался", "в этом ответе выполнено", "узнано инструментами", "ответила программа сама")
 SVC_MAX = 600
 
@@ -552,7 +552,7 @@ class ServiceNoteFilter:
             head = _svc_norm(self.buf[1:j if j >= 0 else len(self.buf)])
             full = j >= 0 and _svc_full(head, self._known()) or j < 0 and any(head.startswith(h) for h in _SVC_HEADS)
             maybe = full or _svc_maybe(head)
-            if not maybe or len(self.buf) > SVC_MAX:
+            if not maybe or (j if j >= 0 else len(self.buf)) > SVC_MAX:
                 out, self.buf = out + self.buf[0], self.buf[1:]    # обычная скобка — дальше как текст
                 continue
             if j < 0:

@@ -325,6 +325,33 @@ def native_msgs(prof, calls, n0=0):
     return tool_turn_messages(prof or {}, "", cs, [c.get("result") or "сделано" for c in calls])
 
 
+def relay_to(hist, pid, cur, within=1800):
+    """Программа передаёт вопрос от персонажа cur специалисту pid: обмены последних 30 минут, которые знает cur (свои и переданные
+    ему), специалист «слышал» — помечаем каждый для team_window. Разговор, куда человек позвал другого сам, остаётся там."""
+    edge, asked = time.time() - within, None
+    for m in list(hist or [])[-24:]:
+        if m.get("role") == "user":
+            asked = m
+        elif m.get("role") == "assistant" and asked is not None and float(asked.get("t") or 0) >= edge \
+                and (m.get("who") == cur or cur in (m.get("relay") or ())) and pid not in (m.get("relay") or ()):
+            m["relay"] = [*(m.get("relay") or ()), pid]
+
+
+RELAY_LAST, RELAY_OLD, RELAY_MAX = 2000, 300, 3600     # знаков: последний ответ коллеги, прежние реплики, вся справка
+
+
+def _relay_note(pairs, name, full):
+    """Обмены коллеги name, которые слышал и ты. full — это последнее в разговоре: его — подробно, остальное — коротко."""
+    from llm import NET_WRAP
+    lines = []
+    for k, (u, a) in enumerate(pairs[-4:]):
+        last = full and k == len(pairs[-4:]) - 1
+        cut = lambda s: s.strip()[:RELAY_LAST] if last else " ".join(s.split())[:RELAY_OLD]  # noqa: E731
+        lines += ([f"Пользователь: {cut(u['content'])}"] if u else []) + [f"{name}: " + (NET_WRAP if a.get("net") else "") + cut(a["content"])]
+    return (f"[Это один и тот же разговор: на часть вопросов здесь отвечал коллега — {name}. Ты всё это слышишь: опирайся на сказанное и продолжай "
+            "с того же места. Не говори, что не видишь этого разговора, и не предлагай вернуть коллегу.]\n" + "\n".join(lines))[:RELAY_MAX]
+
+
 def team_window(hist, me, name_of, model="", native=False):
     """Реплики для модели персонажа me: у каждого персонажа свой разговор (письмо пользователя 23.10: «при переключении
     они нередко продолжали чужую тему — хочется, чтобы мой персонаж помнил разговор со мной, Лира — с Лирой; передавать
@@ -400,7 +427,14 @@ def team_window(hist, me, name_of, model="", native=False):
         while j < len(msgs) and owner[j] == who:
             j += 1
         last = next((m for m in reversed(msgs[i:j]) if m["role"] == "assistant"), {})
-        if last.get("handoff") == me:                  # коллега сам передал слово — его разговор справкой
+        # 24.12 (экзамен sit_goal): вопрос специалисту передала сама программа — для человека это один разговор. Было: Патрик
+        # назвал три вопроса к собеседованию, слово вернулось — и Лира «не видела вашего разговора». Показываем только обмены,
+        # переданные программой: разговор, куда человек позвал коллегу сам, — по-прежнему отдельный
+        pairs = [(msgs[k - 1] if k > i and msgs[k - 1]["role"] == "user" else None, msgs[k]) for k in range(i, j)
+                 if msgs[k]["role"] == "assistant" and me in (msgs[k].get("relay") or ())]
+        if pairs and (last.get("handoff") != me or me in (last.get("relay") or ())):
+            out.append({"role": "user", "team": True, "content": _relay_note(pairs, name_of(who) or "коллега", j >= len(msgs) - 1)})
+        elif last.get("handoff") == me:                # коллега сам передал слово — его разговор справкой
             name = name_of(who)
             lines = [("Пользователь: " if m["role"] == "user" else f"{name}: ") + " ".join(m["content"].split())[:400] for m in msgs[i:j]][-8:]
             out.append({"role": "user", "team": True,

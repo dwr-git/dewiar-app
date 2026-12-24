@@ -23,6 +23,18 @@ WMO = {0: "ясно", 1: "в основном ясно", 2: "переменна�
        53: "морось", 55: "сильная морось", 61: "небольшой дождь", 63: "дождь", 65: "сильный дождь", 66: "ледяной дождь",
        67: "ледяной дождь", 71: "небольшой снег", 73: "снег", 75: "сильный снег", 77: "снежная крупа", 80: "ливень", 81: "ливни",
        82: "сильные ливни", 85: "снегопад", 86: "сильный снегопад", 95: "гроза", 96: "гроза с градом", 99: "гроза с градом"}
+WET_MIN = 20                 # %: ниже — осадков, скорее всего, не будет, что бы ни говорил значок дня
+
+
+def day_sky(code, rain):
+    """Небо дня словами. Значок Open-Meteo — самый «мокрый» час суток: «морось» стоит и при вероятности 8 % (экзамен 24.12: «завтра
+    морось, осадки 8 %» — и Лира напоминала взять зонт вместо «полить рассаду»). Мала вероятность — так и говорим."""
+    sky = WMO.get(code, "")
+    if rain is not None and rain < WET_MIN and code is not None and 51 <= code <= 86:
+        return "облачно, без осадков"
+    return sky
+
+
 ASK_RX = re.compile(r"(?:какая|какой|что|как|скажи|подскажи|узнай|глянь|посмотри|покажи)?\s*(?:там\s+|у\s+нас\s+|у\s+меня\s+)?"
                     r"(?:сейчас\s+|сегодня\s+|завтра\s+|послезавтра\s+)?(?:с\s+|про\s+)?погод[аеуыой]+", re.I)
 # 1.1.30: и просто «сколько градусов», «какая температура завтра» — как у колонки (уходили модели)
@@ -234,7 +246,7 @@ def forecast(place, via=None, days=3, check=True):
     days_ = []
     for i, _ in enumerate(d.get("time") or []):
         pr = (d.get("precipitation_probability_max") or [None] * 9)[i]
-        days_.append({"min": round(d["temperature_2m_min"][i]), "max": round(d["temperature_2m_max"][i]), "sky": WMO.get(d["weather_code"][i], ""), "rain": pr})
+        days_.append({"min": round(d["temperature_2m_min"][i]), "max": round(d["temperature_2m_max"][i]), "sky": day_sky(d["weather_code"][i], pr), "rain": pr})
     f = {"now": round(c.get("temperature_2m", 0)), "feels": round(c.get("apparent_temperature", 0)), "sky": WMO.get(c.get("weather_code"), ""),
          "wind": round(c.get("wind_speed_10m", 0)), "days": days_, "dates": list(d.get("time") or [])}
     if second is not None:
@@ -263,7 +275,7 @@ def say(where, f, day=0, ask=None):
         if ask == "snow":
             yes = bool(re.search(r"снег", sky)) or (p is not None and p >= 50 and x["max"] <= 1)
         else:
-            yes = (p is not None and p >= 50) or bool(re.search(r"дожд|ливн|морос|гроз|снег", sky))
+            yes = (p is not None and p >= 50) or "без осадков" not in sky and bool(re.search(r"дожд|ливн|морос|гроз|снег", sky))
         when = ("сегодня", "завтра", "послезавтра")[day]
         head = f"{when} {where}" if pre else f"{where}, {when} —"
         lead = ("Зонт пригодится" if yes else "Зонт не понадобится") if ask == "umbrella" else ("Да" if yes else "Вряд ли")

@@ -27,6 +27,32 @@ class ConfirmMixin:
             return False
         return time.monotonic() - float(getattr(self, "last_turn_time", 0) or 0) < 300
 
+    # Человек сам, прямыми словами попросил ровно это, а действие — только для себя и обратимо: второй раз не спрашиваем
+    # (экзамен 24.12: «Создай навык…» — «жду твоё „да“», 0 из 5; то же правило, что у «напомни», 19.11). Только повеление в начале
+    # фразы: «не создавай», «как создать навык?», «ты создала?» — не просьба (рецензия 24.12)
+    _BEGIN = (r"^(?:[а-яёa-z]{2,20},\s*)?(?:(?:пожалуйста|давай|ну|а|и|теперь|слушай)[\s,]+){0,3}")
+    _DIRECT_ASK = {
+        "create_skill": re.compile(_BEGIN + r"(?:создай|сделай|добавь|заведи)(?:те)?[\s,]+(?:(?:мне|себе|новый|ещё|еще|один|свой|такой|пожалуйста)[\s,]+){0,3}навык(?![а-яё])", re.I),
+        "plugin_enable": re.compile(_BEGIN + r"(?:включи|подключи|активируй)(?:те)?(?![а-яё])", re.I),
+    }
+
+    def _asked_for(self, turn, name, args):
+        """Просьба этого хода — прямо об этом действии? Навык — только новый: переписать готовый без вопроса нельзя; плагин — только
+        названный. Служебный ход (поручение от персонажа, дело по расписанию) — слова программы, а не человека."""
+        rx = self._DIRECT_ASK.get(name)
+        said = str(getattr(turn, "asked", "") or "").split("\n\nВложения:")
+        first = re.split(r"(?<=[.!?])\s", said[0].strip(), maxsplit=1)[0]
+        if not rx or len(said) > 1 or getattr(turn, "quiet", False) or getattr(turn, "raw", False) or "?" in first or not rx.search(first):
+            return False
+        if ((self.s.get("tools", "confirm") or {}).get(name) if getattr(self, "s", None) is not None else None):
+            return False                                   # человек сам поставил «всегда спрашивать» (студия → «Безопасность»)
+        if name == "create_skill":
+            nm = re.sub(r"[^\w.-]+", "-", str((args or {}).get("name") or "").strip().lower()).strip("-.")[:64]      # как Skills.save
+            return bool(nm) and nm not in (getattr(getattr(self, "skills", None), "items", None) or {nm: 1})
+        p = (getattr(getattr(self, "plugins", None), "items", None) or {}).get(str((args or {}).get("id") or "")) or {}
+        words = [w[:max(4, len(w) - 2)] for w in re.findall(r"[а-яёa-z]{4,}", str(p.get("name") or "").lower())]
+        return bool(words) and all(w in first.lower() for w in words)
+
     def _confirm(self, turn, question, sentences, timeout=None, always=False, again=0):
         """Спросить голосом и кнопками, дождаться «да»/«нет». -> True — согласились («always» — «всегда»), False — «нет»,
         None — ответа не дождались (молчание — не отказ: №478).

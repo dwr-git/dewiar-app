@@ -12,7 +12,7 @@ from answer_rules import (
     JOB_ASK_RX, user_words, LAW_CODE_RX, LAW_REF_RX, law_unsourced, model_label, _MONTH_NOM, _MONTH_RX, month_year_wrong,
     month_years, MORNING_RX, _no_money, _norm_answer, _plural, POEM_READ_RX, poem_unsourced, PRIVACY_ASK_RX,
     PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, RESUME_RX, SAY_AGAIN_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, LIVE_ASK_RX, NOW_AGAIN_RX, LIVE_Q_RX, PIC_REF_RX, FILE_NAME_RX, shown_q, SONGS_ASK_RX,
-    SPEED_RX, TALER_RX, TASK_ASK_RX, TASK_GIVE_RX, team_window, think_ask, _thumb, turn_hints, VISION_HINT, hist_calls)  # noqa: F401 — прежние имена на месте
+    SPEED_RX, TALER_RX, TASK_ASK_RX, TASK_GIVE_RX, relay_to, team_window, think_ask, _thumb, turn_hints, VISION_HINT, hist_calls)  # noqa: F401 — прежние имена на месте
 from answer_prompt import PromptMixin, prompt_parts, spec_names
 from xray import current as xray_current, turned as xray_turned
 import prompter
@@ -368,6 +368,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         if handoff:
             prev = self.s.get("persona")
             log.info("👥 %s передаёт вопрос: %s", self.personas.get(prev)["name"], self.personas.get(handoff)["name"])
+            relay_to(self.history, handoff, prev)          # специалист слышал, о чём говорили до него (24.12)
             self.switch_persona(handoff)
         # содержимое файлов — не в журнал и не в отчёт: только вопрос и имена (22.12)
         log.info("❓ %s", redact(text if "\n\nВложения:" not in text else text.split("\n\nВложения:")[0] + " [+ вложения: " + ", ".join(re.findall(r"^\[(?:Файл|Картинка|Скан) «([^»\n]{1,80})", text, re.M)[:10]) + "]"))
@@ -406,6 +407,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             turn.report = report
             turn.back_to = prev if handoff and self.s.get("team", "back") is not False else None
             turn.persona = self.s.get("persona")      # кто отвечает; по нему _cancel_locked решает, возвращать ли слово главному
+            turn.quiet = quiet                        # служебная вводная (поручение, «тебя позвали») — слова программы
             turn.raw = raw                            # служебное поручение (приветствие, дело по расписанию) — не вопрос человека
             # итог («Итог дня» по расписанию, «подведи итоги») — без привычек В САМИХ ДАННЫХ (владелец 17.11, в четвёртый раз:
             # «Сегодня сделано: обед с картой (отмечено)» — «Обед — не забудь взять карту» каждый будний день; просьба «не
@@ -2079,7 +2081,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         said = text + (" [к сообщению была приложена картинка]" if images else "")
         self.history += [{"role": "user", "content": said, "t": time.time()},
                          {"role": "assistant", "content": (said_ + " " if said_ else "") + "(остановлено)", "who": self.s.get("persona"),
-                          **({"acts": acts} if acts else {}), "cut": True}]
+                          **({"acts": acts} if acts else {}), "cut": True,
+                          **({"relay": [turn.back_to]} if getattr(turn, "back_to", None) else {})}]
         self.last_turn_time = time.monotonic()
 
     def _turn_finish(self, turn, text, images=()):
@@ -2100,6 +2103,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             self.history += [{"role": "user", "content": said, "t": time.time()},
                              {"role": "assistant", "content": turn.full.strip(), "who": self.s.get("persona"),
                               **({"acts": acts} if acts else {}), **({"facts": facts} if facts else {}), **({"handoff": hand} if hand else {}),
+                              **({"relay": [turn.back_to]} if getattr(turn, "back_to", None) and not getattr(turn, "switch_to", None) else {}),
                               **({"calls": calls} if calls else {}),
                               **({"model": turn.model} if getattr(turn, "model", "") else {}),
                               **({"net": True} if getattr(turn, "net", False) else {})}]

@@ -115,5 +115,16 @@ ok(E4._weather_cmd("какая погода?") and "сервис погоды н
 src = srctext.text(ROOT, "core/engine_answer.py")
 ok("self._weather_cmd(text, via)" in src and src.index("self._home_cmd(text, via)") < src.index("self._weather_cmd(text, via)"),
    "в разговоре: после умного дома («температура в спальне» — датчик), до модели")
+# ---- 24.12 (экзамен cond_rain): «завтра морось, осадки 8 %» — и напоминание взять зонт вместо рассады ----
+ok(W.day_sky(51, 8) == "облачно, без осадков" and W.day_sky(61, 19) == "облачно, без осадков" and W.day_sky(51, 86) == "морось"
+   and W.day_sky(63, 40) == "дождь" and W.day_sky(3, 5) == "пасмурно" and W.day_sky(51, None) == "морось" and W.day_sky(95, 10) == "гроза",
+   "значок «морось» при малой вероятности — без осадков; гроза и настоящий дождь — как есть")
+_f = {"now": 3, "feels": 0, "sky": "морось", "wind": 10, "days": [{"min": 3, "max": 4, "sky": "морось", "rain": 86}, {"min": 3, "max": 5, "sky": W.day_sky(51, 8), "rain": 8}]}
+ok(W.say("в Минске", _f, 1, "umbrella").startswith("Зонт не понадобится") and "морос" not in W.say("в Минске", _f, 1), f"«нужен ли завтра зонт» при 8 %: {W.say('в Минске', _f, 1, 'umbrella')}")
+import re as _re, subprocess as _sp  # noqa: E402,E401
+_a = (ROOT / "android/www-src/app/12-tools.js").read_text(encoding="utf-8")
+_js = _re.search(r"const WMO = \{.*?\};", _a, _re.S).group(0) + "\n" + "\n".join(_re.findall(r"^const (?:WET_MIN|wxDay) = .*$", _a, _re.M))
+_o = _sp.run(["node", "-e", _js + ";console.log([wxDay(51, 8), wxDay(51, 86), wxDay(95, 10), wxDay(51, null)].join('|'))"], capture_output=True, text=True).stdout.strip()
+ok(_o == "облачно, без осадков|морось|гроза|морось" and _a.count("wxDay(d.weather_code[i]") == 2, f"телефон — так же: {_o}")
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

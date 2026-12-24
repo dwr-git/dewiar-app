@@ -207,7 +207,15 @@ class ToolsMixin(ConfirmMixin, QuickMixin, FilesQuickMixin, AlarmMixin, DevicesM
             need_confirm = True
         # проверка безопасности 22.11 (outside_guard): после чтения текста извне — незнакомый адрес и сообщение человеку
         # только с «да»; адрес домашней сети — только названный человеком
-        why = OG.check(name, args, asked or "", getattr(turn, "seen_out", ()), getattr(turn, "outside", False))
+        why = OG.check(name, args, asked or "", getattr(turn, "seen_out", ()), getattr(turn, "outside", False),
+                       searched=getattr(turn, "outside_by", set()) == {"web_search"})
+        if why == OG.NOT_FOUND and name == "read_webpage":
+            log.info("🛡 %s — не открываю: %s", name, why)
+            _temit(name=name, title=title, status="error", error="адреса нет в найденном")
+            return OG.READ_NO
+        if need_confirm and not force and not br_strict and not getattr(turn, "outside", False) and self._asked_for(turn, name, args):
+            log.info("🛠 %s — человек сам об этом попросил, без «Выполнить?»", name)
+            need_confirm = False
         if why and not need_confirm:
             log.info("🛡 %s — спрашиваю «Выполнить?»: %s", name, why)
             need_confirm = True
@@ -325,6 +333,7 @@ class ToolsMixin(ConfirmMixin, QuickMixin, FilesQuickMixin, AlarmMixin, DevicesM
                 job_watch.note(turn, name, out, args)
             mcp_ = getattr(self.toolbox, "mcp", None)
             if name in OG.OUTSIDE or (mcp_ is not None and mcp_.has(name)):
+                turn.outside_by = getattr(turn, "outside_by", set()) | {name}
                 turn.outside = True                         # чужой текст в ходе: дальше — outside_guard.check
                 res = OG.mark(res)
             return res
@@ -512,7 +521,11 @@ class ToolsMixin(ConfirmMixin, QuickMixin, FilesQuickMixin, AlarmMixin, DevicesM
         own = str(text or "").split("\n\nВложения:", 1)[0].strip()
         if not own or len(own) > ROUTE_MAX or own.count("\n") > 6:
             return None
-        low = _norm(own)
+        # слова в кавычках — чужие или пример, а не тема просьбы (экзамен 24.12: «отвечу так: „вёл проект запуска приложения…“» ушло
+        # третьему персонажу посреди разговора)
+        low = _norm(re.sub(r"«[^»]*»|[“„][^”“]*[”“]|\"[^\"\n]*\"", " ", own))
+        if not low.strip():
+            return None
         # №980, четвёртый раз (26.11): «напомни обсудить…», «напомни определиться…» уходили Патрику («обсуд», «определиться»),
         # и напоминание приходило на телефон от него. Напоминание, будильник, таймер — дело главного, не тема для специалиста
         if self.REMIND_ASK.search(low):

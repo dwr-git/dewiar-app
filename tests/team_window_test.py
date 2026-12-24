@@ -34,6 +34,48 @@ H2 = H[:-1] + [dict(H[-1], handoff="lira")]
 w3 = team_window(H2, "lira", NAMES.get)
 ok(w3[-1].get("team") and "передал(а) слово тебе" in w3[-1]["content"] and "Патрик: План: плитка" in w3[-1]["content"],
    "Патрик сам передал слово Лире («позови Лиру») — его разговор справкой")
+# ---- 24.12 (экзамен sit_goal): вопрос передала программа — нить не рвётся ----
+import time  # noqa: E402
+from answer_rules import relay_to  # noqa: E402
+LONG = "Первый — о провальном проекте. " + "Подробности. " * 60 + "Второй — о конфликте приоритетов. Третий — о буксующей команде."
+R = [{"role": "user", "content": "В среду собеседование, какие три вопроса зададут?", "t": time.time()},
+     {"role": "assistant", "content": LONG, "who": "patrik", "handoff": "lira", "relay": ["lira"]}]
+w4 = team_window(R, "lira", NAMES.get)
+ok(len(w4) == 1 and "Третий — о буксующей команде" in w4[0]["content"] and "один и тот же разговор" in w4[0]["content"] and "Не говори, что не видишь" in w4[0]["content"],
+   "ответ специалиста Лира видит целиком и продолжает, а не «я не видела вашего разговора»")
+T = [{"role": "user", "content": "Еду в Казань на три дня с детьми", "t": time.time()}, {"role": "assistant", "content": "Чудесно! Возьмите тёплые вещи.", "who": "lira"}]
+relay_to(T, "patrik", "lira"); relay_to(T, "patrik", "lira")
+w5 = team_window(T + [{"role": "user", "content": "Что лучше выбрать — поезд или самолёт?"}], "patrik", NAMES.get)
+ok(T[-1]["relay"] == ["patrik"] and "Казань на три дня с детьми" in w5[0]["content"], "специалист, которому передали вопрос, знает, о чём шла речь")
+OLD = [dict(T[0], t=time.time() - 7200), {"role": "assistant", "content": "Ок", "who": "lira"}]; relay_to(OLD, "patrik", "lira")
+ok("relay" not in OLD[-1], "разговор двухчасовой давности не передаётся")
+ok("ремонт" not in str(team_window(H, "lira", NAMES.get)), "позвали Патрика сами — его разговор по-прежнему отдельный")
+# рецензия 24.12: свежесть — у каждой реплики, а не у последней; личный разговор с Патриком до передачи — не Лирин
+now = time.time(); u = lambda c, dt=0: {"role": "user", "content": c, "t": now - dt}; a = lambda c, w, **k: {"role": "assistant", "content": c, "who": w, **k}  # noqa: E731
+M = [u("Мой диагноз — гастрит", 90000), a("Берегите себя", "lira"), u("Привет"), a("Здравствуйте!", "lira")]; relay_to(M, "patrik", "lira")
+ok("диагноз" not in str(team_window(M + [u("Помоги с речью")], "patrik", NAMES.get)) and M[-1].get("relay") == ["patrik"], "вчерашнее после сегодняшнего «привет» специалисту не уходит")
+P = [u("Думаю уволиться, жене не говори"), a("Понимаю", "patrik"), u("Какие вопросы зададут?"), a("Три вопроса.", "patrik", relay=["lira"])]
+ok("уволиться" not in str(team_window(P, "lira", NAMES.get)) and "Три вопроса" in str(team_window(P, "lira", NAMES.get)), "разговор с Патриком до передачи Лире не показан")
+G = [u("Еду в Казань с детьми"), a("Чудесно!", "lira")]; relay_to(G, "patrik", "lira"); G += [u("Как провести день?"), a("Утром — кремль.", "patrik", relay=["lira"])]; relay_to(G, "gaston", "lira")
+w6 = str(team_window(G + [u("А что там поесть?")], "gaston", NAMES.get)); ok("Казань" in w6 and "кремль" in w6, "третий специалист знает и Лиру, и второго")
+BIG = [x for k in range(6) for x in (u(f"Вопрос {k}"), a(f"Ответ {k}. " + "слово " * 460, "patrik", relay=["lira"]), u("Ясно"), a("Хорошо.", "lira"))]
+sz = sum(len(m["content"]) for m in team_window(BIG + [u("Что дальше?")], "lira", NAMES.get)); ok(sz < 7500, f"шесть передач с длинными ответами — справка не распухает: {sz} знаков")
+CUT = [u("Подробно про вопросы"), a("Первый — о провале …(меня перебили)", "patrik", relay=["lira"])]
+ok("о провале" in str(team_window(CUT + [u("Хватит")], "lira", NAMES.get)), "перебили специалиста — Лира знает, что он успел сказать")
+from llm_text import ServiceNoteFilter  # noqa: E402
+sf = ServiceNoteFilter(); ok("один и тот же разговор" not in sf.feed(w4[0]["content"]) + sf.tail(), "пометку о разговоре модель вслух не повторит")
+import engine_tools as ET  # noqa: E402
+
+
+class RP:
+    def get(self, pid): return {"id": pid, "main": pid == "lira"}
+    def all(self): return [{"id": "agent", "route": r"\b(код|программ|приложени)"}, {"id": "patrik", "route": r"\b(собеседован|обсуд)"}]
+
+
+re_ = type("RE", (), {"s": type("S0", (), {"get": lambda self, *k: "lira" if k == ("persona",) else None})(), "personas": RP(), "REMIND_ASK": ET.ToolsMixin.REMIND_ASK})()
+rt = lambda q: ET.ToolsMixin._route(re_, q)  # noqa: E731
+ok(rt("Помоги с собеседованием") == "patrik" and rt("На первый я отвечу так: «Я вёл проект запуска приложения, команда 6 человек». Нормально?") is None
+   and rt("Поправь код программы") == "agent" and rt("«Программа»") is None and rt("Прочти „Код программы“") is None, "слова в кавычках — не тема: реплика не уходит третьему")
 ok(team_window([{"role": "user", "content": "Как дела?"}], "lira", NAMES.get) == [{"role": "user", "content": "Как дела?"}], "без ответа — реплика нынешнего")
 
 

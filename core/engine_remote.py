@@ -854,7 +854,8 @@ class RemoteMixin:
                 self._confirm_cut = (time.monotonic(), asking, getattr(t, "n", 0))
             if said or asking:
                 mark = " …(меня перебили" + (f", пока ждала разрешения на «{asking[:60]}», — это не сделано)" if asking else ")")
-                self.history.append({"role": "assistant", "content": (said + mark).strip(), "who": self.s.get("persona")})
+                self.history.append({"role": "assistant", "content": (said + mark).strip(), "who": self.s.get("persona"),
+                                     **({"relay": [t.back_to]} if getattr(t, "back_to", None) else {})})
             self.turn = None
             back = getattr(t, "back_to", None)
             # персонажа уже сменили (новая передача, «позови …») — не спорим с новым выбором

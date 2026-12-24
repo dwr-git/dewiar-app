@@ -760,7 +760,7 @@ class PromptMixin:
             # справки модель уходила в расспросы); два раза не включили — 30 дней молчим о нём (в настройках — и после перезапуска)
             off = pl.match_off(ask)
             if not off:
-                return ""
+                return pl.self_hint(ask)
             seen = self._offer_state()
             rec = seen.get(off["id"]) or {}
             now, ts, n = time.time(), float(rec.get("ts") or 0), int(rec.get("n") or 0)

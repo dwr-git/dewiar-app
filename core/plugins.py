@@ -359,10 +359,11 @@ class Plugins:
                 best, top = p, sc
         return best
 
-    # Готовые плагины, без которых просьбу не выполнить (рисунок, курс сейчас, тендеры, разбор резюме): если такой выключен,
+    # Готовые плагины, без которых просьбу не выполнить (рисунок, тендеры, разбор резюме): если такой выключен,
     # Лира не говорит «не умею», а предлагает включить его кнопкой «Выполнить?» (plugin_enable). Остальные (кухня, сказки,
-    # путешествия) — Лира отвечает и без плагина, навязывать их не нужно.
-    OFFER_NEED = ("artist", "rates", "tenders", "recruiter")
+    # путешествия) — Лира отвечает и без плагина, навязывать их не нужно. «Курсы и цены» — тоже: курс она находит поиском сама
+    # (экзамен 24.12: на «какой сегодня курс доллара?» 10 раз из 10 — «включить плагин?» вместо числа).
+    OFFER_NEED = ("artist", "tenders", "recruiter")
 
     @staticmethod
     def _word_hit(word, toks):
@@ -370,6 +371,16 @@ class Plugins:
         последней буквы («открытк…», но не «открыть»)."""
         ws = re.findall(r"[a-zа-яё0-9]+", str(word).lower().replace("ё", "е"))
         return bool(ws) and all(any(t.startswith(w[:max(4, len(w) - 1)]) for t in toks) for w in ws)
+
+    def self_hint(self, text):
+        """«Курсы и цены» выключен, а спросили курс: Лира отвечает сама — откуда брать число (правила — из навыка плагина)."""
+        p = self.items.get("rates")
+        toks = re.findall(r"[a-zа-яё0-9]+", str(text or "").lower().replace("ё", "е"))
+        if not p or "rates" in self._on() or not any(self._word_hit(w, toks) for w in (p.get("words") or [])) or any(t.startswith("плагин") for t in toks):
+            return ""
+        return ("Курс или цена сейчас — только из того, что нашла в этом ходе, не по памяти: рубль — курс ЦБ (web_search «курс ЦБ сегодня» "
+                "или read_webpage https://www.cbr.ru/currency_base/daily/), белорусский рубль — Нацбанк, криптовалюта — web_search "
+                "«bitcoin price USD». Сразу назови число, дату и источник; про плагины не говори.")
 
     def match_off(self, text):
         """Выключенный готовый плагин из OFFER_NEED, к которому явно эта просьба -> его словарь или None («Нарисуй открытку
