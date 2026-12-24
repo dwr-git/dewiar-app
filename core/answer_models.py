@@ -48,6 +48,18 @@ class ModelsMixin:
             return dict(profs[own], model=m) if m and not profs[own].get("cloud") else dict(profs[own])
         return self.s.active_llm()
 
+    def aux_llm(self):
+        """Мозг для работы рядом с разговором (Радар, дневник, наблюдение, перевод подсказки): общий, а если персонаж сейчас думает другой моделью
+        того же своего сервера (LM Studio, Ollama, дом) — его модель. №1576 (24.12): говорят с Патриком, а фоновая работа звала модель
+        Лиры — сервер выгружал модель Патрика, и так по кругу: видеопамять одна, ответа ждали минутами."""
+        from health import brain_kind
+        main, cur = self.s.active_llm(), self.persona_llm()
+        srv = lambda p: re.sub(r"/v1$", "", str(p.get("base_url") or "").rstrip("/").lower()).replace("//localhost", "//127.0.0.1")  # noqa: E731
+        if main and cur and brain_kind(main) in ("local", "server") and srv(main) == srv(cur) \
+                and main.get("model") != cur.get("model"):
+            return dict(cur)
+        return main
+
     def _contact_maybe(self):
         """Автоподключение (0.69): после пяти удачных ответов — один раз (и ещё раз через три дня, если отложили) попросить
         контакт: «если что-то сломается — разработчик сможет ответить». Только по желанию; оставили — больше не спрашиваем."""
@@ -84,7 +96,7 @@ class ModelsMixin:
         """Модель для фоновых задач: своя из настроек задач, иначе активная."""
         pid = self.s.get("tasks", "llm") or ""
         profs = self.s.get("llm", "profiles") or {}
-        return dict(profs[pid], id=pid) if pid in profs else self.s.active_llm()
+        return dict(profs[pid], id=pid) if pid in profs else self.aux_llm()
 
     def max_steps(self):
         return int(self.s.get("tasks", "max_steps") or 80)
@@ -159,7 +171,7 @@ class ModelsMixin:
     def probe_tools_bg(self, force=False):
         """Узнать в фоне (поток probe-tools), умеет ли активная модель вызывать инструменты и как: native, prompt
         или none. Один раз на «адрес|модель»; force — проверить заново."""
-        prof = self.s.active_llm()
+        prof = self.persona_llm()                               # №1576: пробуем ту, что отвечает, — чужую модель не загружаем
         if not prof:
             return
         key = self._tools_key(prof)

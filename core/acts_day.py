@@ -431,7 +431,7 @@ class DayMixin:
     def calendar_month(self, year, month):
         """Всё по дням месяца: напоминания (будущие и сработавшие), деньги, заметки, дневник, задачи."""
         import calendar as _cal
-        from when import next_time
+        from when import next_after
         first = datetime(year, month, 1)
         last = datetime(year, month, _cal.monthrange(year, month)[1], 23, 59, 59)
         days = {}
@@ -459,7 +459,7 @@ class DayMixin:
                                                 else list((r.get("repeat") or {}).get("days") or []) if (r.get("repeat") or {}).get("kind") == "weekly" else []})
                 if not r.get("repeat"):
                     break
-                at = next_time(r["repeat"], at)
+                at = next_after(r["repeat"], at)
                 n += 1
         # сделанные дела (done.py; идея №41: «дела и напоминания — в календаре, выполненные — со статусом „выполнено“»):
         # закрытое напоминание — его же прозвеневшая строка с пометкой closed, остальное — отдельной строкой «выполнено»

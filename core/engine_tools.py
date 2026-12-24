@@ -9,6 +9,7 @@
 будильник; acts_devices — свои устройства; acts_day — деньги и календарь; acts_base — слова просьб и помощники. Здесь —
 _use_tool (политика, защита, вызов) и то, что рядом с ним: файлы напоминаний, источники ответа, передача специалисту."""
 from engine_base import *  # noqa: F401,F403 — общие импорты и помощники движка
+import os
 import modules
 
 
@@ -135,7 +136,7 @@ class ToolsMixin(ConfirmMixin, QuickMixin, FilesQuickMixin, AlarmMixin, DevicesM
         asked = getattr(turn, "asked", None)
         # дело по расписанию (via_job): его шаги в окнах не показываем — человеку только итог или ничего (владелец 11.11:
         # «запустились какие-то процессы — „Навык — готово“, а результата нет, непонятно, что это и зачем»)
-        _temit = (lambda **kw: None) if getattr(turn, "via_job", False) else (lambda **kw: self.emit("tool", **kw))
+        _temit = (lambda **kw: None) if getattr(turn, "via_job", False) else (lambda **kw: self.emit("tool", **({"args": args} if kw.get("status") in ("error", "declined") else {}), **kw))
         if name == "start_task" and isinstance(args, dict) and getattr(turn, "via_job", False):
             # №1295 (03.12, «баланс тает на глазах»): утренняя сводка сама запускала фоновую задачу «Вечерний дайджест» —
             # десятки шагов по 20–40 тыс. токенов (0,5–2,5 млн за раз) на своём ключе, каждое утро. Дело по расписанию —
@@ -213,6 +214,10 @@ class ToolsMixin(ConfirmMixin, QuickMixin, FilesQuickMixin, AlarmMixin, DevicesM
             log.info("🛡 %s — не открываю: %s", name, why)
             _temit(name=name, title=title, status="error", error="адреса нет в найденном")
             return OG.READ_NO
+        if name == "create_skill" and str(args.get("name") or "").strip().lower() in getattr(turn, "skills_made", ()):
+            # экзамен 24.12 (skill_create_782): создан — и тут же второй такой вызов: «Выполнить?», в ответе «готово» и «жду вашего „да“» разом
+            log.info("↺ create_skill «%s» уже сделан в этом ходе — не повторяю", args.get("name"))
+            return "Этот навык уже создан в этом ходе и работает — второй раз не нужно, подтверждать нечего. Скажи одной фразой, что готово, и где его поправить: студия → «Плагины» → «Навыки»."
         if need_confirm and not force and not br_strict and not getattr(turn, "outside", False) and self._asked_for(turn, name, args):
             log.info("🛠 %s — человек сам об этом попросил, без «Выполнить?»", name)
             need_confirm = False
@@ -296,6 +301,8 @@ class ToolsMixin(ConfirmMixin, QuickMixin, FilesQuickMixin, AlarmMixin, DevicesM
             finally:
                 tools_base.CALL.job = False
             turn.tools_ok = getattr(turn, "tools_ok", []) + [name]
+            if name == "create_skill":
+                turn.skills_made = getattr(turn, "skills_made", ()) + (str(args.get("name") or "").strip().lower(),)
             if name == "open_url":
                 self._site_opened(args.get("url"))
             if name == "show_images" and asked and GEN_IMG_RX.search(asked):
@@ -323,7 +330,9 @@ class ToolsMixin(ConfirmMixin, QuickMixin, FilesQuickMixin, AlarmMixin, DevicesM
             if name in FACT_TOOLS and out.strip():          # что узнала — коротко в историю разговора (engine_answer)
                 turn.facts = (getattr(turn, "facts", []) + [fact_line(name, args, out)])[-FACTS_PER_TURN:]
             from outcome import out_of
-            _temit(name=name, title=title, status="done", detail=detail, result=out[:1500], outcome=out_of(res))   # журнал хода (1.1.53)
+            _temit(name=name, title=title, status="done", detail=detail, result=out[:1500], outcome=out_of(res),
+                   # экзамен: судье — то, что видела модель, а не начало (24.12: новость из середины страницы судья счёл выдумкой)
+                   **({"full": out[:9000]} if len(out) > 1500 and os.environ.get("DEWIAR_EXAM_LAUNCH") else {}))   # журнал хода (1.1.53)
             if name in NOTE_TOOLS:                          # №633: удалила или поправила заметку — открытый список «Заметок» освежается
                 self.emit("notes_changed")
             log.info("   ↳ %s", (res["text"] if isinstance(res, dict) else res)[:160].replace("\n", " "))

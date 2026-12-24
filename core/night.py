@@ -206,7 +206,7 @@ class NightWatch:
 
     def _check_brain(self):
         """True — модель ответила, False — нет, None — модели нет или проверять нечем."""
-        prof = self.host.s.active_llm() if hasattr(self.host.s, "active_llm") else None
+        prof = self.host.aux_llm() if hasattr(self.host, "aux_llm") else self.host.s.active_llm() if hasattr(self.host.s, "active_llm") else None
         if not prof:
             return None
         try:

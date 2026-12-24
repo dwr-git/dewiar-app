@@ -470,7 +470,7 @@ TOOLS = {
              S({"op": {"type": "string", "enum": ["new", "add", "edit", "find"]}, "title": {"type": "string"}, "text": {"type": "string"},
                  "old": {"type": "string"},
                  "folder": {"type": "string"}, "note": {"type": "string"}, "where": {"type": "string", "enum": ["end", "top"]},
-                 "query": {"type": "string"}}, ["op"]),
+                 "query": {"type": "string"}, "part": {"type": "integer"}}, ["op"]),
               "safe", t_notes, "Заметки"),
     "update_note": ("Дописать в СУЩЕСТВУЮЩУЮ заметку пользователя: «добавь итог в эту заметку», «сохрани краткое описание в ту же "
                     "заметку», «допиши в заметку про ремонт». note — путь из find_notes (Заметки/….md) или название заметки; "
@@ -649,7 +649,7 @@ TOOLS = {
                      "from/to — ГГГГ-ММ-ДД (пусто — текущий месяц).",
                      S({"from": {"type": "string"}, "to": {"type": "string"}}), "safe", t_money_report, "Деньги: отчёт"),
     "find_notes": ("см. data/skills.json",
-                   S({"query": {"type": "string"}}, ["query"]), "safe", t_find_notes, "Поиск по заметкам"),
+                   S({"query": {"type": "string"}, "part": {"type": "integer"}}, ["query"]), "safe", t_find_notes, "Поиск по заметкам"),
     "insight_ask": ("«Радар» — что происходит в нише человека по его источникам (сайты, каналы, ленты): бриф дня, тренды "
                     "(что растёт), разобранные материалы с сигналом важности и тезисы. Зови на «что нового в моей теме», «что "
                     "важного за неделю», «почему растёт X», «что писали про Y». query — слова темы (пусто — самое важное). "

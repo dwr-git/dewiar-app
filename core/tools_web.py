@@ -352,12 +352,34 @@ WMO = {0: "ясно", 1: "в основном ясно", 2: "переменна�
        82: "сильные ливни", 85: "снегопад", 86: "сильный снегопад", 95: "гроза", 96: "гроза с градом", 99: "гроза с градом"}
 
 
+def days_asked(said, today=None):
+    """Сколько дней прогноза нужно, чтобы ответить на сказанное: «завтра» — 2, «послезавтра» — 3, «в субботу» — до субботы."""
+    import datetime as _dt
+    from when import WEEKDAYS
+    t = str(said or "").split("\n\nВложения:")[0].lower().replace("ё", "е")
+    wd = (today or _dt.date.today()).weekday()
+    n = 3 if "послезавтра" in t else 2 if "завтра" in t else 1
+    for p, i in WEEKDAYS:
+        if re.search(rf"(?<![а-я]){p}" + (r"[ауые]" if p == "сред" else r"[а-я]{0,3}") + r"(?![а-я])", t):
+            n = max(n, (i - wd) % 7 + 1)
+    num = {"два": 2, "три": 3, "четыре": 4, "пять": 5}
+    for rx, add in ((r"(?<![а-я])через\s+(\d+|два|три|четыре|пять)\s+дн", 1), (r"(?<![а-я])на\s+(\d+|два|три|четыре|пять)\s+дн", 0)):
+        m = re.search(rx, t)
+        if m:
+            n = max(n, min(7, (num.get(m.group(1)) or int(m.group(1) if m.group(1).isdigit() else 1)) + add))
+    if re.search(r"выходн", t):
+        n = max(n, (6 - wd) % 7 + 1)
+    return 7 if re.search(r"недел", t) else n
+
+
 def t_weather(a, ctx):
     """Погода из Open-Meteo (как на телефоне, app.js weather): сейчас и по дням. Экзамен 16.10: компьютер искал сайт погоды,
     сайт отдал одно меню — и модель выдумала «+7…+12». Здесь — настоящие числа или честная ошибка."""
     import datetime as _dt
     city = str(a.get("city") or "").strip()
     days = max(1, min(7, int(float(a.get("days") or 3))))
+    if days < 7:                         # экзамен 24.12 (cond_rain): «завтра будет дождь?» с days=1 — пришёл один сегодняшний день
+        days = max(days, days_asked((ctx.get("turn_text") or (lambda: ""))() if isinstance(ctx, dict) else ""))
     src = ""
     if not city:                         # идея №142: город не назван — из «Утра с Лирой», потом из памяти («живу в Балашове»)
         city, src = home_city((ctx or {}).get("engine") if isinstance(ctx, dict) else None)

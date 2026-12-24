@@ -340,7 +340,7 @@ function toolSpecsBase() {
     { name: "save_note", description: skill("save_note"), parameters: O({ title: STR, text: STR, folder: STR }, ["title", "text"]) },
     { name: "update_note", description: "Изменить СУЩЕСТВУЮЩУЮ заметку: note — её название; text — что дописать в конец (where: top — в начало); old — прежний кусок текста, который заменить на text (слово в слово из find_notes).",
       parameters: O({ note: STR, text: STR, old: STR, where: { type: "string", enum: ["end", "top"] } }, ["note", "text"]) },
-    { name: "find_notes", description: skill("find_notes"), parameters: O({ query: STR }, ["query"]) },
+    { name: "find_notes", description: skill("find_notes"), parameters: O({ query: STR, part: NUM }, ["query"]) },
     ...(kidsOn() ? [] : [{ name: "suggest_idea", description: "Предложить идею разработчику Dewiar («Идеи Лиры»): когда просят «предложи идею…» или согласились предложить то, чего ты не умеешь. title — суть одной фразой, text — подробнее. Похожая уже есть — голос уйдёт за неё. Без согласия не вызывай.", parameters: O({ title: STR, text: STR }, ["title"]) }]),
     { name: "recall", description: "Вспомнить, о чём говорили и что делали за последние дни (журнал разговоров на телефоне и сделанное): «что мы делали на этой неделе», «о чём я спрашивал вчера». days — за сколько дней (1–14), query — слова для поиска (можно пусто).", parameters: O({ days: NUM, query: STR }) },
     { name: "open_made", description: "Открыть на экране то, что ты уже сделал на телефоне (make_app: калькулятор, игра, страница): «покажи калькулятор», «где программа, которую ты сделал». title — часть названия; пусто — последнее.", parameters: O({ title: STR }) },
@@ -425,7 +425,7 @@ function bigSpecs() {
   return [
     { name: "dela", description: skill("dela"), parameters: O({ op: { type: "string", enum: ["add", "move", "cancel", "done", "list"] }, text: STR, when: STR, find: STR, new_text: STR,
       items: { type: "array", items: STR }, undo: { type: "boolean" }, kind: { type: "string", enum: ["reminder", "alarm", "timer"] }, at: STR }, ["op"]) },
-    { name: "notes", description: skill("notes"), parameters: O({ op: { type: "string", enum: ["new", "add", "edit", "find"] }, title: STR, text: STR, folder: STR, note: STR, old: STR, where: { type: "string", enum: ["end", "top"] }, query: STR }, ["op"]) },
+    { name: "notes", description: skill("notes"), parameters: O({ op: { type: "string", enum: ["new", "add", "edit", "find"] }, title: STR, text: STR, folder: STR, note: STR, old: STR, where: { type: "string", enum: ["end", "top"] }, query: STR, part: NUM }, ["op"]) },
     { name: "money", description: skill("money"), parameters: O({ op: { type: "string", enum: ["add", "find", "report"] }, kind: { type: "string", enum: ["expense", "income"] },
       amount: NUM, currency: STR, category: STR, note: STR, date: STR, from: STR, to: STR, text: STR,
       period: { type: "string", enum: ["today", "week", "month", "year"] } }, ["op"]) },
@@ -467,7 +467,7 @@ function bigLower(name, a) {
   } else if (name === "notes") {
     if (op === "new") r = ["save_note", pick("save_note")];
     else if (op === "add" || op === "edit") r = ["update_note", Object.assign({ note: a.note || a.title || "", text: a.text || "", where: a.where || "" }, op === "edit" ? { old: a.old || "", edit: true } : {})];
-    else if (op === "find") r = ["find_notes", { query: a.query || a.text || a.title || "" }];
+    else if (op === "find") r = ["find_notes", { query: a.query || a.text || a.title || a.note || "", ...(a.part ? { part: a.part } : {}) }];
   } else if (name === "money") {
     if (op === "add") { const o = pick("money_add"); if (!o.kind) o.kind = "expense"; if (!o.note && a.text) o.note = a.text; r = ["money_add", o]; }
     else if (op === "find") r = ["money_find", pick("money_find")];
@@ -563,6 +563,22 @@ function moneySayAmt(n, cur) {
 }
 /* Время напоминания из аргументов модели — как tools_remind._when на компьютере (1.1.54, «Дела» — один слой): when разбирает
    общий разбор (whenparse.js); у when свои день и час — берём их, а из текста — ничего. -> итог DewiarWhen.parse или null */
+// «Кошку покормить», «Пить воду» — дело впереди: фраза начинается или кончается неопределённой формой, и ни слова о сделанном (как tools_remind)
+const DELO_INF = /(?!(?:кровать|скатерть|часть|память|девять|десять|пять|шесть|мать|есть|ночь|дочь|речь|помощь|опять|вспять)(?![а-яё]))[а-яё]+(?:ать|ять|ить|еть|уть|ыть|оть|сть|зть|сти|йти|дти|чь)(?:ся|сь)?/.source;
+const DELO_AHEAD_RX = new RegExp(/^[^а-яёa-z\d]*(?:не\s+)?/.source + DELO_INF + /(?![а-яё])|(?:^|[^а-яё])/.source + DELO_INF + /[^а-яёa-z\d]*$/.source, "i");
+const DELO_DONE_RX = /вычеркн|зачеркн|заверш|засч|галочк|плюсик|зач[её]т|удалось|смог|успел|прочь|✅|✔|☑|сдела[лн]|готов|выполн|отмет|закр[ыо]|[—–-]\s*вс[её][^а-яё]*$|(?:^|[^а-яё])[а-яё]{3,}(?:л|ла|ли|ена|ено|ены|ана|ано|аны|ита|ито|иты|ыта|ыто|ыты)(?![а-яё])/i;
+/* экзамен 24.12: дата в when («2026-12-29 12:00») — то же, что at: разбор слов видел одно «12:00» и ставил на завтра (как tools_remind._when_words) */
+function whenIso(a) {
+  const w = String(a.when || "").replace(/[\u202f\xa0]/g, " ").trim(), m = w.match(/^[^\dа-яёa-z]*(?:на\s+)?(\d{4}-\d\d-\d\d)([^]*)$/i);
+  if (!m) { a.when = w.replace(/^(понедельник|вторник|сред[ау]|четверг|пятниц[ау]|суббот[ау]|воскресенье)\s*,?\s+(?:в\s+)?(?=\d)/i, (_, d) => `в ${d.toLowerCase().replace(/а$/, "у")} в `); return ""; }
+  const tm = m[2].match(/^[\s,T]*(?:в\s+)?(\d{1,2})(?::(\d\d)(?::\d\d(?:\.\d+)?)?)?\s*(Z|[+-]\d\d:?\d\d)?\s*(?:час[а-я]*)?\s*(утра|дня|вечера|ночи)?\s*(?:\([^()]*\))?[^а-яёa-z\d]*$/i);
+  if (!tm && /\d/.test(m[2].replace(/\([^()]*\)/g, ""))) return `Ошибка: не понял время «${w.slice(0, 40)}» — вызови ещё раз с at: ГГГГ-ММ-ДДTЧЧ:ММ.`;   // угадывать день нельзя
+  a.when = "";
+  if (tm) { const p = String(tm[4] || "").toLowerCase(); let h = +tm[1]; h = /дня|вечера/.test(p) && h < 12 ? h + 12 : p === "ночи" && h === 12 ? 0 : h;
+    a.at = `${m[1]}T${String(h).padStart(2, "0")}:${tm[2] || "00"}${tm[3] ? ":00" + tm[3] : ""}`; }
+  else if (!a.at) return `Ошибка: не указан час на ${m[1]}. Спроси одной короткой фразой, во сколько.`;
+  return "";
+}
 function whenArgs(a) {
   if (!window.DewiarWhen) { const w = parseWhen(a.when); return w && { at: w.at, repeat: repToDict(w.repeat, w.at), kind: "reminder" }; }
   const text = String(a.text || "").trim(), phrase = String(a.when || "").trim();
@@ -610,6 +626,7 @@ async function runTool(name, a) {
           if (id && (a.when || a.at || a.in_minutes)) {
           plog("warn", "✋ set_reminder при «перенеси» — переношу имеющееся"); return remChange({ id, when: a.in_minutes ? `через ${a.in_minutes} минут` : a.when || a.at }); } } }
       let at = null;
+      if (a.when) { const bad = whenIso(a); if (bad) return bad; }
       if (a.in_minutes) at = new Date(Date.now() + a.in_minutes * 60000);
       // 1.1.54: when от модели — тем же разбором и правилом, что на компьютере (tools_remind._when): свои день и час в when —
       // главное, текст напоминания дня не меняет («завтра в 9» + «встреча — послезавтра в 12» — завтра в 9)
@@ -683,6 +700,9 @@ async function runTool(name, a) {
         if ($("#sh-day.on") && dayTab === "rem") renderDay();
         return gone.length ? `Отметка снята: ${gone.map(x => "«" + x.title + "»").join(", ")}. Сегодня сделано ${doneStats().today}.` : "Среди сегодняшних отметок такого нет.";
       }
+      { const said = String(turnAsk || "").split(/\n\nВложения:/)[0].trim();      // «Кошку покормить.» — дело впереди (экзамен 24.12, как tools_remind.t_mark_done)
+        if (said && said.split(/\s+/).length <= 6 && DELO_AHEAD_RX.test(said) && !DELO_DONE_RX.test(said))
+          return "Ошибка: это дело ещё впереди — ничего не отмечено. Одной короткой фразой спроси, когда напомнить."; }
       const r = markDone(items, "voice");
       if ($("#sh-day.on") && dayTab === "rem") renderDay();
       return doneSay(r);
@@ -760,7 +780,7 @@ async function runTool(name, a) {
       return await readPage(url, a.find || "");
     }
     case "world_time": { const r = await worldTime(a.city || ""); return r ? r + " [Посчитано по часовому поясу — называй именно это время.]" : `Город «${a.city || ""}» не нашёлся — уточни. Время не считай в уме.`; }
-    case "weather": return await weather(a.city || "", a.days || 3);
+    case "weather": return await weather(a.city || "", Math.max(+a.days || 3, wxDaysAsked(turnAsk)));
     case "world_news": return await worldNewsTool(WORLD_TOPICS.some(x => x[0] === a.topic) ? a.topic : "");
     case "flashlight": return devTorch(!!a.on) ? (a.on ? "Фонарик включён." : "Фонарик выключен.") : "Фонарика нет.";
     case "phone_settings": {
@@ -822,10 +842,22 @@ async function runTool(name, a) {
       // «покажи заметки», «все», «последние» — это не слова для поиска: отдаём последние заметки. Раньше такие слова
       // ничего не находили, и Лира говорила «заметок пока нет», хотя они были (отзыв 11.10)
       const all = notes().slice().sort((x, y) => (+y.time || 0) - (+x.time || 0));
-      const w = String(a.query || "").toLowerCase().replace(/ё/g, "е").split(/[\s,.]+/).filter(x => x.length > 2 && !NOTE_GENERIC.test(x)).map(x => x.slice(0, 5));
-      const f = w.length ? all.filter(n => w.some(x => (n.title + " " + n.text).toLowerCase().replace(/ё/g, "е").includes(x))).slice(0, 8) : [];
-      const show = (l) => l.map(n => `«${n.title}» (${whenText(new Date(+n.time || Date.now()))}): ${noteShown(n.text).slice(0, 600)}${(n.att || []).length ? ` [вложений: ${n.att.length}]` : ""}`).join("\n\n");
-      if (f.length) return show(f);
+      const w = noteWords(a.query).map(noteStem), said = noteWords(String(turnAsk || "").split(/\n\nВложения:/)[0]);
+      // о какой заметке речь (одно правило с компьютером, tools_notes._the_note): больше слов запроса в названии; поровну — название целиком
+      const tit = (n) => { const x = noteFlat(n.title); return w.filter(s => x.includes(s)).length; };
+      const f = w.length ? all.filter(n => { const x = noteFlat(n.title + " " + n.text); return w.some(s => x.includes(s)); }).map(n => [n, tit(n)]).sort((x, y) => y[1] - x[1]).slice(0, 8) : [];
+      const head = (n) => `«${n.title}» (${whenText(new Date(+n.time || Date.now()))})${(n.att || []).length ? ` [вложений: ${n.att.length}]` : ""}: `;
+      const brief = (n) => { const t = noteShown(n.text); return head(n) + t.slice(0, 600) + (t.length > 600 ? ` … [показано начало, всего ${t.length} знаков; целиком — find_notes с названием этой заметки]` : ""); };
+      const show = (l) => l.map(brief).join("\n\n");
+      if (f.length) {
+        if (f.length > 1 && f[0][1] && f[0][1] === f[1][1]) {              // поровну: «склад» — это «Склад», а не «Склад исправленный»
+          const same = f.filter(x => x[1] === f[0][1] && noteWords(x[0].title).join(" ") === noteWords(a.query).join(" "));
+          if (same.length === 1) { f.splice(f.indexOf(same[0]), 1); f.unshift([same[0][0], 1e3]); }
+        }
+        const one = f.length === 1 || f[0][1] > f[1][1];                  // о какой заметке речь — ясно: её читаем целиком
+        return one ? head(f[0][0]) + noteView(noteShown(f[0][0].text), [...new Set([...said, ...noteWords(a.query)])].filter(x => !noteFlat(f[0][0].title).includes(noteStem(x))), a.part)
+          + (f.length > 1 ? "\n\nЕщё похожие: " + f.slice(1, 6).map(x => `«${x[0].title}»`).join(", ") : "") : show(f.map(x => x[0]));
+      }
       if (!all.length) return "Заметок пока нет.";
       return (w.length ? "По этим словам в заметках ничего нет. " : "") + `Всего заметок: ${all.length}. Последние:\n\n` + show(all.slice(0, 10));
     }
@@ -1413,6 +1445,18 @@ async function meteoGet(url) {
 // №1344: «Петербург» геокодер отдаёт тёзкой в Вирджинии (точное имя), а Санкт-Петербург зовётся полностью — как в core/weatherq.ALIAS
 const WQ_SPB = "\u0421\u0430\u043d\u043a\u0442-\u041f\u0435\u0442\u0435\u0440\u0431\u0443\u0440\u0433";   // «Санкт-Петербург» (\u — счётчик переводов)
 function wqAlias(c) { return /^(?:(?:санкт[\s-]+)?петербург[а-яё]*|питер[а-яё]*|спб)$/i.test(String(c || "").trim()) ? WQ_SPB : c; }
+// сколько дней прогноза нужно, чтобы ответить на сказанное (как tools_web.days_asked; экзамен 24.12: «завтра» и days=1 — один сегодняшний день)
+function wxDaysAsked(said, now) {
+  const t = String(said || "").split(/\n\nВложения:/)[0].toLowerCase().replace(/ё/g, "е"), wd = ((now || new Date()).getDay() + 6) % 7;
+  let n = /послезавтра/.test(t) ? 3 : /завтра/.test(t) ? 2 : 1;
+  [/понедельник[а-я]{0,2}/, /вторник[а-я]{0,2}/, /сред[ауые]/, /четверг[а-я]{0,2}/, /пятниц[а-я]/, /суббот[а-я]/, /воскресень[а-я]/].forEach((d, i) => { if (new RegExp(/(?:^|[^а-я])/.source + d.source + /(?![а-я])/.source).test(t)) n = Math.max(n, (i - wd + 7) % 7 + 1); });
+  const num = (rx) => { const m = t.match(rx); return m ? (+m[1] || 2 + [/два/, /три/, /четыре/, /пять/].findIndex(x => x.test(m[1]))) : 0; };
+  { const k = num(/(?:^|[^а-я])через\s+(\d+|два|три|четыре|пять)\s+дн/); if (k) n = Math.max(n, k + 1); }
+  n = Math.max(n, num(/(?:^|[^а-я])на\s+(\d+|два|три|четыре|пять)\s+дн/));
+  if (n > 7) n = 7;
+  if (/выходн/.test(t)) n = Math.max(n, (6 - wd + 7) % 7 + 1);
+  return /недел/.test(t) ? 7 : n;
+}
 async function weather(city, days) {
   // идея №142 (05.11): город не назван — запомненный, из «Утра» с компьютера или из памяти («живу в Балашове», «я из Минска»)
   let mem = "";

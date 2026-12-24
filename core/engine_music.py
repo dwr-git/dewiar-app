@@ -1143,7 +1143,7 @@ class MusicMixin:
 
     def diary_ask(self, instruction, material):
         """Ночная запись: модель пишет голосом текущего персонажа (его подсказка и «Обо мне»), без инструментов."""
-        prof = self.s.active_llm()
+        prof = self.aux_llm() if hasattr(self, "aux_llm") else self.s.active_llm()      # №1576; день — со всеми персонажами: чужому облаку его не отдаём
         if not prof:
             raise ValueError("нет модели — подключите её в «Мозге»")
         return "".join(stream_chat(dict(prof, max_tokens=1600), self._system(False),

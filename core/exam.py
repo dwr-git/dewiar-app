@@ -699,15 +699,17 @@ def judge(profile, sc, transcript, state_text, at=None, memory=""):
 
 def tools_of(events):
     """Какие инструменты помощник вызвал за ход: [{name, args, result | error}] — для отчёта и для судьи."""
-    out = []
-    for e in events:
+    out, events = [], list(events)
+    for i, e in enumerate(events):
         if e.get("type") == "tool" and e.get("status") in ("done", "error", "declined"):
             args = e.get("args")
-            if args is None:                               # «done» без args — берём из «run» того же инструмента
-                args = next((x.get("args") for x in reversed(events) if x.get("type") == "tool" and x.get("name") == e.get("name")
-                             and x.get("status") == "run"), {})
+            if args is None:                               # «done» без args — из ближайшего «run» того же инструмента ДО него
+                # 24.12: брали последний «run» за весь ход — у всех вызовов стояли параметры последнего, и судья писал «трижды отправил один и
+                # тот же запрос», хотя запросы были разные
+                args = next((x.get("args") for x in reversed(events[:i]) if x.get("type") == "tool" and x.get("name") == e.get("name")
+                             and x.get("status") in ("run", "done", "error", "declined") and (x.get("args") is not None or x.get("status") != "run")), None) or {}
             out.append({"name": e.get("name", ""), "args": json.dumps(args or {}, ensure_ascii=False)[:200],
-                        "result": str(e.get("result") or "")[:1500], "error": str(e.get("error") or "")[:300],
+                        "result": str(e.get("full") or str(e.get("result") or "")[:1500])[:9000], "error": str(e.get("error") or "")[:300],
                         "ok": e.get("status") == "done"})
         elif e.get("type") == "quick":     # Опыт 6: быстрая команда сделала дело без модели — тоже действие (судья видит его)
             out.append({"name": "команда «" + str(e.get("title") or e.get("name") or "") + "»", "args": "{}",

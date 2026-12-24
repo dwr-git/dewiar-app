@@ -1136,6 +1136,10 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
             # chat_template_kwargs понимают vLLM/SGLang (Qwen3 и др.); облачные API на незнакомое поле отвечают ошибкой
             if no_think and not p.get("_no_kwargs") and base not in _no_kw and not re.search(r"openai\.com|openrouter|deepseek\.com|anthropic|googleapis", base):
                 body["chat_template_kwargs"] = {"enable_thinking": False}
+            elif not no_think and p.get("_think_say") and not p.get("_no_kwargs") and base not in _no_kw:
+                # экзамен 24.12: «Думать над сложными просьбами» включено, а облако отвечало сразу (четверостишие — 5 с): поле не
+                # уходило, и всё решало умолчание сервера. За переключателем llm.think_explicit — до замера
+                body["chat_template_kwargs"] = {"enable_thinking": True}
             # №1284 (02.12, Gemini через совместимый вход): размышления скрыты и съедают лимит — пустой ответ с finish
             # «length» и 0 знаков размышлений, а повтор с бо́льшим лимитом — снова пустой (у Gemini 3 и 2.5 Pro размышления
             # не выключить). Повтор — с reasoning_effort=low: короткое размышление, остальное — ответу

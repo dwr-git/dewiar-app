@@ -208,7 +208,7 @@ class Radar:
     # ---------- модель ----------
     def _ask(self, system, user, max_tokens=700):
         from llm import LLMError, stream_chat
-        prof = self.e.s.active_llm()
+        prof = self.e.aux_llm() if hasattr(self.e, "aux_llm") else self.e.s.active_llm()
         if not prof:
             raise RuntimeError("нет модели — подключите «Мозг»")
         try:

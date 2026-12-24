@@ -464,6 +464,15 @@ def next_time(rep, after: datetime):
     return after + timedelta(days=1)
 
 
+def next_after(rep, at: datetime):
+    """Следующий раз после сработавшего at. Час берём у самого at, а не из rep["time"]: срок между устройствами ходит моментом
+    времени, а «17:48» в повторе — словами. №1578 (24.12): у одного из компьютеров человека часы на час позади — для него 17:48 ещё
+    впереди, он ставил «сегодня в 17:48» по своим часам, у остальных это 18:48, потом 19:48 — и так каждый час до ночи."""
+    if (rep or {}).get("kind") in ("daily", "weekly", "monthly"):
+        rep = dict(rep, time=f"{at:%H:%M}")
+    return next_time(rep, at)
+
+
 def after_done(rep, at: datetime, now: datetime):
     """«Сделано» у повторяющегося напоминания (№927: «каждый месяц с 15 по 19… пока не будет выполнено» — после «Готово»
     продолжало звенеть): срабатывания этого круга больше не нужны — следующее с нового круга. Круг: для «с 15 по 19
@@ -481,6 +490,8 @@ def after_done(rep, at: datetime, now: datetime):
     if k in ("interval", "daily", "weekly", "monthly"):
         if at.date() != now.date():
             return None
+        if k != "interval":
+            rep = dict(rep, time=f"{at:%H:%M}")             # как next_after: час — у срока
         return next_time(rep, now.replace(hour=23, minute=59, second=59, microsecond=0))
     return None
 

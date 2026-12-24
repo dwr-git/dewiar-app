@@ -186,8 +186,8 @@ class PromptMixin:
             log.exception("разговор: запомнить")
 
     def _conv_fold(self, turns):
-        """Содержание начала длинного разговора пишет активная модель; история берётся свежей в момент сворачивания."""
-        prof = self.s.active_llm()
+        """Содержание начала длинного разговора пишет модель собеседника; история берётся свежей в момент сворачивания."""
+        prof = self.persona_llm()
         if not prof:
             return
 
@@ -205,14 +205,14 @@ class PromptMixin:
         v = self.s.get("llm", "scene_on")
         if v is None:
             try:
-                return bool((self.s.active_llm() or {}).get("cloud"))
+                return bool((self.persona_llm() or {}).get("cloud"))
             except Exception:  # noqa: BLE001
                 return False
         return bool(v)
 
     def _conv_scene(self):
-        """Сцена разговора: пишет активная модель коротким запросом в фоне, по свежей истории."""
-        prof = self.s.active_llm()
+        """Сцена разговора: пишет модель собеседника (№1576) коротким запросом в фоне, по свежей истории."""
+        prof = self.persona_llm()
         if not prof:
             return
 

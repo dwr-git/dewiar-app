@@ -156,8 +156,12 @@ async function lgCheck(ask, answer, acts, call) {
   const user = window.t("ledger.user", { ask: a.slice(0, 600), answer: ans, log: lgJournal(acts) }) + lgEarlier();
   try { return lgParse(await call(window.t("ledger.prompt"), user)); } catch (e) { return []; }   // проверка не должна ломать ответ
 }
+const LG_ASK_MODEL = /^[^а-яёa-z]*(?:ошибка:\s*)?(?:скажи|спроси|уточни|укажи|не понял[аи]?)(?![а-яё])/i;
 function lgHonest(bad, acts, answer) {
-  const failed = (acts || []).filter(x => !x.ok).slice(0, 2);
+  // отказ-подсказка модели («спроси, когда напомнить», «нужен query») — не причина для человека, а вопрос к нему (как core/ledger.honest, 24.12)
+  const asks = (acts || []).filter(x => !x.ok && LG_ASK_MODEL.test(String(x.result || "")));
+  if (asks.length && (acts || []).every(x => asks.includes(x))) return window.t(/\?/.test(String(answer || "")) ? "ledger.wait" : "ledger.need");
+  const failed = (acts || []).filter(x => !x.ok && !asks.includes(x)).slice(0, 2);
   const fail = failed.length ? " " + window.t("ledger.failed", { list: failed.map(x => x.name + " — " + clip(x.result || "", 120)).join("; ") }) : "";
   // №1374: «Поправлюсь: на самом деле это не сделано — Записала: продукты… Записала трату: −21,00…» — неправда второй раз.
   // Утверждение уже есть в ответе (проверка вернула саму фразу) — не цитируем: коротко, что это не сделано

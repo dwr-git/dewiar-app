@@ -5,7 +5,34 @@
 const notes = () => { try { return JSON.parse(fileGet("notes.json") || "[]"); } catch (e) { return []; } };
 // напоминания телефона; в экзамене — его песочница (exam.js: EXAM.alarms), настоящие будильники не трогаем
 const alarmsNow = () => (typeof EXAM !== "undefined" && EXAM ? EXAM.alarms.slice() : JSON.parse(D.alarms() || "[]"));
-const NOTE_GENERIC = /^(?:заметк\w*|все|всё|мои|мой|моих|последн\w*|покажи|прочитай|список|какие|есть|что|там|записи|запис\w*|сохран\w*)$/;
+const NOTE_GENERIC = /^(?:заметк[а-яё]*|все|всё|мои|мой|моих|последн[а-яё]*|покажи|прочитай|список|какие|есть|что|там|запис[а-яё]*|сохран[а-яё]*)$/;   // \w — только латиница: «в заметке» искалось как слово
+/* №1577 (24.12): склад на пять стеллажей в одной заметке, а Лира видела первые 600 знаков — и не знала, что это не всё: 17 раз искала
+   заново и ответила «такой ленты нет». Заметка, о которой речь, приходит целиком; длинная — сначала куски со словами вопроса, потом
+   начало, и всегда сказано, сколько осталось и как прочитать дальше (part). То же на компьютере — tools_notes.note_view. */
+const NOTE_FULL = 6800;                                   // модели уходит до 8000 знаков итога — вместе с пометками
+const noteFlat = (s) => String(s || "").toLowerCase().replace(/ё/g, "е").replace(/(\d)\s*[xх×*]\s*(?=\d)/g, "$1x").replace(/(\d),(?=\d)/g, "$1.");
+const noteWords = (s) => [...new Set((noteFlat(s).match(/[a-zа-я0-9]+(?:[.][0-9x.]+)*/g) || []).filter(x => (x.length > 2 || /^\d{2,}$/.test(x)) && !NOTE_GENERIC.test(x)))];
+const noteStem = (w) => /\d/.test(w) ? w : w.slice(0, 5);
+function noteView(text, words, part = 0) {
+  const t = String(text || "");
+  if (t.length <= NOTE_FULL) return t;
+  const lines = t.split("\n").flatMap(l => l.length > 900 ? l.match(/[^]{1,600}(?:\s|$)|[^]{1,600}/g) : [l]), parts = [];
+  let cur = null, size = 0;
+  for (const l of lines) { if (!cur || size + l.length + 1 > NOTE_FULL) { parts.push(cur = []); size = 0; } cur.push(l); size += l.length + 1; }
+  const n = Math.min(parts.length, Math.max(0, Math.floor(+part || 0)));
+  const more = `[Заметка длинная: частей ${parts.length}, здесь ${n ? "часть " + n : "не всё"}. Нужного нет — прочитай другую часть: то же действие, тот же query и part от 1 до ${parts.length}. Не говори, что в заметке чего-то нет, пока не прочитал её всю.]\n`;
+  if (n) return more + parts[n - 1].join("\n");
+  // строки со словами вопроса: чем больше слов, тем раньше; к каждой — ближайший заголовок над ней и соседние строки
+  const st = (words || []).map(noteStem), hits = lines.map((l, i) => { const q = noteFlat(l); return [i, st.filter(w => q.includes(w)).length]; }).filter(x => x[1]).sort((x, y) => y[1] - x[1] || x[0] - y[0]);
+  const take = new Set(); size = 0;
+  for (const [i] of hits) {
+    let h = i; while (h > 0 && i - h < 40 && !/^\s*(?:#|\*\*)|:\s*$/.test(lines[h])) h--;
+    for (const k of [h, i - 1, i, i + 1]) if (k >= 0 && k < lines.length && !take.has(k) && size + lines[k].length < NOTE_FULL * 0.6) { take.add(k); size += lines[k].length + 3; }
+    if (size > NOTE_FULL * 0.55) break;
+  }
+  const near = [...take].sort((x, y) => x - y).map((k, j, a) => (j && a[j - 1] !== k - 1 ? "…\n" : "") + lines[k]).join("\n");
+  return more + (near ? `[места со словами вопроса]\n${near}\n\n` : "") + `[начало заметки]\n${parts[0].join("\n").slice(0, NOTE_FULL - size)}`;
+}
 const NOTES_SHOW_RX = /^(?:(?:покажи|открой|прочитай|выведи|какие|что)\s+)?(?:(?:у\s+меня\s+)?(?:есть\s+)?(?:в\s+)?)?(?:мои\s+|все\s+)?(?:заметк(?:и|ах))(?:\s+(?:у\s+меня|есть))?$/;
 // «запиши в заметки …», «запиши …», папки и списки — общий разбор DewiarNotes (noteparse.js = core/capture.py, 1.1.62)
 /* -> текст ответа, если фраза — явная просьба записать заметку (и заметка записана), иначе "" */

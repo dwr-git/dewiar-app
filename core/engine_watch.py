@@ -152,7 +152,7 @@ class WatchMixin:
         sig = W.screen_sig(raw)
         if not self.watches.screen_changed(x, sig):
             return False, "экран не изменился"
-        prof = self.s.active_llm()
+        prof = self.aux_llm() if hasattr(self, "aux_llm") else self.s.active_llm()
         if not prof:
             return None, "нет мозга: подключите модель в «Мозге»"
         import egress

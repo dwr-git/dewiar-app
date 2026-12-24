@@ -622,7 +622,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             from llm import wants_think
             if prof.get("think") not in ("on", "off") and self.s.get("llm", "think_auto") is not False and wants_think(think_ask(text, getattr(turn, "raw", False))):
                 # сложная просьба — модель думает (дольше, но стих с рифмой, а расчёт со смыслом); лимит — с запасом на размышления
-                prof = dict(prof, think="on", max_tokens=max(6144, int(prof.get("max_tokens") or 0)))
+                prof = dict(prof, think="on", max_tokens=max(6144, int(prof.get("max_tokens") or 0)),
+                            **({"_think_say": True} if self.s.get("llm", "think_explicit") and prof.get("cloud") else {}))
                 turn.think_auto = True
                 log.info("🧠 Сложная просьба — модель подумает перед ответом")
             econ_main = None                            # экономный режим (economy.py): простое — дешёвой модели, основная — запасом

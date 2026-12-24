@@ -295,7 +295,7 @@ class Reminders:
         прозвенело) и выполнился вчерашний «Итог дня». Теперь после пробуждения (или запуска) опоздавшие ждут LATE_HOLD с:
         on_wake сверяет с телефоном — удалённое там здесь уже не прозвенит; что звенеть — решает ядро (дела с большим
         опозданием пропускаются: _on_reminder)."""
-        from when import next_time
+        from when import next_after
         last = 0.0
         while True:
             time.sleep(1)
@@ -322,9 +322,9 @@ class Reminders:
                         fired = dict(x, late=late_s > 300, late_s=int(late_s))   # опоздало (компьютер спал или был выключен)
                         due.append(fired)
                         if x.get("repeat"):
-                            nxt = next_time(x["repeat"], at)
+                            nxt = next_after(x["repeat"], at)
                             while nxt <= now:                       # компьютер спал — пропущенные повторы не копим
-                                nxt = next_time(x["repeat"], nxt)
+                                nxt = next_after(x["repeat"], nxt)
                             x["at"] = nxt.isoformat(timespec="seconds")
                         else:
                             self.items.remove(x)
@@ -347,7 +347,7 @@ class Reminders:
         """Будущие срабатывания на days дней вперёд (с повторами) -> [{"id": "id@время", "at": unix, "text"}] — для сервера,
         который пришлёт их в Telegram, если компьютер выключен. Дела (job) не отдаём: их выполняет только компьютер.
         Не больше 60 повторов одной записи."""
-        from when import next_time
+        from when import next_after
         now, end = datetime.now(), datetime.now() + timedelta(days=days)
         out = []
         with self._lock:
@@ -367,21 +367,21 @@ class Reminders:
                                 "text": x.get("text") or ("Будильник" if x.get("kind") == "alarm" else "Напоминание")})
                 if not x.get("repeat"):
                     break
-                at = next_time(x["repeat"], at)
+                at = next_after(x["repeat"], at)
         out.sort(key=lambda r: r["at"])
         return out[:limit]
 
     def done_elsewhere(self, occ):
         """Срабатывание «id@время» уже случилось на сервере: разовое — убрать, с повтором — перейти к следующему."""
-        from when import next_time
+        from when import next_after
         rid, _, when = str(occ).partition("@")
         with self._lock:
             for x in list(self.items):
                 if x["id"] == rid and x["at"] == when:
                     if x.get("repeat"):
-                        nxt = next_time(x["repeat"], datetime.fromisoformat(when))
+                        nxt = next_after(x["repeat"], datetime.fromisoformat(when))
                         while nxt <= datetime.now():
-                            nxt = next_time(x["repeat"], nxt)
+                            nxt = next_after(x["repeat"], nxt)
                         x["at"] = nxt.isoformat(timespec="seconds")
                     else:
                         self.items.remove(x)
@@ -396,10 +396,42 @@ REPEAT_WORDS = {"daily": {"kind": "daily"}, "weekdays": {"kind": "weekly", "days
                 "monthly": {"kind": "monthly"}, "hourly": {"kind": "interval", "minutes": 60}}
 
 
+# экзамен 24.12 (life_appt_mid1212): модель пишет дату в when — «2026-12-29 12:00», а разбор слов видел в ней одно «12:00» и ставил на
+# завтра; человеку при этом сказано «на вторник». Дата ГГГГ-ММ-ДД в when — то же, что at; «вторник 12:00» — «в вторник в 12:00»
+_ISO_DAY = re.compile(r"^\W*(?:на\s+)?(\d{4}-\d\d-\d\d)(.*)$", re.S | re.I)
+_ISO_TIME = re.compile(r"^[\s,T]*(?:в\s+)?(\d{1,2})(?::(\d\d)(?::\d\d(?:\.\d+)?)?)?\s*(Z|[+-]\d\d:?\d\d)?\s*(?:час[а-я]*)?\s*(утра|дня|вечера|ночи)?\s*(?:\([^()]*\))?\W*$", re.I)
+_BARE_WD = re.compile(r"^\s*(понедельник|вторник|сред[ау]|четверг|пятниц[ау]|суббот[ау]|воскресенье)\s*,?\s+(?=(?:в\s+)?\d)", re.I)
+
+
+def _when_words(a):
+    """when от модели — к словам, которые понимает when.parse; дата ГГГГ-ММ-ДД ЧЧ:ММ уходит в at."""
+    w = str(a.get("when") or "").replace("\u202f", " ").replace("\xa0", " ").strip()
+    m = _ISO_DAY.match(w)
+    if m:
+        day, rest = m.groups()
+        tm = _ISO_TIME.match(rest)
+        if not tm and re.search(r"\d", re.sub(r"\([^()]*\)", "", rest)):
+            raise ToolError(f"не понял время «{w[:40]}» — вызови ещё раз с at: ГГГГ-ММ-ДД ЧЧ:ММ")          # угадывать день нельзя
+        a["when"] = ""
+        if tm:
+            h = int(tm.group(1))
+            part = (tm.group(4) or "").lower()
+            h = h + 12 if part in ("дня", "вечера") and h < 12 else 0 if part == "ночи" and h == 12 else h
+            a["at"] = f"{day} {h:02d}:{tm.group(2) or '00'}{(':00' + tm.group(3)) if tm.group(3) else ''}"
+        elif not re.search(r"\d{1,2}:\d\d", str(a.get("at") or "")):          # день есть, часа нет — спросить, а не угадать
+            raise ToolError(f"не указан час на {day}. Спроси одной короткой фразой, во сколько")
+        return
+    m = _BARE_WD.match(w)
+    if m:
+        rest = re.sub(r"^в\s+", "", w[m.end():])
+        a["when"] = f"в {m.group(1).lower().replace('среда', 'среду').replace('пятница', 'пятницу').replace('суббота', 'субботу')} в {rest}"
+
+
 def _when(a):
     """Аргументы set_reminder -> (когда, повтор, текст, вид). Главное — when по-русски («завтра в 9», «каждый день в 8»):
     разбираем сами (when.parse), не полагаясь на модель; запасные пути — in_minutes, at, repeat. Не поняли — ToolError."""
     from when import next_time, parse
+    _when_words(a)
     text = (a.get("text") or "").strip()
     phrase = str(a.get("when") or "").strip()
     if phrase:
@@ -721,7 +753,14 @@ def _items_arg(v):
 MARK_ASK_RX = re.compile(r"(?i)\?\s*$|^\s*(?:что|какие|какой|сколько|когда|где|есть ли|расскажи|покажи|напомни,? что)\b")
 
 
-MARK_DONE_RX = re.compile(r"(?i)сделал|сделала|готово|выполн|отмет|закр[ыо]|\b[а-яё]{3,}(?:л|ла|ли)\b")
+MARK_DONE_RX = re.compile(r"(?i)сдела[лн]|готово|выполн|отмет|закр[ыо]|\b[а-яё]{3,}(?:л|ла|ли)\b")
+
+
+# дело впереди: фраза начинается или кончается неопределённой формой («Кошку покормить», «Пить воду») и ни слова о том, что сделано
+_INF = r"(?!(?:кровать|скатерть|часть|память|девять|десять|пять|шесть|мать|есть|ночь|дочь|речь|помощь|опять|вспять)(?![а-яё]))[а-яё]+(?:ать|ять|ить|еть|уть|ыть|оть|сть|зть|сти|йти|дти|чь)(?:ся|сь)?"
+AHEAD_RX = re.compile(rf"(?i)^\W*(?:не\s+)?{_INF}(?![а-яё])|(?<![а-яё]){_INF}\W*$")
+AHEAD_NOT_RX = re.compile(r"(?i)вычеркн|зачеркн|заверш|засч|галочк|плюсик|зач[её]т|удалось|смог|успел|прочь|✅|✔|☑|сдела[лн]|готов|выполн|отмет|закр[ыо]|[—–-]\s*вс[её]\W*$|"
+                          r"(?<![а-яё])[а-яё]{3,}(?:л|ла|ли|ена|ено|ены|ана|ано|аны|ита|ито|иты|ыта|ыто|ыты)(?![а-яё])")
 
 
 def t_mark_done(a, ctx):
@@ -760,6 +799,9 @@ def t_mark_done(a, ctx):
     if said and MARK_ASK_RX.search(said) and not MARK_DONE_RX.search(said):
         raise ToolError("человек спрашивает о делах, а не говорит, что сделал, — ничего не отмечено. Просто ответь, что "
                         "впереди (list_reminders / план дня), без отметок")
+    # экзамен 24.12 (rep_cat): «Кошку покормить.» — отметила сделанным. Одно неопределённое действие — дело впереди, а не сделанное
+    if said and len(said.split()) <= 6 and AHEAD_RX.search(said) and not AHEAD_NOT_RX.search(said):
+        raise ToolError("это дело ещё впереди — ничего не отмечено. Одной короткой фразой спроси, когда напомнить")
     rem = ctx.get("reminders")
     closed, lst = [], []
     for t in items:

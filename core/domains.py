@@ -379,7 +379,7 @@ LOWER = {
              "cancel": lambda a: ("cancel_reminder", {"id": a.get("find") or a.get("id") or a.get("text")}),
              "done": lambda a: ("mark_done", {"items": a.get("items") or a.get("text") or a.get("find"), **_keep(a, "undo")}),
              "list": _dela_list},
-    "notes": {"find": lambda a: ("find_notes", {"query": a.get("query") or a.get("text") or a.get("title") or ""}),
+    "notes": {"find": lambda a: ("find_notes", {"query": a.get("query") or a.get("text") or a.get("title") or a.get("note") or "", **({"part": a["part"]} if a.get("part") else {})}),
               "add": lambda a: ("update_note", {"note": a.get("note") or a.get("title") or "", "text": a.get("text", ""),
                                                 **_keep(a, "where")}),
               "edit": lambda a: ("update_note", {"note": a.get("note") or a.get("title") or "", "text": a.get("text", ""), "old": a.get("old") or "",

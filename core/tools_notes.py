@@ -3,6 +3,7 @@
 
 import json
 import re
+import textwrap
 
 from datetime import datetime
 from pathlib import Path
@@ -474,6 +475,96 @@ def _chat_hits(ctx, q, days=14):
         f"- {_t.strftime('%d.%m %H:%M', _t.localtime(mine[j]['ts']))} — {mine[j]['text'][:300]}" for j in keep)
 
 
+NOTE_FULL = 6800                          # знаков: заметка, о которой речь, приходит целиком (как noteView: телефон отдаёт модели до 8000 вместе с пометками)
+
+
+def _note_norm(s):
+    s = str(s or "").lower().replace("ё", "е")
+    return re.sub(r"(\d),(?=\d)", r"\1.", re.sub(r"(\d)\s*[xх×*]\s*(?=\d)", r"\1x", s))
+
+
+def note_words(s):
+    """Слова вопроса для поиска внутри заметки: «35х1.1» и «35 × 1,1» — одно и то же."""
+    return list(dict.fromkeys(w for w in re.findall(r"[a-zа-я0-9]+(?:\.[0-9x.]+)*", _note_norm(s))
+                              if (len(w) > 2 or re.fullmatch(r"\d{2,}", w)) and not NOTES_GENERIC.match(w)))
+
+
+def _stem(w):
+    return w if re.search(r"\d", w) else w[:5]
+
+
+def note_view(text, words=(), part=0):
+    """№1577: заметка для модели. До NOTE_FULL — целиком; длинная — сначала сколько в ней частей, потом места со словами вопроса и начало:
+    из обрывка без пометки модель делала вывод «в заметке этого нет»."""
+    t = str(text or "")
+    if len(t) <= NOTE_FULL:
+        return t
+    lines = [p for ln in t.split("\n") for p in (textwrap.wrap(ln, 600, break_long_words=True, break_on_hyphens=False) if len(ln) > 900 else [ln])]
+    parts = [[]]
+    size = 0
+    for ln in lines:
+        if parts[-1] and size + len(ln) + 1 > NOTE_FULL:
+            parts.append([])
+            size = 0
+        parts[-1].append(ln)
+        size += len(ln) + 1
+    parts = ["\n".join(p) for p in parts]
+    try:
+        n = min(len(parts), max(0, int(float(part or 0))))
+    except (TypeError, ValueError, OverflowError):
+        n = 0
+    more = (f"[Заметка длинная: частей {len(parts)}, здесь {'часть ' + str(n) if n else 'не всё'}. Нужного нет — прочитай другую часть: то же действие, тот же "
+            f"query и part от 1 до {len(parts)}. Не говори, что в заметке чего-то нет, пока не прочитал её всю.]\n")
+    if n:
+        return more + parts[n - 1]
+    st = [_stem(w) for w in words or ()]
+    hits = sorted(((-sum(w in q for w in st), i) for i, q in enumerate(map(_note_norm, lines)) if any(w in q for w in st)))
+    take, size = set(), 0
+    for _, i in hits:
+        h = i
+        while h > 0 and i - h < 40 and not re.search(r"^\s*(?:#|\*\*)|:\s*$", lines[h]):
+            h -= 1
+        for k in (h, i - 1, i, i + 1):
+            if 0 <= k < len(lines) and k not in take and size + len(lines[k]) < NOTE_FULL * 0.6:
+                take.add(k)
+                size += len(lines[k]) + 3
+        if size > NOTE_FULL * 0.55:
+            break
+    near, last = [], None
+    for k in sorted(take):
+        near.append(("…\n" if last is not None and last != k - 1 else "") + lines[k])
+        last = k
+    return more + ("[места со словами вопроса]\n" + "\n".join(near) + "\n\n" if near else "") + "[начало заметки]\n" + parts[0][:NOTE_FULL - size]
+
+
+def _the_note(ctx, q, res, part=0):
+    """Речь об одной заметке -> её текст (note_view) или "". Правило одно с телефоном: побеждает название, в котором больше слов запроса; поровну —
+    то, что совпало целиком; нашлась одна — она. Совпало только в тексте у нескольких — отрывки всех (прятать нужную нельзя)."""
+    st = [_stem(w) for w in note_words(q)]
+    rank = sorted(((sum(w in _note_norm(Path(str(r["path"])).stem) for w in st), i) for i, r in enumerate(res)), key=lambda x: (-x[0], x[1]))
+    pick = None
+    if len(res) == 1:
+        pick = res[0]
+    elif rank and rank[0][0]:
+        top = [res[i] for s, i in rank if s == rank[0][0]]
+        same = [r for r in top if note_words(Path(str(r["path"])).stem) == note_words(q)]
+        pick = top[0] if len(top) == 1 else same[0] if len(same) == 1 else None
+    if pick is None or not str(pick["path"]).lower().endswith((".md", ".txt")) or ":" in str(pick["path"])[:12]:
+        return ""                                             # Obsidian и прочее — как раньше, отрывком
+    try:
+        text = _ws(ctx).read(pick["path"])
+        text = text.get("text") if isinstance(text, dict) else text
+    except Exception:  # noqa: BLE001
+        return ""
+    if not isinstance(text, str) or not text.strip():
+        return ""
+    said = str((ctx.get("turn_text") or (lambda: ""))() or "").split("\n\nВложения:")[0]
+    title = _note_norm(Path(str(pick["path"])).stem)
+    words = [w for w in dict.fromkeys(note_words(said) + note_words(q)) if _stem(w) not in title]
+    rest = [str(r["path"]) for r in res if r is not pick][:5]
+    return f"{pick['path']}:\n{note_view(text, words, part)}" + ("\n\nЕщё похожие: " + ", ".join(rest) if rest else "")
+
+
 def t_find_notes(a, ctx):
     """Сначала поиск recall.py (ранжированный, с Obsidian), ничего — простой поиск по папке ассистента. К найденному —
     строки памяти «Обо мне» (_memory_hits): «вспомни, что я говорил…» часто про запомненное, а не про заметки."""
@@ -487,12 +578,16 @@ def t_find_notes(a, ctx):
     if rc is not None:
         res = rc.search(a.get("query", ""), limit=8)
         if res:
+            one = _the_note(ctx, q, res, a.get("part"))
+            if one:
+                return one + tail
             return "\n".join(f"{r['path']}: {r['snippet'][:300]}" for r in res) + \
                 "\n\nЦеликом — read_file с путём." + tail
     res = _ws_call(lambda: _ws(ctx).find(a.get("query", "")))
     if not res:
         return _latest_notes(ctx, "В заметках по этим словам ничего не нашлось. ") + tail
-    return "\n".join(f"{r['path']}: {r['snippet']}" for r in res) + tail
+    one = _the_note(ctx, q, res, a.get("part"))
+    return (one or "\n".join(f"{r['path']}: {r['snippet']}" for r in res) + "\n\nЭто отрывки. Целиком — read_file с путём.") + tail
 
 
 def t_remember(a, ctx):
