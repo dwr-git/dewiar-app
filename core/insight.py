@@ -595,6 +595,64 @@ def _stems(t):
     return {w[:5] for w in re.findall(r"[0-9a-zа-яё]+", str(t).lower().replace("ё", "е")) if len(w) >= 4 or w.isdigit()}
 
 
+EVENT_H = 20               # часов между материалами об одном событии; меньше суток — «Курс доллара на сегодня» каждый день новый
+
+
+_NUM = {"один": "1", "одна": "1", "одного": "1", "одной": "1", "два": "2", "две": "2", "двое": "2", "двух": "2", "три": "3", "трое": "3", "трех": "3",
+        "четыре": "4", "четверо": "4", "четырех": "4", "пять": "5", "пятеро": "5", "пяти": "5", "шесть": "6", "шестеро": "6", "семь": "7",
+        "восемь": "8", "девять": "9", "десять": "10"}
+_PLAIN = {"челов", "людей", "сообщ", "извес", "новос", "стало", "видео", "подро", "сегод", "вчера", "после", "более",
+          "при", "над", "под", "для", "про", "без", "все", "уже", "это", "его", "как", "что", "еще", "она", "они", "или", "the", "and", "for"}
+
+
+def _event_key(x):
+    """Слова заголовка; своё в нём (без общих слов); своё в заголовке и сути; слова сути — считаются один раз на материал."""
+    def st(v):
+        w = [_NUM.get(w, w) for w in re.findall(r"[0-9a-zа-яё]+", str(v or "").lower().replace("ё", "е"))]
+        return _stems(" ".join(w)), {q[:5] for q in w if len(q) >= 3 or q.isdigit()} - _PLAIN      # своё слово бывает коротким: «Уфа», «США»
+    (ti, own), (su, own2) = st(x.get("title")), st((x.get("a") or {}).get("summary"))
+    return ti, own, own | own2, su
+
+
+def same_event(x, y, kx=None, ky=None):
+    """Два разобранных материала — об одном событии (№1573: «две новости с одного источника, в одно время, с одной сутью»)?
+    Близкие заголовки и подтверждение в сути — и ни у одного нет своего слова, которого другой не знает: «Акции выросли» и «…упали»,
+    взрыв «в Уфе» и «в Омске», «сбито 100» и «сбито 57» — разные новости. Лучше показать повтор, чем потерять новость."""
+    ts = lambda v: v.get("ts") or v.get("seen") or 0  # noqa: E731
+    if abs(ts(x) - ts(y)) > EVENT_H * 3600:
+        return False
+    part = lambda a, b: len(a & b) / max(1, min(len(a), len(b)))  # noqa: E731
+    (tx, wx, ax, sx), (ty, wy, ay, sy) = kx or _event_key(x), ky or _event_key(y)
+    t = part(tx, ty) if min(len(tx), len(ty)) >= 3 else 0
+    if t < 0.3:
+        return False
+    if any(w.isdigit() for w in (wx - ay) | (wy - ax)) or (wx - ay and wy - ax):
+        return False
+    s = part(sx, sy) if min(len(sx), len(sy)) >= 5 else 0
+    return (t >= 0.6 and s >= 0.3) or s >= 0.6
+
+
+def same_events(items):
+    """Материалы -> по одному на событие, остальные — у него в also: [{id, src, url, title}]. Порядок — как был. На карточке —
+    отмеченный ☆ или 👍, иначе самый сильный (при равных — свежий): важное не прячется за слабым пересказом.
+    Сравниваем с первым материалом события, а не по цепочке: иначе за день склеились бы разные новости одной темы."""
+    ts = lambda v: v.get("ts") or v.get("seen") or 0  # noqa: E731
+    best = lambda v: (bool(v.get("watch")), v.get("fb", 0) == 1, float((v.get("a") or {}).get("signal") or 0), ts(v))  # noqa: E731
+    groups, keys = [], {}
+    for x in sorted(items, key=ts, reverse=True):
+        k = keys[x["id"]] = _event_key(x)
+        g = next((g for g in groups if (g[0].get("fb", 0) == -1) == (x.get("fb", 0) == -1) and same_event(g[0], x, keys[g[0]["id"]], k)), None)
+        if g is None:
+            groups.append([x])
+        else:
+            g.append(x)
+    head = {}
+    for g in groups:
+        h = max(g, key=best)
+        head[h["id"]] = [{"id": x["id"], "src": x.get("src_name") or "", "url": x.get("url") or "", "title": x.get("title") or ""} for x in g if x is not h]
+    return [dict(x, also=head[x["id"]]) if head[x["id"]] else x for x in items if x["id"] in head]
+
+
 def _dedup(points, thr=0.6):
     """№1207 (30.11): одна новость из двух каналов — два пункта брифа («ПВО уничтожила 1017 беспилотников…» дважды под
     разными метками). Пункт, чьи слова почти целиком (≥ 60 % меньшего) есть в уже взятом, — повтор, не берём."""

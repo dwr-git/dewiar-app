@@ -585,7 +585,7 @@ async function ask(text, opts = {}) {
     else { hCount("net_fail"); hWhy(e.message); }       // не сеть, а отказ (ключ, заряд, тариф, «много людей») — тоже не ответил
     if (e.topup) {                                      // 0.82.1: талеры кончились — коротко, кнопка «Пополнить», ссылку вслух не читаем
       plog("warn", "облако: " + clip(e.message, 200));
-      showBot(gfix(String(e.say).split(". ")[0].replace(/\.?$/, ".")), "err"); showCard(payCardHtml(null, true)); payCardWire(); say(e.say);
+      showBot(gfix(String(e.say).split(". ")[0].replace(/\.?$/, ".")), "err"); showCard(payCardHtml(null, true)); payCardWire(); say(PLAY ? "Талеры закончились. " + payTip() + "." : e.say);
       cloudBalance(true).catch(() => {});
     }
     else if (e.human) { plog("warn", "облако: " + e.message); showBot(e.message, "err"); say(e.message); }       // облако Dewiar объясняет само: «много людей…»

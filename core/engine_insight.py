@@ -294,12 +294,16 @@ class Radar:
         return [x for x in self.st.items() if x.get("a") and x.get("fb", 0) != -1
                 and (hours is None or (x.get("ts") or x.get("seen") or 0) >= now - hours * 3600)]
 
+    def events(self, hours):
+        """Разобранное за срок — по одному материалу на событие (№1573): лента, бриф, «Пульт» и рассказ Лиры."""
+        return I.same_events(self.analyzed(hours))
+
     def make_brief(self, force=False):
         b = self.st.load("brief", {})
         today = datetime.now().strftime("%Y-%m-%d")
         if not force and b.get("day") == today:
             return b
-        items = self.analyzed(30)
+        items = self.events(30)
         if len(items) < 3:
             return b
         self.running = {"k": "brief", "x": ""}
@@ -356,7 +360,7 @@ class Radar:
         b = self.st.load("brief", {})
         if b.get("day") != datetime.now().strftime("%Y-%m-%d"):
             b = {}                    # №1395: вчерашний бриф — не «бриф дня» (утро в 8:00 рассказывало вчерашнее как сегодняшнее)
-        recent = sorted(self.analyzed(36), key=lambda x: -float(x["a"].get("signal") or 0))
+        recent = sorted(self.events(36), key=lambda x: -float(x["a"].get("signal") or 0))
         byid = {x["id"]: x for x in recent}
         pick = [byid[m["id"]] for m in (b.get("main") or []) if isinstance(m, dict) and m.get("id") in byid]
         why = {m["id"]: m.get("why") for m in (b.get("main") or []) if isinstance(m, dict) and m.get("id")}
@@ -523,7 +527,7 @@ class Radar:
         return {"id": x["id"], "title": x["title"], "url": x.get("url"), "src": x.get("src_name"), "kind": x.get("kind"), "ts": x.get("ts") or x.get("seen"),
                 "summary": a.get("summary", ""), "why": a.get("why", ""), "type": a.get("type", ""), "tags": a.get("tags") or [],
                 "entities": a.get("entities") or [], "signal": a.get("signal"), "fb": x.get("fb", 0), "watch": bool(x.get("watch")),
-                "fail": x.get("fail", "")}
+                "fail": x.get("fail", ""), "also": x.get("also") or []}
 
     def feed(self, q="", typ="", min_s=0, sort="new", watch=False, limit=150):
         rows = []
@@ -539,7 +543,9 @@ class Radar:
             rows.append(x)
         key = (lambda x: (x.get("fb", 0) == -1, -(x["a"]["signal"]))) if sort == "signal" else \
             (lambda x: (x.get("fb", 0) == -1, -(x.get("ts") or x.get("seen") or 0)))
-        return [self.item_view(x) for x in sorted(rows, key=key)[:limit]]
+        # №1573: одно событие — одна карточка, остальные источники — на ней; отмеченное ☆ показываем как есть
+        rows = sorted(rows, key=key)[:limit * 2]
+        return [self.item_view(x) for x in (rows if watch else I.same_events(rows))[:limit]]
 
     def pulse(self):
         items = self.analyzed()
@@ -687,6 +693,9 @@ def command(eng, cmd, a):
         if "watch" in a:
             kw["watch"] = bool(a["watch"])
         r.st.mark(iid, **kw)
+        if "fb" in kw:                                   # «Не то» — про событие: иначе вместо карточки всплывёт её повтор
+            for i2 in [str(v) for v in a.get("also") or []][:20]:
+                r.st.mark(i2, fb=kw["fb"])
         return {"ok": True}
     if cmd == "insight_conf":
         return {"conf": r.set_conf(a.get("conf") or {}), "log": (r.st.load("log", {}).get("ticks") or [])[:15], "stats": r.stats()}

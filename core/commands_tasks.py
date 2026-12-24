@@ -367,7 +367,7 @@ class TasksCommands:
                 import insight as _I
                 sig = lambda x: float((x.get("a") or {}).get("signal") or 0)   # noqa: E731
                 # владелец 06.12: «показывать только то, что важно» — на карточке сильнейшее за сутки, а не последнее
-                fresh = sorted(ins.analyzed(24), key=lambda x: (-sig(x), -(x.get("ts") or x.get("seen") or 0)))[:3]
+                fresh = sorted(ins.events(24), key=lambda x: (-sig(x), -(x.get("ts") or x.get("seen") or 0)))[:3]
                 # id — чтобы из «Пульта» открывалась сама статья в «читалке» Радара, а не весь Радар (владелец 17.11)
                 out["radar"] = {"items": [{"id": x.get("id") or "", "title": (x.get("title") or "")[:140], "src": x.get("src_name") or "",
                                            "signal": float((x.get("a") or {}).get("signal") or 0), "ts": x.get("ts") or x.get("seen") or 0}
@@ -383,7 +383,7 @@ class TasksCommands:
                                             "gist": cut.group(0) if cut else gist[:240]}
                 # на круг и в «Сегодня» — только важное (сигнал ≥ I.IMPORTANT), не больше шести сильнейших за 12 ч: лента
                 # Радара целиком — в самом Радаре (владелец 06.12: «насколько полезно то, что здесь показывается»)
-                imp = sorted([x for x in ins.analyzed(12) if sig(x) >= _I.IMPORTANT and (x.get("ts") or x.get("seen"))], key=lambda x: -sig(x))[:6]
+                imp = sorted([x for x in ins.events(12) if sig(x) >= _I.IMPORTANT and (x.get("ts") or x.get("seen"))], key=lambda x: -sig(x))[:6]
                 for x in imp:
                     out["day"].append({"k": "radar", "ts": int(x.get("ts") or x.get("seen")), "t": (x.get("title") or "")[:160],
                                        "src": x.get("src_name") or "", "id": x.get("id") or "", "s": sig(x)})

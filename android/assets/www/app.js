@@ -36,7 +36,7 @@ const D = window.Dewiar || (window.DewiarWeb || (s => s))((() => {
   const store = {}, files = {}, alarms = [];
   const ev = (o) => setTimeout(() => N.ev(JSON.stringify(o)), 0);
   return {
-    mock: true, info: () => JSON.stringify({ version: "0.1.0-web", sdk: 0, recognizer: false, tts: false, crash: "" }),
+    mock: true, info: () => JSON.stringify({ version: "0.1.0-web", sdk: 0, recognizer: false, tts: false, crash: "", play: !!window.DEWIAR_PLAY, store: !!window.DEWIAR_PLAY }),
     clearCrash() {}, takeIntent: () => "", pref: (k) => (k in store ? store[k] : (localStorage.getItem("p_" + k) || "")),
     setPref: (k, v) => { store[k] = v; try { localStorage.setItem("p_" + k, v); } catch (e) {} },
     toast: (t) => console.log("toast", t), vibrate() {}, share() {}, keepScreen() {}, immersive() {}, has: () => true, perm: (n) => ev({ type: "perm", name: n, granted: true }),
@@ -520,7 +520,24 @@ function phoneSysLang() {
 const RU_TZ = /^(Europe\/(Moscow|Minsk|Kaliningrad|Samara|Volgograd|Saratov|Ulyanovsk|Astrakhan|Kirov|Kiev|Kyiv|Simferopol)|Asia\/(Yekaterinburg|Omsk|Novosibirsk|Barnaul|Tomsk|Novokuznetsk|Krasnoyarsk|Irkutsk|Chita|Yakutsk|Khandyga|Vladivostok|Ust-Nera|Magadan|Sakhalin|Srednekolymsk|Kamchatka|Anadyr|Almaty|Qostanay|Aqtobe|Aqtau|Atyrau|Oral|Qyzylorda))$/;
 if (window.dwSetLang) dwSetLang(S.lang || "auto", phoneSysLang());
 const FEAT_OPTIN = { family: 1 };                           // эти — по желанию: пока не включили, выключены
-const feat = (k) => { const v = (S.features || {})[k]; return v === undefined ? !FEAT_OPTIN[k] : v !== false; };   // «Возможности»: включено ли (нет ключа — да)
+/* Сборка для Google Play (24.12, владелец: «решил загрузить приложение в Гугл»): build_aab.sh ставит в манифест метку
+   pro.dewiar.play. Правила Play: цифровое — только через их оплату, поэтому талеры здесь не продаём (баланс пополняют в
+   кабинете на сайте); знакомства — отдельные требования, «Встреч» нет; постоянной службы «на связи» и «рук» тоже нет.
+   Спрятать кнопки — классом play у страницы (app.css), слова — payTip(). Другого отличия от обычной сборки нет. */
+const PLAY = (() => { try { return !!JSON.parse(D.info() || "{}").play; } catch (e) { return false; } })();
+if (PLAY) document.documentElement.classList.add("play");
+const payTip = (own) => PLAY ? "Баланс пополняется в кабинете на сайте dewiar.pro" : own;
+/* Руководство, «Что я умею» и «Что нового» — общие с обычной сборкой; здесь из них уходят строки и статьи о том, чего в Play нет:
+   руки, оплата, приглашения за талеры, «Встречи», установка файлом (Лира отвечает по тому же руководству) */
+const PLAY_NOT = /«?рук(?:и|ами|ам)»?(?![а-яё])|управля[а-яё]+ (?:другими )?приложениями|специальн[а-яё]+ возможност|\.apk|(?:^|[^A-Za-z])APK(?![A-Za-z])|play protect|play защит|пополн|юmoney|криптой|usdt|«встреч|реферал|талерами за|пригласить друга|скача(?:ть|йте) (?:dewiar|приложение|верси)/i;
+if (PLAY) {
+  const cut = (l) => (l || []).filter(x => !PLAY_NOT.test(typeof x === "string" ? x : JSON.stringify(x)));
+  window.DEWIAR_GUIDE = (window.DEWIAR_GUIDE || []).filter(s => !PLAY_NOT.test(s.title || "") && !["hands-phone", "install"].includes(s.id))
+    .map(s => Object.assign({}, s, { how: cut(s.how), say: cut(s.say), tips: cut(s.tips), lead: PLAY_NOT.test(s.lead || "") ? cut(String(s.lead).match(/[^.!?]+[.!?]*\s*/g)).join("").trim() : s.lead }));
+  window.DEWIAR_NEWS = (window.DEWIAR_NEWS || []).map(r => Object.assign({}, r, { items: cut(r.items) }));
+  if (window.DEWIAR_TRICKS) DEWIAR_TRICKS.groups = (DEWIAR_TRICKS.groups || []).map(g => { const o = Object.assign({}, g); for (const k in o) if (Array.isArray(o[k])) o[k] = cut(o[k]); return o; });
+}
+const feat = (k) => { if (PLAY && k === "meet") return false; const v = (S.features || {})[k]; return v === undefined ? !FEAT_OPTIN[k] : v !== false; };   // «Возможности»: включено ли (нет ключа — да)
 // 22.10: облако отклоняло chat_template_kwargs, а телефон сразу переходил на функции текстом и запоминал это — один раз
 // проверим заново: теперь сначала пробуется запрос без chat_template_kwargs, с функциями полем (так они работают лучше)
 // 22.10, вечер: настоящая причина — сайт превращал пустой {} в схеме функции в [] (cloud.php chat_schema_fix): ещё раз
@@ -1710,11 +1727,12 @@ function frameAnswer(t) {      // ответ готов: длинный — с �
   // ответ с картинкой: «Скачать» сохраняет картинку, а не текст ответа (07.12: «нажал — „Сохранено: …md“, а картинки в
   // скачанных нет»)
   const media = (turnMedia || []).filter(x => x && (x.full || x.src)).slice(0, 4);
-  b.innerHTML = `<div class="ans">${mdAnswer(t)}${turnMedia && window.DewiarRich ? DewiarRich.gallery(turnMedia) : ""}</div><div class="acts"><button data-a="copy">${ICON_COPY}Копировать</button><button data-a="note">${ICON_NOTE}В заметки</button><button data-a="save">${ICON_SAVE}${media.length ? (media.length > 1 ? "Скачать картинки" : "Скачать картинку") : "Скачать"}</button></div>`;
+  b.innerHTML = `<div class="ans">${mdAnswer(t)}${turnMedia && window.DewiarRich ? DewiarRich.gallery(turnMedia) : ""}</div><div class="acts"><button data-a="copy">${ICON_COPY}Копировать</button><button data-a="note">${ICON_NOTE}В заметки</button><button data-a="save">${ICON_SAVE}${media.length ? (media.length > 1 ? "Скачать картинки" : "Скачать картинку") : "Скачать"}</button>${PLAY ? `<button data-a="flag">${ICON_FLAG}Пожаловаться</button>` : ""}</div>`;
   if (window.DewiarRich) DewiarRich.diagrams(b.querySelector(".ans"));   // ```mermaid — схемой
   wirePics(b);
   b.querySelector('[data-a="copy"]').onclick = () => ansAct("copy", t);
   b.querySelector('[data-a="note"]').onclick = () => ansAct("note", t);
+  if (b.querySelector('[data-a="flag"]')) b.querySelector('[data-a="flag"]').onclick = () => ansAct("flag", t);
   b.querySelector('[data-a="save"]').onclick = () => media.length ? picsSave(media) : ansAct("save", t);
   $("#talk").scrollTop = 0;
 }
@@ -1730,6 +1748,8 @@ function ansAct(a, t) {
     if (n.some(x => x.text === t)) return toast(`Уже в заметках: «${title}»`, 2600);     // нажали второй раз — не дублируем
     n.push({ id: uid("n"), title, text: t, time: Date.now() }); saveNotes(n); return toast(`В заметках: «${title}»`, 2800);
   }
+  // Google Play: на ответ ИИ можно пожаловаться, не выходя из приложения, — в ту же «Сообщить о проблеме», с самим ответом
+  if (a === "flag") { closeSheets(); openSettings("bug"); return setTimeout(() => { const n = $("#rep-note"); if (n) { n.value = "Неприемлемый ответ ИИ: «" + t.slice(0, 600) + "»\n"; n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 80); }
   if (a === "save") {
     const name = title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 40) + ".md";
     const where = D.saveDownload ? D.saveDownload(name, "text/markdown", t) : "";
@@ -1737,6 +1757,7 @@ function ansAct(a, t) {
   }
 }
 const ICON_COPY = `<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>`;
+const ICON_FLAG = `<svg viewBox="0 0 24 24"><path d="M6 20.5V4M6 4.8c4-2.2 7.5 2 12 0v8.4c-4.5 2-8-2.2-12 0"/></svg>`;
 const ICON_NOTE = `<svg viewBox="0 0 24 24"><path d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M14.5 3.5V8H19M9 12.5h7M9 16h5"/></svg>`;
 const ICON_SAVE = `<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>`;
 function showCard(html) { $("#card").innerHTML = html || ""; cardSticky = 0; quietCheck(); }
@@ -2412,7 +2433,7 @@ function systemStableRaw(talk) {
     // модели берёт её из кэша, а не перечитывает целиком (отзыв 19.10: «на своём сервере долго отвечает»)
     freshLine]);
   const hands = typeof D.handsState === "function" ? D.handsState() : "";
-  if (!D.web) parts.push(hands === "on"
+  if (!D.web && !PLAY) parts.push(hands === "on"
     ? "Ты умеешь работать в других приложениях телефона, как человек пальцем: open_app, затем phone_screen (что на экране), phone_tap, phone_type, phone_scroll, phone_nav. "
       + "Просьбы вроде «напиши маме в Telegram, что я задержусь», «найди в YouTube…», «включи Bluetooth», «закажи такси» выполняй сам по шагам, глядя на экран после каждого действия; "
       + "Bluetooth, Wi‑Fi, режим полёта, яркость — сначала phone_settings (сразу нужный экран), потом phone_screen и переключатель; "
@@ -2451,7 +2472,7 @@ function systemShort(talk) {
     const F = T.phone, hands = typeof D.handsState === "function" ? D.handsState() : "";
     parts.push(T.own, F.data, (W ? WEB_DEVICE_RULE : F.where) + F.act + (lr ? "" : F.calc) + F.daily + (W ? "" : F.phone) + F.app, F.texts,
       F.about + (W ? "" : F.update) + F.idea, F.show + (lr ? "" : F.pics) + F.draw);
-    if (!W) parts.push(hands === "on" ? F.hands : F.nohands);
+    if (!W && !PLAY) parts.push(hands === "on" ? F.hands : F.nohands);
   }
   try { parts.push(mindConst()); } catch (e) { }
   try { if (!talk && !lr) parts.push(T.done); } catch (e) { }
@@ -3972,7 +3993,7 @@ async function ask(text, opts = {}) {
     else { hCount("net_fail"); hWhy(e.message); }       // не сеть, а отказ (ключ, заряд, тариф, «много людей») — тоже не ответил
     if (e.topup) {                                      // 0.82.1: талеры кончились — коротко, кнопка «Пополнить», ссылку вслух не читаем
       plog("warn", "облако: " + clip(e.message, 200));
-      showBot(gfix(String(e.say).split(". ")[0].replace(/\.?$/, ".")), "err"); showCard(payCardHtml(null, true)); payCardWire(); say(e.say);
+      showBot(gfix(String(e.say).split(". ")[0].replace(/\.?$/, ".")), "err"); showCard(payCardHtml(null, true)); payCardWire(); say(PLAY ? "Талеры закончились. " + payTip() + "." : e.say);
       cloudBalance(true).catch(() => {});
     }
     else if (e.human) { plog("warn", "облако: " + e.message); showBot(e.message, "err"); say(e.message); }       // облако Dewiar объясняет само: «много людей…»
@@ -5958,6 +5979,7 @@ const HANDS_OFF = "Управление другими приложениями 
 function handsOff() {
   const st = typeof D.handsState === "function" ? D.handsState() : "";
   const tail = " Не выполняй просьбу другим способом и не притворяйся, что сделал(а).";
+  if (PLAY) return "В этой версии (Google Play) нажимать в других приложениях нельзя, включить это негде. Скажи так прямо и предложи, что можешь сама: открыть приложение, позвонить, набрать сообщение.";
   if (st === "none") return HANDS_OFF;                // обычная сборка: рук в ней нет — не «включите снова» (ревью 1.1.91)
   if (st === "pending") return "«Управлять приложениями» включено в настройках Android, но служба не запустилась — так бывает после обновления приложения. "
     + "Скажи пользователю одной-двумя фразами: Настройки Android → Специальные возможности → Dewiar — выключить и включить снова (или Настройки Dewiar → Ещё → «Управлять приложениями»)." + tail;
@@ -6040,6 +6062,7 @@ async function handsUrl() {
   return "";
 }
 function handsCard() {
+  if (PLAY) return `<p class="hint" style="margin:0">В версии из Google Play управления другими приложениями нет.</p>`;
   const st = typeof D.handsState === "function" ? D.handsState() : "";
   if (st === "none") return `<p class="hint" style="margin:0 0 10px">Ассистент может сам нажимать кнопки, вводить текст и листать в других приложениях: «напиши маме в Telegram…», «найди в YouTube…». Для этого нужна расширенная версия Dewiar — она ставится поверх этой, всё сохранится.
     Android предупредит, что приложение просит «специальные возможности»: так он встречает любое приложение не из магазина, которое умеет нажимать за вас. Если установка не идёт — Настройки → Google → Play Защита → на время выключить проверку приложений.</p>
@@ -6304,7 +6327,7 @@ function toolSpecsBase() {
     { name: "send_message", description: "Отправить текст через мессенджер: app — max (по умолчанию), telegram, whatsapp, viber, vk; text — готовый текст сообщения; to — кому (имя из контактов, если человек его назвал). Telegram и WhatsApp откроют чат с этим человеком, текст уже в поле; в остальных получателя выберет пользователь. Отправляет всегда сам пользователь кнопкой.",
       parameters: O({ app: { type: "string", enum: ["max", "telegram", "whatsapp", "viber", "vk"] }, text: STR, to: STR }, ["text"]) },
   ];
-  if (typeof D.handsState === "function") t.push(...HANDS_TOOLS);
+  if (typeof D.handsState === "function" && !PLAY) t.push(...HANDS_TOOLS);
   if (photoCan("make")) t.push({ name: "photo", description: "Нарисовать картинку генератором облака Dewiar (готовое — на экране под ответом, «Сохранить» — в «Загрузки»). op make — новая: prompt — подробно ПО-АНГЛИЙСКИ (что, обстановка, свет, стиль; без надписей), aspect — 1:1, 16:9, 9:16, 4:3, 3:4. op edit — переделать приложенное фото (или только что нарисованное): prompt — что изменить, по-английски. «Нарисуй…», «сгенерируй фото…» — это; найти готовые в интернете — show_images.",
     parameters: O({ op: { type: "string", enum: photoCan("edit") ? ["make", "edit"] : ["make"] }, prompt: STR, aspect: { type: "string", enum: Object.keys(PHOTO_SIZE) }, count: NUM, title: STR }, ["prompt"]) });
   // №528: «Я уже работаю на актуальной версии» — не проверив. Версия и обновление — только этим действием
@@ -8634,7 +8657,7 @@ const histOpen = () => !!$("#sh-hist.on");
 function histRender() {
   const h = history.slice(-40), list = $("#hlist");
   list.innerHTML = h.length ? h.map((m, i) => `<div class="msg ${m.role === "user" ? "u" : "a"}">${m.role === "user" ? `<div translate="no">${esc(m.content)}</div>`
-      : `<div class="ans" translate="no">${mdAnswer(m.content)}${m.img && window.DewiarRich ? DewiarRich.gallery(m.img) : ""}</div>`}${m.role !== "user" ? `<small class="mrow">${m.who ? esc((PERSONAS.find(p => p.id === m.who) || {}).name || "") : ""}${speechText(String(m.content || "")) ? `<button class="mlisten" data-li="${i}" aria-label="Прослушать ответ">${LISTEN_IC}<span>Прослушать</span></button>` : ""}${String(m.content || "").trim() ? `<span class="macts"><button data-ma="copy" data-li="${i}" aria-label="Скопировать ответ" title="Скопировать">${ICON_COPY}</button><button data-ma="note" data-li="${i}" aria-label="В заметки" title="В заметки">${ICON_NOTE}</button><button data-ma="save" data-li="${i}" aria-label="Скачать ответ файлом" title="Скачать (.md)">${ICON_SAVE}</button></span>` : ""}</small>` : ""}</div>`).join("")
+      : `<div class="ans" translate="no">${mdAnswer(m.content)}${m.img && window.DewiarRich ? DewiarRich.gallery(m.img) : ""}</div>`}${m.role !== "user" ? `<small class="mrow">${m.who ? esc((PERSONAS.find(p => p.id === m.who) || {}).name || "") : ""}${speechText(String(m.content || "")) ? `<button class="mlisten" data-li="${i}" aria-label="Прослушать ответ">${LISTEN_IC}<span>Прослушать</span></button>` : ""}${String(m.content || "").trim() ? `<span class="macts"><button data-ma="copy" data-li="${i}" aria-label="Скопировать ответ" title="Скопировать">${ICON_COPY}</button><button data-ma="note" data-li="${i}" aria-label="В заметки" title="В заметки">${ICON_NOTE}</button>${PLAY ? `<button data-ma="flag" data-li="${i}" aria-label="Пожаловаться на ответ" title="Пожаловаться">${ICON_FLAG}</button>` : ""}<button data-ma="save" data-li="${i}" aria-label="Скачать ответ файлом" title="Скачать (.md)">${ICON_SAVE}</button></span>` : ""}</small>` : ""}</div>`).join("")
     : `<div class="empty">Разговор пуст. Напишите внизу или нажмите микрофон.</div>`;
   list.insertAdjacentHTML("beforeend", `<div id="hlive"></div>`);
   if (window.DewiarRich) DewiarRich.diagrams(list);
@@ -10106,6 +10129,7 @@ function appOpen(k) {
 /* «Поделиться»: облако подключено — ссылка с вашим кодом приглашения (refShare: другу подарок, вам — талеры); нет — просто
    ссылка на страницу загрузки */
 async function appShare() {
+  if (PLAY) return D.share(window.t("apps.share_text", { link: "https://play.google.com/store/apps/details?id=pro.dewiar.app" }));   // без кода и талеров
   if (S.llm.cloud && S.llm.api_key) {
     try { return await refShare(); } catch (e) { plog("info", "«Поделиться»: кода приглашения нет — " + e.message); }   // ревью 1.1.71: тогда — просто ссылка
   }
@@ -10140,7 +10164,7 @@ function pfHits(q) {                                      // -> [{go, t, s}] —
   for (const [go, t, w] of PF_WORDS) {
     const [k, v] = go.split(":");
     if (k === "app") { if (tile[v]) add(go, tile[v][0], tile[v][1], w); }
-    else if (k === "set") { if (!kidsOn() && !(D.web && ["sound", "widget", "smart", "assist", "hands", "perms"].includes(v))) add(go, setTitle(v), "Настройки", w); }
+    else if (k === "set") { if (!kidsOn() && !(D.web && ["sound", "widget", "smart", "assist", "hands", "perms"].includes(v)) && !(PLAY && v === "hands")) add(go, setTitle(v), "Настройки", w); }
     else if (k !== "close" || feat("close")) add(go, t, k === "day" ? "Мой день" : "", w);
   }
   for (const k in tile) add("app:" + k, tile[k][0], tile[k][1], "");
@@ -10258,7 +10282,8 @@ function brainName() { if (S.llm.cloud) return "Dewiar Облако"; return S.l
    скроллю»): меню по группам — строка с иконкой и тем, что сейчас выбрано; нажали — одна страница со стрелкой «назад».
    setTab — страница: menu | brain | voice | devices | look | sound | widget | lite | features | smart | telegram | assist |
    hands | bug | perms | privacy | about. Старые имена («more», «about», «alarms») ведут в меню или на свою страницу. */
-const MORE_SECS = ["look", "sound", "widget", "lite", "features", "smart", "telegram", "assist", "hands", "bug", "perms", "privacy", "about"];
+const DATA_DEL_URL = "https://dewiar.pro/dwrapp/delete";      // удалить ключ, синхронизацию, контакт — страница сайта, работает и без приложения
+const MORE_SECS = ["look", "sound", "widget", "lite", "features", "smart", "telegram", "assist", "hands", "bug", "perms", "privacy", "about"].filter(k => !(PLAY && k === "hands"));
 const SET_PAGES = ["menu", "brain", "voice", "devices", ...MORE_SECS];
 const SET_ALIAS = { more: "menu", alarms: "sound", report: "bug", home: "smart", ha: "smart", tg: "telegram", sync: "devices" };
 const SET_IC = {
@@ -10301,7 +10326,7 @@ function setMenuHtml(info) {
     ["Вид и звук", [["look", skin], ...(D.web ? [] : [["sound", remBad ? "напоминания могут опаздывать" : sndName, remBad], ["widget", wg.on === undefined ? "" : wg.on ? (wg.placed ? "на рабочем столе" : "включён") : "выключен"]]),
       ["lite", liteOn() ? "включён" : S.lite === "off" ? "выключен" : "сам, по телефону"]]],
     ["Подключения", [["features", fOn ? "включено " + fOn + " из 2" : "всё выключено"], ...(D.web ? [] : [["smart", S.home.token ? "Яндекс подключён" : haOn() ? "Home Assistant" : "не подключён"]]),
-      ["telegram", (S.tg || {}).linked ? "подключён" : "не подключён"], ...(D.web ? [] : [["assist", "долгое нажатие кнопки питания"], ["hands", ""]])]],
+      ["telegram", (S.tg || {}).linked ? "подключён" : "не подключён"], ...(D.web ? [] : [["assist", "долгое нажатие кнопки питания"], ...(PLAY ? [] : [["hands", ""]])])]],
     ["Помощь и связь", [["bug", (S.complaints || []).length ? "ваших жалоб: " + S.complaints.length : "снимок экрана и пара слов"], ...(kidsOn() ? [] : [["ideas", "предложить и проголосовать"]]),
       ...(D.web ? [] : [["perms", permsMissing ? "нужно разрешить: " + permsMissing : "всё разрешено", permsMissing > 0]]), ["privacy", "что где хранится"],
       ["about", "Dewiar " + (info.version || "") + (info.crash ? " · была ошибка" : ""), !!info.crash]]]];
@@ -10393,7 +10418,7 @@ function renderSettings() {
       <div class="row2"><button class="btn p" id="jn-check" style="flex:1">Проверить</button><button class="btn" id="jn-cancel" style="flex:1">Забыть заявку</button></div><div class="res" id="jn-res"></div></div>`);
     // сначала — то, что подходит любому человеку (бесплатная проба, код, аккаунт); своя модель и ключи сервисов —
     // свёрнуты в «Для опытных»: слова Ollama и OpenRouter новичка только пугали
-    const tiles = `<p class="hint" style="margin:4px 2px 10px">«Мозг» — это то, чем помощница думает. Проще всего — облако Dewiar: на старте подарок, дальше — пополнение; поменять можно в любой момент.</p><div class="tiles">
+    const tiles = `<p class="hint" style="margin:4px 2px 10px">«Мозг» — это то, чем помощница думает. Проще всего — облако Dewiar: на старте подарок${PLAY ? "" : ", дальше — пополнение"}; поменять можно в любой момент.</p><div class="tiles">
       ${loggedIn() || S.join ? "" : `<button class="tile easy" data-w="join">${ICON.dewiar}<b>Подключить мозг Dewiar</b><small>Проще всего: имя и как с вами связаться — и всё. Без регистрации, на старте подарок</small></button>`}
       <button class="tile" data-w="dwkey">${ICON.key}<b>Код или ключ Dewiar</b><small>6 цифр с устройства, где Dewiar уже работает, или ключ dw-… от друга</small></button>
       ${loggedIn() ? "" : `<button class="tile" data-w="account">${ICON.user}<b>Аккаунт dewiar.pro</b><small>Только если команда Dewiar выдала вам логин — регистрации на сайте нет</small></button>`}</div>
@@ -10464,7 +10489,7 @@ function renderSettings() {
       ${fsw("ft-close", "close", "Близкие — сердечко вверху", "Переписка и звонки с родными и друзьями, их помощники. Выключите — сердечко пропадёт; переписка сохранится")}
       <div class="fsub${feat("close") ? "" : " off"}" id="ft-sub"><small>Вкладки внутри «Близких»</small>
       ${fsw("ft-near", "near", "Рядом", "Где близкие, если они сами делятся местом")}
-      ${fsw("ft-meet", "meet", "Встречи", "Знакомства с теми, кто рядом")}
+      ${PLAY ? "" : fsw("ft-meet", "meet", "Встречи", "Знакомства с теми, кто рядом")}
       ${fsw("ft-fam", "family", "Семья — общий бюджет", "Траты за месяц у всей семьи, общий лимит и платежи. Позовут в семью — включится само")}</div></div>`);
     liteApply();
     if (setTab === "lite") h.push(`<div class="card"><label class="f" style="margin-top:0"><span>Для слабых телефонов и экономии батареи</span><select id="ap-lite">${opt([["auto", "Сам, когда нужно"], ["on", "Всегда"], ["off", "Никогда"]], S.lite || "auto")}</select></label>
@@ -10488,7 +10513,8 @@ function renderSettings() {
       <label class="btn w" id="snd-pick"><input type="file" id="snd-file" accept="audio/*" hidden>${snd.custom ? "Выбрать другой файл" : "Выбрать файл…"}</label><div class="res" id="snd-res"></div>
       ${D.alarmSoundSoft ? `<div class="sw" style="margin-top:12px"><div>Напоминания — громкостью уведомлений<small>Напоминания о делах звучат так громко, как уведомления телефона, — убавьте их кнопками громкости. Будильник и таймер остаются громкими.</small></div>
       <label class="tg"><input type="checkbox" id="snd-soft" ${snd.soft ? "checked" : ""}><i></i></label></div>` : ""}</div>`);
-    if (setTab === "privacy" && window.DEWIAR_PRIVACY) h.push(`<div class="card priv">${DEWIAR_PRIVACY.items.map(([t, x]) => `<p><b>${esc(t)}.</b> ${esc(x)}</p>`).join("")}</div>`);
+    if (setTab === "privacy" && window.DEWIAR_PRIVACY) h.push(`<div class="card priv">${DEWIAR_PRIVACY.items.map(([t, x]) => `<p><b>${esc(t)}.</b> ${esc(x)}</p>`).join("")}</div>
+      <button class="btn w" id="data-del" style="margin-top:10px">Удалить мои данные с сервера</button>`);
     if (setTab === "about") cab.push(`<h3>${D.web ? "Этот браузер" : "Этот телефон"} в кабинете</h3><div class="card"><p class="hint" style="margin-top:0">В кабинете облака (экзамен, здоровье) ${D.web ? "этот браузер" : "этот телефон"} —
       <b>${esc((info.device || "Телефон") + " · " + (info.version || "") + " · №" + devId().slice(-4))}</b>. Нет в списке — нажмите «Отметиться в кабинете»: появится через минуту.</p>
       <button class="btn w" id="dev-ping">Отметиться в кабинете</button><div class="res" id="dev-res"></div></div>`);
@@ -10810,6 +10836,7 @@ function wireSettings(info) {
       g("bug-pickbox").querySelectorAll(".bpk .x").forEach(x => x.onclick = () => { bugPick.splice(+x.dataset.i, 1); g("bug-pickbox").innerHTML = bugPickHtml(); pickWire(); });
       g("bug-pickbox").querySelectorAll(".bpk img").forEach(im => im.onclick = () => imgView(bugPick[+im.dataset.i])); };
     if (g("bug-pickbox")) pickWire();
+    if (g("data-del")) g("data-del").onclick = () => { if (!D.openUrl(DATA_DEL_URL + (window.dwLang && dwLang() !== "ru" ? "?lang=en" : ""))) toast("Откройте в браузере: dewiar.pro/dwrapp/delete", 6000); };
     if (g("rep-send")) g("rep-send").onclick = async () => { const b = g("rep-send"), r = g("rep-res"); b.disabled = true; r.className = "res"; r.textContent = "отправляю…";
       try {
         const d = await complaintSend(g("rep-note").value, g("bug-who").value, !!(g("bug-use") && g("bug-use").checked), "кнопкой",
@@ -11657,12 +11684,12 @@ function netNote() {
    умею всё» — честно: сколько примерно ответов в подарке и где пополнить; подарок здесь уже был — так и говорим. */
 function giftLine(d) {
   d = d || {};
-  if (d.gift === "again") return "Подключено — вернула ваш прежний ключ. Пополнить: ⚙ → Мозг";
-  if (d.gift === "none") return "Подключено. Подарок на этом устройстве уже был — пополнить: ⚙ → Мозг";
-  if (d.gift === "busy") return "Подключено. Сейчас подключается необычно много людей — подарок не выдан. Пополнить: ⚙ → Мозг";
-  if (d.gift === "ip") return "Подключено. С этого адреса сегодня подключалось много людей — подарок меньше. Пополнить можно в ⚙ → Мозг";
+  if (d.gift === "again") return "Подключено — вернула ваш прежний ключ. " + payTip("Пополнить: ⚙ → Мозг");
+  if (d.gift === "none") return "Подключено. Подарок на этом устройстве уже был" + (PLAY ? ". " + payTip() : " — пополнить: ⚙ → Мозг");
+  if (d.gift === "busy") return "Подключено. Сейчас подключается необычно много людей — подарок не выдан. " + payTip("Пополнить: ⚙ → Мозг");
+  if (d.gift === "ip") return "Подключено. С этого адреса сегодня подключалось много людей — подарок меньше. " + payTip("Пополнить можно в ⚙ → Мозг");
   const n = +d.gift_turns || 0;
-  return "Подключено. В подарок — " + (n ? `примерно ${n.toLocaleString("ru-RU")} ${turnsWord(n)}` : "несколько ответов") + ", дальше — пополнение в ⚙ → Мозг";
+  return "Подключено. В подарок — " + (n ? `примерно ${n.toLocaleString("ru-RU")} ${turnsWord(n)}` : "несколько ответов") + (PLAY ? "" : ", дальше — пополнение в ⚙ → Мозг");
 }
 /* Постоянные номера этого устройства для /join (0.82.1): свой номер установки (S.inst — «Забыть ключ» его не сбрасывает) и
    номер Android от приложения (хэш ANDROID_ID — переживает переустановку). По ним сайт узнаёт устройство: прежний ключ
@@ -11901,6 +11928,7 @@ function clRubShow() { const a = $("#cl-amt"), r = $("#cl-rub"); if (a && r) r.t
    прокручена к себе. Ключа нет — просто «Мозг». */
 function openTopup() {
   showCard(""); openSettings("brain");
+  if (PLAY) return;
   let n = 0;
   const go = () => { const t = $("#cl-pay"); if (!t) { if (++n < 30 && S.llm.cloud) setTimeout(go, 100); return; }
     if (t.style.display === "none") { t.style.display = ""; clPayLoad(); }
@@ -11919,7 +11947,7 @@ function balBadge(c) {
   // 13.11 (владелец: «талеры в виджете — случайно или поехала вёрстка?»): у счёта сайта писали «1,7630 тал.» целиком —
   // плашка шире аватара и уезжала за край; теперь коротко — «1,8» (меньше 10 — с одной цифрой после запятой), «тал.» — в подсказке
   if (on) { $("#bal-t").textContent = c.site ? (c.empty ? "0" : balShort(c.balance, c.balance_text)) : pct + "%";
-    b.title = b.ariaLabel = (c.empty ? "Талеры закончились" : c.site ? window.t("phone.bal.site", { b: c.balance_text || balShort(c.balance) }) : `Талеров осталось ${pct}%`) + " — пополнить"; }
+    b.title = b.ariaLabel = (c.empty ? "Талеры закончились" : c.site ? window.t("phone.bal.site", { b: c.balance_text || balShort(c.balance) }) : `Талеров осталось ${pct}%`) + (PLAY ? "" : " — пополнить"); }
 }
 /* Предупреждение заранее (0.82.1): один раз при ~30 % и один раз при ~10 % — Лира говорит, сколько примерно ответов осталось,
    и под фразой карточка с кнопкой «Пополнить» (и полями для контакта, если его ещё нет). Пополнили (≥ 50 %) — снова с начала. */
@@ -11931,7 +11959,7 @@ function payWarnCheck(c) {
   if (!lvl || (S.payWarn && S.payWarn <= lvl)) return;
   S.payWarn = lvl; saveS();
   const n = +c.turns || 0, left = n ? `около ${n.toLocaleString("ru-RU")} ${turnsGen(n)}` : "совсем немного";
-  const text = gfix((c.paid ? "Талеры заканчиваются" : "Подарок почти закончился") + ` — осталось ${left}. Пополнить можно кнопкой ниже.`);
+  const text = gfix((c.paid ? "Талеры заканчиваются" : "Подарок почти закончился") + ` — осталось ${left}. ${payTip("Пополнить можно кнопкой ниже")}.`);
   let k = 0;
   const run = () => { if ((busy || state !== "idle" || sayLeft > 0) && ++k < 120) { setTimeout(run, 1000); return; }
     plog("info", `☁ заряд ${p}% — предупредила (${lvl})`); showBot(text); showCard(payCardHtml(c, false)); payCardWire(); say(text); };
@@ -11941,10 +11969,10 @@ function payWarnCheck(c) {
 function payCardHtml(c, empty) {
   const ask = !empty && S.autoJoined && !S.contactDone && !S.llm.account;     // при 402 главное — пополнить; контакт — в предупреждениях
   const n = +(c && c.turns) || 0;
-  const sub = empty ? "Пополните — и я снова буду отвечать" : n ? `Осталось около ${n.toLocaleString("ru-RU")} ${turnsGen(n)}` : "Осталось совсем немного";
+  const sub = empty ? payTip("Пополните — и я снова буду отвечать") : n ? `Осталось около ${n.toLocaleString("ru-RU")} ${turnsGen(n)}` : "Осталось совсем немного";
   return `<div class="card paycard${empty ? " empty" : ""}"><div class="pc-h"><span class="pc-ic"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="18" height="12.5" rx="3"/><path d="M3 10.5h18M16.5 14.8h1.5"/><path d="M7 6.5 15.5 3.6a1.5 1.5 0 0 1 1.9 1l.6 1.9"/></svg></span>
-    <div class="pc-t"><b>${empty ? "Пополнить талеры" : c && c.paid ? "Талеры заканчиваются" : "Подарок почти закончился"}</b><small>${esc(sub)}</small></div></div>
-    <button class="btn p w" id="pc-go">Пополнить</button>${ask ? `<div class="pc-ct"><small>Контакт для разработчика — по желанию</small>
+    <div class="pc-t"><b>${empty ? (PLAY ? "Талеры закончились" : "Пополнить талеры") : c && c.paid ? "Талеры заканчиваются" : "Подарок почти закончился"}</b><small>${esc(sub)}</small></div></div>
+    <button class="btn p w" id="pc-go">${PLAY ? "Мозг и баланс" : "Пополнить"}</button>${ask ? `<div class="pc-ct"><small>Контакт для разработчика — по желанию</small>
     <div class="row2"><input id="ct-contact" class="grname" maxlength="120" placeholder="Почта или Telegram" aria-label="Почта, Telegram или телефон"><button class="btn" id="ct-go">Сохранить</button></div></div>` : ""}</div>`;
 }
 /* Карточка под фразой: облик меньше (#stage.long), а прокрутка — к началу фразы Лиры (рецензия 04.11: «в самый низ» на
@@ -11967,7 +11995,7 @@ async function cloudBalance(force) {
   cloudInfo = await cloudGet(cloudBase(), S.llm.api_key, "/balance"); cloudAt = Date.now();
   if (prev && ((cloudInfo.low && !prev.low) || (cloudInfo.empty && !prev.empty)))          // один раз, когда стало мало; site — общий счёт с сайтом (вход аккаунтом)
     D.notify(cloudInfo.site ? (cloudInfo.empty ? "На счёте dewiar.pro закончились ИИ-талеры" : `На счёте dewiar.pro: ${cloudInfo.balance_text || cloudInfo.balance + " тал."}`)
-      : cloudInfo.empty ? "Заряд Dewiar Облака закончился" : `Заряд Dewiar Облака: ${cloudInfo.percent}%`, cloudInfo.site ? "Пополнить — в личном кабинете на сайте" : "Настройки → Мозг → Пополнить");
+      : cloudInfo.empty ? "Заряд Dewiar Облака закончился" : `Заряд Dewiar Облака: ${cloudInfo.percent}%`, cloudInfo.site ? "Пополнить — в личном кабинете на сайте" : payTip("Настройки → Мозг → Пополнить"));
   giftNote(cloudInfo); paidNote(cloudInfo); balBadge(cloudInfo); payWarnCheck(cloudInfo);
   return cloudInfo;
 }
@@ -12032,8 +12060,8 @@ function cloudFill(c) {
   $("#cl-sub").textContent = c.site ? "счёт dewiar.pro · " + (S.account.login || c.label || "") : S.llm.account ? cloudWho() : (c.label ? c.label + " · " : "") + cloudWho();
   $("#cl-turns").textContent = c.site ? (c.frozen ? "Доступ к ИИ на сайте приостановлен — напишите администратору." : c.empty ? "На счёте dewiar.pro закончились ИИ-талеры — пополните в личном кабинете."
       : `Общий счёт с сайтом: ${bal}` + (c.turns ? ` — примерно на ${c.turns.toLocaleString("ru-RU")} ${turnsWord(c.turns)}` : ""))
-    : c.frozen ? "Ключ приостановлен — напишите администратору." : c.empty ? "Заряд закончился — пополните, и ассистент снова будет отвечать."
-    : `Хватит примерно на ${c.turns.toLocaleString("ru-RU")} ${turnsWord(c.turns)}` + (c.low ? " — скоро понадобится пополнить" : "");
+    : c.frozen ? "Ключ приостановлен — напишите администратору." : c.empty ? (PLAY ? "Заряд закончился. " + payTip() + "." : "Заряд закончился — пополните, и ассистент снова будет отвечать.")
+    : `Хватит примерно на ${c.turns.toLocaleString("ru-RU")} ${turnsWord(c.turns)}` + (c.low && !PLAY ? " — скоро понадобится пополнить" : "");
   const pt = (+c.per_taler) || (+c.balance > 0 && +c.turns > 0 ? Math.max(1, Math.round(c.turns / c.balance)) : 0);   // №542
   if ($("#cl-per")) $("#cl-per").textContent = (pt ? `1 талер ≈ ${pt.toLocaleString("ru-RU")} ${turnsWord(pt)} — длинные ответы и размышления дороже.` : "") + monthGiftLine(c);
   if (!c.empty && !c.frozen) $("#cl-turns").textContent += daysLine(c);
@@ -12867,7 +12895,8 @@ const UPD_OLD = `<p class="hint" style="margin:8px 2px 0">Раньше обно�
    install=false («проверь обновления», «есть новая версия?») — только говорим и показываем «О приложении», без скачивания;
    детский режим — не скачиваем и настройки (PIN) не открываем: обновление ставит взрослый */
 async function updateSay(install) {
-  const mine = JSON.parse(D.info() || "{}").version || "?";
+  const inf = JSON.parse(D.info() || "{}"), mine = inf.version || "?";
+  if (inf.store) return `У вас версия ${mine}. Обновления приходят через магазин приложений, откуда вы установили Dewiar.`;      // сама себя здесь не обновляет (проверяющий 24.12)
   // экзамен: проверка — по-настоящему (версия с сайта), а «О приложении» и скачивание — нет
   if (SANDBOX) SANDBOX.dev.push({ name: "app_update", args: install ? "install" : "check", argsObj: { action: install ? "install" : "check" }, t: Date.now() });
   try {
@@ -14823,10 +14852,10 @@ function clRender() {
     return;
   }
   if ((clTab === "near" || clTab === "meet") && !feat(clTab)) clTab = "close";      // «Возможности»: выключено — вкладки нет
-  if (clTab === "fam" && !feat("family")) clTab = "close";
+  if (clTab === "fam" && !feat("family") || clTab === "ref" && PLAY) clTab = "close";
   // вкладки — значком и подписью под ним (29.10, владелец: «надписи обрезаны, может иконками показать»)
   const tb = (t, label, ic) => `<button data-t="${t}" class="${clTab === t ? "on" : ""}" aria-label="${label}"${clTab === t ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${CL_TABIC[t]}</svg><span>${label}</span></button>`;
-  const tabs = `<div class="tabs ictabs" id="cl-tabs">${tb("close", "Близкие")}${feat("family") ? tb("fam", "Семья") : ""}${feat("near") ? tb("near", "Рядом") : ""}${feat("meet") ? tb("meet", "Встречи") : ""}${tb("ref", "Рефералы")}</div>`;
+  const tabs = `<div class="tabs ictabs" id="cl-tabs">${tb("close", "Близкие")}${feat("family") ? tb("fam", "Семья") : ""}${feat("near") ? tb("near", "Рядом") : ""}${feat("meet") ? tb("meet", "Встречи") : ""}${PLAY ? "" : tb("ref", "Рефералы")}</div>`;
   if (clTab === "fam") { if (!$("#fam-body")) { box.innerHTML = tabs + `<div id="fam-body"></div>`; clTabs(); } famRender(); famDot(); return; }
   if (clTab === "ref") { if (!$("#rf-body")) { box.innerHTML = tabs + `<div id="rf-body"></div>`; clTabs(); } refTab(); return; }
   if (clTab === "meet") { if (!$("#meet-body")) { box.innerHTML = tabs + `<div id="meet-body"></div>`; clTabs(); } meetRender(); mtLoad(); return; }
@@ -14855,8 +14884,8 @@ function clRender() {
         <div style="flex:1;min-width:0"><input id="cl-name" placeholder="ваше имя" maxlength="40" value="${esc(myName)}"><small class="hint" style="display:block;margin:4px 2px 0">так вас видят близкие</small></div></div>
       <textarea id="cl-about" maxlength="160" rows="2" placeholder="О себе: пара слов — чем живёте, что любите">${esc(st.me.about || "")}</textarea>
       ${st.me.face ? `<button class="btn sm" id="cl-face-del" style="margin-top:8px">Убрать фото</button>` : ""}
-      <div class="sw" style="margin-top:10px"><div>Показывать фото во «Встречах»<small>люди рядом увидят его на вашей карточке</small></div><label class="tg"><input type="checkbox" id="cl-face-meet" ${st.me.face_meet ? "checked" : ""}><i></i></label></div>
-      <p class="hint" style="margin:8px 2px 0">Фото хранится на dewiar.pro, как аватар в мессенджере: его видят только ваши близкие (и люди рядом во «Встречах», если включено).</p>
+      <div class="sw onlyfull" style="margin-top:10px"><div>Показывать фото во «Встречах»<small>люди рядом увидят его на вашей карточке</small></div><label class="tg"><input type="checkbox" id="cl-face-meet" ${st.me.face_meet ? "checked" : ""}><i></i></label></div>
+      <p class="hint" style="margin:8px 2px 0">Фото хранится на dewiar.pro, как аватар в мессенджере: его видят только ваши близкие${PLAY ? "" : " (и люди рядом во «Встречах», если включено)"}.</p>
       <div class="sw" style="margin-top:10px"><div>Читать сообщения вслух<small>«Мама пишет: …»</small></div><label class="tg"><input type="checkbox" id="cl-speak" ${S.close && S.close.speak === false ? "" : "checked"}><i></i></label></div></div>
     <p class="hint" style="margin:12px 4px">Переписка и звонки между помощниками, сообщения шифруются на устройствах. Голосом: «напиши Людмиле: привет», «позвони маме по видео».</p>
     <button class="btn w clscan" id="cl-scan"><svg viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M7 12h10"/></svg>Сканировать приглашение</button>
@@ -14929,9 +14958,9 @@ let clInvOpen = false;
 /* постоянная связь — только если человек включил её сам (владелец 17.11: «можно, сейчас редко этим пользуются»; Huawei
    ругался на частое обновление в фоне): по умолчанию новые сообщения — проверкой раз в 15 минут (CloseWatch) */
 const clLiveWanted = () => !!(S.close && S.close.live === true);
-const clLiveOn = () => clLiveWanted() && !liteOn();      // лёгкий режим — без постоянной связи: проверка раз в 15 минут
+const clLiveOn = () => !PLAY && clLiveWanted() && !liteOn();      // лёгкий режим — без постоянной связи: проверка раз в 15 минут
 function clLiveCard() {
-  if (!D.closeLive || !clLoad().people.length) return "";
+  if (PLAY || !D.closeLive || !clLoad().people.length) return "";
   const batt = clLiveOn() && D.batteryOk && !D.batteryOk();
   return `<h3>Когда приложение закрыто</h3><div class="card"><div class="sw"><div>Сообщения и звонки — сразу<small>В шторке — тихий значок «Dewiar на связи»; звонок близкого — на весь экран, даже на заблокированном</small></div>
     <label class="tg"><input type="checkbox" id="cl-live" ${clLiveWanted() ? "checked" : ""}><i></i></label></div>

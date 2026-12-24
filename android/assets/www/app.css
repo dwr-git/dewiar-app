@@ -825,6 +825,7 @@ body.light .clm.out { background: linear-gradient(135deg, #3b3560, #2b2540); col
 body.light .clf { background: var(--soft); }
 body.neu .clp, body.neu .clm { background: var(--glass); box-shadow: var(--raise-s); }
 body.neu .clm.out { background: var(--brand); color: #fff; }
+.clm.out time, body.light .clm.out time, body.neu .clm.out time { color: rgba(255,255,255,.78); }   /* 24.12: время на своём сообщении в светлых темах сливалось с фоном */
 body.neu .clsend textarea, body.neu #cl-name { background: var(--glass); box-shadow: var(--press); }
 .clinv .clqr.seal { background: none; padding: 0; border-radius: 7%; box-shadow: 0 18px 40px -16px rgba(0,0,0,.7); }
 .clinv .clqr.seal svg { stroke: none; }
@@ -2461,3 +2462,5 @@ body.recording #orbwrap { margin-top: 6vh; }
   background: color-mix(in srgb, var(--ink, #222) 6%, transparent); }
 #sh-rec .rec-o small { color: var(--muted, #888); }
 .drv-f.k-audio { --k: #ff5a6e; }
+/* сборка для Google Play (03-settings.js, PLAY): без оплаты внутри приложения, приглашений за талеры и «Встреч» */
+.play #cl-how, .play #cl-pay, .play #cl-auto, .play #ref-card, .play .onlyfull { display: none !important; }

@@ -61,7 +61,24 @@ function phoneSysLang() {
 const RU_TZ = /^(Europe\/(Moscow|Minsk|Kaliningrad|Samara|Volgograd|Saratov|Ulyanovsk|Astrakhan|Kirov|Kiev|Kyiv|Simferopol)|Asia\/(Yekaterinburg|Omsk|Novosibirsk|Barnaul|Tomsk|Novokuznetsk|Krasnoyarsk|Irkutsk|Chita|Yakutsk|Khandyga|Vladivostok|Ust-Nera|Magadan|Sakhalin|Srednekolymsk|Kamchatka|Anadyr|Almaty|Qostanay|Aqtobe|Aqtau|Atyrau|Oral|Qyzylorda))$/;
 if (window.dwSetLang) dwSetLang(S.lang || "auto", phoneSysLang());
 const FEAT_OPTIN = { family: 1 };                           // эти — по желанию: пока не включили, выключены
-const feat = (k) => { const v = (S.features || {})[k]; return v === undefined ? !FEAT_OPTIN[k] : v !== false; };   // «Возможности»: включено ли (нет ключа — да)
+/* Сборка для Google Play (24.12, владелец: «решил загрузить приложение в Гугл»): build_aab.sh ставит в манифест метку
+   pro.dewiar.play. Правила Play: цифровое — только через их оплату, поэтому талеры здесь не продаём (баланс пополняют в
+   кабинете на сайте); знакомства — отдельные требования, «Встреч» нет; постоянной службы «на связи» и «рук» тоже нет.
+   Спрятать кнопки — классом play у страницы (app.css), слова — payTip(). Другого отличия от обычной сборки нет. */
+const PLAY = (() => { try { return !!JSON.parse(D.info() || "{}").play; } catch (e) { return false; } })();
+if (PLAY) document.documentElement.classList.add("play");
+const payTip = (own) => PLAY ? "Баланс пополняется в кабинете на сайте dewiar.pro" : own;
+/* Руководство, «Что я умею» и «Что нового» — общие с обычной сборкой; здесь из них уходят строки и статьи о том, чего в Play нет:
+   руки, оплата, приглашения за талеры, «Встречи», установка файлом (Лира отвечает по тому же руководству) */
+const PLAY_NOT = /«?рук(?:и|ами|ам)»?(?![а-яё])|управля[а-яё]+ (?:другими )?приложениями|специальн[а-яё]+ возможност|\.apk|(?:^|[^A-Za-z])APK(?![A-Za-z])|play protect|play защит|пополн|юmoney|криптой|usdt|«встреч|реферал|талерами за|пригласить друга|скача(?:ть|йте) (?:dewiar|приложение|верси)/i;
+if (PLAY) {
+  const cut = (l) => (l || []).filter(x => !PLAY_NOT.test(typeof x === "string" ? x : JSON.stringify(x)));
+  window.DEWIAR_GUIDE = (window.DEWIAR_GUIDE || []).filter(s => !PLAY_NOT.test(s.title || "") && !["hands-phone", "install"].includes(s.id))
+    .map(s => Object.assign({}, s, { how: cut(s.how), say: cut(s.say), tips: cut(s.tips), lead: PLAY_NOT.test(s.lead || "") ? cut(String(s.lead).match(/[^.!?]+[.!?]*\s*/g)).join("").trim() : s.lead }));
+  window.DEWIAR_NEWS = (window.DEWIAR_NEWS || []).map(r => Object.assign({}, r, { items: cut(r.items) }));
+  if (window.DEWIAR_TRICKS) DEWIAR_TRICKS.groups = (DEWIAR_TRICKS.groups || []).map(g => { const o = Object.assign({}, g); for (const k in o) if (Array.isArray(o[k])) o[k] = cut(o[k]); return o; });
+}
+const feat = (k) => { if (PLAY && k === "meet") return false; const v = (S.features || {})[k]; return v === undefined ? !FEAT_OPTIN[k] : v !== false; };   // «Возможности»: включено ли (нет ключа — да)
 // 22.10: облако отклоняло chat_template_kwargs, а телефон сразу переходил на функции текстом и запоминал это — один раз
 // проверим заново: теперь сначала пробуется запрос без chat_template_kwargs, с функциями полем (так они работают лучше)
 // 22.10, вечер: настоящая причина — сайт превращал пустой {} в схеме функции в [] (cloud.php chat_schema_fix): ещё раз

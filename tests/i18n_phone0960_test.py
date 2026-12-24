@@ -58,6 +58,8 @@ with sync_playwright() as p:
     ok(pg.evaluate("trL('Here is the answer in English.')") == "Here is the answer in English.", "английский ответ модели — как есть")
     # правила слоя
     tx = lambda s: pg.evaluate("(s) => dwTx(s)", s)
+    ok(tx("1 — 31 декабря") == "December 1 — 31" and tx("28 декабря — 3 января") == "December 28 — January 3", f"период в «Деньгах» (24.12): {tx('1 — 31 декабря')!r}")
+    ok(tx("Наставник и стратег · Прямой, спокойный, говорит как есть") == "Mentor and strategist · Direct, calm, tells it like it is", "подпись персонажа в «Кто отвечает» (24.12)")
     ok(tx("Пятница, 13 ноября") == "Friday, November 13", f"дата, собранная по-русски: {tx('Пятница, 13 ноября')!r}")
     ok(tx("1 марта 2026") == "March 1, 2026", f"дата с годом: {tx('1 марта 2026')!r}")
     ok(tx("Тёмные · Сдержанная").startswith("Dark · "), f"«группа · имя» через точку: {tx('Тёмные · Сдержанная')!r}")

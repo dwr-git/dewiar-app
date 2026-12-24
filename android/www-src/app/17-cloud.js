@@ -55,12 +55,12 @@ function netNote() {
    умею всё» — честно: сколько примерно ответов в подарке и где пополнить; подарок здесь уже был — так и говорим. */
 function giftLine(d) {
   d = d || {};
-  if (d.gift === "again") return "Подключено — вернула ваш прежний ключ. Пополнить: ⚙ → Мозг";
-  if (d.gift === "none") return "Подключено. Подарок на этом устройстве уже был — пополнить: ⚙ → Мозг";
-  if (d.gift === "busy") return "Подключено. Сейчас подключается необычно много людей — подарок не выдан. Пополнить: ⚙ → Мозг";
-  if (d.gift === "ip") return "Подключено. С этого адреса сегодня подключалось много людей — подарок меньше. Пополнить можно в ⚙ → Мозг";
+  if (d.gift === "again") return "Подключено — вернула ваш прежний ключ. " + payTip("Пополнить: ⚙ → Мозг");
+  if (d.gift === "none") return "Подключено. Подарок на этом устройстве уже был" + (PLAY ? ". " + payTip() : " — пополнить: ⚙ → Мозг");
+  if (d.gift === "busy") return "Подключено. Сейчас подключается необычно много людей — подарок не выдан. " + payTip("Пополнить: ⚙ → Мозг");
+  if (d.gift === "ip") return "Подключено. С этого адреса сегодня подключалось много людей — подарок меньше. " + payTip("Пополнить можно в ⚙ → Мозг");
   const n = +d.gift_turns || 0;
-  return "Подключено. В подарок — " + (n ? `примерно ${n.toLocaleString("ru-RU")} ${turnsWord(n)}` : "несколько ответов") + ", дальше — пополнение в ⚙ → Мозг";
+  return "Подключено. В подарок — " + (n ? `примерно ${n.toLocaleString("ru-RU")} ${turnsWord(n)}` : "несколько ответов") + (PLAY ? "" : ", дальше — пополнение в ⚙ → Мозг");
 }
 /* Постоянные номера этого устройства для /join (0.82.1): свой номер установки (S.inst — «Забыть ключ» его не сбрасывает) и
    номер Android от приложения (хэш ANDROID_ID — переживает переустановку). По ним сайт узнаёт устройство: прежний ключ
@@ -299,6 +299,7 @@ function clRubShow() { const a = $("#cl-amt"), r = $("#cl-rub"); if (a && r) r.t
    прокручена к себе. Ключа нет — просто «Мозг». */
 function openTopup() {
   showCard(""); openSettings("brain");
+  if (PLAY) return;
   let n = 0;
   const go = () => { const t = $("#cl-pay"); if (!t) { if (++n < 30 && S.llm.cloud) setTimeout(go, 100); return; }
     if (t.style.display === "none") { t.style.display = ""; clPayLoad(); }
@@ -317,7 +318,7 @@ function balBadge(c) {
   // 13.11 (владелец: «талеры в виджете — случайно или поехала вёрстка?»): у счёта сайта писали «1,7630 тал.» целиком —
   // плашка шире аватара и уезжала за край; теперь коротко — «1,8» (меньше 10 — с одной цифрой после запятой), «тал.» — в подсказке
   if (on) { $("#bal-t").textContent = c.site ? (c.empty ? "0" : balShort(c.balance, c.balance_text)) : pct + "%";
-    b.title = b.ariaLabel = (c.empty ? "Талеры закончились" : c.site ? window.t("phone.bal.site", { b: c.balance_text || balShort(c.balance) }) : `Талеров осталось ${pct}%`) + " — пополнить"; }
+    b.title = b.ariaLabel = (c.empty ? "Талеры закончились" : c.site ? window.t("phone.bal.site", { b: c.balance_text || balShort(c.balance) }) : `Талеров осталось ${pct}%`) + (PLAY ? "" : " — пополнить"); }
 }
 /* Предупреждение заранее (0.82.1): один раз при ~30 % и один раз при ~10 % — Лира говорит, сколько примерно ответов осталось,
    и под фразой карточка с кнопкой «Пополнить» (и полями для контакта, если его ещё нет). Пополнили (≥ 50 %) — снова с начала. */
@@ -329,7 +330,7 @@ function payWarnCheck(c) {
   if (!lvl || (S.payWarn && S.payWarn <= lvl)) return;
   S.payWarn = lvl; saveS();
   const n = +c.turns || 0, left = n ? `около ${n.toLocaleString("ru-RU")} ${turnsGen(n)}` : "совсем немного";
-  const text = gfix((c.paid ? "Талеры заканчиваются" : "Подарок почти закончился") + ` — осталось ${left}. Пополнить можно кнопкой ниже.`);
+  const text = gfix((c.paid ? "Талеры заканчиваются" : "Подарок почти закончился") + ` — осталось ${left}. ${payTip("Пополнить можно кнопкой ниже")}.`);
   let k = 0;
   const run = () => { if ((busy || state !== "idle" || sayLeft > 0) && ++k < 120) { setTimeout(run, 1000); return; }
     plog("info", `☁ заряд ${p}% — предупредила (${lvl})`); showBot(text); showCard(payCardHtml(c, false)); payCardWire(); say(text); };
@@ -339,10 +340,10 @@ function payWarnCheck(c) {
 function payCardHtml(c, empty) {
   const ask = !empty && S.autoJoined && !S.contactDone && !S.llm.account;     // при 402 главное — пополнить; контакт — в предупреждениях
   const n = +(c && c.turns) || 0;
-  const sub = empty ? "Пополните — и я снова буду отвечать" : n ? `Осталось около ${n.toLocaleString("ru-RU")} ${turnsGen(n)}` : "Осталось совсем немного";
+  const sub = empty ? payTip("Пополните — и я снова буду отвечать") : n ? `Осталось около ${n.toLocaleString("ru-RU")} ${turnsGen(n)}` : "Осталось совсем немного";
   return `<div class="card paycard${empty ? " empty" : ""}"><div class="pc-h"><span class="pc-ic"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="18" height="12.5" rx="3"/><path d="M3 10.5h18M16.5 14.8h1.5"/><path d="M7 6.5 15.5 3.6a1.5 1.5 0 0 1 1.9 1l.6 1.9"/></svg></span>
-    <div class="pc-t"><b>${empty ? "Пополнить талеры" : c && c.paid ? "Талеры заканчиваются" : "Подарок почти закончился"}</b><small>${esc(sub)}</small></div></div>
-    <button class="btn p w" id="pc-go">Пополнить</button>${ask ? `<div class="pc-ct"><small>Контакт для разработчика — по желанию</small>
+    <div class="pc-t"><b>${empty ? (PLAY ? "Талеры закончились" : "Пополнить талеры") : c && c.paid ? "Талеры заканчиваются" : "Подарок почти закончился"}</b><small>${esc(sub)}</small></div></div>
+    <button class="btn p w" id="pc-go">${PLAY ? "Мозг и баланс" : "Пополнить"}</button>${ask ? `<div class="pc-ct"><small>Контакт для разработчика — по желанию</small>
     <div class="row2"><input id="ct-contact" class="grname" maxlength="120" placeholder="Почта или Telegram" aria-label="Почта, Telegram или телефон"><button class="btn" id="ct-go">Сохранить</button></div></div>` : ""}</div>`;
 }
 /* Карточка под фразой: облик меньше (#stage.long), а прокрутка — к началу фразы Лиры (рецензия 04.11: «в самый низ» на
@@ -365,7 +366,7 @@ async function cloudBalance(force) {
   cloudInfo = await cloudGet(cloudBase(), S.llm.api_key, "/balance"); cloudAt = Date.now();
   if (prev && ((cloudInfo.low && !prev.low) || (cloudInfo.empty && !prev.empty)))          // один раз, когда стало мало; site — общий счёт с сайтом (вход аккаунтом)
     D.notify(cloudInfo.site ? (cloudInfo.empty ? "На счёте dewiar.pro закончились ИИ-талеры" : `На счёте dewiar.pro: ${cloudInfo.balance_text || cloudInfo.balance + " тал."}`)
-      : cloudInfo.empty ? "Заряд Dewiar Облака закончился" : `Заряд Dewiar Облака: ${cloudInfo.percent}%`, cloudInfo.site ? "Пополнить — в личном кабинете на сайте" : "Настройки → Мозг → Пополнить");
+      : cloudInfo.empty ? "Заряд Dewiar Облака закончился" : `Заряд Dewiar Облака: ${cloudInfo.percent}%`, cloudInfo.site ? "Пополнить — в личном кабинете на сайте" : payTip("Настройки → Мозг → Пополнить"));
   giftNote(cloudInfo); paidNote(cloudInfo); balBadge(cloudInfo); payWarnCheck(cloudInfo);
   return cloudInfo;
 }
@@ -430,8 +431,8 @@ function cloudFill(c) {
   $("#cl-sub").textContent = c.site ? "счёт dewiar.pro · " + (S.account.login || c.label || "") : S.llm.account ? cloudWho() : (c.label ? c.label + " · " : "") + cloudWho();
   $("#cl-turns").textContent = c.site ? (c.frozen ? "Доступ к ИИ на сайте приостановлен — напишите администратору." : c.empty ? "На счёте dewiar.pro закончились ИИ-талеры — пополните в личном кабинете."
       : `Общий счёт с сайтом: ${bal}` + (c.turns ? ` — примерно на ${c.turns.toLocaleString("ru-RU")} ${turnsWord(c.turns)}` : ""))
-    : c.frozen ? "Ключ приостановлен — напишите администратору." : c.empty ? "Заряд закончился — пополните, и ассистент снова будет отвечать."
-    : `Хватит примерно на ${c.turns.toLocaleString("ru-RU")} ${turnsWord(c.turns)}` + (c.low ? " — скоро понадобится пополнить" : "");
+    : c.frozen ? "Ключ приостановлен — напишите администратору." : c.empty ? (PLAY ? "Заряд закончился. " + payTip() + "." : "Заряд закончился — пополните, и ассистент снова будет отвечать.")
+    : `Хватит примерно на ${c.turns.toLocaleString("ru-RU")} ${turnsWord(c.turns)}` + (c.low && !PLAY ? " — скоро понадобится пополнить" : "");
   const pt = (+c.per_taler) || (+c.balance > 0 && +c.turns > 0 ? Math.max(1, Math.round(c.turns / c.balance)) : 0);   // №542
   if ($("#cl-per")) $("#cl-per").textContent = (pt ? `1 талер ≈ ${pt.toLocaleString("ru-RU")} ${turnsWord(pt)} — длинные ответы и размышления дороже.` : "") + monthGiftLine(c);
   if (!c.empty && !c.frozen) $("#cl-turns").textContent += daysLine(c);

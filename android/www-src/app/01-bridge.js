@@ -36,7 +36,7 @@ const D = window.Dewiar || (window.DewiarWeb || (s => s))((() => {
   const store = {}, files = {}, alarms = [];
   const ev = (o) => setTimeout(() => N.ev(JSON.stringify(o)), 0);
   return {
-    mock: true, info: () => JSON.stringify({ version: "0.1.0-web", sdk: 0, recognizer: false, tts: false, crash: "" }),
+    mock: true, info: () => JSON.stringify({ version: "0.1.0-web", sdk: 0, recognizer: false, tts: false, crash: "", play: !!window.DEWIAR_PLAY, store: !!window.DEWIAR_PLAY }),
     clearCrash() {}, takeIntent: () => "", pref: (k) => (k in store ? store[k] : (localStorage.getItem("p_" + k) || "")),
     setPref: (k, v) => { store[k] = v; try { localStorage.setItem("p_" + k, v); } catch (e) {} },
     toast: (t) => console.log("toast", t), vibrate() {}, share() {}, keepScreen() {}, immersive() {}, has: () => true, perm: (n) => ev({ type: "perm", name: n, granted: true }),

@@ -21,6 +21,7 @@ const HANDS_OFF = "Управление другими приложениями 
 function handsOff() {
   const st = typeof D.handsState === "function" ? D.handsState() : "";
   const tail = " Не выполняй просьбу другим способом и не притворяйся, что сделал(а).";
+  if (PLAY) return "В этой версии (Google Play) нажимать в других приложениях нельзя, включить это негде. Скажи так прямо и предложи, что можешь сама: открыть приложение, позвонить, набрать сообщение.";
   if (st === "none") return HANDS_OFF;                // обычная сборка: рук в ней нет — не «включите снова» (ревью 1.1.91)
   if (st === "pending") return "«Управлять приложениями» включено в настройках Android, но служба не запустилась — так бывает после обновления приложения. "
     + "Скажи пользователю одной-двумя фразами: Настройки Android → Специальные возможности → Dewiar — выключить и включить снова (или Настройки Dewiar → Ещё → «Управлять приложениями»)." + tail;
@@ -103,6 +104,7 @@ async function handsUrl() {
   return "";
 }
 function handsCard() {
+  if (PLAY) return `<p class="hint" style="margin:0">В версии из Google Play управления другими приложениями нет.</p>`;
   const st = typeof D.handsState === "function" ? D.handsState() : "";
   if (st === "none") return `<p class="hint" style="margin:0 0 10px">Ассистент может сам нажимать кнопки, вводить текст и листать в других приложениях: «напиши маме в Telegram…», «найди в YouTube…». Для этого нужна расширенная версия Dewiar — она ставится поверх этой, всё сохранится.
     Android предупредит, что приложение просит «специальные возможности»: так он встречает любое приложение не из магазина, которое умеет нажимать за вас. Если установка не идёт — Настройки → Google → Play Защита → на время выключить проверку приложений.</p>
@@ -367,7 +369,7 @@ function toolSpecsBase() {
     { name: "send_message", description: "Отправить текст через мессенджер: app — max (по умолчанию), telegram, whatsapp, viber, vk; text — готовый текст сообщения; to — кому (имя из контактов, если человек его назвал). Telegram и WhatsApp откроют чат с этим человеком, текст уже в поле; в остальных получателя выберет пользователь. Отправляет всегда сам пользователь кнопкой.",
       parameters: O({ app: { type: "string", enum: ["max", "telegram", "whatsapp", "viber", "vk"] }, text: STR, to: STR }, ["text"]) },
   ];
-  if (typeof D.handsState === "function") t.push(...HANDS_TOOLS);
+  if (typeof D.handsState === "function" && !PLAY) t.push(...HANDS_TOOLS);
   if (photoCan("make")) t.push({ name: "photo", description: "Нарисовать картинку генератором облака Dewiar (готовое — на экране под ответом, «Сохранить» — в «Загрузки»). op make — новая: prompt — подробно ПО-АНГЛИЙСКИ (что, обстановка, свет, стиль; без надписей), aspect — 1:1, 16:9, 9:16, 4:3, 3:4. op edit — переделать приложенное фото (или только что нарисованное): prompt — что изменить, по-английски. «Нарисуй…», «сгенерируй фото…» — это; найти готовые в интернете — show_images.",
     parameters: O({ op: { type: "string", enum: photoCan("edit") ? ["make", "edit"] : ["make"] }, prompt: STR, aspect: { type: "string", enum: Object.keys(PHOTO_SIZE) }, count: NUM, title: STR }, ["prompt"]) });
   // №528: «Я уже работаю на актуальной версии» — не проверив. Версия и обновление — только этим действием

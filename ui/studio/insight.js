@@ -231,6 +231,7 @@
     return `<article class="rd-item" data-id="${esc(x.id)}"><span class="bar" style="background:${sigColor(x.signal)}"></span>
       <div><h4><a href="#" data-rid="${esc(x.id)}">${esc(x.title)}</a></h4>
         <p>${esc(x.summary)}${x.why ? ` <em>${esc(x.why)}</em>` : ""}</p>
+        ${(x.also || []).length ? `<div class="rd-also">${esc(T("feed.also"))}: ${x.also.slice(0, 5).map(s => `<a href="#" data-rid="${esc(s.id)}" title="${esc(s.title)}">${esc(s.src || s.title.slice(0, 40))}</a>`).join(", ")}${x.also.length > 5 ? ` +${x.also.length - 5}` : ""}</div>` : ""}
         <div class="rd-meta"><span>${esc(x.src || "")}</span><span>${esc(ago(x.ts))}</span><span>${esc(typeText(x.type))}</span>
           ${(x.tags || []).map(t => `<span class="rd-tag" data-tag="${esc(t)}">#${esc(t)}</span>`).join("")}
           <button class="rd-fb ${x.fb > 0 ? "on" : ""}" data-fb="1" title="${esc(T("fb.up"))}" aria-label="${esc(T("fb.up"))}">${IC_UP}</button>
@@ -263,7 +264,7 @@
     qa("[data-tag]", box).forEach(a => a.onclick = () => { f.q = a.dataset.tag; renderFeed(); });
     qa(".rd-item", box).forEach(it => {
       const id = it.dataset.id;
-      qa("[data-fb]", it).forEach(b => b.onclick = async () => { const v = b.classList.contains("on") ? 0 : +b.dataset.fb; await call("insight_mark", { id, fb: v }).catch(() => {});
+      qa("[data-fb]", it).forEach(b => b.onclick = async () => { const v = b.classList.contains("on") ? 0 : +b.dataset.fb; await call("insight_mark", { id, fb: v, also: ((d.items.find(x => x.id === id) || {}).also || []).map(s => s.id) }).catch(() => {});
         qa("[data-fb]", it).forEach(x => x.classList.toggle("on", +x.dataset.fb === v)); });
       const w = q("[data-watch]", it); w.onclick = async () => { const on = !w.classList.contains("on"); await call("insight_mark", { id, watch: on }).catch(() => {});
         w.classList.toggle("on", on); w.textContent = on ? "★" : "☆"; };

@@ -43,6 +43,7 @@ public class CloseLive extends Service {
      *  или сразу после загрузки телефона — так требует Android. */
     static void apply(Context c) {
         SharedPreferences pr = c.getSharedPreferences("dewiar", Context.MODE_PRIVATE);
+        if (Compat.build(c, "play")) return;                 // сборка для Google Play — без этой службы (её нет в манифесте)
         boolean on = pr.getBoolean("close_live", false) && !pr.getString("close_watch", "").isEmpty();
         Intent i = new Intent(c, CloseLive.class);
         try {

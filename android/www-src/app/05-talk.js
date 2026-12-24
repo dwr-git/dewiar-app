@@ -593,11 +593,12 @@ function frameAnswer(t) {      // ответ готов: длинный — с �
   // ответ с картинкой: «Скачать» сохраняет картинку, а не текст ответа (07.12: «нажал — „Сохранено: …md“, а картинки в
   // скачанных нет»)
   const media = (turnMedia || []).filter(x => x && (x.full || x.src)).slice(0, 4);
-  b.innerHTML = `<div class="ans">${mdAnswer(t)}${turnMedia && window.DewiarRich ? DewiarRich.gallery(turnMedia) : ""}</div><div class="acts"><button data-a="copy">${ICON_COPY}Копировать</button><button data-a="note">${ICON_NOTE}В заметки</button><button data-a="save">${ICON_SAVE}${media.length ? (media.length > 1 ? "Скачать картинки" : "Скачать картинку") : "Скачать"}</button></div>`;
+  b.innerHTML = `<div class="ans">${mdAnswer(t)}${turnMedia && window.DewiarRich ? DewiarRich.gallery(turnMedia) : ""}</div><div class="acts"><button data-a="copy">${ICON_COPY}Копировать</button><button data-a="note">${ICON_NOTE}В заметки</button><button data-a="save">${ICON_SAVE}${media.length ? (media.length > 1 ? "Скачать картинки" : "Скачать картинку") : "Скачать"}</button>${PLAY ? `<button data-a="flag">${ICON_FLAG}Пожаловаться</button>` : ""}</div>`;
   if (window.DewiarRich) DewiarRich.diagrams(b.querySelector(".ans"));   // ```mermaid — схемой
   wirePics(b);
   b.querySelector('[data-a="copy"]').onclick = () => ansAct("copy", t);
   b.querySelector('[data-a="note"]').onclick = () => ansAct("note", t);
+  if (b.querySelector('[data-a="flag"]')) b.querySelector('[data-a="flag"]').onclick = () => ansAct("flag", t);
   b.querySelector('[data-a="save"]').onclick = () => media.length ? picsSave(media) : ansAct("save", t);
   $("#talk").scrollTop = 0;
 }
@@ -613,6 +614,8 @@ function ansAct(a, t) {
     if (n.some(x => x.text === t)) return toast(`Уже в заметках: «${title}»`, 2600);     // нажали второй раз — не дублируем
     n.push({ id: uid("n"), title, text: t, time: Date.now() }); saveNotes(n); return toast(`В заметках: «${title}»`, 2800);
   }
+  // Google Play: на ответ ИИ можно пожаловаться, не выходя из приложения, — в ту же «Сообщить о проблеме», с самим ответом
+  if (a === "flag") { closeSheets(); openSettings("bug"); return setTimeout(() => { const n = $("#rep-note"); if (n) { n.value = "Неприемлемый ответ ИИ: «" + t.slice(0, 600) + "»\n"; n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 80); }
   if (a === "save") {
     const name = title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 40) + ".md";
     const where = D.saveDownload ? D.saveDownload(name, "text/markdown", t) : "";
@@ -620,6 +623,7 @@ function ansAct(a, t) {
   }
 }
 const ICON_COPY = `<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>`;
+const ICON_FLAG = `<svg viewBox="0 0 24 24"><path d="M6 20.5V4M6 4.8c4-2.2 7.5 2 12 0v8.4c-4.5 2-8-2.2-12 0"/></svg>`;
 const ICON_NOTE = `<svg viewBox="0 0 24 24"><path d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20z"/><path d="M14.5 3.5V8H19M9 12.5h7M9 16h5"/></svg>`;
 const ICON_SAVE = `<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>`;
 function showCard(html) { $("#card").innerHTML = html || ""; cardSticky = 0; quietCheck(); }

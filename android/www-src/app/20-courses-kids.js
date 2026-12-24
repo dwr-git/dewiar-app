@@ -739,10 +739,10 @@ function clRender() {
     return;
   }
   if ((clTab === "near" || clTab === "meet") && !feat(clTab)) clTab = "close";      // «Возможности»: выключено — вкладки нет
-  if (clTab === "fam" && !feat("family")) clTab = "close";
+  if (clTab === "fam" && !feat("family") || clTab === "ref" && PLAY) clTab = "close";
   // вкладки — значком и подписью под ним (29.10, владелец: «надписи обрезаны, может иконками показать»)
   const tb = (t, label, ic) => `<button data-t="${t}" class="${clTab === t ? "on" : ""}" aria-label="${label}"${clTab === t ? ' aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true">${CL_TABIC[t]}</svg><span>${label}</span></button>`;
-  const tabs = `<div class="tabs ictabs" id="cl-tabs">${tb("close", "Близкие")}${feat("family") ? tb("fam", "Семья") : ""}${feat("near") ? tb("near", "Рядом") : ""}${feat("meet") ? tb("meet", "Встречи") : ""}${tb("ref", "Рефералы")}</div>`;
+  const tabs = `<div class="tabs ictabs" id="cl-tabs">${tb("close", "Близкие")}${feat("family") ? tb("fam", "Семья") : ""}${feat("near") ? tb("near", "Рядом") : ""}${feat("meet") ? tb("meet", "Встречи") : ""}${PLAY ? "" : tb("ref", "Рефералы")}</div>`;
   if (clTab === "fam") { if (!$("#fam-body")) { box.innerHTML = tabs + `<div id="fam-body"></div>`; clTabs(); } famRender(); famDot(); return; }
   if (clTab === "ref") { if (!$("#rf-body")) { box.innerHTML = tabs + `<div id="rf-body"></div>`; clTabs(); } refTab(); return; }
   if (clTab === "meet") { if (!$("#meet-body")) { box.innerHTML = tabs + `<div id="meet-body"></div>`; clTabs(); } meetRender(); mtLoad(); return; }
@@ -771,8 +771,8 @@ function clRender() {
         <div style="flex:1;min-width:0"><input id="cl-name" placeholder="ваше имя" maxlength="40" value="${esc(myName)}"><small class="hint" style="display:block;margin:4px 2px 0">так вас видят близкие</small></div></div>
       <textarea id="cl-about" maxlength="160" rows="2" placeholder="О себе: пара слов — чем живёте, что любите">${esc(st.me.about || "")}</textarea>
       ${st.me.face ? `<button class="btn sm" id="cl-face-del" style="margin-top:8px">Убрать фото</button>` : ""}
-      <div class="sw" style="margin-top:10px"><div>Показывать фото во «Встречах»<small>люди рядом увидят его на вашей карточке</small></div><label class="tg"><input type="checkbox" id="cl-face-meet" ${st.me.face_meet ? "checked" : ""}><i></i></label></div>
-      <p class="hint" style="margin:8px 2px 0">Фото хранится на dewiar.pro, как аватар в мессенджере: его видят только ваши близкие (и люди рядом во «Встречах», если включено).</p>
+      <div class="sw onlyfull" style="margin-top:10px"><div>Показывать фото во «Встречах»<small>люди рядом увидят его на вашей карточке</small></div><label class="tg"><input type="checkbox" id="cl-face-meet" ${st.me.face_meet ? "checked" : ""}><i></i></label></div>
+      <p class="hint" style="margin:8px 2px 0">Фото хранится на dewiar.pro, как аватар в мессенджере: его видят только ваши близкие${PLAY ? "" : " (и люди рядом во «Встречах», если включено)"}.</p>
       <div class="sw" style="margin-top:10px"><div>Читать сообщения вслух<small>«Мама пишет: …»</small></div><label class="tg"><input type="checkbox" id="cl-speak" ${S.close && S.close.speak === false ? "" : "checked"}><i></i></label></div></div>
     <p class="hint" style="margin:12px 4px">Переписка и звонки между помощниками, сообщения шифруются на устройствах. Голосом: «напиши Людмиле: привет», «позвони маме по видео».</p>
     <button class="btn w clscan" id="cl-scan"><svg viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M7 12h10"/></svg>Сканировать приглашение</button>
@@ -845,9 +845,9 @@ let clInvOpen = false;
 /* постоянная связь — только если человек включил её сам (владелец 17.11: «можно, сейчас редко этим пользуются»; Huawei
    ругался на частое обновление в фоне): по умолчанию новые сообщения — проверкой раз в 15 минут (CloseWatch) */
 const clLiveWanted = () => !!(S.close && S.close.live === true);
-const clLiveOn = () => clLiveWanted() && !liteOn();      // лёгкий режим — без постоянной связи: проверка раз в 15 минут
+const clLiveOn = () => !PLAY && clLiveWanted() && !liteOn();      // лёгкий режим — без постоянной связи: проверка раз в 15 минут
 function clLiveCard() {
-  if (!D.closeLive || !clLoad().people.length) return "";
+  if (PLAY || !D.closeLive || !clLoad().people.length) return "";
   const batt = clLiveOn() && D.batteryOk && !D.batteryOk();
   return `<h3>Когда приложение закрыто</h3><div class="card"><div class="sw"><div>Сообщения и звонки — сразу<small>В шторке — тихий значок «Dewiar на связи»; звонок близкого — на весь экран, даже на заблокированном</small></div>
     <label class="tg"><input type="checkbox" id="cl-live" ${clLiveWanted() ? "checked" : ""}><i></i></label></div>

@@ -32,6 +32,7 @@ class WS:
 
 
 class Ins:
+    def events(self, h=None): return self.analyzed(h)
     def analyzed(self, h=None): return [{"title": "Торты без сахара набирают популярность", "src_name": "РБК", "a": {"signal": 0.8}, "ts": time.time() - 600}]
     def day_trend(self): return {"name": "торты без сахара", "day": 6, "status": "up"}
 

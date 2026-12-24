@@ -21,6 +21,7 @@ import engine_commands as EC  # noqa: E402
 
 
 class Ins:
+    def events(self, h=None): return self.analyzed(h)
     def analyzed(self, h=None):
         return [{"title": "Слабое", "src_name": "x", "a": {"signal": 0.2, "summary": "Мелочь."}, "ts": time.time() - 900},
                 {"title": "Про новый Fable", "src_name": "@data_secrets", "ts": time.time() - 600,

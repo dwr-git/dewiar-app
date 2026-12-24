@@ -426,6 +426,7 @@
  "insight.type.opinion": "opinion",
  "insight.type.video": "video",
  "insight.type.research": "research",
+ "insight.feed.also": "Also reported by",
  "insight.fb.up": "Useful",
  "insight.fb.down": "Not relevant — keep out of the brief and alerts",
  "insight.watch": "Watch",

@@ -234,7 +234,8 @@ const UPD_OLD = `<p class="hint" style="margin:8px 2px 0">Раньше обно�
    install=false («проверь обновления», «есть новая версия?») — только говорим и показываем «О приложении», без скачивания;
    детский режим — не скачиваем и настройки (PIN) не открываем: обновление ставит взрослый */
 async function updateSay(install) {
-  const mine = JSON.parse(D.info() || "{}").version || "?";
+  const inf = JSON.parse(D.info() || "{}"), mine = inf.version || "?";
+  if (inf.store) return `У вас версия ${mine}. Обновления приходят через магазин приложений, откуда вы установили Dewiar.`;      // сама себя здесь не обновляет (проверяющий 24.12)
   // экзамен: проверка — по-настоящему (версия с сайта), а «О приложении» и скачивание — нет
   if (SANDBOX) SANDBOX.dev.push({ name: "app_update", args: install ? "install" : "check", argsObj: { action: install ? "install" : "check" }, t: Date.now() });
   try {

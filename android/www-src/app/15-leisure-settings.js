@@ -317,6 +317,7 @@ function appOpen(k) {
 /* «Поделиться»: облако подключено — ссылка с вашим кодом приглашения (refShare: другу подарок, вам — талеры); нет — просто
    ссылка на страницу загрузки */
 async function appShare() {
+  if (PLAY) return D.share(window.t("apps.share_text", { link: "https://play.google.com/store/apps/details?id=pro.dewiar.app" }));   // без кода и талеров
   if (S.llm.cloud && S.llm.api_key) {
     try { return await refShare(); } catch (e) { plog("info", "«Поделиться»: кода приглашения нет — " + e.message); }   // ревью 1.1.71: тогда — просто ссылка
   }
@@ -351,7 +352,7 @@ function pfHits(q) {                                      // -> [{go, t, s}] —
   for (const [go, t, w] of PF_WORDS) {
     const [k, v] = go.split(":");
     if (k === "app") { if (tile[v]) add(go, tile[v][0], tile[v][1], w); }
-    else if (k === "set") { if (!kidsOn() && !(D.web && ["sound", "widget", "smart", "assist", "hands", "perms"].includes(v))) add(go, setTitle(v), "Настройки", w); }
+    else if (k === "set") { if (!kidsOn() && !(D.web && ["sound", "widget", "smart", "assist", "hands", "perms"].includes(v)) && !(PLAY && v === "hands")) add(go, setTitle(v), "Настройки", w); }
     else if (k !== "close" || feat("close")) add(go, t, k === "day" ? "Мой день" : "", w);
   }
   for (const k in tile) add("app:" + k, tile[k][0], tile[k][1], "");
@@ -469,7 +470,8 @@ function brainName() { if (S.llm.cloud) return "Dewiar Облако"; return S.l
    скроллю»): меню по группам — строка с иконкой и тем, что сейчас выбрано; нажали — одна страница со стрелкой «назад».
    setTab — страница: menu | brain | voice | devices | look | sound | widget | lite | features | smart | telegram | assist |
    hands | bug | perms | privacy | about. Старые имена («more», «about», «alarms») ведут в меню или на свою страницу. */
-const MORE_SECS = ["look", "sound", "widget", "lite", "features", "smart", "telegram", "assist", "hands", "bug", "perms", "privacy", "about"];
+const DATA_DEL_URL = "https://dewiar.pro/dwrapp/delete";      // удалить ключ, синхронизацию, контакт — страница сайта, работает и без приложения
+const MORE_SECS = ["look", "sound", "widget", "lite", "features", "smart", "telegram", "assist", "hands", "bug", "perms", "privacy", "about"].filter(k => !(PLAY && k === "hands"));
 const SET_PAGES = ["menu", "brain", "voice", "devices", ...MORE_SECS];
 const SET_ALIAS = { more: "menu", alarms: "sound", report: "bug", home: "smart", ha: "smart", tg: "telegram", sync: "devices" };
 const SET_IC = {
@@ -512,7 +514,7 @@ function setMenuHtml(info) {
     ["Вид и звук", [["look", skin], ...(D.web ? [] : [["sound", remBad ? "напоминания могут опаздывать" : sndName, remBad], ["widget", wg.on === undefined ? "" : wg.on ? (wg.placed ? "на рабочем столе" : "включён") : "выключен"]]),
       ["lite", liteOn() ? "включён" : S.lite === "off" ? "выключен" : "сам, по телефону"]]],
     ["Подключения", [["features", fOn ? "включено " + fOn + " из 2" : "всё выключено"], ...(D.web ? [] : [["smart", S.home.token ? "Яндекс подключён" : haOn() ? "Home Assistant" : "не подключён"]]),
-      ["telegram", (S.tg || {}).linked ? "подключён" : "не подключён"], ...(D.web ? [] : [["assist", "долгое нажатие кнопки питания"], ["hands", ""]])]],
+      ["telegram", (S.tg || {}).linked ? "подключён" : "не подключён"], ...(D.web ? [] : [["assist", "долгое нажатие кнопки питания"], ...(PLAY ? [] : [["hands", ""]])])]],
     ["Помощь и связь", [["bug", (S.complaints || []).length ? "ваших жалоб: " + S.complaints.length : "снимок экрана и пара слов"], ...(kidsOn() ? [] : [["ideas", "предложить и проголосовать"]]),
       ...(D.web ? [] : [["perms", permsMissing ? "нужно разрешить: " + permsMissing : "всё разрешено", permsMissing > 0]]), ["privacy", "что где хранится"],
       ["about", "Dewiar " + (info.version || "") + (info.crash ? " · была ошибка" : ""), !!info.crash]]]];
@@ -604,7 +606,7 @@ function renderSettings() {
       <div class="row2"><button class="btn p" id="jn-check" style="flex:1">Проверить</button><button class="btn" id="jn-cancel" style="flex:1">Забыть заявку</button></div><div class="res" id="jn-res"></div></div>`);
     // сначала — то, что подходит любому человеку (бесплатная проба, код, аккаунт); своя модель и ключи сервисов —
     // свёрнуты в «Для опытных»: слова Ollama и OpenRouter новичка только пугали
-    const tiles = `<p class="hint" style="margin:4px 2px 10px">«Мозг» — это то, чем помощница думает. Проще всего — облако Dewiar: на старте подарок, дальше — пополнение; поменять можно в любой момент.</p><div class="tiles">
+    const tiles = `<p class="hint" style="margin:4px 2px 10px">«Мозг» — это то, чем помощница думает. Проще всего — облако Dewiar: на старте подарок${PLAY ? "" : ", дальше — пополнение"}; поменять можно в любой момент.</p><div class="tiles">
       ${loggedIn() || S.join ? "" : `<button class="tile easy" data-w="join">${ICON.dewiar}<b>Подключить мозг Dewiar</b><small>Проще всего: имя и как с вами связаться — и всё. Без регистрации, на старте подарок</small></button>`}
       <button class="tile" data-w="dwkey">${ICON.key}<b>Код или ключ Dewiar</b><small>6 цифр с устройства, где Dewiar уже работает, или ключ dw-… от друга</small></button>
       ${loggedIn() ? "" : `<button class="tile" data-w="account">${ICON.user}<b>Аккаунт dewiar.pro</b><small>Только если команда Dewiar выдала вам логин — регистрации на сайте нет</small></button>`}</div>
@@ -675,7 +677,7 @@ function renderSettings() {
       ${fsw("ft-close", "close", "Близкие — сердечко вверху", "Переписка и звонки с родными и друзьями, их помощники. Выключите — сердечко пропадёт; переписка сохранится")}
       <div class="fsub${feat("close") ? "" : " off"}" id="ft-sub"><small>Вкладки внутри «Близких»</small>
       ${fsw("ft-near", "near", "Рядом", "Где близкие, если они сами делятся местом")}
-      ${fsw("ft-meet", "meet", "Встречи", "Знакомства с теми, кто рядом")}
+      ${PLAY ? "" : fsw("ft-meet", "meet", "Встречи", "Знакомства с теми, кто рядом")}
       ${fsw("ft-fam", "family", "Семья — общий бюджет", "Траты за месяц у всей семьи, общий лимит и платежи. Позовут в семью — включится само")}</div></div>`);
     liteApply();
     if (setTab === "lite") h.push(`<div class="card"><label class="f" style="margin-top:0"><span>Для слабых телефонов и экономии батареи</span><select id="ap-lite">${opt([["auto", "Сам, когда нужно"], ["on", "Всегда"], ["off", "Никогда"]], S.lite || "auto")}</select></label>
@@ -699,7 +701,8 @@ function renderSettings() {
       <label class="btn w" id="snd-pick"><input type="file" id="snd-file" accept="audio/*" hidden>${snd.custom ? "Выбрать другой файл" : "Выбрать файл…"}</label><div class="res" id="snd-res"></div>
       ${D.alarmSoundSoft ? `<div class="sw" style="margin-top:12px"><div>Напоминания — громкостью уведомлений<small>Напоминания о делах звучат так громко, как уведомления телефона, — убавьте их кнопками громкости. Будильник и таймер остаются громкими.</small></div>
       <label class="tg"><input type="checkbox" id="snd-soft" ${snd.soft ? "checked" : ""}><i></i></label></div>` : ""}</div>`);
-    if (setTab === "privacy" && window.DEWIAR_PRIVACY) h.push(`<div class="card priv">${DEWIAR_PRIVACY.items.map(([t, x]) => `<p><b>${esc(t)}.</b> ${esc(x)}</p>`).join("")}</div>`);
+    if (setTab === "privacy" && window.DEWIAR_PRIVACY) h.push(`<div class="card priv">${DEWIAR_PRIVACY.items.map(([t, x]) => `<p><b>${esc(t)}.</b> ${esc(x)}</p>`).join("")}</div>
+      <button class="btn w" id="data-del" style="margin-top:10px">Удалить мои данные с сервера</button>`);
     if (setTab === "about") cab.push(`<h3>${D.web ? "Этот браузер" : "Этот телефон"} в кабинете</h3><div class="card"><p class="hint" style="margin-top:0">В кабинете облака (экзамен, здоровье) ${D.web ? "этот браузер" : "этот телефон"} —
       <b>${esc((info.device || "Телефон") + " · " + (info.version || "") + " · №" + devId().slice(-4))}</b>. Нет в списке — нажмите «Отметиться в кабинете»: появится через минуту.</p>
       <button class="btn w" id="dev-ping">Отметиться в кабинете</button><div class="res" id="dev-res"></div></div>`);
@@ -1021,6 +1024,7 @@ function wireSettings(info) {
       g("bug-pickbox").querySelectorAll(".bpk .x").forEach(x => x.onclick = () => { bugPick.splice(+x.dataset.i, 1); g("bug-pickbox").innerHTML = bugPickHtml(); pickWire(); });
       g("bug-pickbox").querySelectorAll(".bpk img").forEach(im => im.onclick = () => imgView(bugPick[+im.dataset.i])); };
     if (g("bug-pickbox")) pickWire();
+    if (g("data-del")) g("data-del").onclick = () => { if (!D.openUrl(DATA_DEL_URL + (window.dwLang && dwLang() !== "ru" ? "?lang=en" : ""))) toast("Откройте в браузере: dewiar.pro/dwrapp/delete", 6000); };
     if (g("rep-send")) g("rep-send").onclick = async () => { const b = g("rep-send"), r = g("rep-res"); b.disabled = true; r.className = "res"; r.textContent = "отправляю…";
       try {
         const d = await complaintSend(g("rep-note").value, g("bug-who").value, !!(g("bug-use") && g("bug-use").checked), "кнопкой",

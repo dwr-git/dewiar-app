@@ -179,6 +179,8 @@ class ExamJob(threading.Thread):
         passes = int(j.get("repeat") or 1) * two
         mp = re.match(r"^=== Прогон (\d+)/(\d+) · (до|после) ===$", line)
         if mp:
+            self._off = getattr(self, "_off", 0) + getattr(self, "_npass", 0)      # пройдено в прошлых прогонах (у повторов заданий меньше)
+            self._npass = 0
             self._pno = (int(mp[1]) - 1) * two + (2 if mp[3] == "после" and two == 2 else 1)
             self._plabel = f"Прогон {self._pno} из {passes} ({mp[3]}): " if passes > 1 else ""
             return False
@@ -186,7 +188,15 @@ class ExamJob(threading.Thread):
         if not m:
             return False
         i, n, pno = int(m[1]), int(m[2]), getattr(self, "_pno", 1)
-        self.where = {"i": (pno - 1) * n + i, "n": passes * n, "title": (getattr(self, "_plabel", "") + m[3])[:160]}
+        at, total = (pno - 1) * n + i, passes * n
+        if j.get("thrift") and passes > two:
+            # владелец 24.12: «по 5–7 часов… снимает много денег» — счётчик обещал 1105, а повторяются только несданные. Пока их число
+            # не известно (первый прогон) — десятая часть, как и в цене замера; дальше — по настоящему числу спорных
+            self._npass = n
+            off = getattr(self, "_off", 0)
+            at = off + i
+            total = two * n + round(n * 0.1) * (passes - two) if pno <= two else off + n * (passes - pno + 1)
+        self.where = {"i": at, "n": total, "title": (getattr(self, "_plabel", "") + m[3])[:160]}
         return True
 
     def post(self, state, **kw):

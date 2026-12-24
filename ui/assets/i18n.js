@@ -150,6 +150,13 @@
         if (mi >= 0) return d.toLocaleDateString(lang, o);
       } catch (e) { }
     }
+    // период «1 — 31 декабря», «28 декабря — 3 января» («Деньги», 24.12: снимки для Google Play — по-английски оставалось так)
+    const rm = k.match(/^(\d{1,2})(?: ([а-я]{3,8}))? — (\d{1,2}) ([а-я]{3,8})$/);
+    if (rm) {
+      const m2 = TX_MON.indexOf(rm[4].slice(0, 3)), m1 = rm[2] ? TX_MON.indexOf(rm[2].slice(0, 3)) : m2;
+      const day = (mi, d) => new Date(2026, mi, +d).toLocaleDateString(lang, { day: "numeric", month: "long" });
+      if (m1 >= 0 && m2 >= 0) try { return day(m1, rm[1]) + " — " + (m1 === m2 && lang === "en" ? rm[3] : day(m2, rm[3])); } catch (e) { }
+    }
     // «3 дела», «0 дел»: число и слово, собранные кодом, — переводим слово; «ноябрь 2026» — тоже
     let nm = k.match(/^([\d][\d\s.,:]*)\s+([А-Яа-яЁё].*)$/);
     if (nm) { const t = txOf(nm[2], true); if (t != null) return nm[1] + " " + t; }

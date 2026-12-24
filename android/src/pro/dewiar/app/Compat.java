@@ -70,6 +70,16 @@ public final class Compat {
     /** Цвет знака в уведомлениях: почти чёрный (белый знак на нём — как оригинальный логотип). */
     static final int BRAND = 0xFF111111;
 
+    /** Какая это сборка: метка pro.dewiar.<name> в манифесте (ставят build_apk.sh и build_aab.sh). «store» — для магазинов:
+     *  обновляет магазин, приложение само обновлений не ищет; «play» — Google Play: ещё и без оплаты внутри, «Встреч» и
+     *  постоянной службы «на связи» (03-settings.js, PLAY). */
+    static boolean build(Context c, String name) {
+        try {
+            android.content.pm.ApplicationInfo ai = c.getPackageManager().getApplicationInfo(c.getPackageName(), android.content.pm.PackageManager.GET_META_DATA);
+            return ai.metaData != null && ai.metaData.get("pro.dewiar." + name) != null;
+        } catch (Exception e) { return false; }
+    }
+
     /** Можно ли ставить точные будильники (Android 12+ спрашивает разрешение; USE_EXACT_ALARM из манифеста даёт его
      *  с Android 13 сразу). Не удалось спросить — считаем, что можно. */
     public static boolean canExact(android.app.AlarmManager am) {

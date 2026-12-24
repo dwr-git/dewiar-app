@@ -168,7 +168,7 @@ function systemStableRaw(talk) {
     // модели берёт её из кэша, а не перечитывает целиком (отзыв 19.10: «на своём сервере долго отвечает»)
     freshLine]);
   const hands = typeof D.handsState === "function" ? D.handsState() : "";
-  if (!D.web) parts.push(hands === "on"
+  if (!D.web && !PLAY) parts.push(hands === "on"
     ? "Ты умеешь работать в других приложениях телефона, как человек пальцем: open_app, затем phone_screen (что на экране), phone_tap, phone_type, phone_scroll, phone_nav. "
       + "Просьбы вроде «напиши маме в Telegram, что я задержусь», «найди в YouTube…», «включи Bluetooth», «закажи такси» выполняй сам по шагам, глядя на экран после каждого действия; "
       + "Bluetooth, Wi‑Fi, режим полёта, яркость — сначала phone_settings (сразу нужный экран), потом phone_screen и переключатель; "
@@ -207,7 +207,7 @@ function systemShort(talk) {
     const F = T.phone, hands = typeof D.handsState === "function" ? D.handsState() : "";
     parts.push(T.own, F.data, (W ? WEB_DEVICE_RULE : F.where) + F.act + (lr ? "" : F.calc) + F.daily + (W ? "" : F.phone) + F.app, F.texts,
       F.about + (W ? "" : F.update) + F.idea, F.show + (lr ? "" : F.pics) + F.draw);
-    if (!W) parts.push(hands === "on" ? F.hands : F.nohands);
+    if (!W && !PLAY) parts.push(hands === "on" ? F.hands : F.nohands);
   }
   try { parts.push(mindConst()); } catch (e) { }
   try { if (!talk && !lr) parts.push(T.done); } catch (e) { }
