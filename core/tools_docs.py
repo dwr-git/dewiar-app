@@ -165,6 +165,9 @@ def t_read_file(a, ctx):
         # ревью 1.2.1: текст читается байтами, а режется знаками — русский текст в UTF-8 до 2–4 байт на знак: берём с запасом
         r = _ws_call(lambda: _ws(ctx).read(a.get("path", ""), limit=4 * PART * part + 4))
     except ToolError as e:
+        out = _outside_doc(a.get("path"), ctx)              # №1579: «Выписка.pdf» на рабочем столе — файл есть, а читать его модель писала скрипты
+        if out is not None:
+            return _read_outside(out, part, a, ctx)
         # №1520: модель сочинила путь (`C:\\Users\\…\\HomeChats\\…`) — подскажем настоящие пути присланного
         eng = ctx.get("engine")
         import att_more
@@ -198,6 +201,68 @@ def t_read_file(a, ctx):
     if r.get("binary"):
         return f"{r['path']} — не текстовый файл ({r['size']} байт)."
     return r["text"] + ("\n…(дальше обрезано — продолжение: part 2)" if r.get("truncated") else "")
+
+
+def _outside_doc(raw, ctx):
+    """Документ вне папки ассистента: полный путь внутри домашней папки или имя файла из «Моих файлов», «Загрузок», «Документов», «Рабочего
+    стола» (самый новый) -> Path | None. Замок «Файлы: только папка ассистента» — None; скрытые и служебные папки — None."""
+    raw = str(raw or "").strip().strip("«»\"'")
+    eng = ctx.get("engine")
+    st = getattr(eng, "s", None)
+    if not raw or st is None or (st.get("privacy") or {}).get("files") == "folder":
+        return None
+    from knowledge import EXTS as KX
+    ok = KX | OCR_EXTS
+    p = Path(raw).expanduser()
+    if Path(raw).suffix.lower() not in ok:
+        return None
+
+    def mine(x, bases):
+        """Настоящий путь (ссылка ведёт куда угодно) — внутри дома или папок человека, не в скрытых и служебных."""
+        x = Path(x).resolve()
+        for base in bases:
+            try:
+                rel = x.relative_to(base)
+            except ValueError:
+                continue
+            return x if x.is_file() and not any(q.startswith(".") or q.lower() in ("appdata", "library") for q in rel.parts) else None
+        return None
+    try:
+        import file_ask as FA
+        root = Path(_ws(ctx).ensure())
+        spots = FA.places(root)
+        bases = [Path.home().resolve()] + [Path(x[1]).resolve() for x in spots]
+        if p.is_absolute():
+            return mine(p, bases)
+        if re.search(r"[\\/]", raw):
+            return None
+        pool, _full = FA.collect(spots, private=(root / "Память", root / "Дневник"))
+        same = sorted((x for x in pool if x[1].lower() == raw.lower()), key=lambda x: -x[2])
+        return next((q for q in (mine(x[0], bases) for x in same) if q), None)
+    except (OSError, ValueError, TypeError, IndexError):
+        return None
+
+
+def _read_outside(p, part, a, ctx):
+    if p.stat().st_size > 60_000_000:
+        raise ToolError(f"«{p.name}» слишком большой, чтобы прочитать его в разговоре")
+    if p.suffix.lower() in OCR_EXTS:
+        return _ocr_say(p, ctx)
+    if p.suffix.lower() == ".pdf":
+        import ocr
+        if ocr.pdf_needs_ocr(p):
+            return _ocr_say(p, ctx, pages=a.get("pages"))
+    from knowledge import extract
+    try:
+        t = extract(p) or ""
+    except Exception as e:  # noqa: BLE001
+        raise ToolError(f"«{p.name}» не прочитался: {e}") from e
+    if not t.strip():
+        raise ToolError(f"в «{p.name}» текста не нашлось")
+    n = max(1, -(-len(t) // PART))
+    if part > n:
+        return f"{p.name}: это уже конец файла — кусков всего {n}."
+    return t[PART * (part - 1):PART * part] + (f"\n…(кусок {part} из {n}; дальше — part {part + 1})" if part < n else f"\n(кусок {part} из {n} — конец файла)" if n > 1 else "")
 
 
 OCR_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"}

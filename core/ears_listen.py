@@ -151,6 +151,10 @@ class ListenMixin:
                         # виджета и сигнала. Цена — доля секунды до «слушаю».
                         log.info("🎤 «%s»? Проверю точной моделью%s", phrase, " — вокруг разговор" if self._noisy() else "")
                         self.vosk_wake_check, self._vosk_wake_word = (self.utt_id if in_speech else self.utt_id + 1), phrase
+                        if not in_speech and self.check_q.empty():
+                            # №1584 (25.12, Ubuntu): «слышу звук реакции, диктую напоминание — и слышу отбой». Имя сказано отдельно и уже
+                            # кончилось: сверяем его само (звук последних 2,5 с), а не следующую фразу — в ней имени и не должно быть
+                            self.check_q.put(("name", b"".join(self._mic_ring), self.utt_id + 1))
                         if not self._noisy():
                             # владелец 21.11: «говорю „Лира“ — команда проваливается в тишину… как у умных колонок, звук сразу
                             # после имени, а сверка пусть идёт после». Сигнал «слушаю» — на паузе после имени, как без
@@ -362,13 +366,18 @@ class ListenMixin:
                     return
         by_wake = self.wake_time >= t0 - 1.5 or self.barge_hit == uid      # имя прозвучало в этой фразе или прямо перед ней
         follow = now < self.follow_up_until + dur                          # фраза началась, пока ждали продолжения
+        named = None                                       # кому вопрос, если имя подтвердилось отдельно, пока человек уже говорил (№1584)
+        if getattr(self, "_wake_follow_uid", -1) == uid:
+            if not follow and t0 <= self._wake_follow_till:
+                named, by_wake = self._wake_follow_pid, True
+            self._wake_follow_uid = -1
         lf = getattr(self, "_last_final", None)
         if lf and lf.get("cut") == uid and self.state == "thinking":
             # человек договаривал: первая часть ещё у модели — склеиваем обе в один вопрос (первая отменится, в историю не попадёт)
             gap = np.zeros(int(RATE * 0.25), dtype=np.int16).tobytes()
             # «продолжение разговора» — только если оно было и у первой части: иначе склейка превращала отклонённую
             # фразу без имени (разговор людей рядом) в вопрос, и Лира отвечала сама (отчёт 11.10)
-            pcm, by_wake, follow = lf["pcm"] + gap + pcm, lf["by_wake"], bool(lf.get("follow"))
+            pcm, by_wake, follow, named = lf["pcm"] + gap + pcm, lf["by_wake"], bool(lf.get("follow")), lf.get("named")
             self.cancel_turn()
             log.info("⏸ Фраза продолжилась после паузы — склеиваю в один вопрос (%.1f с)", len(pcm) / 2 / RATE)
         own_tail = not by_wake and (self.state == "speaking" or t0 < self.last_speak_end + 0.1)
@@ -388,10 +397,10 @@ class ListenMixin:
             self._wake_off = (self.wake_time - t0) if self.wake_time else None
             self.wake_time = 0.0
         log.info("Фраза %.1f с → распознаю (%s)", dur, "по имени" if by_wake else "продолжение разговора")
-        self._last_final = {"t": now, "uid": uid, "pcm": pcm, "by_wake": by_wake, "follow": follow}
+        self._last_final = {"t": now, "uid": uid, "pcm": pcm, "by_wake": by_wake, "follow": follow, "named": named}
         if getattr(self, "lat", None) is not None:
             self.lat.start(now)                            # «Голос без пауз»: отсюда меряем до первого звука
-        self.stt_q.put((pcm, by_wake, follow))
+        self.stt_q.put((pcm, by_wake, follow, named) if named else (pcm, by_wake, follow))
         self.set_state("thinking")
 
     # ---------- пауза конца фразы под манеру речи ----------

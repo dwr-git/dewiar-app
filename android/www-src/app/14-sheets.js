@@ -576,6 +576,7 @@ function sppDays(days, m2) {
 function spendPhone(box) {
   const S_ = window.DewiarSpend; if (!S_) { box.innerHTML = '<div class="empty">Траты не открылись — обновите приложение.</div>'; return; }
   const [a, b] = S_.range(SPP.per, SPP.off), [pa, pb] = S_.range(SPP.per, SPP.off - 1), A = S_.iso(a), B = S_.iso(b), PA = S_.iso(pa), PB = S_.iso(pb);
+  curRefresh();
   const all = money(), inP = (x, f, t) => String(x.date || "") >= f && String(x.date || "") <= t;
   const mine = all.filter(x => x.currency === CUR || !x.currency);
   const ex = mine.filter(x => x.kind !== "income" && inP(x, A, B)).map(x => Object.assign({}, x, { cat: S_.show(x.category, x.note) }));
@@ -617,7 +618,9 @@ function spendPhone(box) {
     ${ops.length ? `<div class="spp-k">${SPP.cat ? esc(SPP.cat) + " · " : ""}${ops.length} ${S_.plural(ops.length, "запись", "записи", "записей")}${SPP.cat ? ' <button class="lnk" id="spp-all">все</button>' : ""}</div>`
       + sppDays(S_.days(ops, x => x.kind !== "income" && (!x.currency || x.currency === CUR) ? x.amount : 0), m2) : ""}
     ${payHtml()}
+    <label class="spp-cur"><span>Валюта</span><select id="spp-cur"><option value="">По умолчанию${S.currency ? "" : " · " + esc(CUR)}</option>${window.DewiarMoney.CODES.map(c => `<option value="${c}"${S.currency === c ? " selected" : ""}>${esc(curName(c))} · ${c}</option>`).join("")}</select></label>
   </div>`;
+  const cu = $("#spp-cur"); if (cu) cu.onchange = () => { S.currency = cu.value; saveS(); renderDay(); };
   $$(".spp-per button", box).forEach(x => x.onclick = () => { SPP.per = x.dataset.per; SPP.off = 0; SPP.cat = ""; renderDay(); });
   $("#spp-prev").onclick = () => { SPP.off--; renderDay(); };
   $("#spp-next").onclick = () => { if (SPP.off < 0) { SPP.off++; renderDay(); } };

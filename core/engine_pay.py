@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import threading
+import time
 
 from payments import fmt_money, fmt_num, import_apply, parse_import, parse_voice, year_sum
 
@@ -45,6 +46,14 @@ class PayMixin:
         elif cmd == "pay_delete":
             r = pm.pay_delete(a.get("id") or "")
         elif cmd == "pay_attach":                         # вложение: из буфера (Ctrl+V), перетаскиванием или кнопкой
+            if a.get("from"):                             # №1588: перетащили — окно (Linux) отдало путь, содержимое берём с диска
+                from pathlib import Path
+                src = Path(str(a["from"]))
+                if not src.is_file() or src.suffix.lower() not in PAY_FILES:
+                    raise ValueError("сюда — снимок, PDF или документ")
+                if src.stat().st_size > 25 * 1024 * 1024:
+                    raise ValueError("файл больше 25 МБ")
+                return pm.attach(a.get("target") or "bill", a.get("id") or "", src.name, src.read_bytes())
             raw = str(a.get("data") or "")
             raw = raw.split(",", 1)[1] if raw.startswith("data:") else raw
             data = base64.b64decode(raw)
@@ -159,6 +168,29 @@ class PayMixin:
                 log.warning("Платежи: проверка сроков — %s", e)
             if self.stopping.wait(600):
                 return
+
+
+PAY_FILES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".heic", ".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".xls", ".xlsx", ".ods", ".csv"}
+
+
+def nav_pay_back(s, pm):
+    """№1585 (25.12): «всегда был раздел слева… где „Платежи“?» Набор «Для работы» программа включила сама и спрятала раздел, где человек
+    каждый месяц ведёт коммунальные, — а напоминать о сроках продолжала. Есть счета, а раздела в меню нет — вернуть; один раз:
+    спрячут потом сами — так и будет. -> True, если вернули."""
+    ui = s.get("ui") or {}
+    if ui.get("pay_back") or (s.get("senior") or {}).get("on"):
+        return False
+    if not any(not b.get("archived") for b in getattr(pm, "bills", None) or ()):
+        return False                                       # счетов нет — решать нечего (появятся — раздел уже открыт)
+    apps, patch = ui.get("home_apps"), {"pay_back": True}
+    back = isinstance(apps, list) and bool(apps) and "pay" not in apps
+    if back:
+        i = next((apps.index(x) + 1 for x in ("notes", "reminders", "calendar") if x in apps), len(apps))
+        # чуть новее прежнего, а не «сейчас»: меню, которое человек позже настроил на другом компьютере, остаётся главнее (рецензия 1.2.24)
+        patch.update(home_apps=apps[:i] + ["pay"] + apps[i:], **({"home_at": round(float(ui["home_at"]) + 0.001, 3)} if ui.get("home_at") else {}))
+        log.info("🧾 «Платежи» снова в меню: там ваши счета")
+    s.update({"ui": patch})
+    return back
 
 
 def t_payments(a, ctx):

@@ -2274,7 +2274,17 @@ const CUR_TZ = [[/Minsk/, "BYN"], [/Kiev|Kyiv|Zaporozh|Uzhgorod/, "UAH"], [/Alma
   [/Warsaw/, "PLN"], [/London/, "GBP"], [/Jerusalem|Tel_Aviv/, "ILS"], [/Prague/, "CZK"], [/Istanbul/, "TRY"], [/Shanghai|Chongqing|Harbin|Urumqi/, "CNY"],
   [/Berlin|Paris|Rome|Madrid|Lisbon|Amsterdam|Brussels|Vienna|Helsinki|Dublin|Athens|Bratislava|Ljubljana|Tallinn|Riga|Vilnius|Luxembourg|Malta|Nicosia|Zagreb/, "EUR"],
   [/^America\/(?:New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Indiana|Kentucky|Boise)|^Pacific\/Honolulu/, "USD"]];
-const CUR = (() => { const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || ""); const hit = CUR_TZ.find(([rx]) => rx.test(tz)); return hit ? hit[1] : "RUB"; })();
+const CUR_HOME = (() => { const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || ""); const hit = CUR_TZ.find(([rx]) => rx.test(tz)); return hit ? hit[1] : "RUB"; })();
+/* №1581 (25.12): россиянин в Стамбуле — на телефоне всё в TRY, а поменять негде. Как на компьютере (acts_day._default_currency): выбранная
+   в «Тратах» → та, в которой человек сам ведёт деньги (записи общие с компьютером) → по часовому поясу */
+let CUR = CUR_HOME;
+function curRefresh() {
+  let own = ""; try { own = window.DewiarMoney && DewiarMoney.usual ? DewiarMoney.usual(money(), CUR_HOME) : ""; } catch (e) { }
+  if (window.DewiarMoney && DewiarMoney.rubles) DewiarMoney.rubles([own, CUR_HOME].find(c => c === "BYN" || c === "UAH"));
+  return CUR = (typeof S !== "undefined" && S && S.currency) || own || CUR_HOME;
+}
+const curName = (c) => { try { return new Intl.DisplayNames([appEn() ? "en" : "ru"], { type: "currency" }).of(c); } catch (e) { return c; } };
+const curRub = () => { let own = ""; try { own = DewiarMoney.usual(money(), CUR_HOME); } catch (e) { } return [own, CUR_HOME].find(c => c === "BYN" || c === "UAH") || "RUB"; };   // чьи «рубли»
 const WD = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
 const MON = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const pad = (n) => String(n).padStart(2, "0");
@@ -3507,7 +3517,7 @@ async function ask(text, opts = {}) {
   if (pics.length) { if (opts.camShot) { showCard(photoCard(pics[0].url)); cardSticky = Date.now() + 180000; }
     else { showCard(`<div class="attshow">${pics.map(a => `<img src="${a.url}" alt="">`).join("")}</div>`); cardSticky = Date.now() + 60000; } }
   if (att.some(a => a && a.file)) lastFiles = { at: Date.now(), list: att.filter(a => a && a.file) };   // «распечатай» следующей фразой
-  turnAtt = att; turnAsk = opts.hidden ? "" : text; turnT0 = Date.now();   // turnT0 — записанное в этом ходе трата не повтор (1.1.68)    // hidden — просьба приложения (сканер, сводка): без проверки
+  turnAtt = att; turnAsk = opts.hidden ? "" : text; apptTurn = ""; curRefresh(); turnT0 = Date.now();   // turnT0 — записанное в этом ходе трата не повтор (1.1.68)    // hidden — просьба приложения (сканер, сводка): без проверки
   if (!opts.hidden) prefSet("act_at", String(Math.round(Date.now() / 1000)));   // 1.0.36: другим устройствам — когда говорили здесь
   const cap = !opts.hidden && captureAt && Date.now() - captureAt < 120000; captureAt = 0;     // сказано после «Записать»
   if (!opts.hidden && !att.length) { const mw = myWordsDo(text); if (mw) { plog("info", `🗝 «${clip(text, 60)}» — мои слова: «${clip(mw, 60)}»`); text = mw; } }   // №1217
@@ -4904,6 +4914,9 @@ async function moneyQuick(text) {
   const M = window.DewiarMoney; if (!M) return null;
   const t = String(text || "").trim().replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,?\s+(?=\S)/, (x) => findPersona(x.replace(/[\s,]/g, ""), true) ? "" : x);
   if (!t || t.length > 200 || /\n/.test(text)) return null;
+  curRefresh();
+  const setCur = M.currencyCmd ? M.currencyCmd(t, curRub()) : "";
+  if (setCur) { S.currency = setCur; saveS(); curRefresh(); return { say: `Хорошо. Валюта — ${curName(setCur)}: в ней записываю, если другая не названа.` }; }
   let r = M.parse(t, CUR);
   if ((!r || r.op === "query") && mqLast && Date.now() - mqLast.t < 180000) r = M.parseMore(t, mqLast, CUR) || r;
   // спросили сумму — ответ «26 рублей, магазин» — трата; но только похожий на ответ: короткий, с суммой, не другая просьба
@@ -5759,7 +5772,13 @@ const REMIND_CLAIM = LBRX("(?<![а-яё])(?:напомн(?:ю|им)(?!\\s+(?:т�
 // «Запиши встречу на вторник в 12», «завтра в 13 у меня массаж» — дело со временем (как core/quality.py appt_ask)
 const APPT_TIME = LBRX("(?<![а-яё\\d])(?:(?:в|к|на|с)\\s+\\d{1,2}(?:[:.]\\d{2})?(?=\\s|$|[,.!])|\\d{1,2}:\\d{2}|завтра|послезавтра|(?:в|во|на|к)\\s+(?:следующ[а-яё]+\\s+|ближайш[а-яё]+\\s+|это[тй]?\\s+)?(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)|\\d{1,2}(?:-?го|\\.\\d{1,2})?\\s*(?:числ|январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр)|(?:двадцат|тридцат|перв|втор|трет|четвёрт|четверт|пят|шест|седьм|восьм|девят|десят)[а-яё]*\\s+числ)", "i");
 const APPT_WHAT = /встреч|запис[ьи] к|к (?:врач|юле|мастер|стоматолог|парикмахер)|массаж|маникюр|педикюр|стрижк|тренировк|танц|созвон|звонок|позвонить|приём|прием|урок|занят|экзамен|собеседован|вебинар|дедлайн|сдать|оплатить|забрать/i;
-function apptAsk(t) { t = String(t || ""); return APPT_TIME.test(t) && APPT_WHAT.test(t) && !/заметк|конспект|список|в\s+файл/i.test(t); }
+// №1583: названо место записи (дневник, папка) или рассказ о прошедшем — это запись, а не дело впереди (как APPT_NOT / appt_told в quality_answer.py)
+const APPT_NOT = /(?:^|[^а-яё])в\s+(?:(?:эту|мою|мой|сво[йюё]|личный|папк[уе]|папочку)\s+)*[«"]?(?:мой\s+|личный\s+)?(?:дневник|журнал|тетрад[ьк]у?|пап(?:ку|очку)|заметк[иу])(?![а-яё])/i;
+const APPT_PAST = /(?:^|[^а-яё])(?:вчера|позавчера|был[аио]?|прош(?:[её]л|ла|ли|ло)|ходил[аи]?|ездил[аи]?|встал[аи]?|случил[а-яё]*|сделал[аи]?|встретил[а-яё]*|поговорил[аи]?|закончил[а-яё]*)(?![а-яё])/i;
+const APPT_AHEAD = /напомн|(?:^|[^а-яё])(?:завтра|послезавтра|следующ[а-яё]*|снова|опять|ближайш[а-яё]*)(?![а-яё])|(?:^|[^а-яё])на\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье|\d{1,2}(?:-?го)?(?![\d:]))|запиши\s+(?:меня|нас|его|е[её]|встреч)|(?:^|[^а-яё])надо|нужно|не\s+забыть/i;
+const apptTold = (t) => APPT_PAST.test(t) && !APPT_AHEAD.test(t);
+let apptTurn = "";                                        // просьба, на которой уже один раз отправили в «Дела»: второй раз не спорим
+function apptAsk(t) { t = String(t || "").split(/\n\nВложения:/)[0]; return APPT_TIME.test(t) && APPT_WHAT.test(t) && !/заметк|конспект|список|в\s+файл/i.test(t) && !APPT_NOT.test(t) && !apptTold(t); }
 const APPT_NOTE = "Не записано в заметки: это дело со временем — поставь его в «Дела» напоминанием set_reminder на это время (текст — что за дело: «Встреча с Ирой»). Просили напомнить заранее («за день», «за час») — ещё один set_reminder на то время. Потом коротко подтверди, что и когда.";
 const REMIND_TOOLS = ["set_reminder", "plan_day"];        // поставлено; отменить старое — ещё не значит поставить новое
 const REMIND_DID = /напомн(?:ю|им)|разбужу|поставил|установил|завел|завёл|создал|добавил/i;
@@ -6526,6 +6545,12 @@ const DELO_INF = /(?!(?:кровать|скатерть|часть|память|
 const DELO_AHEAD_RX = new RegExp(/^[^а-яёa-z\d]*(?:не\s+)?/.source + DELO_INF + /(?![а-яё])|(?:^|[^а-яё])/.source + DELO_INF + /[^а-яёa-z\d]*$/.source, "i");
 const DELO_DONE_RX = /вычеркн|зачеркн|заверш|засч|галочк|плюсик|зач[её]т|удалось|смог|успел|прочь|✅|✔|☑|сдела[лн]|готов|выполн|отмет|закр[ыо]|[—–-]\s*вс[её][^а-яё]*$|(?:^|[^а-яё])[а-яё]{3,}(?:л|ла|ли|ена|ено|ены|ана|ано|аны|ита|ито|иты|ыта|ыто|ыты)(?![а-яё])/i;
 /* экзамен 24.12: дата в when («2026-12-29 12:00») — то же, что at: разбор слов видел одно «12:00» и ставил на завтра (как tools_remind._when_words) */
+// модель не назвала валюту, а человек сказал «рублей» при основной TRY — рубли (№1581, как tools_money.t_money_add)
+const moneyCur = (c0, amount) => {                       // как tools_money: названная у этой суммы → названная моделью → «рубли» → основная
+  curRefresh(); c0 = String(c0 || "").toUpperCase(); if (c0 && c0 !== CUR || !window.DewiarMoney) return c0 || CUR;
+  const said = String(turnAsk || "").split(/\n\nВложения:/)[0], c = DewiarMoney.currency(said, CUR);
+  return DewiarMoney.currencyNear(said, amount, CUR) || (["RUB", "BYN", "UAH"].includes(c) && !DewiarMoney.named(said, CUR) ? c : CUR);
+};
 function whenIso(a) {
   const w = String(a.when || "").replace(/[\u202f\xa0]/g, " ").trim(), m = w.match(/^[^\dа-яёa-z]*(?:на\s+)?(\d{4}-\d\d-\d\d)([^]*)$/i);
   if (!m) { a.when = w.replace(/^(понедельник|вторник|сред[ау]|четверг|пятниц[ау]|суббот[ау]|воскресенье)\s*,?\s+(?:в\s+)?(?=\d)/i, (_, d) => `в ${d.toLowerCase().replace(/а$/, "у")} в `); return ""; }
@@ -6768,7 +6793,7 @@ async function runTool(name, a) {
     case "save_note": {
       // дело со временем — в «Дела», а не в заметки (отчёт №94, 19.10: «запиши встречу с Ирой на вторник в 12 и напомни за
       // день» — заметка с ответом Патрика, в «Делах» пусто, утром тишина)
-      if (turnAsk && apptAsk(turnAsk)) { plog("info", "📝 дело со временем — не в заметки, а напоминанием"); return APPT_NOTE; }
+      if (turnAsk && apptTurn !== turnAsk && apptAsk(turnAsk)) { apptTurn = turnAsk; plog("info", "📝 дело со временем — не в заметки, а напоминанием"); return APPT_NOTE; }
       // стихи, список идей, ответ на вопрос — в чат, а не в заметки без спроса (экзамен 11.10)
       // «что я записывал про ремонт?» — вопрос, а не просьба записать (экзамен 13.10: найденную заметку сохраняла второй раз)
       if (turnAsk && !noteAsked(turnAsk))
@@ -6827,7 +6852,7 @@ async function runTool(name, a) {
       // №549 / №1314 (04.12: «в среду получил зарплату» — calc узнал среду, а запись легла на сегодня): день — из date, как на компьютере
       const day = moneyDay(a.date); if (day && day.err) return day.err;
       const m = money(); const x = { id: uid("m"), date: day || isoLocal(new Date()).slice(0, 10), kind: a.kind === "income" ? "income" : "expense", amount: +a.amount || 0,
-        currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "",
+        currency: moneyCur(a.currency, a.amount), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "",
         created: Math.floor(Date.now() / 1000), made_at: Date.now() / 1000 };   // когда записали — время в списке (1.1.54); made_at — точно, сек.: «в этом ли ходе»
       if (!x.amount) return "Ошибка: нет суммы.";
       { // стенд 10.12 (money_no_dup1401, как tools_money на компьютере): на упрёк «ты же не записала!» — та же трата только что
@@ -7505,7 +7530,7 @@ function wqStems(word) {
    прогноз по его координатам, без поиска; «сейчас» сверено с MET Norway — сильно расходятся — честно оба числа. */
 const WQ_CUR_CC = { BYN: "BY", UAH: "UA", KZT: "KZ", UZS: "UZ", KGS: "KG", AMD: "AM", GEL: "GE", AZN: "AZ", MDL: "MD", PLN: "PL", GBP: "GB",
   ILS: "IL", CZK: "CZ", TRY: "TR", CNY: "CN", USD: "US", RUB: "RU" };
-const wqHomeCc = () => String((S.weatherPlace && S.weatherPlace.cc) || WQ_CUR_CC[CUR] || "").toUpperCase();
+const wqHomeCc = () => String((S.weatherPlace && S.weatherPlace.cc) || WQ_CUR_CC[CUR_HOME] || "").toUpperCase();
 function wqPlace(r) {
   const p = { name: r.name || "", lat: r.latitude, lon: r.longitude, admin1: r.admin1 || "", country: r.country || "", cc: String(r.country_code || "").toUpperCase(), population: r.population || 0 };
   p.label = [p.name, p.admin1 !== p.name ? p.admin1 : "", p.country].filter(Boolean).join(", ");
@@ -9191,6 +9216,7 @@ function sppDays(days, m2) {
 function spendPhone(box) {
   const S_ = window.DewiarSpend; if (!S_) { box.innerHTML = '<div class="empty">Траты не открылись — обновите приложение.</div>'; return; }
   const [a, b] = S_.range(SPP.per, SPP.off), [pa, pb] = S_.range(SPP.per, SPP.off - 1), A = S_.iso(a), B = S_.iso(b), PA = S_.iso(pa), PB = S_.iso(pb);
+  curRefresh();
   const all = money(), inP = (x, f, t) => String(x.date || "") >= f && String(x.date || "") <= t;
   const mine = all.filter(x => x.currency === CUR || !x.currency);
   const ex = mine.filter(x => x.kind !== "income" && inP(x, A, B)).map(x => Object.assign({}, x, { cat: S_.show(x.category, x.note) }));
@@ -9232,7 +9258,9 @@ function spendPhone(box) {
     ${ops.length ? `<div class="spp-k">${SPP.cat ? esc(SPP.cat) + " · " : ""}${ops.length} ${S_.plural(ops.length, "запись", "записи", "записей")}${SPP.cat ? ' <button class="lnk" id="spp-all">все</button>' : ""}</div>`
       + sppDays(S_.days(ops, x => x.kind !== "income" && (!x.currency || x.currency === CUR) ? x.amount : 0), m2) : ""}
     ${payHtml()}
+    <label class="spp-cur"><span>Валюта</span><select id="spp-cur"><option value="">По умолчанию${S.currency ? "" : " · " + esc(CUR)}</option>${window.DewiarMoney.CODES.map(c => `<option value="${c}"${S.currency === c ? " selected" : ""}>${esc(curName(c))} · ${c}</option>`).join("")}</select></label>
   </div>`;
+  const cu = $("#spp-cur"); if (cu) cu.onchange = () => { S.currency = cu.value; saveS(); renderDay(); };
   $$(".spp-per button", box).forEach(x => x.onclick = () => { SPP.per = x.dataset.per; SPP.off = 0; SPP.cat = ""; renderDay(); });
   $("#spp-prev").onclick = () => { SPP.off--; renderDay(); };
   $("#spp-next").onclick = () => { if (SPP.off < 0) { SPP.off++; renderDay(); } };
@@ -14781,6 +14809,7 @@ function famIn(peer, name, body, out) {                    // входящее �
   famSave();
 }
 function famPublic() {
+  curRefresh();
   const F = famLoad(), month = famToday().slice(0, 7), today = famToday(), me = famMe();
   // №1419 (10.12): «Общий бюджет» (свои — по копиям в ленте семьи) и «Мой день» → «Деньги» показывали за декабрь разные
   // суммы (663,90 и 824,25): траты до семьи, правки и удаления, записи с компьютера в ленту не попадали. Свои — как на

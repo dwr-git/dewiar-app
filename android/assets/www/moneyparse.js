@@ -164,7 +164,38 @@
       if (code === "RUB" && def === "BYN" && !/российск[а-яё]*\s*руб[а-яё]*|(?:^|[^a-z])rub(?![a-z])/.test(t)) continue;
       if (r.test(t)) return code;
     }
+    if (def && !["BYN", "RUB", "UAH"].includes(def) && new RegExp(NW + "(?:" + RUB_WORD + ")|\\d\\s*(?:" + RUB_WORD + ")").test(t)) return rubOf(def);   // №1581: названные рубли — рубли (как money._currency)
     return def;
+  }
+  /* «Валюта по умолчанию — рубли», «веди траты всегда в долларах» -> код | "" (как money.currency_cmd) */
+  const CUR_SET = /^(?:(?:лира|патрик|я же сказала?|что|пожалуйста|нет|ну|а|и|давай)[, ]+)*(?:(?:сделай|поменяй|смени|переключи|поставь|установи|выбери|измени|пусть будет|пусть)[, ]+)?(?:моя |мою )?(?:основн[а-я]+ |главн[а-я]+ )?валют(?:[ауы]|ой)?(?: по умолчанию| всегда| везде| теперь| основная| в настройках| в приложении| в тратах)*(?: ?[-—–:,]| на| в| это| будет| пусть будет| всегда| теперь)* ([а-яa-z$€₽]+(?: +(?:рубл[а-я]*|доллар[а-я]*|франк[а-я]*|лир[а-я]*|сша))?)(?: пожалуйста| всегда| теперь| везде)*$/;
+  const CUR_LEAD = /^(?:(?:лира|патрик|пожалуйста|нет|ну|а|и|давай)[, ]+)*(?:веди|записывай|считай|пиши|показывай)(?: мне)?(?: все| мои)?(?: траты| деньги| расходы| всё| все)(?: всегда| теперь| везде)* в ([а-яa-z$€₽]+(?: +(?:рубл[а-я]*|доллар[а-я]*|франк[а-я]*|лир[а-я]*|сша))?)(?: пожалуйста| всегда| теперь| везде)*$/;
+  function currencyCmd(text, home) {
+    const t = String(text || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").replace(/^[ .!]+|[ .!]+$/g, "");
+    const m = t.length <= 90 ? CUR_SET.exec(t) || CUR_LEAD.exec(t) : null;
+    if (!m || m[1] === "не" || m[1] === "нет") return "";
+    return currency("1 " + m[1], "") || (m[1].startsWith("рубл") ? home || "RUB" : "");
+  }
+  /* валюта, названная у этой суммы (как money.currency_near) */
+  function currencyNear(text, amount, def) {
+    const want = Math.round(+amount * 100) / 100, s = String(text || "").slice(0, 2000).toLowerCase();
+    const rx = /(^|[^\d.,])(\d{1,3}(?:[ \u00a0]\d{3})+|\d+)([.,]\d{1,2})?\s*([^\d\s,;.!?]+(?:\s+[^\d\s,;.!?]+)?|р\.)/g;
+    for (let m; (m = rx.exec(s));) {
+      if (Math.abs(+(m[2].replace(/\D/g, "") + (m[3] || "").replace(",", ".")) - want) >= 0.005) continue;
+      const c = currency("1 " + m[4], "") || (new RegExp("^(?:" + RUB_WORD + ")").test(m[4]) ? rubOf(def) : "");
+      if (c === "RUB" && rubOf(def) === "BYN" && !/российск|(?:^|[^a-z])rub(?![a-z])/.test(m[4])) return "BYN";   // №1101
+      if (c) return c;
+    }
+    return "";
+  }
+  let RUB_HOME = "RUB";                                    // чьи «рубли» дома (BYN — Беларусь, UAH — Украина): ставит curRefresh
+  const rubOf = (def) => ["BYN", "RUB", "UAH"].includes(def) ? def : RUB_HOME;
+  /* в какой валюте человек сам ведёт деньги -> код | "" (как Money.usual_currency) */
+  function usual(items, home = "", last = 60) {      // home — по поясу: треть записей и больше в ней — она (три записи, две в долларах — ещё не «ведёт в долларах»)
+    const its = (items || []).slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || (+a.created || 0) - (+b.created || 0)).slice(-last);
+    const cnt = {}; let n = 0; its.forEach(x => { const c = String(x.currency || "").toUpperCase(); if (c) { cnt[c] = (cnt[c] || 0) + 1; n++; } });
+    const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+    return n >= 3 && (cnt[home] || 0) * 3 < n && top[1] * 2 >= n ? top[0] : "";
   }
   function bareFor(t) {
     const m = t.split(/\s+/).length <= 6 ? BARE_FOR_RX.exec(t) : null;
@@ -385,6 +416,8 @@
   const VERBLESS_PREP = new Set(["в", "во", "на", "у", "за", "для", "до", "с", "со", "к", "ко", "по", "от", "из", "под", "над", "о", "об", "про", "или"]);
   const num1 = (x) => { const n = wordsToNumber(x)[0]; return n ? Number(n) : null; };
   function verbless(t, def) {                          // как money._verbless: «что — сумма — валюта [в категории X]», и больше ничего
+    const d = /(^|[^а-яё])сегодня(?![а-яё])\s*,?/.exec(t);     // №1581: «обед сегодня 428 рублей» (как money._verbless)
+    if (d) t = (t.slice(0, d.index) + d[1] + " " + t.slice(d.index + d[0].length)).replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
     const m = VERBLESS_CUR_RX.exec(t);
     if (!m || VERBLESS_NOT_RX.test(t) || OTHER_DAY_RX.test(t) || (t.match(new RegExp("(?:^|[^а-яёa-z])(?:" + CUR_ANY + ")(?![а-яёa-z])", "g")) || []).length > 1) return null;
     const w = t.slice(0, m.index).replace(/^[\s,—–-]+|[\s,—–-]+$/g, "").split(/\s+/).filter(Boolean);
@@ -570,7 +603,7 @@
     if (PAST_PIC.test(t)) return ["", "ask", "add"].includes(op) && !PAST_NO.test(t) && !!(op || REC_DO.test(t) || TO_SPEND.test(t));   // «удали чек», «это не чек» — не запись (ревью 1.2.19)
     return op === "ask" && age < 180;
   }
-  const api = { kopecks, receiptIntent, receiptPast, receiptYes, receiptFollow, receiptAgrees, parse, parseMore, fixOf, sameSpend, curNamed: (t) => new RegExp(CUR_IN).test(String(t || "").toLowerCase()), amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
+  const api = { currency, currencyCmd, currencyNear, named: (t, c) => !!CURRENCIES[c] && new RegExp(CURRENCIES[c]).test(String(t || "").toLowerCase()), rubles: (c) => { RUB_HOME = c || "RUB"; }, usual, CODES: Object.keys(CURRENCIES), kopecks, receiptIntent, receiptPast, receiptYes, receiptFollow, receiptAgrees, parse, parseMore, fixOf, sameSpend, curNamed: (t) => new RegExp(CUR_IN).test(String(t || "").toLowerCase()), amountOf, category, cleanNote, amountsIn, grounded, RECEIPT_ASK, receiptOf, contentStems, again, twin };
   if (typeof window !== "undefined") window.DewiarMoney = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

@@ -120,6 +120,30 @@ class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
 
     STOP_FORMS = {"перестаньте", "замолчите", "прекратите", "остановитесь", "помолчите", "хватит", "стоп", "stop"}
 
+    def _not_me(self, text):
+        """«Не тебе», «я не с тобой»: молча засыпаю, в счёт, минуту не откликаюсь на голос."""
+        if getattr(self, "lat", None) is not None:
+            self.lat.drop()
+        self.follow_up_until = 0.0
+        self._wake_was_false("«" + text.strip()[:30] + "»")
+        self.set_state("idle")
+        self.play_tone("sleep")
+
+    def _named_rest(self, rest):
+        """Сказанное после имени (в той же фразе или следом): «спасибо», «стоп», пусто — слушаю, иначе вопрос."""
+        word = _norm(re.sub(r"[^\w ]", "", rest)).strip()
+        word = stop_word(word) or word if " " not in word else word      # «Лира, Ctop» → «стоп»
+        if thanks_phrase(rest):                          # «Лира, спасибо» — «Пожалуйста!» и сон
+            self._thanks(rest)
+        elif (word in STOP_WORDS or is_sleep_phrase(rest)) and not self._undo_due(rest):
+            self.go_sleep(word, media=False)
+            if word in MEDIA_STOP:
+                threading.Thread(target=self._media_stop_word, args=(word, True), daemon=True).start()
+        elif len(re.sub(r"\W", "", rest)) < 2:
+            self.listen_for_command()
+        else:
+            self.ask(rest)
+
     def handle_text(self, text, by_wake, follow, forced=None, dur=None):
         """Распознанная фраза → что делать: эхо — пропустить; ответ на «выполнить?» или на вопрос задачи;
         имя + вопрос → ask(); имя + «стоп» → уснуть; продолжение разговора → ask(); иначе ложное срабатывание.
@@ -135,10 +159,12 @@ class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
             # имя уже узнано по звуку и отрезано; если распознаватель всё же написал его — уберём
             pid, end = find_name(text, self.aliases) if text else (None, 0)
             rest = text[end:].lstrip(" ,.!?:;—-").strip() if pid else text.strip()
-            if len(re.sub(r"\W", "", rest)) < 2:
-                self.listen_for_command()
+            if forced in self.aliases and forced != self.s.get("persona"):
+                self.switch_persona(forced)
+            if rest and NOT_ME_RX.search(_norm(rest)):
+                self._not_me(rest)
             else:
-                self.ask(rest)
+                self._named_rest(rest)
             return
         if self.pending_confirm and text and self._answer_confirm(text):
             self.set_state("thinking")
@@ -156,12 +182,7 @@ class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
         if text and (by_wake or follow) and NOT_ME_RX.search(_norm(text)):
             # «не тебе», «я не с тобой» (владелец 19.11: учиться на «не тебе») — звали не меня: молча засыпаю, в счёт,
             # минуту не откликаюсь на голос
-            if getattr(self, "lat", None) is not None:
-                self.lat.drop()
-            self.follow_up_until = 0.0
-            self._wake_was_false("«" + text.strip()[:30] + "»")
-            self.set_state("idle")
-            self.play_tone("sleep")
+            self._not_me(text)
             return
         pid, end = find_name(text, self.aliases) if text else (None, 0)
         if pid and by_wake:
@@ -182,18 +203,7 @@ class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
             if pid != self.s.get("persona"):
                 self.switch_persona(pid)
             rest = text[end:].lstrip(" ,.!?:;—-").strip()
-            word = _norm(re.sub(r"[^\w ]", "", rest)).strip()
-            word = stop_word(word) or word if " " not in word else word      # «Лира, Ctop» → «стоп»
-            if thanks_phrase(rest):                          # «Лира, спасибо» — «Пожалуйста!» и сон
-                self._thanks(rest)
-            elif (word in STOP_WORDS or is_sleep_phrase(rest)) and not self._undo_due(rest):
-                self.go_sleep(word, media=False)
-                if word in MEDIA_STOP:
-                    threading.Thread(target=self._media_stop_word, args=(word, True), daemon=True).start()
-            elif len(re.sub(r"\W", "", rest)) < 2:
-                self.listen_for_command()
-            else:
-                self.ask(rest)
+            self._named_rest(rest)
         elif follow and text:
             ws = _norm(re.sub(r"[^\w ]", " ", text)).split()
             last = stop_word(ws[-1]) if ws else None       # «…Пауза.», и ослышанное «…Ctop.»

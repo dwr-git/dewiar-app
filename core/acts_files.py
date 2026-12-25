@@ -11,6 +11,10 @@ IT = re.compile(r"^(?:да[\s,]+|ага[\s,]+|давай[\s,]+)?(?:открой|
 KEEP = 600                                                 # сколько помним найденное, с
 
 
+FILE_WORDS = set("открой открывай открыть прочитай прочти читай прочитать покажи давай этот эту это тот файл документ пожалуйста да вот из в во на с со "
+                 "лира вслух нужен мне".split())
+
+
 class FilesQuickMixin:
     def _file_cmd(self, text, via=None):
         """«Открой папку Загрузки», «что в загрузках», «найди файл договор», «прочитай файл отчёт» — сразу. -> True, если это оно."""
@@ -27,7 +31,8 @@ class FilesQuickMixin:
             if not Path(path).exists() or lock and not inside:
                 return False
             read = found["op"] == "read" and not re.search(r"откр", text, re.I) or bool(re.search(r"чита", text, re.I))
-            return self._file_read(path, found["ask"] if read and found["op"] == "read" else text, via) if read else self._file_open(path, text, via)
+            more = self.__dict__.pop("_file_more", False)   # в ответе есть и вопрос — отвечать на него, а не на прежнюю просьбу
+            return self._file_read(path, found["ask"] if read and found["op"] == "read" and not more else text, via) if read else self._file_open(path, text, via)
         r = FA.parse(text)
         if not r:
             return False
@@ -52,6 +57,33 @@ class FilesQuickMixin:
         root = Path(self.workspace.ensure())
         return (root / "Память", root / "Дневник")
 
+    def _file_named(self, text, found=None):
+        """Ответ на «Какой прочитать?» — именем файла из списка (вставили или продиктовали) -> номер или None. Одно имя в нескольких папках —
+        по месту («в „Моих файлах“», «на рабочем столе»), место не названо — самый новый (список уже по дате)."""
+        self._file_more = False
+        found = found or getattr(self, "_found_file", None)
+        if not found or time.monotonic() - found["at"] > KEEP or len(str(text or "")) > 400:
+            return None
+        flat = lambda s: re.sub(r"[^\w]+", " ", str(s or "").lower().replace("ё", "е")).strip()  # noqa: E731
+        t = f" {flat(text)} "
+        hits = [i for i, p in enumerate(found["paths"]) if len(flat(Path(p).name)) > 5 and f" {flat(Path(p).name)} " in t]
+        if not hits or len({Path(found["paths"][i]).name.lower() for i in hits}) > 1:
+            return None
+        said = found.get("places") or []
+        by = [i for i in hits if i < len(said) and flat(said[i]) and flat(said[i]) in t]
+        i = (by or hits)[0]
+        # выбор — когда, кроме имени, места и «открой / прочитай», ничего не сказано; «…и скажи, какая сумма» — прочитать с этим вопросом;
+        # «удали …», «отправь … маме», «не надо …» — другая просьба: решит модель (рецензия 1.2.24)
+        rest = t.replace(f" {flat(Path(found['paths'][i]).name)} ", " ")
+        for x in {flat(x) for x in said if x}:
+            rest = f" {rest} ".replace(f" {x} ", " ")
+        left = [w for w in rest.split() if w not in FILE_WORDS and not w.isdigit()]
+        self._file_more = bool(left)
+        if left and not (found.get("op") == "read" and re.match(r"\s*(?:лира,?\s+)?(?:прочитай|прочти|читай|посмотри|этот|да,?)", str(text), re.I)
+                         and re.search(r"[,.]|\sи\s", str(text)) and not re.search(r"(?<![а-яё])(?:не|удал\w*|отправ\w*|переимен\w*|распечат\w*|перемест\w*)(?![а-яё])", str(text), re.I)):
+            return None
+        return i
+
     def _file_chosen(self, found, text):
         """Ответ на «Какой открыть?» — если этот вопрос был последним, что сказано. -> номер или None."""
         if not found or time.monotonic() - found["at"] > KEEP:
@@ -60,6 +92,9 @@ class FilesQuickMixin:
                      if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
         if said != found["say"]:
             return None
+        named = self._file_named(text, found)
+        if named is not None:
+            return named
         from mem_ask import choice
         t = re.sub(r"^\s*(?:открой|прочитай|покажи)\s+(?=\S)", "", str(text or ""), flags=re.I)
         if len(found["paths"]) == 1 and IT.match(str(text or "").strip()):
@@ -121,7 +156,8 @@ class FilesQuickMixin:
         self.emit("tool", name=act, title="Мои файлы", status="done", args={}, result=msg)
         self._say_quick(msg, text, via, acts=[act])
         if hits:
-            self._found_file = {"paths": [h[0] for h in hits], "op": op, "at": time.monotonic(), "say": self._g(msg), "ask": text}
+            self._found_file = {"paths": [h[0] for h in hits], "op": op, "at": time.monotonic(), "say": self._g(msg), "ask": text,
+                                "places": [h[3] if len(h) > 3 else "" for h in hits]}
         return True
 
     def _file_list(self, r, here, text, via):

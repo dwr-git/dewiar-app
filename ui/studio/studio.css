@@ -2171,7 +2171,7 @@ html.st-light .py-drawer { background: #f4f7fc; }
 .py-hist th { text-align: left; font-size: 12px; color: var(--dim); font-weight: 700; padding: 6px 6px; }
 .py-hist td { padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: top; font-variant-numeric: tabular-nums; }
 .py-hist td small { display: block; color: var(--dim); font-size: 12px; } .py-hist tr.unp td { opacity: .75; } .py-unp { color: var(--py-warn) !important; }
-.py-ra { text-align: right; white-space: nowrap; } .py-clip { font-size: 12px; color: var(--muted); margin-right: 6px; }
+.py-ra { text-align: right; white-space: nowrap; } .py-ra .py-clip { margin-right: 6px; }
 .ib.sm { width: 28px; height: 28px; border-radius: 9px; border: 0; background: rgba(127,127,127,.12); color: var(--ink); cursor: pointer; }
 .py-f { display: flex; flex-direction: column; gap: 5px; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
 .py-f input, .py-f select, .py-f textarea, #pi-text { font: inherit; font-size: 14.5px; color: var(--ink); background-color: var(--field); border: 0; border-radius: 12px; padding: 10px 12px; outline: none; width: 100%; box-sizing: border-box; }
@@ -5758,6 +5758,20 @@ html.st-light .sp-top { --trk: rgba(40,50,90,.08); --seg: #fff; --seg-sh: 0 1px 
 .sp-card em { font-style: normal; font: 700 20px/1.2 "Unbounded", "Manrope", sans-serif; color: var(--py-bad); } .sp-card small { color: var(--dim); font-size: 12px; }
 @media (max-width: 760px) { .sp-hero { flex-direction: column; align-items: stretch; gap: 14px; } .sp-when { min-width: 0; flex: 1; } .sp-nav { flex: 1; justify-content: space-between; } }
 @media (prefers-reduced-motion: reduce) { .sp-ic { animation: none; } .sp-tile, .sp-day i { transition: none; } }
+/* №1586 (25.12, «светло-серая тема… ничего не видно»): цветные числа и подписи — к цвету текста темы, чтобы читались на любом фоне */
+html:not(.st-light) #p-pay { --py-bad: #FF9DB0; }
+#p-pay { --pt-ok: color-mix(in srgb, var(--py-ok) 42%, var(--ink)); --pt-bad: color-mix(in srgb, var(--py-bad) 42%, var(--ink)); --pt-warn: color-mix(in srgb, var(--py-warn) 42%, var(--ink)); --pt-soon: color-mix(in srgb, var(--py-soon) 38%, var(--ink)); }
+#p-pay .py-card.s-ok .py-st, #p-pay .sp-cmp.down { color: var(--pt-ok); } #p-pay .py-card.s-bad .py-st, #p-pay .sp-cmp.up { color: var(--pt-bad); }
+#p-pay .py-card.s-warn .py-st { color: var(--pt-warn); } #p-pay .py-card.s-soon .py-st { color: var(--pt-soon); }
+html.st-vivid #p-pay :is(.sp-pct, .sp-ops li em, .sp-card em, .sp-cmp, .py-card .py-st) { color: var(--ink); }   /* цветное небо: значок и плитка уже цветные — числа белые */
+#p-pay .sp-pct { color: color-mix(in srgb, var(--c) 32%, var(--ink)); } #p-pay .sp-pct small { opacity: 1; }
+#p-pay .sp-ic svg, #p-pay .sp-oi svg { stroke: color-mix(in srgb, var(--c) 60%, var(--ink)); }
+#p-pay p.sp-k { color: var(--muted); opacity: 1; }
+#p-pay :is(.sp-tile small, .sp-ops li small, .sp-hero small, .sp-when small, .sp-dg h4 small, .py-card small, .py-sum small, .sp-card small) { color: var(--muted); }
+.py-clip { border: 0; cursor: pointer; font: 600 12.5px/1 "Manrope", sans-serif; color: var(--ink); background: rgba(127,127,160,.16); border-radius: 9px; padding: 7px 10px; white-space: nowrap; }
+.py-clip:hover { background: rgba(127,127,160,.28); } .py-clip:focus-visible, button.nt-f:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.py-light .py-next { top: 50%; right: 18px; }
+button.nt-f { border: 0; font: inherit; font-size: 13px; color: inherit; cursor: pointer; }
 .sp-tl { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .sp-famadd { border: 1px dashed rgba(127,127,160,.35); background: none; color: var(--muted); font: 600 13px/1 "Manrope", sans-serif;
   height: 38px; padding: 0 14px; border-radius: 13px; cursor: pointer; transition: color .15s, border-color .15s, background .15s; }

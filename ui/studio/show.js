@@ -28,7 +28,14 @@ const SH_SETS = [
   { id: "work", name: "Для работы", sub: "Клиенты, поручения, Радар, сайты и боты — наверху; личное и развлечения скрыты", hide: (p) => SH_HOME.has(p),
     feats: { team: true, clients: true, sites: true }, first: SH_WORK_FIRST },
 ];
-const SH = { busy: false };
+const SH = { busy: false, keep: new Set() };              // keep — разделы, где человек ведёт своё: набор их не прячет (№1585)
+/* №1585 (25.12): «каждый месяц вношу коммунальные… и в этот раз не нашёл». Набор меню не прячет «Платежи», пока там есть счета;
+   спрятать их можно только самому — переключателем раздела */
+async function shKeep() {
+  try { const o = await core.call("pay_overview"); SH.keep = new Set((o.bills || []).some(b => !b.archived) ? ["pay"] : []); }
+  catch (e) { SH.keep = new Set(["pay"]); }                // не узнали — лучше оставить
+  return SH.keep;
+}
 
 const shNavHide = () => new Set((((S && S.ui) || {}).nav_hide) || []);
 const shName = (b) => [...b.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(" ").replace(/\s+/g, " ").trim() || b.textContent.trim();
@@ -86,7 +93,7 @@ function shModel() {
 const shHideable = () => shModel().flatMap(g => g.items).filter(i => !i.lock).map(i => i.p);
 function shCurSet() {
   const items = shHideable(), hid = new Set(items.filter(shUserHidden));
-  const s = SH_SETS.find(x => items.every(p => !!x.hide(p) === hid.has(p)));
+  const s = SH_SETS.find(x => items.every(p => !!x.hide(p) === hid.has(p) || (SH.keep.has(p) && !hid.has(p))));
   return s ? s.id : "";
 }
 
@@ -136,18 +143,25 @@ function shGroup(name, on) {
   g.items.filter(i => !i.lock).forEach(i => on ? h.delete(i.p) : h.add(i.p));
   return shSave(h);
 }
-function shPreset(id) {
+async function shPreset(id) {
   const s = SH_SETS.find(x => x.id === id); if (!s) return;
-  const h = new Set(shHideable().filter(p => s.hide(p)));
+  await shKeep();
+  const h = new Set(shHideable().filter(p => s.hide(p) && !SH.keep.has(p)));
   const left = shModel().flatMap(g => g.items).filter(i => !h.has(i.p)).length;
   toast(id === "all" ? "Всё снова на виду" : `Набор «${s.name}»: в меню ${left} ${plural(left, "раздел", "раздела", "разделов")}. Вернуть — здесь же`, 3200);
   return shSave(h, s.feats || null, id === "min" || id === "work" ? false : id === "all" ? true : undefined, s.first);
 }
-/* «Компания»: вошли в компанию — набор «Для работы», раз и молча (если меню ещё не настраивали руками: свой набор не трогаем) */
+/* «Компания»: вошли в компанию — набор «Для работы», раз. №1585 (25.12): только на новой установке (меню ещё ставила программа, а не
+   человек: ui.home_at пуст). Кто уже пользуется — программа сама ничего не прячет: включаем рабочее и говорим, где набор */
 function shApplyWork() {
   const cur = shCurSet();
   if (cur !== "self" && cur !== "all") return;          // свой набор, «Минимум» или уже «Для работы» — не трогаем
-  return shPreset("work");
+  const ui = (S && S.ui) || {};
+  if (cur === "self" && !ui.home_at) return shPreset("work");
+  const w = SH_SETS.find(x => x.id === "work"), h = shHiddenNow();
+  shHideable().filter(p => SH_WORK.has(p) && !w.hide(p)).forEach(p => h.delete(p));
+  toast("Рабочие разделы включены. Убрать личные — «Оформление» → «Что показывать» → «Для работы»", 5000);
+  return shSave(h, w.feats);
 }
 window.shApplyWork = shApplyWork;
 
@@ -209,7 +223,7 @@ function shFirstPreset() {
   save({ ui: { preset: "done" } }, true).catch(() => {});
 }
 window.shFirstPreset = shFirstPreset;
-document.addEventListener("studio-sec", (e) => { if (e.detail === "look") { shRender(); liteRender(); } });
+document.addEventListener("studio-sec", (e) => { if (e.detail === "look") { shRender(); liteRender(); shKeep().then(shRender); } });
 core.on("hello", () => setTimeout(shFirstPreset, 0))
   .on("settings", () => setTimeout(() => { shFirstPreset(); if (secOn("look") && !SH.busy) shRender(); }, 0))
   .on("plugins", () => setTimeout(() => { shNav(); if (secOn("look")) shRender(); }, 0));

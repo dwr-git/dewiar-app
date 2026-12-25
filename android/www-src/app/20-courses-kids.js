@@ -594,6 +594,7 @@ function famIn(peer, name, body, out) {                    // входящее �
   famSave();
 }
 function famPublic() {
+  curRefresh();
   const F = famLoad(), month = famToday().slice(0, 7), today = famToday(), me = famMe();
   // №1419 (10.12): «Общий бюджет» (свои — по копиям в ленте семьи) и «Мой день» → «Деньги» показывали за декабрь разные
   // суммы (663,90 и 824,25): траты до семьи, правки и удаления, записи с компьютера в ленту не попадали. Свои — как на

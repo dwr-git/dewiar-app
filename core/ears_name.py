@@ -21,7 +21,7 @@ class NameMixin:
                 # конца и ждал следующую — _wake_pending_after): это вопрос, имя в нём искать не нужно
                 self._wake_follow_uid = -1
                 log.info("🎤 Вопрос после имени — распознаю")
-                self.stt_q.put((pcm, True, False))
+                self.stt_q.put((pcm, True, False, getattr(self, "_wake_follow_pid", None)))   # имя уже узнано — искать его в вопросе не нужно
                 self.set_state("thinking")
                 continue
             if kind == "stop":
@@ -29,6 +29,9 @@ class NameMixin:
                 continue
             if kind == "media_stop":
                 self._media_stop_verify(pcm, uid)
+                continue
+            if kind == "name":
+                self._name_alone(pcm, uid)
                 continue
             if self._check_voiceprint(kind, pcm, uid):
                 continue
@@ -59,6 +62,25 @@ class NameMixin:
                 # 20.11 (владелец: «приходится по 5 раз звать»): и в начале фразы — «Лера, какая погода» — если быстрый
                 # слух слышал имя, а первое слово точной модели на него похоже заметно (≥ 0,7): два слуха сходятся — зов
                 pid = self.personas.wake_map(kids=True).get(getattr(self, "_vosk_wake_word", "")) or None
+            prev = getattr(self, "_name_heard", None)
+            if kind == "utt":                                  # что точная модель слышала последней — для имени, выданного позже (_name_alone)
+                self._name_heard = (uid, text, short, time.monotonic())
+            if not pid and kind == "utt" and self.vosk_wake_check == uid:
+                word = self.personas.wake_map(kids=True).get(getattr(self, "_vosk_wake_word", "")) or None
+                if word and prev and prev[0] == uid - 1 and prev[2] and prev[1] and self._name_like(prev[1]) \
+                        and time.monotonic() - prev[3] < 3 + len(pcm) / 2 / RATE:
+                    # «Лера» (отброшено), человек уже диктует, и только теперь быстрый слух выдал имя: оно было в прошлой фразе, эта — вопрос
+                    self._name_yes(word)
+                    self.stt_q.put((pcm, True, False, word))
+                    self.set_state("thinking")
+                    continue
+                if word and short and self._wake_again():
+                    self._name_yes(word)
+                    self._wake_follow(uid + 1, word)
+                    if word != self.s.get("persona"):
+                        self.switch_persona(word)
+                    self.listen_for_command()
+                    continue
             if pid and kind == "barge" and not self.status.get("aec_real") and self._is_self_echo(text, barge=True):
                 log.info("🔁 Имя поверх ответа — в моей же фразе из колонок, не перебиваю: «%s»", text[:80])
                 pid = None                                 # №543: «…Джарвис» в ответе — не зов
@@ -76,12 +98,15 @@ class NameMixin:
                     self.vosk_wake_check = -1
                     self._wake_count("wake_no")
                     self.wake_time = 0.0                            # следующая фраза — не «по имени»
-                    log.info("🎧 «%s» от быстрого слуха не подтвердилось — это не обращение, жду дальше", self._vosk_wake_word)
-                    self.set_state("idle")
+                    log.info("🎧 «%s» от быстрого слуха не подтвердилось — это не обращение, жду дальше (фраза %.1f с, слов: %d, проверка %d мс)",
+                             self._vosk_wake_word, len(pcm) / 2 / RATE, len(text.split()), ms)
+                    self._wake_no_at = getattr(self, "_wake_no_at", [])[-4:] + [time.monotonic()]
+                    if not getattr(self, "hold", None) and self.state != "listening":     # пока сверяли, нажали и говорят — не мешаем
+                        self.set_state("idle")
                     self._wake_dismiss()
                 continue
             if ahead and short:
-                self._wake_follow_uid = uid + 1            # было только имя — следующая фраза уже вопрос
+                self._wake_follow(uid + 1, pid)            # было только имя — следующая фраза уже вопрос
             if self.vosk_wake_check == uid:
                 self.vosk_wake_check = -1
                 self._wake_soft_tone = 0.0                  # подтвердилось — «отбоя» не будет
@@ -107,6 +132,70 @@ class NameMixin:
                 self.set_state("thinking")
                 self.handle_text(text, True, False, dur=len(pcm) / 2 / RATE)
 
+    def _name_alone(self, pcm, uid):
+        """Имя прозвучало отдельно, фразы сейчас нет (№1584): сверяем сам звук имени. Подтвердилось — следующая фраза (uid) вопрос, имя в ней
+        не ищем; не подтвердилось — «отбой» сразу, а не после того, как человек всё продиктовал."""
+        if self.vosk_wake_check != uid:                    # уже решено (прошлая фраза подтвердила имя) или начали заново
+            return
+        word = getattr(self, "_vosk_wake_word", "")
+        heard = getattr(self, "_name_heard", None)
+        text = heard[1] if heard and heard[0] == uid - 1 and heard[2] and time.monotonic() - heard[3] < 3 else None
+        if text is None:                                   # фразу с именем слух не выделил (тихо, коротко) — слушаем последние секунды
+            checker = self.wake_checker()
+            if checker is None:
+                return
+            try:
+                text = checker.transcribe(pcm).strip()
+            except Exception as e:  # noqa: BLE001
+                log.debug("проверка имени не удалась: %s", e)
+                return                                     # связи нет — как раньше, решит следующая фраза
+        if self.vosk_wake_check != uid:
+            return
+        if getattr(self, "hold", None) or getattr(self, "muted", False) or self.meeting or self.state != "idle":
+            self.vosk_wake_check, self._wake_soft_tone = -1, 0.0      # пока сверяли, нажали и говорят, начался созвон — молча отступаем
+            return
+        words = text.split()
+        pid, _ = find_name(text, self._wake_aliases(), strict=True)
+        if pid or (words and len(words) <= 2 and self._name_like(text)) or len(words) <= 2 and self._wake_again():
+            pid = pid or self.personas.wake_map(kids=True).get(word) or self.s.get("persona")
+            log.info("🎤 Имя «%s» подтвердилось отдельно — слушаю вопрос", word)
+            self._name_yes(pid)
+            self._wake_follow(uid, pid)                    # уже начали говорить — эта фраза и есть вопрос
+            if self.utt_id < uid:
+                self._wake_tone_due = 0.0                  # сигнал «слушаю» даст listen_for_command — второй раз не звенеть
+                if pid != self.s.get("persona"):
+                    self.switch_persona(pid)
+                self.listen_for_command()
+            return
+        self.vosk_wake_check = -1
+        self._wake_count("wake_no")
+        self.wake_time = 0.0
+        self._wake_no_at = getattr(self, "_wake_no_at", [])[-4:] + [time.monotonic()]
+        log.info("🎧 «%s» от быстрого слуха не подтвердилось отдельно (слов: %d) — жду дальше", word, len(words))
+        self._wake_dismiss()
+
+    def _name_yes(self, pid):
+        """Имя подтвердилось: сверка снята, «отбоя» не будет, в счёт, виджет — «слушаю»."""
+        self.vosk_wake_check, self._wake_soft_tone = -1, 0.0
+        self._wake_count("wake_ok")
+        self._voice_turn_t = time.monotonic()
+        self.emit("wake", phrase=pid)
+
+    def _wake_follow(self, uid, pid):
+        """Фраза uid — вопрос персонажу pid без имени. Срок — как у «слушаю»: разговор рядом через полминуты вопросом не станет."""
+        self._wake_follow_uid, self._wake_follow_pid = uid, pid
+        self._wake_follow_till = time.monotonic() + max(8.0, float(self.s.get("audio", "follow_up_seconds") or 0))
+
+    def _wake_again(self):
+        """Зовут снова: быстрый слух слышит отдельное имя, точная модель — нет, и так второй раз за 40 с. Человек настаивает — верим ему.
+        Вокруг разговор (видео, гости) или фраза длинная — нет: там быстрый слух ошибается сам."""
+        now = time.monotonic()
+        if not any(now - t < 40 for t in getattr(self, "_wake_no_at", [])) or self._noisy():
+            return False
+        self._wake_no_at = []
+        log.info("🎤 Зовут второй раз подряд — верю быстрому слуху")
+        return True
+
     # ---------- ложные срабатывания: счёт и «не тебе» ----------
 
     def _wake_count(self, what):
@@ -125,7 +214,7 @@ class NameMixin:
         не подтвердила; подтвердилось или сигнала не было (вокруг разговор) — тишина."""
         at = getattr(self, "_wake_soft_tone", 0.0)
         self._wake_soft_tone = 0.0
-        if at and time.monotonic() - at < 15:
+        if at and time.monotonic() - at < 15 and not getattr(self, "hold", None) and self.state != "listening":
             self.play_tone("dismiss")
             log.info("🔕 Отбой: имя не подтвердилось")
 

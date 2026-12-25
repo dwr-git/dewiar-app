@@ -40,6 +40,13 @@ def t_money_add(a, ctx):
     # «рубли»: RUB — только если человек сказал «российских» (или RUB)
     if str(cur or "").upper() == "RUB" and m.currency() == "BYN" and not re.search(r"российск|\brub\b", str((ctx.get("turn_text") or (lambda: ""))() or ""), re.I):
         cur = None
+    if not cur or str(cur).upper() == m.currency():        # №1581: основная TRY, а сказано «428 рублей» — рубли, что бы ни решила модель
+        from money import CURRENCIES, _currency, currency_near
+        said_t, main = str((ctx.get("turn_text") or (lambda: ""))() or "").split("\n\nВложения:")[0], m.currency()
+        near, c0 = currency_near(said_t, a.get("amount"), main), _currency(said_t, main)
+        # «двести рублей», «2 тысячи рублей» — суммы цифрами рядом нет: верим рублям, если своя валюта в просьбе не названа
+        rub = c0 if c0 in ("RUB", "BYN", "UAH") and not re.search(CURRENCIES.get(main, ("", "$^"))[1], said_t.lower()) else ""
+        cur = next((x for x in (near, rub) if x and x != main), None) or cur
     # №1257: слова человека однозначно называют категорию («трубочка с кремом» — еда), а модель сказала другое («Красота») —
     # верим словам; свою категорию человека («Мебель») не трогаем: только когда названная моделью — из общего списка
     cat = a.get("category") or ""

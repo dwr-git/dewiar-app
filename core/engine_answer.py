@@ -120,6 +120,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         # №1474: вставленная переписка и мои же слова — без быстрых путей (не завести дело из текста Лиры); решает модель
         fast = not raw and not pasted_input(text, getattr(self, "history", None))
         if not raw and not fast:
+            # №1579: «Нашла 6 файлов… Какой прочитать?» — человек вставил имя из моих же слов: это выбор, а не переписка
+            if not quiet and not images and "\n\nВложения:" not in text and self._file_named(text) is not None and self._file_cmd(text, via):
+                return
             log.info("📋 Похоже на вставленную переписку или мои слова — без быстрых путей, отвечает модель")
         if not quiet and not raw and hasattr(type(self), "first_asked"):
             type(self).first_asked(self, text)             # первый вопрос новичка — подсказки в виджете больше не нужны

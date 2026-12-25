@@ -18,7 +18,7 @@ def ok(c, m):
         fails.append(m)
 
 
-js = r"""const src = require('fs').readFileSync(process.argv[1], 'utf8'); const a = src.indexOf('const CUR_TZ'), b = src.indexOf('const CUR = ');
+js = r"""const src = require('fs').readFileSync(process.argv[1], 'utf8'); const a = src.indexOf('const CUR_TZ'), b = src.indexOf('const CUR_HOME = ');
 eval(src.slice(a, b).replace('const CUR_TZ', 'globalThis.CUR_TZ'));
 const f = (tz) => { const h = CUR_TZ.find(([rx]) => rx.test(tz)); return h ? h[1] : 'RUB'; };
 console.log(JSON.stringify(JSON.parse(process.argv[2]).map(f)));"""

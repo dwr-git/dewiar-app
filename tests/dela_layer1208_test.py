@@ -107,7 +107,10 @@ with sync_playwright() as pw:
       return out; }""", D["tool"])
     b.close()
 diff = []
+_now = datetime.now(); _today = f"{_now.day} " + "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()[_now.month - 1]
 for a, m in zip(D["tool"], ph):
+    if _today in a["when"]:                                # «25 декабря» в сам этот день: час уже прошёл — сравнивать нечего (25.12)
+        continue
     w_, rep_, _t, _k = TR._when(dict(a))
     rep_, _t = TR._fix_days(dict(a), rep_, _t)
     if rep_ and rep_.get("kind") == "weekly" and rep_.get("days") and w_.weekday() not in rep_["days"]:

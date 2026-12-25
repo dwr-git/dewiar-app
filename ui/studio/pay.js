@@ -381,9 +381,10 @@ async function pyOpen(id, panel) {
   d.hidden = false; requestAnimationFrame(() => d.classList.add("on"));
   $("#py-dx").onclick = pyClose;
   $$("#py-drawer .py-dtabs button").forEach(t => t.onclick = () => { PY.panel = t.dataset.k; pyOpen(id); });
+  PY.take = null; d.onpaste = d.ondragover = d.ondragleave = d.ondrop = null;      // принимает только «Как платить» (и окно оплаты)
   pyDrawerWire(b, pays);
 }
-function pyClose() { const d = $("#py-drawer"); d.classList.remove("on"); setTimeout(() => { d.hidden = true; }, 200); PY.cur = ""; }
+function pyClose() { PY.take = null; const d = $("#py-drawer"); d.classList.remove("on"); setTimeout(() => { d.hidden = true; }, 200); PY.cur = ""; }
 function pyHist(b, pays) {
   const unit = b.unit || "";
   return `<div class="py-dact"><button class="btn primary" id="py-dpay">Записать оплату</button></div>
@@ -391,7 +392,7 @@ function pyHist(b, pays) {
     ${pays.map(p => `<tr class="${p.status === "unpaid" ? "unp" : ""}" data-p="${escH(p.id)}"><td>${pyDate(p.date)}${p.note ? `<small>${escH(p.note)}</small>` : ""}</td>
       ${b.kind === "meter" ? `<td>${pyNum(p.reading)}</td><td>${p.used != null ? pyNum(p.used) + " " + escH(unit) : ""}</td>` : ""}
       <td><b>${p.amount != null ? pyMoney(p.amount) : ""}</b>${p.status === "unpaid" ? '<small class="py-unp">не погашено</small>' : ""}</td>
-      <td class="py-ra">${(p.att || []).length ? `<span class="py-clip" title="${escH(p.att.map(a => a.name).join(", "))}">📎${p.att.length}</span>` : ""}<button class="ib sm" data-edit="${escH(p.id)}" aria-label="Изменить">✎</button></td></tr>`).join("")}
+      <td class="py-ra">${(p.att || []).length ? `<button type="button" class="py-clip" data-show="${escH(p.id)}" title="${escH(p.att.map(a => a.name).join(", "))}">📎 ${p.att.length > 1 ? "Чеки · " + p.att.length : "Чек"}</button>` : ""}<button class="ib sm" data-edit="${escH(p.id)}" aria-label="Изменить">✎</button></td></tr>`).join("")}
     </tbody></table>` : `<p class="hint">Оплат ещё нет. Запишите кнопкой выше или голосом: «оплатил ${escH(b.name.toLowerCase())} …».</p>`}`;
 }
 function pyHow(b) {
@@ -432,31 +433,67 @@ function pyDropWire(el, send) {
   if (!el) return;
   const inp = el.querySelector("input");
   inp.onchange = async () => { send(await pyFiles(inp.files)); inp.value = ""; };
-  el.ondragover = (e) => { e.preventDefault(); el.classList.add("over"); };
-  el.ondragleave = () => el.classList.remove("over");
-  el.ondrop = async (e) => { e.preventDefault(); el.classList.remove("over"); send(await pyFiles(e.dataTransfer.files)); };
+  // бросить можно на всю панель, а не только на пунктир; файла страница не получила — следом его отдаст окно (PY.take)
+  const box = el.closest(".py-drawer, .py-mbox") || el;
+  PY.take = send;
+  box.ondragover = (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = "copy"; el.classList.add("over"); };
+  box.ondragleave = (e) => { if (!box.contains(e.relatedTarget)) el.classList.remove("over"); };
+  box.ondrop = async (e) => { e.preventDefault(); el.classList.remove("over"); const fs = [...((e.dataTransfer && e.dataTransfer.files) || [])];
+    if (fs.length) { PY.lastDrop = Date.now(); send(await pyFiles(fs)); } };
 }
-function pyPasteFiles(e) { const fs = [...((e.clipboardData && e.clipboardData.items) || [])].filter(i => i.kind === "file").map(i => i.getAsFile()).filter(Boolean); return fs; }
 async function pyImgs(root) {
   for (const i of root.querySelectorAll("i[data-img]")) {
     core.call("pay_file", { path: i.dataset.img }).then(r => { i.style.backgroundImage = `url("${r.url}")`; i.onclick = () => pyLight(r.url); }).catch(() => { });
   }
 }
-function pyLight(url) {
-  const o = document.createElement("div"); o.className = "py-light"; o.innerHTML = `<img src="${url}" alt=""><button class="ib" aria-label="Закрыть">✕</button>`;
-  o.onclick = () => o.remove(); document.body.appendChild(o);
+/* посмотреть вложения оплаты (№1587, 25.12: «к сумме прикреплён чек, не понимаю, как его просмотреть»): снимок — во весь экран, PDF и другие —
+   программой системы; несколько — подряд, стрелками */
+async function pyShow(att, n = 0) {
+  const a = (att || [])[n]; if (!a) return;
+  if (!a.img) { core.call("ws_open", { path: a.path }).catch(e => toast(e.message)); return; }
+  try { pyLight((await core.call("pay_file", { path: a.path })).url, att.length > 1 ? () => pyShow(att, (n + 1) % att.length) : null); } catch (e) { toast(e.message); }
+}
+const pyAttHtml = (l) => (l || []).map((a, i) => `<button type="button" class="nt-f" data-att="${i}" title="Посмотреть">📎 ${escH(a.name)}</button>`).join("");
+/* файлы в «Платежи» — любым путём (№1588, 25.12): из буфера, перетаскиванием, кнопкой. На Linux страница сама не всё получает: снимок из буфера
+   отдаёт окно (Api.clipboard_image), а перетащенный файл — путём следом за броском (dwNativeDrop). PY.take — кто сейчас принимает */
+async function pyPaste(e, send) {
+  const cd = e.clipboardData, fs = [...((cd && cd.items) || [])].filter(i => i.kind === "file").map(i => i.getAsFile()).filter(Boolean);
+  if (fs.length) { e.preventDefault(); return send(await pyFiles(fs)); }
+  if (cd && cd.getData("text")) return;                    // обычный текст — в поле, как всегда
+  const a = window.api && window.api(); if (!a || !a.clipboard_image) return;
+  e.preventDefault(); let url = "";
+  try { url = await a.clipboard_image(); } catch (x) { }
+  if (url) send([{ name: "Снимок " + new Date().toLocaleString("ru-RU").replace(/[:.,]/g, "-").replace(/\s+/g, " ") + (/^data:image\/png/.test(url) ? ".png" : ".jpg"), data: url }]);
+  else toast("В буфере нет снимка — скопируйте его ещё раз", 3500);
+}
+(() => {
+  const prev = window.dwNativeDrop;
+  window.dwNativeDrop = (paths) => {
+    const pg = $("#p-pay");
+    if (!pg || !pg.classList.contains("cur")) return typeof prev === "function" ? prev(paths) : undefined;
+    if (!PY.take || !Array.isArray(paths) || !paths.length || Date.now() - (PY.lastDrop || 0) < 3000) return;
+    PY.take(paths.slice(0, 8).map(p => ({ name: p.split(/[\\/]/).pop(), from: p })));
+  };
+})();
+function pyLight(url, next) {
+  const o = document.createElement("div"); o.className = "py-light"; o.innerHTML = `<img src="${url}" alt=""><button class="ib" aria-label="Закрыть">✕</button>${next ? '<button class="ib py-next" aria-label="Следующее">›</button>' : ""}`;
+  const off = () => { o.remove(); document.removeEventListener("keydown", key, true); };
+  const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); off(); } else if (next && e.key === "ArrowRight") { off(); next(); } };
+  o.onclick = off; if (next) o.querySelector(".py-next").onclick = (e) => { e.stopPropagation(); off(); next(); };
+  document.addEventListener("keydown", key, true); document.body.appendChild(o);
 }
 function pyDrawerWire(b, pays) {
   const d = $("#py-drawer");
   if (PY.panel === "hist") {
     $("#py-dpay").onclick = () => pyPayForm(b.id);
+    $$("#py-drawer [data-show]").forEach(x => x.onclick = () => { const p = pays.find(z => z.id === x.dataset.show); if (p) pyShow(p.att); });   // №1587
     $$("#py-drawer [data-edit]").forEach(x => x.onclick = () => pyPayForm(b.id, pays.find(p => p.id === x.dataset.edit)));
   } else if (PY.panel === "how") {
     const save = async () => { await core.call("pay_bill_save", { bill: { id: b.id, how: $("#py-how").value, phones: $("#py-phones").value } }).catch(e => toast(e.message)); pyReload(); };
     $("#py-how").onchange = save; $("#py-phones").onchange = save;
-    const send = async (files) => { for (const f of files) await core.call("pay_attach", { target: "bill", id: b.id, name: f.name, data: f.data }).catch(e => toast(e.message)); await pyReload(); pyOpen(b.id); };
+    const send = async (files) => { for (const f of files) await core.call("pay_attach", { target: "bill", id: b.id, name: f.name, data: f.data, from: f.from }).catch(e => toast(e.message)); await pyReload(); pyOpen(b.id); };
     pyDropWire(d.querySelector(".py-drop"), send);
-    d.onpaste = async (e) => { const fs = pyPasteFiles(e); if (fs.length) { e.preventDefault(); send(await pyFiles(fs)); } };
+    d.onpaste = (e) => pyPaste(e, send);
     $$("#py-drawer .py-atts [data-a] .nt-x").forEach(x => x.onclick = async (e) => { e.stopPropagation(); await core.call("pay_detach", { target: "bill", id: b.id, aid: x.parentNode.dataset.a }); await pyReload(); pyOpen(b.id); });
     $$("#py-drawer .nt-f[data-path]").forEach(x => x.onclick = () => core.call("ws_open", { path: x.dataset.path }).catch(e => toast(e.message)));
     pyImgs(d);
@@ -561,16 +598,18 @@ function pyPayForm(bid, p) {
       <p class="hint" id="pp-calc"></p>` : ""}
     <label class="py-f"><span>Заметка</span><input id="pp-note" value="${escH(p ? p.note || "" : "")}" placeholder="автооплата, по квитанции…"></label>
     <label class="chk"><input type="checkbox" id="pp-unpaid" ${p && p.status === "unpaid" ? "checked" : ""}><span>Не погашено (записать, что платёж не прошёл)</span></label>
-    ${pyDrop("pay")}<div class="py-atts" id="pp-files">${p ? (p.att || []).map(a => `<span class="nt-f">📎 ${escH(a.name)}</span>`).join("") : ""}</div>
+    ${pyDrop("pay")}<div class="py-atts" id="pp-files"></div>
     <div class="py-mact">${p ? '<button class="btn danger" id="pp-del">Удалить</button><span style="flex:1"></span>' : ""}<button class="btn" id="pp-no">Отмена</button><button class="btn primary" id="pp-ok">${p ? "Сохранить" : "Записать"}</button></div>`);
   const amt = o.querySelector("#pp-amount"); (meter ? o.querySelector("#pp-reading") : amt).focus();
   const calc = () => { if (!meter) return; const r = parseFloat(o.querySelector("#pp-reading").value), prev = last && last.reading;
     const used = !isNaN(r) && prev != null && r >= prev ? r - prev : null, a = parseFloat(amt.value);
     o.querySelector("#pp-calc").textContent = used != null ? `Расход: ${pyNum(used)} ${b.unit || ""}${!isNaN(a) && used ? ` · ${(a / used).toLocaleString("ru-RU", { maximumFractionDigits: 4 })} за ${b.unit || "единицу"}` : ""}` : ""; };
   if (meter) { o.querySelector("#pp-reading").oninput = calc; amt.oninput = calc; calc(); }
-  const showFiles = () => { o.querySelector("#pp-files").innerHTML = (p ? (p.att || []).map(a => `<span class="nt-f">📎 ${escH(a.name)}</span>`).join("") : "") + files.map(f => `<span class="nt-f">📎 ${escH(f.name)}</span>`).join(""); };
-  pyDropWire(o.querySelector(".py-drop"), (l) => { files.push(...l); showFiles(); });
-  o.onpaste = async (e) => { const fs = pyPasteFiles(e); if (fs.length) { e.preventDefault(); files.push(...await pyFiles(fs)); showFiles(); } };
+  const showFiles = () => { o.querySelector("#pp-files").innerHTML = (p ? pyAttHtml(p.att) : "") + files.map(f => `<span class="nt-f">📎 ${escH(f.name)}</span>`).join("");
+    $$("[data-att]", o).forEach(x => x.onclick = () => pyShow(p.att, +x.dataset.att)); };
+  const take = (l) => { if (!o.isConnected) return; files.push(...l); showFiles(); };
+  pyDropWire(o.querySelector(".py-drop"), take); showFiles();
+  o.onpaste = (e) => pyPaste(e, take);
   o.querySelector("#pp-no").onclick = close;
   if (p) o.querySelector("#pp-del").onclick = async () => { if (!(await ask("Удалить эту оплату?", { yes: "Удалить" }))) return; await core.call("pay_delete", { id: p.id }); close(); await pyReload(); if (PY.cur) pyOpen(PY.cur); };
   o.querySelector("#pp-ok").onclick = async () => {
@@ -578,7 +617,7 @@ function pyPayForm(bid, p) {
       const v = (id) => { const x = o.querySelector(id); return x ? x.value : undefined; };
       const r = await core.call("pay_save", { pay: { id: p ? p.id : undefined, bill: b.id, date: v("#pp-date"), amount: v("#pp-amount"), reading: meter ? v("#pp-reading") : undefined,
         used: meter ? v("#pp-used") : undefined, note: v("#pp-note"), status: o.querySelector("#pp-unpaid").checked ? "unpaid" : "paid" } });
-      for (const f of files) await core.call("pay_attach", { target: "pay", id: r.id, name: f.name, data: f.data }).catch(e => toast(e.message));
+      for (const f of files) await core.call("pay_attach", { target: "pay", id: r.id, name: f.name, data: f.data, from: f.from }).catch(e => toast(e.message));
       close(); toast(r.status === "unpaid" ? "Записано: не погашено" : "Оплата записана"); await pyReload(); if (PY.cur) pyOpen(PY.cur);
     } catch (e) { toast(e.message); }
   };

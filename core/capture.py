@@ -54,9 +54,9 @@ APPT = re.compile(r"^(?:(?:задач[уи]|дело|задание)\s+)?(?:(?:�
 
 def _appt(rest):
     """«запиши встречу с Ирой на вторник в 12», «запиши созвон в 10:30 с Петей» — дело со временем, а не заметка (владелец
-    12.12: «да, дело»; то же правило, что охрана save_note — quality_answer.appt_ask; телефон — noteparse.js apptOf)."""
-    from quality_answer import appt_ask
-    return appt_ask(rest)
+    12.12: «да, дело»; правило — quality_answer.appt_like; телефон — noteparse.js apptOf)."""
+    from quality_answer import appt_like
+    return appt_like(rest)
 
 
 # «запиши потраченную 2.000 руб», «запиши расход 500» — деньги: в «Деньги» (money.parse или модель с money_add), не в заметку

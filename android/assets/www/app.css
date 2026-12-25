@@ -2423,6 +2423,9 @@ body.light .spp-period { --trk: rgba(40,50,90,.08); --seg: #fff; --seg-sh: 0 1px
 .spp-dh { display: flex; align-items: baseline; gap: 8px; margin: 12px 2px -2px; padding-bottom: 4px; border-bottom: 1px solid color-mix(in srgb, var(--muted) 22%, transparent); }
 .spp-dh b { font-size: 14px; font-weight: 750; } .spp-dh small { color: var(--muted); font-size: 12px; }
 .spp-dh i { margin-left: auto; font-style: normal; font-weight: 700; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.spp-cur { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 2px 4px; color: var(--muted); font-size: 14px; }
+.spp-cur select { min-width: 0; max-width: 70%; height: 42px; padding: 0 12px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--muted) 25%, transparent); background: transparent; color: var(--text); font: inherit; }
+.spp-cur option { background: var(--bg); color: var(--text); }
 .spp-more { display: block; width: 100%; margin: 10px 0 4px; height: 42px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--muted) 25%, transparent);
   background: color-mix(in srgb, var(--muted) 8%, transparent); color: inherit; font-family: inherit; font-size: 14px; font-weight: 600; }
 .spp-it .sp-oi { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 16%, transparent); }

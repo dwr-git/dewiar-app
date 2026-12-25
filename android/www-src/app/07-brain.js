@@ -9,7 +9,17 @@ const CUR_TZ = [[/Minsk/, "BYN"], [/Kiev|Kyiv|Zaporozh|Uzhgorod/, "UAH"], [/Alma
   [/Warsaw/, "PLN"], [/London/, "GBP"], [/Jerusalem|Tel_Aviv/, "ILS"], [/Prague/, "CZK"], [/Istanbul/, "TRY"], [/Shanghai|Chongqing|Harbin|Urumqi/, "CNY"],
   [/Berlin|Paris|Rome|Madrid|Lisbon|Amsterdam|Brussels|Vienna|Helsinki|Dublin|Athens|Bratislava|Ljubljana|Tallinn|Riga|Vilnius|Luxembourg|Malta|Nicosia|Zagreb/, "EUR"],
   [/^America\/(?:New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Indiana|Kentucky|Boise)|^Pacific\/Honolulu/, "USD"]];
-const CUR = (() => { const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || ""); const hit = CUR_TZ.find(([rx]) => rx.test(tz)); return hit ? hit[1] : "RUB"; })();
+const CUR_HOME = (() => { const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || ""); const hit = CUR_TZ.find(([rx]) => rx.test(tz)); return hit ? hit[1] : "RUB"; })();
+/* №1581 (25.12): россиянин в Стамбуле — на телефоне всё в TRY, а поменять негде. Как на компьютере (acts_day._default_currency): выбранная
+   в «Тратах» → та, в которой человек сам ведёт деньги (записи общие с компьютером) → по часовому поясу */
+let CUR = CUR_HOME;
+function curRefresh() {
+  let own = ""; try { own = window.DewiarMoney && DewiarMoney.usual ? DewiarMoney.usual(money(), CUR_HOME) : ""; } catch (e) { }
+  if (window.DewiarMoney && DewiarMoney.rubles) DewiarMoney.rubles([own, CUR_HOME].find(c => c === "BYN" || c === "UAH"));
+  return CUR = (typeof S !== "undefined" && S && S.currency) || own || CUR_HOME;
+}
+const curName = (c) => { try { return new Intl.DisplayNames([appEn() ? "en" : "ru"], { type: "currency" }).of(c); } catch (e) { return c; } };
+const curRub = () => { let own = ""; try { own = DewiarMoney.usual(money(), CUR_HOME); } catch (e) { } return [own, CUR_HOME].find(c => c === "BYN" || c === "UAH") || "RUB"; };   // чьи «рубли»
 const WD = ["воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота"];
 const MON = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const pad = (n) => String(n).padStart(2, "0");

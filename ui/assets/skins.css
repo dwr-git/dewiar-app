@@ -24,9 +24,9 @@
              linear-gradient(180deg, #151519 0%, #0b0b0e 55%, #09090b 100%);
 }
 
-/* металл — светлые: стекло плотнее, тень мягче, подписи ярче */
+/* металл: стекло плотнее, тень мягче, подписи ярче. №1586 (25.12): светлый верх под белым текстом не читался — тон глубже */
 .skin-steel {
-  --skin-bg: radial-gradient(circle at 80% 20%, rgb(167 172 187) 0%, #4a5167 93%);
+  --skin-bg: radial-gradient(circle at 80% 12%, #525a6e 0%, #353b4c 45%, #242834 100%);
 }
 .skin-steel { --glass: rgb(255 255 255 / 9%); --glass-shadow: 0 0 20px rgba(0,0,0,.18); --muted: rgba(255,255,255,.78); }
 
@@ -56,13 +56,13 @@
 html body.skin-frost > #card, html body.skin-frost #scene, .lk-prev.skin-frost {
   background: url("skins/grain.webp") 0 0 / 160px 160px repeat,
               linear-gradient(rgba(255,255,255,.12), rgba(255,255,255,.07)),
-              radial-gradient(65% 48% at 18% 20%, rgba(130,175,255,.75) 0%, transparent 72%),
-              radial-gradient(60% 48% at 88% 70%, rgba(255,150,195,.55) 0%, transparent 72%),
-              radial-gradient(55% 42% at 78% 10%, rgba(140,245,215,.42) 0%, transparent 72%),
+              radial-gradient(65% 48% at 18% 20%, rgba(130,175,255,.32) 0%, transparent 72%),
+              radial-gradient(60% 48% at 88% 70%, rgba(255,150,195,.13) 0%, transparent 72%),
+              radial-gradient(55% 42% at 78% 10%, rgba(140,245,215,.26) 0%, transparent 72%),
               linear-gradient(165deg, #2b3448 0%, #252b3d 55%, #1d2232 100%);
 }
 .skin-frost { --skin-bg: radial-gradient(65% 48% at 18% 20%, rgba(130,175,255,.45) 0%, transparent 72%), radial-gradient(60% 48% at 88% 70%, rgba(255,150,195,.32) 0%, transparent 72%), linear-gradient(165deg, #2b3448 0%, #252b3d 55%, #1d2232 100%);
-  --glass: rgb(255 255 255 / 11%); --glass-shadow: 0 0 20px rgba(0,0,0,.2); --muted: rgba(255,255,255,.78); }
+  --glass: rgb(255 255 255 / 9%); --glass-shadow: 0 0 20px rgba(0,0,0,.2); --muted: rgba(255,255,255,.88); }
 .skin-dusk {
   --skin-bg: radial-gradient(70% 55% at 12% 12%, rgba(110,150,255,.7) 0%, transparent 70%),
              radial-gradient(65% 55% at 92% 38%, rgba(255,165,140,.42) 0%, transparent 70%),

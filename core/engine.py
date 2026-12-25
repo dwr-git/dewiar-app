@@ -124,7 +124,7 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         self.barge_speech = -1                # какую фразу перебили просто речью
         self.barge_done = {}                  # фраза закончилась раньше проверки: id -> звук
         self.hold = None                      # диктовка удержанием (hold_start … hold_end): {"pcm": [кадры], "t0", "max"}
-        self._mic_ring = collections.deque(maxlen=40)   # последние ~1,2 с микрофона: удержание начинается с самого нажатия
+        self._mic_ring = collections.deque(maxlen=80)   # последние ~2,5 с микрофона: удержание начинается с самого нажатия
         self.asr_names = []
         self.status = {"aec": False, "stt": "", "stt_ready": False, "tts": "", "llm": "", "note": "",
                        "input": "", "downloads": {}, "loading": {}}
@@ -341,7 +341,9 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         self.money.on_delete = self.family.delete_spend
         self.money.on_update = self.family.update_spend   # правка — и у близких (ревью 1.1.71)
         from payments import Payments
+        from engine_pay import nav_pay_back
         self.payments = Payments(_CFG / "payments.json", self.workspace)   # «Платежи»: счета, оплаты, сроки (payments.py)
+        nav_pay_back(self.s, self.payments)
         self.payments.on_change = self.sync.soon.set     # и между компьютерами (виды bill, pay, payfile в sync.py; 27.10)
         from done import Done
         self.done = Done(_CFG / "done.json")             # «Дела»: сделанное (done.py), синхронизация — вид «done»

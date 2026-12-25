@@ -76,8 +76,9 @@ with sync_playwright() as p:
     if SHOT:
         Path(SHOT).mkdir(parents=True, exist_ok=True); pg.locator("#cloud-card").screenshot(path=str(Path(SHOT) / "company-brain.png"))
     ui = pg.evaluate("S.ui")
-    ok(ui.get("co_seen") == 3 and "team" not in (ui.get("nav_hide") or []) and "music" not in (ui.get("home_apps") or []) and "family" not in (ui.get("home_apps") or [])
-       and (ui.get("home_apps") or [])[:3] == ["team", "clients", "insight"], f"впервые своя компания — набор «Для работы»: {(ui.get('home_apps') or [])[:4]}, скрыто {len(ui.get('nav_hide') or [])}")
+    # №1585 (25.12): человек уже пользуется программой — сама она ничего не прячет («Платежи», «Музыка»), рабочее включает
+    ok(ui.get("co_seen") == 3 and all(x in (ui.get("home_apps") or ["music", "pay", "team", "clients"]) for x in ("music", "pay", "team", "clients")) and not ui.get("nav_hide"),
+       f"впервые своя компания — личное на месте, рабочее включено: {ui.get('home_apps')}, скрыто {ui.get('nav_hide')}")
     feats = pg.evaluate("S.features")
     ok(feats.get("team") is True and feats.get("clients") is True, "«Для работы» включает «Поручения» и «Клиентов»")
     pg.evaluate("document.getElementById('cc-co-go').click()"); pg.wait_for_timeout(400)

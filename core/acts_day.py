@@ -24,29 +24,36 @@ class DayMixin:
 
     def _default_currency(self):
         """Валюта из настроек («Календарь» → «Деньги» → «Валюта»), иначе — страна из настроек системы."""
-        c = (self.s.get("money", "currency") or "").strip().upper()
-        return c or self._auto_currency()
+        c, auto = (self.s.get("money", "currency") or "").strip().upper(), self._auto_currency()
+        return c or auto
 
     def _auto_currency(self):
         """«Как в системе»: сначала валюта, в которой человек сам ведёт деньги (Money.usual_currency — записи общие для его
         устройств, 12.12: на Mac с другим поясом выходили российские рубли), потом догадка по системе (регион Windows, язык
         и формат, часовой пояс; №422) — она считается раз за запуск."""
         m = getattr(self, "money", None)
+        from money import RUB_HOME, region_currency
+        if getattr(self, "_auto_cur", None) is None:
+            self._auto_cur = region_currency("RUB")
         try:
-            own = m.usual_currency() if m is not None else ""
+            own = m.usual_currency(home=self._auto_cur) if m is not None else ""
         except Exception:  # noqa: BLE001
             own = ""
-        if own:
-            return own
-        if getattr(self, "_auto_cur", None) is None:
-            from money import region_currency
-            self._auto_cur = region_currency("RUB")
-        return self._auto_cur
+        # выбрана не своя валюта (Минск, доллары) — «рубли» всё равно свои: белорусские; в Украине — гривны (рецензия 1.2.24)
+        RUB_HOME[0] = next((c for c in (own, self._auto_cur) if c in ("BYN", "UAH")), "RUB")
+        return own or self._auto_cur
 
     def _money_cmd(self, text, via=None):
         """Записать доход/расход, отменить последнюю запись (не старше 3 дней) или ответить «сколько потратил».
         -> True, если фраза разобрана и ответ дан без модели."""
         from money import fmt, parse, parse_more
+        from money import CURRENCIES, currency_cmd, RUB_HOME
+        cc = currency_cmd(text, "BYN" if "BYN" in (self._default_currency(), self._auto_currency()) else RUB_HOME[0])
+        if cc:                                             # «валюта по умолчанию — рубли» (№1581): раньше отвечала «хорошо», а настройка оставалась прежней
+            self.s.update({"money": {"currency": cc}})
+            self.emit("settings", settings=self.s.snapshot())
+            self._say_quick(f"Хорошо. Валюта — {cc} ({CURRENCIES[cc][0]}): в ней записываю, если другая не названа.", text, via)
+            return True
         c = parse(text, self._default_currency())
         last = getattr(self, "_money_last", None)
         if not c and last and time.time() - last["ts"] < 15 * 60:

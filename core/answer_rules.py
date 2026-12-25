@@ -337,16 +337,37 @@ def relay_to(hist, pid, cur, within=1800):
             m["relay"] = [*(m.get("relay") or ()), pid]
 
 
-RELAY_LAST, RELAY_OLD, RELAY_MAX = 2000, 300, 3600     # знаков: последний ответ коллеги, прежние реплики, вся справка
+RELAY_LAST, RELAY_NEAR, RELAY_OLD, RELAY_MAX = 2000, 1100, 300, 4600    # знаков: последний ответ коллеги, ближайшая прежняя передача, старые, вся справка
 
 
-def _relay_note(pairs, name, full):
-    """Обмены коллеги name, которые слышал и ты. full — это последнее в разговоре: его — подробно, остальное — коротко."""
+def gist(s, n):
+    """Длинная реплика — коротко, но со всеми её частями: от каждого абзаца или пункта — начало. Стенд 25.12 (sit_goal, 5 провалов из 6): Патрик
+    назвал три вопроса к собеседованию, в справку Лире уходили первые 300 знаков — только первый вопрос, второй и третий она выдумывала."""
+    s = str(s or "").strip()
+    if len(s) <= n:
+        return " ".join(s.split())
+    parts = [" ".join(x.split()) for x in re.split(r"\n\s*\n|\n(?=\s*(?:[-•*–—]|\d+[.)]|#))", s) if x.strip()]
+    if len(parts) < 2:
+        return parts[0][:n] + "…"
+    out, left = [], n
+    for i, x in enumerate(parts):                          # короткие части отдают место длинным
+        take = max(40, (left - (len(parts) - i - 1) * 3) // (len(parts) - i) - 1)
+        x = x if len(x) <= take else x[:take].rsplit(" ", 1)[0].rstrip(" ,;:—-") + "…"
+        if left - len(x) < 0:
+            break
+        out.append(x)
+        left -= len(x) + 3
+    return " / ".join(out)
+
+
+def _relay_note(pairs, name, full, near=True):
+    """Обмены коллеги name, которые слышал и ты. full — это последнее в разговоре: его — подробно; near —
+    ближайшая прежняя передача: со всеми частями ответа (gist); старые — коротко."""
     from llm import NET_WRAP
     lines = []
     for k, (u, a) in enumerate(pairs[-4:]):
         last = full and k == len(pairs[-4:]) - 1
-        cut = lambda s: s.strip()[:RELAY_LAST] if last else " ".join(s.split())[:RELAY_OLD]  # noqa: E731
+        cut = lambda s: s.strip()[:RELAY_LAST] if last else gist(s, RELAY_NEAR if near else RELAY_OLD)  # noqa: E731
         lines += ([f"Пользователь: {cut(u['content'])}"] if u else []) + [f"{name}: " + (NET_WRAP if a.get("net") else "") + cut(a["content"])]
     return (f"[Это один и тот же разговор: на часть вопросов здесь отвечал коллега — {name}. Ты всё это слышишь: опирайся на сказанное и продолжай "
             "с того же места. Не говори, что не видишь этого разговора, и не предлагай вернуть коллегу.]\n" + "\n".join(lines))[:RELAY_MAX]
@@ -433,7 +454,8 @@ def team_window(hist, me, name_of, model="", native=False):
         pairs = [(msgs[k - 1] if k > i and msgs[k - 1]["role"] == "user" else None, msgs[k]) for k in range(i, j)
                  if msgs[k]["role"] == "assistant" and me in (msgs[k].get("relay") or ())]
         if pairs and (last.get("handoff") != me or me in (last.get("relay") or ())):
-            out.append({"role": "user", "team": True, "content": _relay_note(pairs, name_of(who) or "коллега", j >= len(msgs) - 1)})
+            out.append({"role": "user", "team": True, "content": _relay_note(pairs, name_of(who) or "коллега", j >= len(msgs) - 1,
+                                                                             not any(m["role"] == "assistant" and me in (m.get("relay") or ()) for m in msgs[j:]))})
         elif last.get("handoff") == me:                # коллега сам передал слово — его разговор справкой
             name = name_of(who)
             lines = [("Пользователь: " if m["role"] == "user" else f"{name}: ") + " ".join(m["content"].split())[:400] for m in msgs[i:j]][-8:]

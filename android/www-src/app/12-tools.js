@@ -568,6 +568,12 @@ const DELO_INF = /(?!(?:кровать|скатерть|часть|память|
 const DELO_AHEAD_RX = new RegExp(/^[^а-яёa-z\d]*(?:не\s+)?/.source + DELO_INF + /(?![а-яё])|(?:^|[^а-яё])/.source + DELO_INF + /[^а-яёa-z\d]*$/.source, "i");
 const DELO_DONE_RX = /вычеркн|зачеркн|заверш|засч|галочк|плюсик|зач[её]т|удалось|смог|успел|прочь|✅|✔|☑|сдела[лн]|готов|выполн|отмет|закр[ыо]|[—–-]\s*вс[её][^а-яё]*$|(?:^|[^а-яё])[а-яё]{3,}(?:л|ла|ли|ена|ено|ены|ана|ано|аны|ита|ито|иты|ыта|ыто|ыты)(?![а-яё])/i;
 /* экзамен 24.12: дата в when («2026-12-29 12:00») — то же, что at: разбор слов видел одно «12:00» и ставил на завтра (как tools_remind._when_words) */
+// модель не назвала валюту, а человек сказал «рублей» при основной TRY — рубли (№1581, как tools_money.t_money_add)
+const moneyCur = (c0, amount) => {                       // как tools_money: названная у этой суммы → названная моделью → «рубли» → основная
+  curRefresh(); c0 = String(c0 || "").toUpperCase(); if (c0 && c0 !== CUR || !window.DewiarMoney) return c0 || CUR;
+  const said = String(turnAsk || "").split(/\n\nВложения:/)[0], c = DewiarMoney.currency(said, CUR);
+  return DewiarMoney.currencyNear(said, amount, CUR) || (["RUB", "BYN", "UAH"].includes(c) && !DewiarMoney.named(said, CUR) ? c : CUR);
+};
 function whenIso(a) {
   const w = String(a.when || "").replace(/[\u202f\xa0]/g, " ").trim(), m = w.match(/^[^\dа-яёa-z]*(?:на\s+)?(\d{4}-\d\d-\d\d)([^]*)$/i);
   if (!m) { a.when = w.replace(/^(понедельник|вторник|сред[ау]|четверг|пятниц[ау]|суббот[ау]|воскресенье)\s*,?\s+(?:в\s+)?(?=\d)/i, (_, d) => `в ${d.toLowerCase().replace(/а$/, "у")} в `); return ""; }
@@ -810,7 +816,7 @@ async function runTool(name, a) {
     case "save_note": {
       // дело со временем — в «Дела», а не в заметки (отчёт №94, 19.10: «запиши встречу с Ирой на вторник в 12 и напомни за
       // день» — заметка с ответом Патрика, в «Делах» пусто, утром тишина)
-      if (turnAsk && apptAsk(turnAsk)) { plog("info", "📝 дело со временем — не в заметки, а напоминанием"); return APPT_NOTE; }
+      if (turnAsk && apptTurn !== turnAsk && apptAsk(turnAsk)) { apptTurn = turnAsk; plog("info", "📝 дело со временем — не в заметки, а напоминанием"); return APPT_NOTE; }
       // стихи, список идей, ответ на вопрос — в чат, а не в заметки без спроса (экзамен 11.10)
       // «что я записывал про ремонт?» — вопрос, а не просьба записать (экзамен 13.10: найденную заметку сохраняла второй раз)
       if (turnAsk && !noteAsked(turnAsk))
@@ -869,7 +875,7 @@ async function runTool(name, a) {
       // №549 / №1314 (04.12: «в среду получил зарплату» — calc узнал среду, а запись легла на сегодня): день — из date, как на компьютере
       const day = moneyDay(a.date); if (day && day.err) return day.err;
       const m = money(); const x = { id: uid("m"), date: day || isoLocal(new Date()).slice(0, 10), kind: a.kind === "income" ? "income" : "expense", amount: +a.amount || 0,
-        currency: (a.currency || CUR).toUpperCase(), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "",
+        currency: moneyCur(a.currency, a.amount), category: moneyCat(a, String(turnAsk || "").split(/\n\nВложения:/)[0]), note: a.note || "",
         created: Math.floor(Date.now() / 1000), made_at: Date.now() / 1000 };   // когда записали — время в списке (1.1.54); made_at — точно, сек.: «в этом ли ходе»
       if (!x.amount) return "Ошибка: нет суммы.";
       { // стенд 10.12 (money_no_dup1401, как tools_money на компьютере): на упрёк «ты же не записала!» — та же трата только что
@@ -1547,7 +1553,7 @@ function wqStems(word) {
    прогноз по его координатам, без поиска; «сейчас» сверено с MET Norway — сильно расходятся — честно оба числа. */
 const WQ_CUR_CC = { BYN: "BY", UAH: "UA", KZT: "KZ", UZS: "UZ", KGS: "KG", AMD: "AM", GEL: "GE", AZN: "AZ", MDL: "MD", PLN: "PL", GBP: "GB",
   ILS: "IL", CZK: "CZ", TRY: "TR", CNY: "CN", USD: "US", RUB: "RU" };
-const wqHomeCc = () => String((S.weatherPlace && S.weatherPlace.cc) || WQ_CUR_CC[CUR] || "").toUpperCase();
+const wqHomeCc = () => String((S.weatherPlace && S.weatherPlace.cc) || WQ_CUR_CC[CUR_HOME] || "").toUpperCase();
 function wqPlace(r) {
   const p = { name: r.name || "", lat: r.latitude, lon: r.longitude, admin1: r.admin1 || "", country: r.country || "", cc: String(r.country_code || "").toUpperCase(), population: r.population || 0 };
   p.label = [p.name, p.admin1 !== p.name ? p.admin1 : "", p.country].filter(Boolean).join(", ");

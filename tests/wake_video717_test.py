@@ -89,7 +89,7 @@ ok(e.tones == ["wake", "dismiss"], "«отбой» — один раз")
 import audio_io as AU  # noqa: E402
 ok(len({AU.tone(k) for k in ("wake", "dismiss", "sleep", "turn")}) == 4, "«отбой» на слух отличается от «слушаю», «сплю» и «ваша очередь»")
 src = (ROOT / "core/ears_name.py").read_text(encoding="utf-8")
-w = src[src.index("от быстрого слуха не подтвердилось"):][:200]
+w = src[src.index("от быстрого слуха не подтвердилось — это не обращение"):][:600]
 ok("self._wake_dismiss()" in w and "self._wake_soft_tone = 0.0                  # подтвердилось" in src,
    "«отбой» — при «не подтвердилось»; подтвердилось — «отбоя» не будет")
 e, got = run(4.0, GIGA, noisy=True)

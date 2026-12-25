@@ -157,7 +157,8 @@ class ToolsMixin(ConfirmMixin, QuickMixin, FilesQuickMixin, AlarmMixin, DevicesM
             log.info("🛠  %s без запроса — беру из просьбы: %s", name, redact(args["query"]))
         if name == "save_note" and asked:
             from quality import APPT_NOTE, appt_ask
-            if appt_ask(asked):                        # дело со временем — в «Дела», а не в заметки (отчёт №94, 19.10)
+            if appt_ask(asked) and not getattr(turn, "appt_told", False):      # второй раз за ход не спорим: модель видит разговор целиком (№1583)
+                turn.appt_told = True                  # дело со временем — в «Дела», а не в заметки (отчёт №94, 19.10)
                 log.info("📝 дело со временем — не в заметки, а напоминанием")
                 return APPT_NOTE
         if name in ("save_note", "update_note") and asked is not None and not self._note_asked(asked) \
