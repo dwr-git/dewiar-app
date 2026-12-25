@@ -989,7 +989,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             t_start = time.monotonic()
             if getattr(self, "lat", None) is not None:
                 self.lat.mark("req", t_start)
-            from quality import DELIVERABLE, FAKE_NUDGE, REFUSAL_NUDGE, REMIND_NOT_SET, WATCH_ASK_RX, WATCH_NUDGE, action_claim, call_claim, mail_claim, mail_fresh_missing, CAN_ASK_RX, found_pics_claim, fake_call, bare_done, diagram_missing, reminder_missing, remind_claim, saved_claim, note_claim, money_claim, looks_like_promise, looks_like_refusal, number_mismatch, promise_nudge, task_claim
+            from quality import DELIVERABLE, FAKE_NUDGE, REFUSAL_NUDGE, REMIND_NOT_SET, WATCH_ASK_RX, WATCH_NUDGE, mail_claim, mail_fresh_missing, CAN_ASK_RX, found_pics_claim, fake_call, diagram_missing, reminder_missing, remind_claim, looks_like_promise, looks_like_refusal, number_mismatch, promise_nudge
             called, nudged = set(), 0                    # какие действия уже были; сколько раз просили «сделай, а не обещай»
             called_n = set()                             # они же с узкими именами крупных («Дела» add → set_reminder; шаг 4 плана)
             _ma = getattr(self, "_mem_att", None) or ()
@@ -1018,7 +1018,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             def say(s_):
                 if gate[0] and not strict[0] and not turn.cancel.is_set():
                     try:
-                        strict[0] = _hold_s(ask0, text, s_, called_n, names0, known0, getattr(turn, "agenda", ""), getattr(self, "_prev_ask", "")) \
+                        strict[0] = _hold_s(ask0, text, s_, called_n, names0, known0, getattr(turn, "agenda", ""), getattr(self, "_prev_ask", ""), claims=not gate_only) \
                             or bool(getattr(turn, "tools_err", None) and _failed_c(s_, turn.tools_err, getattr(turn, "tools_ok", None) or [])) \
                             or bool(getattr(turn, "no_habits", False) and _habit_s(s_, getattr(turn, "habit", None)))   # итог: привычка — не вслух
                     except Exception:  # noqa: BLE001
@@ -1447,22 +1447,18 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     _names = __import__("domains").narrow_of_big({x.get("name") for x in specs or []})
                     ask_said = user_words(text, getattr(turn, "raw", False))   # слова человека, а не обёртка дела (пакет 19.12)
                     # дело по расписанию — уже наступивший срок: «напомни…» в поручении не просит ставить ещё одно напоминание
-                    _checks = (("reminder", lambda: "" if getattr(turn, "via_job", False) else reminder_missing(ask_said, turn.full, called_n)), ("money", lambda: money_claim(ask_said, step_text, called_n)),
-                               ("saved", lambda: saved_claim(ask_said, step_text, called_n)),
-                               ("note", lambda: note_claim(ask_said, step_text, called_n) if "save_note" in _names else ""),
-                               ("call", lambda: call_claim(ask_said, step_text, called_n)),
+                    # 1.2.27: одна проверка по журналу хода вместо девяти по словам: говорит «сделала», а ничего не изменилось (ledger.unbacked_done).
+                    # Рядом — о несказанном: напоминание не поставлено, почта не открыта или не подключена, найденные картинки выданы за нарисованные
+                    import ledger as _lg
+                    _did = list(done_calls) + [{"name": n_} for n_ in set(called_n) | set(getattr(turn, "mail_fetched", ()) or ())]          # и то, что программа сделала сама (правило, факт)
+                    _now = (xray_current() or {}).get("ts")          # сделанное в прошлых ходах: «Отлично» → «Напоминание поставила» — о них
+                    _before = [e for e in __import__("xray").earlier() if e.get("ts") != _now]
+                    _checks = (("reminder", lambda: "" if getattr(turn, "via_job", False) else reminder_missing(ask_said, turn.full, called_n)),
                                ("mail", lambda: mail_claim(ask_said, step_text, self._mail_on(), called_n)),
                                ("mail_fresh", lambda: mail_fresh_missing(ask_said, step_text, self._mail_on(), set(called_n) | set(getattr(turn, "mail_fetched", ()) or ()))
                                 if "read_emails" in _names else ""),
-                               ("pics", lambda: found_pics_claim(ask_said, step_text, called_n)), ("action", lambda: action_claim(ask_said, step_text, called_n)),
-                               ("done", lambda: bare_done(ask_said, step_text, called_n)),
-                               ("task", lambda: task_claim(step_text, called_n) if "start_task" in _names else ""))
-                    if self.s.get("llm", "one_gate") is True:
-                        # 1.2.15: у своей модели — одно правило вместо девяти: просили сделать, говорит «сделала», а журнал хода пуст.
-                        # Остаются две проверки о несказанном: напоминание не поставлено, почта не открыта. Включим по стенду
-                        import ledger as _lg
-                        _checks = tuple(x for x in _checks if x[0] in ("reminder", "mail_fresh")) + (
-                            ("journal", lambda: _lg.unbacked_done(ask_said, step_text, done_calls)),)
+                               ("pics", lambda: found_pics_claim(ask_said, step_text, called_n)),
+                               ("journal", lambda: _lg.unbacked_done(ask_said, step_text, _did, _before)))
                     fix, fired = "", ""
                     for fired, fn_ in _checks:
                         fix = fn_()
@@ -1822,8 +1818,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 # Простите, до дела так и не дошло» — обещание и вызов текстом оставались рядом с отказом
                 turn.full = giveup_answer(text, turn.full, giveup)
                 sentences.put(giveup)
+            # заменять ответ отказом — только если дело просили прямо: «Простите…» вместо верного ответа хуже лишнего слова (рецензия 1.2.27)
             if saved_checked and not called and not turn.cancel.is_set() and not nudged \
-                    and (action_claim(user_words(text, getattr(turn, "raw", False)), turn.full, called) or saved_claim(user_words(text, getattr(turn, "raw", False)), turn.full, called)):
+                    and __import__("ledger").deed_asked(user_words(text, getattr(turn, "raw", False))) and __import__("ledger").unbacked_done(user_words(text, getattr(turn, "raw", False)), turn.full, []):
                 # №573: «открой эту папку» — «открыла», проверка попросила сделать, а модель снова «открыла» без действия
                 from quality import PROMISE_GIVEUP, self_fact
                 fact = self_fact(user_words(text, getattr(turn, "raw", False)), turn.full)

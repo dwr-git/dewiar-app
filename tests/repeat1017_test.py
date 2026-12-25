@@ -78,10 +78,11 @@ ok(len(ans) >= 2 and "напоминания" in ans[1] and "прошу отве
 # «Звоню Людмиле.» без звонка (съёмка 17.10: раз сработало, потом только слова) — просим сделать
 sys.path.insert(0, str(ROOT / "core"))
 import quality as Q  # noqa: E402
-c = {a: bool(Q.action_claim("Позвони Людмиле по видео", a)) for a in
+from oneclaim import claim  # noqa: E402
+c = {a: bool(claim("Позвони Людмиле по видео", a)) for a in
      ("Звоню Людмиле.", "Звоню Людмиле по видео.", "Набираю маму.", "Отправила сообщение.", "Не звоню.", "Звонить ли Людмиле?", "Я Лира.")}
 ok(c == {"Звоню Людмиле.": True, "Звоню Людмиле по видео.": True, "Набираю маму.": True, "Отправила сообщение.": True,
-         "Не звоню.": False, "Звонить ли Людмиле?": False, "Я Лира.": False} and not Q.action_claim("x", "Звоню Людмиле.", {"close_call"}),
+         "Не звоню.": False, "Звонить ли Людмиле?": False, "Я Лира.": False} and not claim("x", "Звоню Людмиле.", {"close_call"}),
    f"«звоню / набираю / отправила» без вызова — просим сделать; с вызовом, отрицание или вопрос — нет: {c}")
 # «Позвони Людмиле по видео» — человеку из «Близких» звоним сразу, без модели
 import types  # noqa: E402
@@ -169,7 +170,7 @@ cf = CodeFilter()
 spoken = cf.feed("Включаю.\n[в этом ответе выполнено инструментами: play_youtube]\nГотово.") + cf.flush()
 ok(spoken == "Включаю.\nГотово." and EA.ACTS_RX.sub("", "Включаю. [в этом ответе выполнено инструментами: x]") == "Включаю.",
    f"пометку модель могла повторить — вслух и на экране её нет: {spoken!r}")
-ok('("action", lambda: action_claim(ask_said, step_text, called_n))' in srctext.text(ROOT, "core/engine_answer.py"), "проверка стоит в ходе разговора")
+ok('("journal", lambda: _lg.unbacked_done(ask_said, step_text, _did, _before))' in srctext.text(ROOT, "core/engine_answer.py"), "проверка стоит в ходе разговора")
 # владелец 01.12 (снимок «С возвращением» — приветствие дважды): «повтор слово в слово» — только на вопрос человека;
 # приветствие и дела по расписанию (raw) с теми же фактами, что час назад, — не переспрашиваем
 src_ea = srctext.text(ROOT, "core/engine_answer.py")

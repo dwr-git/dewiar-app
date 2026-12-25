@@ -20,6 +20,7 @@ def ok(c, m):
 
 from answer_rules import user_words  # noqa: E402
 from quality_answer import mail_fresh_missing  # noqa: E402
+from oneclaim import claim  # noqa: E402
 import quality  # noqa: E402
 src = (ROOT / "core/engine_music.py").read_text(encoding="utf-8")
 assert "[Дело по расписанию] Поручение пользователя: «{item.get('text', '')}». Выполни его сам" in src, "обёртка дела изменилась"
@@ -40,10 +41,8 @@ for task in ("Главные новости утра: 5 самых важных,
     ok(user_words(w) == task, f"слова человека — поручение, а не обёртка: «{task[:40]}…»")
     ok(mail_fresh_missing(w, "📰 Новость дня…", True, ()) != "" and mail_fresh_missing(user_words(w), "📰 Новость дня…", True, ()) == "",
        f"«почта не прочитана» по обёртке срабатывала, по поручению — нет: «{task[:30]}…»")
-    for name in ("money_claim", "saved_claim", "action_claim"):
-        fn = getattr(quality, name)
-        ok(not fn(user_words(w), "Готово: собрала пять новостей.", set()) or fn(w, "Готово: собрала пять новостей.", set()),
-           f"{name}: по поручению — не строже, чем по обёртке")
+    ok(claim(user_words(w), "Готово: собрала пять новостей.", ()) and not claim(user_words(w), "Готово: собрала пять новостей.", ("web_search",)),
+       "«собрала новости», а ничего не искала — неправда; искала — правда")
 w = wrap("Проверь почту и скажи, есть ли новые письма от банка")
 ok(mail_fresh_missing(user_words(w), "Новых писем нет.", True, ()) != "", "настоящее «проверь почту» в поручении — по-прежнему проверяется")
 ok(user_words("Проверь почту") == "Проверь почту", "обычная фраза — как есть")
@@ -59,7 +58,7 @@ ok(bool(reminder_missing("Напомни мне выпить таблетку", 
    "«напомни…» без дела — проверка напоминания по-прежнему работает")
 eng = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
 blk = eng[eng.index("ask_said = user_words(text"):][:2400]
-ok("mail_fresh_missing(ask_said" in blk and "money_claim(ask_said" in blk and "(text, " not in blk.split("fix, fired")[0].split("\n", 1)[1],
+ok("mail_fresh_missing(ask_said" in blk and "unbacked_done(ask_said" in blk and "(text, " not in blk.split("fix, fired")[0].split("\n", 1)[1],
    "в ходе все проверки «после» получают слова человека (ask_said), а не обёртку")
 ok('"" if getattr(turn, "via_job", False) else reminder_missing(' in blk,
    "дело по расписанию — уже наступивший срок: «напомни…» в поручении не требует ставить ещё одно напоминание")

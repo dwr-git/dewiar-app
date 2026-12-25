@@ -8,6 +8,7 @@ ROOT = Path(os.environ.get("DEWIAR_ROOT") or Path(__file__).resolve().parent.par
 sys.path.insert(0, str(ROOT / "core"))
 import llm  # noqa: E402
 import quality as Q  # noqa: E402
+from oneclaim import claim  # noqa: E402
 fails = []
 
 
@@ -30,13 +31,13 @@ ok(t.feed("Про формат DSML и <b>теги</b> — просто текс
 old = '<｜DSML｜function_calls><｜DSML｜invoke name="weather"><｜DSML｜parameter name="city" string="true">Москва</｜DSML｜parameter></｜DSML｜invoke></｜DSML｜function_calls>'
 ok(llm.dsml_calls(old) == '<tool_call>{"name": "weather", "arguments": {"city": "Москва"}}</tool_call>', "прежний вид DSML (№301) — как раньше")
 
-ok(Q.task_claim("Перезапустила задачу — скоро будет результат.") and Q.task_claim("Хорошо, запустила её заново."),
+ok(claim("", "Перезапустила задачу — скоро будет результат.") and claim("", "Хорошо, запустила её заново."),
    "№347: «перезапустила», «запустила заново» без start_task — просим запустить")
-ok(not Q.task_claim("Перезапустила.", {"start_task"}), "запуск был — всё правда")
-ok(not Q.task_claim("Я запустила задачу 10 минут назад, она работает.") and not Q.task_claim("Перезапустить задачу?")
-   and not Q.task_claim("Не перезапустила — жду ваш ответ."), "рассказ о прошлом запуске, вопрос и «не перезапустила» — не трогаем")
+ok(not claim("", "Перезапустила.", {"start_task"}), "запуск был — всё правда")
+ok(not claim("", "Я запустила задачу 10 минут назад, она работает.") and not claim("", "Перезапустить задачу?")
+   and not claim("", "Не перезапустила — жду ваш ответ."), "рассказ о прошлом запуске, вопрос и «не перезапустила» — не трогаем")
 src = srctext.text(ROOT, "core/engine_answer.py")
-ok("task_claim(step_text, called_n)" in src, "ответ проверяется на «перезапустила» без запуска")
+ok("_lg.unbacked_done(ask_said, step_text, _did, _before)" in src, "ответ проверяется на «перезапустила» без запуска")
 app = (ROOT / "android/assets/www/app.js").read_text(encoding="utf-8")
 ok("/^Script error\\.?$/i.test(e.message) && !e.filename" in app, "веб-версия: «Script error. (:0)» чужих скриптов (расширения браузера) — не сбой Dewiar, не шлётся")
 print("ИТОГ:", "все проверки пройдены" if not fails else f"не пройдено {len(fails)}")

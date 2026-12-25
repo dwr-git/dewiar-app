@@ -23,10 +23,11 @@ def ok(c, m):
 
 import llm  # noqa: E402
 import quality as Q  # noqa: E402
+from oneclaim import claim  # noqa: E402
 ok(llm.parse_tool_call('\n<function": "web_search", "arguments": {"query": "фильмы 2025"}}\n') == {"name": "web_search", "args": {"query": "фильмы 2025"}},
    "компьютер: «<function\": …» разобран")
-ok(Q.saved_claim("Ладно, остановимся на 65 тысячах.", "Окей, записала 65 000.", set()) and not Q.saved_claim("Ладно, 65.", "Записала.", {"remember"})
-   and not Q.saved_claim("Ты записала?", "Нет, не записала.", set()), "«записала» без действий — подсказка; с действием или на вопрос — нет")
+ok(claim("Ладно, остановимся на 65 тысячах.", "Окей, записала 65 000.", set()) and not claim("Ладно, 65.", "Записала.", {"remember"})
+   and not claim("Ты записала?", "Нет, не записала.", set()), "«записала» без действий — подсказка; с действием или на вопрос — нет")
 
 tmp = Path(tempfile.mkdtemp()); www = tmp / "www"
 shutil.copytree(ROOT / "android/assets/www", www)

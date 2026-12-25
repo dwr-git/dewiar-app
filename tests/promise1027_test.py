@@ -15,13 +15,13 @@ def ok(c, m):
         fails.append(m)
 
 
-from quality import action_claim  # noqa: E402
+from oneclaim import claim  # noqa: E402
 for ask, ans, want in (("открой сайт ютуб", "Сейчас открою.", True), ("открой, пожалуйста, википедию", "Хорошо, сейчас открою Википедию.", True),
                        ("запусти блокнот", "Запущу через секунду.", True), ("открой сайт", "Открыла YouTube.", True),
                        ("расскажи про погоду", "Если хотите, открою прогноз.", False), ("открой сайт", "Могу открыть, скажите адрес.", False),
                        ("что такое лира", "Лира — созвездие. Открою секрет: оно маленькое.", False), ("открой сайт", "Какой сайт открыть?", False)):
-    ok(bool(action_claim(ask, ans)) == want, f"«{ask}» → «{ans}»: {'обещание' if want else 'не обещание'}")
-ok(not action_claim("открой сайт ютуб", "Сейчас открою.", called={"open_url"}), "открыл по-настоящему — не придираемся")
+    ok(bool(claim(ask, ans)) == want, f"«{ask}» → «{ans}»: {'обещание' if want else 'не обещание'}")
+ok(not claim("открой сайт ютуб", "Сейчас открою.", called={"open_url"}), "открыл по-настоящему — не придираемся")
 
 JS = r"""
 const src = require('fs').readFileSync(process.argv[1], 'utf8');

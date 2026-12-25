@@ -22,6 +22,7 @@ def ok(c, m):
 
 import llm  # noqa: E402
 import quality as Q  # noqa: E402
+from oneclaim import claim  # noqa: E402
 import engine_tools as ET  # noqa: E402
 import tools as T  # noqa: E402
 
@@ -29,7 +30,7 @@ ok(llm.parse_tool_call('\n{"function name="set_reminder"}\n') == {"name": "set_r
 raw = ('\n{"name": "web_search", "query": "погода в Минске\n\n\nПо прогнозу дождь. Ставлю напоминание.<tool_call>\n'
        '{"\n\nname": "set_reminder", "arguments": {"text": "Взять зонт", "when": "завтра в 8:00"}}\n')
 ok(llm.parse_tool_call(raw) == {"name": "set_reminder", "args": {"text": "Взять зонт", "when": "завтра в 8:00"}}, "оборванный вызов и следом целый — взят целый")
-ok(Q.saved_claim("И ещё начальник просил подготовить презентацию.", "Поняла, добавила в список.", set()), "«добавила в список» без действия — проверка")
+ok(claim("И ещё начальник просил подготовить презентацию.", "Поняла, добавила в список.", set()), "«добавила в список» без действия — проверка")
 
 
 class TB:

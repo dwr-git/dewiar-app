@@ -40,25 +40,21 @@ BIG_PC_RX = re.compile(r"(?i)(?:проанализируй|изучи|осмот
                        r"(?:компьютер|комп\b|пк\b|папк|диск|файл)[^.?!]{0,80}(?:структур|порядок|разлож|предлож|покажи)")
 def honest_rest(ask, answer):
     """№782: длинный ответ, где модель «сделала» без действия, -> он же без фраз о сделанном и без прошлого отказа."""
-    from quality import PROMISE_GIVEUP, action_claim, saved_claim
-    from quality_answer import unquoted
+    from quality import PROMISE_GIVEUP
+    from ledger import claims_of                          # то же правило, что у проверки по журналу хода (1.2.27)
     body = str(answer or "").replace(PROMISE_GIVEUP, " ")
     keep = []
     for sent in re.split(r"(?<=[.!?…])\s+", body):
         if not sent.strip():
             continue
-        if action_claim(ask, sent, set()) or saved_claim(ask, sent, set()) or re.search(
-                r"(?i)(?<![а-яё])(?:готово|вызываю|вызвала|вызвал|выполняю|обновляю|устанавливаю|создаю|обновлен\w*|обновлён\w*|"
-                r"создан\w*|установлен\w*|исправляю это)(?![а-яё])", unquoted(sent)):
+        if claims_of(sent):
             continue
         keep.append(sent.strip())
     return " ".join(keep).strip()
 
 
 def giveup_answer(ask, answer, giveup):
-    """ВРЕМЕННО (правило 07.12; «Карта» → «Ответ о сделанном — по журналу хода»): чистка текста после модели. Слой — ответ о
-    сделанном строит программа по журналу хода, тогда чистить нечего.
-    Ход так и не дошёл до дела -> правда вместо обещаний (№782, 08.12). Записи вызовов текстом («[Вызвать инструмент]
+    """Ход так и не дошёл до дела -> правда вместо обещаний (№782, 08.12). Записи вызовов текстом («[Вызвать инструмент]
     use_skill {…}», «[Сейчас запущу…» без скобки) и обещания уходят; полезное из длинного ответа (≥ 120 знаков и 60 %)
     остаётся перед честной фразой, иначе — только она."""
     from quality import PROMISE_GIVEUP

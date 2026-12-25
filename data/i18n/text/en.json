@@ -10342,6 +10342,7 @@
 "Снять экран": "Capture the screen",
 "Со знаками": "With icons",
 "Со своей моделью Лира не просит сделать заново то, что уже сделала, и не записывает «запомни» дважды.": "With your own model, Lira no longer asks to redo what is already done and does not save “remember …” twice.",
+"Со своей моделью Лира проверяет себя по журналу действий: «записала» — только когда запись есть.": "With your own model, Lira checks herself against the log of actions: she says “saved” only when it really is.",
 "Со своими знаниями: {1}": "With its own knowledge: {1}",
 "Со своими знаниями: {9}": "With its own knowledge: {9}",
 "Собери дайджест": "Put together a digest",
