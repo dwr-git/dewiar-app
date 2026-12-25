@@ -81,7 +81,7 @@ class NameMixin:
                         self.switch_persona(word)
                     self.listen_for_command()
                     continue
-            if pid and kind == "barge" and not self.status.get("aec_real") and self._is_self_echo(text, barge=True):
+            if pid and kind == "barge" and not self._aec_ok() and self._is_self_echo(text, barge=True):
                 log.info("🔁 Имя поверх ответа — в моей же фразе из колонок, не перебиваю: «%s»", text[:80])
                 pid = None                                 # №543: «…Джарвис» в ответе — не зов
             ms = int((time.monotonic() - t0) * 1000)

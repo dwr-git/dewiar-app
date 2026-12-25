@@ -43,6 +43,7 @@ class MicMixin:
         self._soft_aec_setup(a, use_aec, headphones)
         log.info("Микрофон: %s; эхоподавление: %s", self.status["input"], "да" if use_aec else
                  "своё (проба)" if self.status.get("aec_soft") else "нет")
+        self._audio_opens = getattr(self, "_audio_opens", 0) + 1      # звук открыт: _aec_reload ждёт этого
         self.emit("status", status=self.status)
 
     def _soft_aec_setup(self, a, use_aec, headphones):
@@ -154,7 +155,7 @@ class MicMixin:
                     log.info("💤 Снова слушаю микрофон")
                 elif self.restart_audio.is_set():
                     self.restart_audio.clear()
-                    self.aec.teardown()
+                    self.aec.teardown(left=True)
                 elif last_err and any(s in last_err for s in NO_MIC_ERR):
                     if os.name == "nt":             # подключат микрофон — увидим его без перезапуска (№165)
                         try:
@@ -220,7 +221,7 @@ class MicMixin:
             ev.clear()
             if self.restart_audio.is_set():
                 self.restart_audio.clear()          # устройства сменили, пока выключен, — откроем уже новое
-                self.aec.teardown()
+                self.aec.teardown(left=True)
         self.status["mic_free"] = False
         if not self.stopping.is_set():
             log.info("🎤 Открываю микрофон снова")

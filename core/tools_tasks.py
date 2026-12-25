@@ -228,7 +228,16 @@ def t_remove_task(a, ctx):
     """24.10, владелец: «попросил удалить задачу — она долго рассказывала, что не умеет»."""
     tm = _tm(ctx)
     try:
-        t = tm.get(str(a.get("name") or "").strip() or "\u0000")
+        name, all_ = str(a.get("name") or "").strip(), tm.list()
+        names = lambda l: ", ".join(f"«{x['title']}»" for x in l[:8]) or "задач нет"  # noqa: E731
+        exact = [x for x in all_ if x.get("id") == name or x["title"].lower() == name.lower()]
+        near = exact or [x for x in all_ if name.lower() in x["title"].lower()]
+        if not name or not exact and (len(re.sub(r"\W", "", name)) < 3 or re.fullmatch(r"(?i)(?:эт\w+\s+)?задач\w*", name)):
+            # не «нет задачи "\\x00"» девять раз подряд, а чего не хватает (№1589); удаление — без корзины, угадывать нельзя
+            raise ToolError("не указано, какую задачу удалить: передай name — часть названия из списка: " + names(all_) + ". Не ясно, какую, — спроси пользователя.")
+        if len(near) > 1 and not (len(exact) == 1):
+            raise ToolError("подходят несколько задач: " + names(near) + ". Спроси, какую удалить, — ничего не удалено.")
+        t = tm.get(near[0]["id"] if near and near[0].get("id") else name)
     except KeyError as e:
         raise ToolError(f"{e}. Задачи: " + ", ".join(f"«{x['title']}»" for x in tm.list()[:8])) from e
     title = t.title

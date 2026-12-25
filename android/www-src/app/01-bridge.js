@@ -32,7 +32,7 @@ const MIC = "android.permission.RECORD_AUDIO", CONTACTS = "android.permission.RE
    Новый метод моста добавляй в обе стороны: в Bridge.java и в заглушку ниже. Ответы — строки (JSON строкой). */
 /* Веб-версия (dewiar.pro/dwrapp/web/, android/web/webbridge.js) получает эту же заглушку и заменяет её методы
    возможностями браузера (window.DewiarWeb): D.web — правда, D.mock — нет. */
-const D = window.Dewiar || (window.DewiarWeb || (s => s))((() => {
+const D_PHONE = window.Dewiar || (window.DewiarWeb || (s => s))((() => {
   const store = {}, files = {}, alarms = [];
   const ev = (o) => setTimeout(() => N.ev(JSON.stringify(o)), 0);
   return {
@@ -104,6 +104,9 @@ const D = window.Dewiar || (window.DewiarWeb || (s => s))((() => {
     handsScroll: () => "OFF", handsNav: () => "OFF", toFront() {},
   };
 })());
+/* D — мост, которым пользуется приложение. let — ради экзамена: на его время exam.js подставляет мост-песочницу, где телефон только читают
+   (рецензия 1.2.26: быстрые команды зовут D.openApp, D.shareTo, D.contact напрямую, мимо списка действий) */
+let D = D_PHONE;
 /* Песочница экзамена (exam.js): пока она включена, настройки и файлы пишутся в память, а не на телефон; после экзамена
    приложение перезагружается и видит всё как было. Все записи и чтения настроек и файлов — только через эти четыре. */
 let SANDBOX = null;
@@ -118,7 +121,7 @@ function devMedia(act) { if (SANDBOX) { SANDBOX.dev.push({ name: "media_control"
 function devMusicActive() { if (SANDBOX) return false; try { return !!(D.musicActive && D.musicActive()); } catch (e) { return false; } }
 function devVolume(op, v) { if (SANDBOX) { SANDBOX.dev.push({ name: "set_volume", op, v, t: Date.now() }); return 40; } return D.volume(op, v); }
 
-if (!window.Dewiar) window.Dewiar = D;          // кнопки в разметке вызывают Dewiar.* и в браузере
+if (!window.Dewiar) window.Dewiar = D_PHONE;          // кнопки в разметке вызывают Dewiar.* и в браузере
 
 const N = window.N = {
   handlers: {},

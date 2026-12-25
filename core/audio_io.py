@@ -388,7 +388,19 @@ class EchoCancel:
         log.info("Эхоподавление WebRTC включено (модуль %s)", self.module_id)
         return True
 
-    def teardown(self):
+    def _left(self):
+        """Модуль остался от прошлого запуска (программу закрыли аварийно): номера у нас нет — найти по имени источника, иначе
+        «обновить эхоподавление» после сна ничего не обновляло (рецензия 1.2.26)."""
+        if WIN or MAC or not self.active:
+            return ""
+        code, text, _ = _run(["pactl", "list", "short", "modules"]) if shutil.which("pactl") else (1, "", "")
+        rows = [x.split("\t") for x in text.splitlines()] if code == 0 else pulse.modules() if _pulsectl_ok() else []
+        return next((r[0] for r in rows if len(r) > 2 and r[1] == "module-echo-cancel" and f"source_name={AEC_SOURCE}" in r[2].split()), "")
+
+    def teardown(self, left=False):
+        """left — обновление звука: выгрузить и модуль от прошлого запуска. При выходе — только свой: он может быть у второй копии."""
+        if left and not self.module_id:
+            self.module_id = self._left()
         if self.module_id:
             try:
                 if _pulsectl_ok():

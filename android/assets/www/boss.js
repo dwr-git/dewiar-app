@@ -23,7 +23,7 @@ function bsLoad() {
   return BS;
 }
 const bsSave = () => fileSave("boss.json", JSON.stringify(BS));
-const bsHas = () => !kidsOn() && !!bsLoad().snap;
+const bsHas = () => !examOn() && !kidsOn() && !!bsLoad().snap;
 const bsUnread = () => bsHas() && bsLoad().unread > 0;
 const bsSheetOn = () => $("#sh-work").classList.contains("on") && wkCur === BS_TAB && !document.hidden;
 /* ждём ответа компьютера — почту проверяем часто (clActive) */

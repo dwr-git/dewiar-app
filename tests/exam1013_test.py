@@ -50,7 +50,9 @@ with sync_playwright() as p:
     c = pg.evaluate("""() => [claimedAction("Открыла Gmail и создала новое письмо.", new Set(), "открой gmail и создай письмо"),
         claimedAction("Открыла Gmail.", new Set(["open_app"]), "открой gmail"), claimedAction("Написала письмо маме.", new Set(["phone_type"]), "")].map(x => x && x.tool)""")
     ok(c[0] and "open_app" in c[0] and c[1] is None and c[2] is None, f"«открыла Gmail, создала письмо» без действий — заметно и требует сделать по-настоящему: {c}")
-    ok("ждать ответа не умеешь" in pg.evaluate("systemPrompt()"), "«позвони, а если не ответит — напиши»: честно, что ждать ответа не умеет")
+    # с 1.0.87 у облака Dewiar — короткая подсказка: то же правило короче; обычная — как была
+    sp = pg.evaluate("[systemPrompt(), (S.llm.short_prompt = false, systemPrompt()), delete S.llm.short_prompt]")
+    ok("Ответил ли человек на звонок, узнать нельзя" in sp[0] and "ждать ответа не умеешь" in sp[1], "«позвони, а если не ответит — напиши»: честно, что ждать ответа не умеет")
     ok(not errs, f"без ошибок: {errs[:2]}")
     b.close()
 ex = (ROOT / "android/assets/www/exam.js").read_text(encoding="utf-8")

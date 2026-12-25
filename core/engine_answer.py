@@ -411,6 +411,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             turn.back_to = prev if handoff and self.s.get("team", "back") is not False else None
             turn.persona = self.s.get("persona")      # кто отвечает; по нему _cancel_locked решает, возвращать ли слово главному
             turn.quiet = quiet                        # служебная вводная (поручение, «тебя позвали») — слова программы
+            turn.shown = shown                        # как показана вводная («👋 С возвращением») — и при повторе после эха
             turn.raw = raw                            # служебное поручение (приветствие, дело по расписанию) — не вопрос человека
             # итог («Итог дня» по расписанию, «подведи итоги») — без привычек В САМИХ ДАННЫХ (владелец 17.11, в четвёртый раз:
             # «Сегодня сделано: обед с картой (отмечено)» — «Обед — не забудь взять карту» каждый будний день; просьба «не

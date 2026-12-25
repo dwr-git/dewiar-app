@@ -86,6 +86,14 @@ def idle_seconds():
     return None
 
 
+def slept_total():
+    """Сколько секунд компьютер спал с загрузки (Linux: BOOTTIME идёт и во сне, MONOTONIC — нет). Часы перевели — не сон. Иначе 0."""
+    try:
+        return time.clock_gettime(time.CLOCK_BOOTTIME) - time.clock_gettime(time.CLOCK_MONOTONIC)
+    except (AttributeError, OSError):
+        return 0.0
+
+
 class Away:
     """«Ушёл» — простой дольше away_after секунд (или компьютер спал: часы прыгнули вперёд). «Вернулся» — снова трогают
     мышь/клавиатуру (простой меньше 10 с). feed(idle, now) -> None или секунды отлучки (один раз на возвращение)."""

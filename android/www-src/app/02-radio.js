@@ -244,9 +244,14 @@ function movedUrl(u) {
   const h = m[2].toLowerCase();
   return h === WHERE_BASE || h.endsWith("." + WHERE_BASE) ? m[1] + h.slice(0, h.length - WHERE_BASE.length) + whereHost + m[3] : u;
 }
+/* Экзамен (песочница): наружу — только чтение, модель (потоком), поиск и сам отчёт экзамена. Жалоба разработчику, команда компьютеру, сообщение сотруднику или близкому, умный
+   дом, обмен — нет, какой бы путь к ним ни вёл (25.12: сообщение экзамена ушло настоящему сотруднику) */
+const EXAM_NET = /[?&]p=\/(?:exam(?:\/|$|&)|pulse(?:$|&))|^https:\/\/html\.duckduckgo\.com\//;
+const examNetNo = (method, url, stream) => !!SANDBOX && !/^(?:GET|HEAD)$/i.test(method) && !stream && !EXAM_NET.test(url || "");
 function http(method, url, { headers = {}, body = null, stream = false, onChunk = null, timeout = 120000, signal = null, idle = 0 } = {}) {
   const id = "h" + (++httpN);
   url = movedUrl(url);
+  if (examNetNo(method, url, stream)) return Promise.reject(Object.assign(new Error("exam: sending is off"), { exam: true }));
   return new Promise((resolve, reject) => {
     let tm = 0;
     const kick = () => {

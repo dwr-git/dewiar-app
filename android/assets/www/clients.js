@@ -25,7 +25,7 @@ function cliLoad() {
 }
 function cliSave(sync) { fileSave("clients.json", JSON.stringify(cliLoad())); if (sync !== false && typeof syncSoon === "function") syncSoon(); }
 const cliAll = () => Object.values(cliLoad().clients).sort((a, b) => (+b.updated || 0) - (+a.updated || 0));
-const cliHas = () => Object.keys(cliLoad().clients).length > 0;
+const cliHas = () => !examOn() && Object.keys(cliLoad().clients).length > 0;
 const cliNow = () => Date.now() / 1000;
 const cliTitle = (c) => c.name + (c.company && c.company !== c.name ? ` («${c.company}»)` : "");
 const cliNorm = (s) => String(s || "").replace(/\s+/g, " ").trim();

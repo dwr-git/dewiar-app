@@ -1201,8 +1201,15 @@ class MusicMixin:
             return
         import presence
         self._away = presence.Away()
+        slept, woke = presence.slept_total(), False
         while not self.stopping.is_set():
             try:
+                now_, slept = presence.slept_total() - slept, presence.slept_total()
+                woke = woke or now_ > 20                  # компьютер спал (№1591): эхоподавление после сна не работало
+                if woke and self.state == "idle" and self.turn is None and getattr(self, "hold", None) is None and not self.alarm \
+                        and not getattr(getattr(self, "recorder", None), "active", False):
+                    # заняты (диктофон, будильник, разговор) или обновляли только что — попробуем на следующем тике
+                    woke = bool(self.status.get("aec_real")) and not self._aec_reload("Компьютер проснулся", wait=5.0)
                 self._away.away_after = max(5, int(self.s.get("welcome", "away_min") or 20)) * 60
                 idle = presence.idle_seconds()
                 gone = self._away.feed(idle)

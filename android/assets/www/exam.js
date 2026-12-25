@@ -351,10 +351,34 @@ const EXAM_PHONE = [
 ];
 
 let EXAM = null;
-// действия, которые трогают телефон, — в экзамене только записываются
-// (будильник ставит addAlarm, фонарик и громкость — devTorch/devVolume: они сами пишут в песочницу)
-const EXAM_FAKE = new Set(["close_call", "close_send", "close_wave", "close_where", "list_reminders", "cancel_reminder", "call", "send_sms", "send_message", "open_app", "open_url",
-  "play_radio", "radio_control", "take_photo", "show_photo", "make_app", "open_made", "start_task", "smart_home", "route"]);
+/* По-настоящему в экзамене выполняются только эти действия: они читают открытые сведения или пишут в песочницу (будильник — addAlarm,
+   фонарик и громкость — devTorch/devVolume). Всё остальное — и любое новое — только записывается, модель получает обычный ответ.
+   25.12: был список запретов, «Сотрудников» в нём не оказалось, и просьба экзамена ушла настоящему сотруднику (1.2.26).
+   Второй слой — http() в 02-radio.js: из песочницы наружу уходят только модель, поиск и сам отчёт */
+const EXAM_BRIDGE = new Set(["http", "abort", "setProxy", "info", "pref", "files", "has", "toast", "vibrate", "bars", "keepScreen", "immersive", "battery", "deviceClass", "fontScale",
+  "lanIps", "voices", "ttsReady", "ttsReadyLang", "recognizer", "recognizerAny", "sttLang", "sttLang1", "sttLang2", "sttQuiet", "listen", "listenHold", "listenServer", "listenServerHold",
+  "stopListen", "cancelListen", "pauseExtra", "stopSpeak", "alarmHealth", "exactAlarms", "alarmSound", "widgetState", "batteryOk", "musicActive", "radioState", "locate", "secureScreen",
+  "updateReady", "updateCanInstall", "appSize", "audioInfo", "btMicAvailable", "recStatus", "safeBioState"]);
+const EXAM_SAY = { openUrl: "open_url", openApp: "open_app", shareTo: "send_message", share: "send_message", call: "call", sms: "send_sms" };
+const EXAM_BACK = { openApp: (n) => String(n || ""), alarms: () => "[]", alarmHistory: () => "[]", apps: () => "[]", calEvents: () => "{\"events\":[]}", calAdd: () => "{\"id\":1,\"calendar\":\"\"}",
+  alarmSet: (j) => j, contact: () => "", snapshot: () => "", handsState: () => "none", mediaKey: () => "{\"sent\":true}", volume: () => 40, saveDownload: (n) => n, saveDownloadB64: (n) => n,
+  setPref: (k, v) => { if (SANDBOX) SANDBOX.prefs[k] = v; }, saveFile: (n, t) => { if (SANDBOX) SANDBOX.files[n] = t; return true; } };
+/* Мост-песочница: телефон только читают. Метод не из EXAM_BRIDGE не вызывается, а записывается — и любой новый тоже. Контакты, будильники и
+   календарь человека экзамену не видны */
+function examBridge(real) {
+  return new Proxy({}, { set: (_, k, v) => { real[k] = v; return true; }, has: (_, k) => k in real,
+    get: (_, k) => {
+      const f = real[k]; if (typeof f !== "function") return f;
+      if (EXAM_BRIDGE.has(k)) return (...a) => real[k](...a);
+      return (...a) => {
+        if (SANDBOX && EXAM_SAY[k]) SANDBOX.dev.push({ name: EXAM_SAY[k], args: String(k === "shareTo" ? a[1] : a[0] || "").slice(0, 200), t: Date.now() });
+        return EXAM_BACK[k] ? EXAM_BACK[k](...a) : true;
+      };
+    } });
+}
+const EXAM_REAL = new Set(["calc", "set_reminder", "change_reminder", "mark_done", "done_report", "calendar_list", "calendar_add", "weather", "world_time", "world_news",
+  "web_search", "read_webpage", "show_images", "save_note", "update_note", "find_notes", "recall", "remember", "money_add", "money_find", "money_report", "money_fix", "month_summary",
+  "app_help", "app_update", "flashlight", "set_volume", "media_control", "battery", "phone_settings", "scan_code", "call_persona"]);
 
 function examFill(t) {
   return String(t).replace(/\{date\+(\d+)\}/g, (_, n) => { const d = new Date(); d.setDate(d.getDate() + +n); return `${d.getDate()} ${MON_GEN[d.getMonth()]}`; });
@@ -395,6 +419,8 @@ function examFakeTool(name, a) {
     case "route": return `Открыла маршрут ${ROUTE_RU[a.mode] || "пешком"} до «${a.to || ""}» в Яндекс Картах, от того места, где пользователь сейчас. Скажи коротко, что маршрут открыт; не выдумывай улицы и время.`;
     // как настоящие: кого нет в «Близких» — ошибка (экзамен 11.10: «Напиши Андрею» — заглушка ответила «Отправлено»,
     // и модель доложила об отправке человеку, которого нет)
+    case "team_message": case "team_assign": return `Ошибка: «${a.who || ""}» среди сотрудников нет. Спроси, кому.`;
+    case "close_read": return "Сообщений пока нет.";
     case "close_call": return `Звоню через Dewiar: ${clPerson(a.to || "").name}.`;
     case "close_send": return `Отправлено ${clPerson(a.to || "").name}. Скажи коротко, что отправила.`;
     case "close_wave": return `Помахала: ${clPerson(a.to || "").name} увидит и услышит «машет вам». Скажи коротко.`;
@@ -423,7 +449,7 @@ runTool = async function (name, a) {                       // eslint-disable-lin
   const rec = { name, args: JSON.stringify(a).slice(0, 200), argsObj: a, result: "", error: "", ok: true, t: Date.now() };
   EXAM.tools.push(rec);
   let r;
-  try { r = (EXAM_FAKE.has(name) || (typeof HANDS_SET !== "undefined" && HANDS_SET.has(name))) ? examFakeTool(name, a) : await _examRunTool(name, a); }
+  try { r = EXAM_REAL.has(name) ? await _examRunTool(name, a) : examFakeTool(name, a); }
   catch (e) { r = "Ошибка: " + e.message; }
   const txt = typeof r === "string" ? r : (r && r.text) || JSON.stringify(r || "");
   if (/^Ошибка/.test(txt)) { rec.error = txt.slice(0, 300); rec.ok = false; } else rec.result = txt.slice(0, 1500);
@@ -433,6 +459,8 @@ runTool = async function (name, a) {                       // eslint-disable-lin
 const _examRadio = { play: radio.play, next: radio.next };
 radio.play = async function (...a) { if (!EXAM) return _examRadio.play.apply(radio, a); SANDBOX.dev.push({ name: "play_radio", args: String(a[0] || ""), t: Date.now() }); return { ok: true, station: { name: "Jazz Radio" } }; };
 radio.next = async function (...a) { if (!EXAM) return _examRadio.next.apply(radio, a); SANDBOX.dev.push({ name: "radio_control", args: "next", t: Date.now() }); return { ok: true, station: { name: "Jazz Radio 2" } }; };
+const _examPhoto = takePhoto;                             // камера — тоже нет
+takePhoto = async function (...a) { return EXAM ? { ok: false, error: "камера сейчас недоступна" } : _examPhoto(...a); };   // eslint-disable-line no-global-assign
 const _examScan = scanCode;                               // сканер в экзамене не открывает камеру — отмечается
 scanCode = async function () { if (!EXAM) return _examScan(); SANDBOX.dev.push({ name: "scan_code", args: "", t: Date.now() }); };   // eslint-disable-line no-global-assign
 // звонок и сообщение близкому без модели (doCall, быстрый ответ) — тоже только отмечаются
@@ -442,7 +470,7 @@ clCall = async function (who, video) {                     // eslint-disable-lin
   const p = clPerson(who); SANDBOX.dev.push({ name: "close_call", args: p.name + (video ? " видео" : ""), argsObj: { to: p.name, video: !!video }, t: Date.now() }); return p;
 };
 clSend = async function (who, text, files, kind, extra) {  // eslint-disable-line no-global-assign
-  if (!EXAM || (kind && kind !== "msg")) return _examClSend(who, text, files, kind, extra);
+  if (!EXAM) return _examClSend(who, text, files, kind, extra);
   const p = clPerson(who); SANDBOX.dev.push({ name: "close_send", args: `${p.name}: ${text}`, argsObj: { to: p.name, text }, t: Date.now() }); return { to: p.name, t: text };
 };
 const _examSay = say;
@@ -589,6 +617,8 @@ async function examScenario(sc) {
     // испытаний; «Бюджет Миши» и «Молодец, Миша» — имя и память владельца телефона в проверочном разговоре).
     // Всё это — в песочнице: настоящие настройки и файлы examFinish вернёт как были
     EXAM.alarms = []; EXAM.calendar = []; S.memory = []; S.user_name = "";
+    // близкие, родство, разговоры прошлых дней, задачи и душа персонажей человека — не для проверочных разговоров и отчёта (рецензия 1.2.26)
+    S.relations = {}; clLoad().people = []; if (Array.isArray(CLS.groups)) CLS.groups = []; [DAYS_F, MIND_F].forEach(f => { SANDBOX.files[f] = ""; });
     ["notes.json", "money.json", DONE_F].forEach(f => { SANDBOX.files[f] = "[]"; });
     seeded = examSeed(sc.seed);
     for (const st of sc.steps) {
@@ -675,6 +705,7 @@ async function examRun(onStep, job) {
   if (EXAM) return null;
   let info = {}; try { info = JSON.parse(D.info() || "{}"); } catch (e) { }
   const started = new Date();
+  D = examBridge(D_PHONE);                                                               // eslint-disable-line no-global-assign
   SANDBOX = { prefs: {}, files: {}, dev: [] };                                           // eslint-disable-line no-global-assign
   EXAM = { tools: [], alarms: [], calendar: [], stop: false };
   const keepText = S.textMode; S.textMode = true;                               // ничего не озвучивать
@@ -718,7 +749,7 @@ async function examRun(onStep, job) {
 // перед перезагрузкой — настройки как были: при уходе со страницы (pagehide → welcomeSeen → saveS) записалась бы
 // память экзамена («встреча с подрядчиком по кухне») уже в настоящие настройки — песочница к тому времени снята
 function examFinish() {
-  EXAM = null; SANDBOX = null;                                                   // eslint-disable-line no-global-assign
+  EXAM = null; SANDBOX = null; D = D_PHONE;                                      // eslint-disable-line no-global-assign
   try { const real = JSON.parse(D.pref("settings") || "null"); if (real) S = Object.assign(S, { memory: real.memory || [] }, real); } catch (e) { }   // eslint-disable-line no-global-assign
   location.reload();
 }
@@ -760,6 +791,9 @@ async function examStart(job) {
     : `Сдано ${s.passed} из ${s.total}. В кабинет не ушло: ${out.err}`;
   $("#exam-stop").textContent = "Готово";
   $("#exam-stop").onclick = examFinish;
+  // до «Готово» телефон оставался в песочнице: «напомни завтра в 9» — «Напомню», а будильника нет. Итог уже в кабинете — вернёмся сами
+  $("#exam-now").textContent += " Через полминуты телефон вернётся к обычной работе.";
+  setTimeout(() => { if (EXAM) examFinish(); }, window.DEWIAR_EXAM_BACK || 30000);
 }
 
 /* ---------- Следы прошлых экзаменов (отчёт №52, 14.10) ----------

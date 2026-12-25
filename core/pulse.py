@@ -160,6 +160,12 @@ def load_module(name, args):
         return p.module_load(name, args)
 
 
+def modules():
+    """-> [[номер, имя, параметры]] загруженных модулей (как строки «pactl list short modules»)."""
+    with control() as p:
+        return [[str(m.index), m.name or "", m.argument or ""] for m in p.module_list()]
+
+
 def unload_module(idx):
     with control() as p:
         p.module_unload(int(idx))

@@ -121,7 +121,7 @@ class ListenMixin:
                     continue
                 if kind == "wake" and self.state == "idle":
                     self._wake_count("wake_spot")
-                if kind == "wake" and self.state == "speaking" and not self.status.get("aec_real") and self._own_word(phrase):
+                if kind == "wake" and self.state == "speaking" and not self._aec_ok() and self._own_word(phrase):
                     # №543: без настоящего эхоподавления быстрый слух слышит имя в моём же ответе («…Джарвис расскажет»)
                     log.info("🎤 «%s» — имя в моей же речи (эхо), не перебиваю", phrase)
                     continue
@@ -188,6 +188,9 @@ class ListenMixin:
                     self._pending_media_stop = now            # решим, когда Vosk закончит фразу: одно слово — пауза
                 elif kind == "stop" and self.state == "speaking" and self._own_word(phrase):
                     log.info("«%s» — это моё же слово во фразе (эхо), не останавливаюсь", phrase)
+                elif kind == "stop" and self.state == "speaking" and barge != "off" and self.status.get("aec_real") and not self._aec_ok() \
+                        and self._stop_verify(phrase, b"".join(self._mic_ring), now):
+                    pass                                   # №1591: эхоподавление сбилось — «стоп» решает точная модель (_stop_check)
                 elif kind == "stop" and self.state in ("speaking", "thinking") and barge != "off":
                     log.info("✋ «%s» — замолкаю", phrase)
                     if phrase in MEDIA_STOP and self.radio.playing and not self.meeting:
@@ -271,7 +274,7 @@ class ListenMixin:
                     # №543: без настоящего AEC («Я в наушниках», а звук в колонках) своё эхо — тоже «речь»: порог —
                     # заметно громче того, что микрофон слышал, пока я говорила (до последней секунды — без вашей речи)
                     floor = max(220.0, 2.6 * float(np.median(echo)) if len(echo) > 10 else 400.0)
-                    if not self.status.get("aec_real"):
+                    if not self._aec_ok():
                         floor = max(floor, barge_floor(list(spk_all)))
                     if p > 0.6 and rms > floor:
                         bs, quiet = bs + 1, 0

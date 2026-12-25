@@ -55,7 +55,8 @@ class EchoMixin:
             log.debug("проверка слова-стоп не удалась: %s", e)
         finally:
             self._stop_checking = False
-        hit = w if text is None else self._stop_hit(text)
+        # точная модель промолчала: без эхоподавления — эхо, с ним (сбилось после сна) верим быстрому слуху — «стоп» важнее
+        hit = w if text is None or not text and (getattr(self, "status", None) or {}).get("aec_real") else self._stop_hit(text)
         if hit and text is not None and self._own_word(hit):
             hit = None
         if self.state != "speaking":
@@ -64,12 +65,41 @@ class EchoMixin:
             return
         if hit:
             log.info("✋ «%s» — замолкаю (без эхоподавления%s)", w, f"; точная модель: «{text[:60]}»" if text else "")
+            if (getattr(self, "status", None) or {}).get("aec_real"):   # как обычное «стоп» (ears_listen): музыка — тоже, «стоп, лучше …» — вопрос
+                if w in MEDIA_STOP and self.radio.playing and not self.meeting:
+                    threading.Thread(target=self._media_stop_word, args=(w,), daemon=True).start()
+                self._wake_stop_early()
+                self.stop_utt = at - self.wake_time > 3
+                self.stop_time, self._stop_sleep = at, self.stop_utt
+                self.interrupt(w, follow=False)
+                self.follow_up_until = time.monotonic() + 3.0
+                return
             self.stop_utt, self.stop_time, self._stop_sleep = True, at, True
             self.interrupt(w, follow=False)
             return
         if self.player is not None:
             self.player.gain = 1.0
         log.info("🔁 «%s» от быстрого слуха — эхо моего голоса (точная модель: «%s»), договариваю", w, (text or "")[:80])
+
+    def _aec_ok(self):
+        """Системному эхоподавлению сейчас можно верить: оно включено и за последние 10 минут свой голос не прорывался. №1591 (25.12,
+        Linux, после сна): включено, а Лира слышала себя, приняла своё «остальные на…» за «остановись» и замолчала — перепроверка
+        слова-стоп работала только без эхоподавления."""
+        return bool(self.status.get("aec_real")) and time.monotonic() >= getattr(self, "_barge_name_until", 0.0)
+
+    def _aec_reload(self, why, wait=0.0):
+        """Эхоподавление сбилось (после сна компьютера, или услышала себя): выгрузить и загрузить заново. Не чаще раза в 2 минуты.
+        wait — сколько ждать, пока поток звука откроется снова. -> взялись ли."""
+        now = time.monotonic()
+        if getattr(self, "wav_input", None) or not self.status.get("aec_real") or now - getattr(self, "_aec_reload_t", -1e9) < 120:
+            return False
+        self._aec_reload_t, was = now, getattr(self, "_audio_opens", 0)
+        log.info("🎤 %s — обновляю эхоподавление", why)
+        self.restart_audio.set()
+        rest = getattr(self, "_mic_rest_due", None)      # микрофон выключен — звук откроют при включении, ждать нечего
+        while time.monotonic() - now < wait and not (rest and rest()) and getattr(self, "_audio_opens", 0) == was:   # до открытого звука, а не до снятого флажка
+            time.sleep(0.05)
+        return True
 
     def _own_word(self, w):
         """Слово-команда («пауза», «стоп») есть в том, что ассистент сам говорит сейчас (или только что) — это эхо."""
@@ -137,7 +167,10 @@ class EchoMixin:
             log.info("🔁 Это был мой же голос — ответ не успел сложиться, спрашиваю заново: «%s»", q[:80])
             if snap["persona"] != self.s.get("persona"):
                 self.switch_persona(snap["persona"])
-            self.ask(q, images=list(getattr(t, "images", None) or []) or None, quiet=True)
+            # служебный ход (приветствие, сводка) — таким же и повторяем: иначе вводная шла как «сложный» вопрос человека, с
+            # плагином и всеми действиями, а приветствие теряло свои правила (№1591)
+            raw = bool(getattr(t, "raw", False))
+            self.ask(q, images=list(getattr(t, "images", None) or []) or None, quiet=True, raw=raw, shown=getattr(t, "shown", None) if raw else None)
             return True
         return False
 
@@ -177,6 +210,7 @@ class EchoMixin:
         self.follow_up_until = 0.0
         # №543: эхо прорвалось — 10 минут перебить ответ можно только именем или «стоп», не просто речью
         first = now >= self._barge_name_until
+        healed = self._aec_reload("Услышал свой голос при включённом эхоподавлении", wait=3.0)   # №1591: отвечать дальше — уже без эха
         self._barge_name_until = now + 600
         hp = bool(self.status.get("headphones"))
         if first and hp:
@@ -185,7 +219,10 @@ class EchoMixin:
                       "(студия → «Звук и поведение»).")
         if len(self._echo_hits) >= 2 and now > self._echo_until:
             self._echo_until = now + 600                  # 10 минут слушаем только по имени
-            if not hp:
+            if self.status.get("aec_real") or healed:         # оно и так включено — не советовать включить
+                self.note("Эхоподавление сбилось: я слышу свой голос из колонок. Звук уже обновлён; если повторится — наденьте "
+                          "наушники. Десять минут отвечаю, только когда зовут по имени.")
+            elif not hp:
                 self.note("Я слышу сам себя: звук из колонок попадает в микрофон. Наденьте наушники или включите "
                           "эхоподавление (студия → «Звук и поведение»). Пока отвечаю только когда зовут по имени.")
         if self._echo_resume():

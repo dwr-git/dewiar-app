@@ -32,7 +32,7 @@ const MIC = "android.permission.RECORD_AUDIO", CONTACTS = "android.permission.RE
    Новый метод моста добавляй в обе стороны: в Bridge.java и в заглушку ниже. Ответы — строки (JSON строкой). */
 /* Веб-версия (dewiar.pro/dwrapp/web/, android/web/webbridge.js) получает эту же заглушку и заменяет её методы
    возможностями браузера (window.DewiarWeb): D.web — правда, D.mock — нет. */
-const D = window.Dewiar || (window.DewiarWeb || (s => s))((() => {
+const D_PHONE = window.Dewiar || (window.DewiarWeb || (s => s))((() => {
   const store = {}, files = {}, alarms = [];
   const ev = (o) => setTimeout(() => N.ev(JSON.stringify(o)), 0);
   return {
@@ -104,6 +104,9 @@ const D = window.Dewiar || (window.DewiarWeb || (s => s))((() => {
     handsScroll: () => "OFF", handsNav: () => "OFF", toFront() {},
   };
 })());
+/* D — мост, которым пользуется приложение. let — ради экзамена: на его время exam.js подставляет мост-песочницу, где телефон только читают
+   (рецензия 1.2.26: быстрые команды зовут D.openApp, D.shareTo, D.contact напрямую, мимо списка действий) */
+let D = D_PHONE;
 /* Песочница экзамена (exam.js): пока она включена, настройки и файлы пишутся в память, а не на телефон; после экзамена
    приложение перезагружается и видит всё как было. Все записи и чтения настроек и файлов — только через эти четыре. */
 let SANDBOX = null;
@@ -118,7 +121,7 @@ function devMedia(act) { if (SANDBOX) { SANDBOX.dev.push({ name: "media_control"
 function devMusicActive() { if (SANDBOX) return false; try { return !!(D.musicActive && D.musicActive()); } catch (e) { return false; } }
 function devVolume(op, v) { if (SANDBOX) { SANDBOX.dev.push({ name: "set_volume", op, v, t: Date.now() }); return 40; } return D.volume(op, v); }
 
-if (!window.Dewiar) window.Dewiar = D;          // кнопки в разметке вызывают Dewiar.* и в браузере
+if (!window.Dewiar) window.Dewiar = D_PHONE;          // кнопки в разметке вызывают Dewiar.* и в браузере
 
 const N = window.N = {
   handlers: {},
@@ -395,9 +398,14 @@ function movedUrl(u) {
   const h = m[2].toLowerCase();
   return h === WHERE_BASE || h.endsWith("." + WHERE_BASE) ? m[1] + h.slice(0, h.length - WHERE_BASE.length) + whereHost + m[3] : u;
 }
+/* Экзамен (песочница): наружу — только чтение, модель (потоком), поиск и сам отчёт экзамена. Жалоба разработчику, команда компьютеру, сообщение сотруднику или близкому, умный
+   дом, обмен — нет, какой бы путь к ним ни вёл (25.12: сообщение экзамена ушло настоящему сотруднику) */
+const EXAM_NET = /[?&]p=\/(?:exam(?:\/|$|&)|pulse(?:$|&))|^https:\/\/html\.duckduckgo\.com\//;
+const examNetNo = (method, url, stream) => !!SANDBOX && !/^(?:GET|HEAD)$/i.test(method) && !stream && !EXAM_NET.test(url || "");
 function http(method, url, { headers = {}, body = null, stream = false, onChunk = null, timeout = 120000, signal = null, idle = 0 } = {}) {
   const id = "h" + (++httpN);
   url = movedUrl(url);
+  if (examNetNo(method, url, stream)) return Promise.reject(Object.assign(new Error("exam: sending is off"), { exam: true }));
   return new Promise((resolve, reject) => {
     let tm = 0;
     const kick = () => {
@@ -2460,8 +2468,8 @@ function systemStableRaw(talk) {
 }
 /* Короткая подсказка (веха 1.3; на компьютере — с 1.2.3, core/prompt_short.py, у облака включена с 1.2.7 по стенду): те же
    правила, меньше слов. Тексты приходят оттуда же (DEWIAR_SHORT, android/tools/personas_json.py; для телефона — PHONE). Действия не перечисляются: их список и описания модель получает отдельно. За S.llm.short_prompt: true —
-   включена, "auto" — у облака Dewiar; по умолчанию выключена до стенда телефона. */
-function shortPromptOn() { const v = S.llm.short_prompt; return !!window.DEWIAR_SHORT && (v === true || (v === "auto" && !!S.llm.cloud)); }
+   включена; не задано — у облака Dewiar да (стенд телефона 25.12: 79 → 78 из 93, один прогон — в пределах разброса), у своей модели нет. */
+function shortPromptOn() { const v = S.llm.short_prompt; return !!window.DEWIAR_SHORT && (v === true || (v !== false && !!S.llm.cloud)); }
 // факты о данных (≈1,6 тыс. знаков) — справкой к вопросу о них, а не в каждом ходе; «а пароли?» следом — тоже о них
 const PRIV_ABOUT = "(?:разговор|сообщени|переписк|дневник|заметк|файл|фото|голос|данны|информаци|истори|жизн|секрет|пароле|меня(?![а-яё])|о\\s+мне|обо\\s+мне|нас(?![а-яё])|my\\s|me(?![a-z]))";
 const PRIV_DO = "(?:читае|читаю|прочита(?:ть|ет|ют|ешь)|вид(?:ит|ят|ишь|ите)|слыш(?:ит|ат|ишь|ите)|слуша(?:ет|ют|ешь|ете)|записыва(?:ет|ют|ешь|ете)|хран(?:ит(?!ь)|ят|ишь|ите|ил)|лежат|лежит|попада|уходят|уходит|отправля(?:ет|ют|ешь|ете)|переда(?:ет|ют|ёт|ешь|ёшь|ете)|прода(?:ет|ют|ёт|ешь|ёшь|ете)|сохраня|доступ|разработчик|сервер|посторонн|чуж|компани|полици|украд|взлом|удал(?:ены|ятся|яются)|see|read|hear|listen|sell|share|store|private|safe)";

@@ -362,6 +362,13 @@ def _schema(name, a):
         out["kind"] = "expense"
     if name == "money_add" and not out.get("note") and a.get("text"):
         out["note"] = a["text"]                     # «что именно» модель назвала text — не теряем
+    if name in ("remove_task", "stop_task", "resume_task", "tell_task") and not out.get("name"):
+        # отчёт №1589 (25.12): «Удали эту задачу» — девять вызовов подряд с пустым name: название пришло другим ключом и терялось.
+        # id — только точный; иначе title / task. Свободный текст названием не считаем: удаление — без корзины (рецензия 1.2.26)
+        tid = str(a.get("id") or "").strip()
+        alt = tid if re.fullmatch(r"[0-9a-f]{8}", tid) else next((str(a[k]).strip() for k in ("title", "task") if isinstance(a.get(k), str) and a[k].strip()), "")
+        if alt:
+            out["name"] = alt
     return out
 
 
