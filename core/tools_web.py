@@ -245,6 +245,9 @@ def t_show_images(a, ctx):
     # не о том — пробуем дальше по словам запроса в его порядке (главное слово модель ставит первым), пока подписи не совпадут
     words = list(dict.fromkeys(w for w in re.findall(r"[\w-]{4,}", q)))
     tries = [q] + ([w for w in words if w.lower() != q.lower()][:3] if len(q.split()) > 1 else [])
+    cap = re.sub(r"\s+", " ", str(a.get("caption") or "")).strip()
+    if 2 < len(cap) <= 40 and cap.lower() not in (x.lower() for x in tries):
+        tries.append(cap)                                  # экзамен 24.12: спросила «norse» — мельницы, а в подписи верное: «Руническая вязь»
     items, err, first = [], None, []
     for qq in tries:
         try:

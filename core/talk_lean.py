@@ -20,7 +20,7 @@ DEED = re.compile(r"(?:включи|выключи|поставь|напомни
                   r"интернет|новост|погод|курс|цен[аыуе]|сколько стоит|фото|камер|экран|скриншот|музык|песн|радио|видео|ютуб|"
                   r"youtube|почт|календар|задани|сводк|купи|закаж|заказ|оплат|сч[её]т|баланс|умн\w* дом|свет|розетк|термостат|"
                   r"https?:|www\.|\.ru\b|\.com\b|заметк|напоминан|мои дела|дела на|список|план на|будильник|таймер|маршрут|"
-                  r"turn on|turn off|remind|open |play |search|find |send |call |note|weather|timer)", re.I)
+                  r"черкни|звякни|маякни|turn on|turn off|remind|open |play(?![a-z])|next(?![a-z])|некст|search|find |send |call |note|weather|timer)", re.I)
 # вопросы, на которые отвечают действия: время, даты, деньги, о самом приложении
 TOOLS_ASK = re.compile(r"(?:через сколько|сколько (?:дней|минут|часов|времени|осталось|будет)|который час|какое число|"
                        r"какой (?:сегодня )?день|день рожд|завтра|послезавтра|вчера|сегодня|утром|вечером|\d|температур|градус|"
@@ -54,13 +54,27 @@ def ordered(text):
     return False
 
 
+def claimed(text):
+    """Берёт ли фразу хоть один быстрый разбор (файлы, почта, память, задачи, заметки, дела, деньги) — тогда это дело, даже если быстрой дорожкой
+    оно не пошло. Набор «Беседа или дело» (1.2.25): «где лежит смета?», «писем нет?», «откуда ты это знаешь?» уходили модели как беседа — без
+    действий. Одно понимание на всех: словарь выше — только грубый отбор."""
+    import capture, file_ask, mail_ask, mem_ask, money, task_ask, when  # noqa: E401
+    for f in (file_ask.parse, mail_ask.parse, mem_ask.parse, task_ask.parse, capture.parse, when.parse, money.parse):
+        try:
+            if f(text):
+                return True
+        except Exception:  # noqa: BLE001 — сбой разбора не решает за остальных
+            continue
+    return False
+
+
 def talk_turn(text, history=(), packs=()):
     """Беседа ли это, где действия не нужны. text — реплика человека (без справки), history — последние сообщения разговора,
     packs — пачки действий, подобранные к вопросу (modules.wanted). Сомнение — False (полная подсказка)."""
     t = (text or "").split("\n\nВложения:")[0].strip()
     if not t or "\n\nВложения:" in (text or "") or len(t) > 1200:
         return False
-    if packs or DEED.search(t) or TOOLS_ASK.search(t) or ordered(t):
+    if packs or DEED.search(t) or TOOLS_ASK.search(t) or ordered(t) or claimed(t):
         return False
     # стенд 18.12 (live_state_again): «Сколько сейчас свободной памяти?» шло как беседа — без system_status, и модель «не могу
     # открыть терминал». Вопрос о живом состоянии (сейчас, свободно, осталось, заряд, погода, курс…) — не беседа

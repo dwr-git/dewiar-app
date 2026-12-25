@@ -307,6 +307,44 @@ def _clean(text, names=()):
     return LEAD.sub("", t).strip()
 
 
+_OTHER_SEND = re.compile(rf"^(?:(?:{SEND})(?![а-яё])\s+(?:сообщение\s+)?(?P<w1>(?!(?:мне|нам|себе|всем)(?![а-яё]))[а-яё-]+(?:\s+[а-яё-]+){{0,2}}?)\s+(?:в|во|по|через|на)\s+(?P<a1>{OTHER})(?![а-яёa-z])"
+                         rf"|(?:{SEND})(?![а-яё])\s+(?:сообщение\s+)?(?:в|во|по|через|на)\s+(?P<a2>{OTHER})(?![а-яёa-z])\s+(?P<w2>(?!(?:мне|нам|себе|всем)(?![а-яё]))[а-яё-]+(?:\s+[а-яё-]+){{0,2}}?))"
+                         r"\s*(?P<sep>[:,—–-]\s*(?:что\s+)?|\s+что\s+)(?P<b>\S.{1,1500})$", re.I | re.S)
+_APP_NAME = ((r"телег|telegram|тг", "Telegram"), (r"what|ап", "WhatsApp"), (r"вайб|viber", "Viber"), (r"вк|вконт", "ВКонтакте"), (r"мак|max", "MAX"),
+             (r"смс|sms|эсэм", "СМС"), (r"инст|дир", "Instagram"))
+
+
+_NOT_WHO = re.compile(r"(?<![а-яё])(?:мне|нам|себе|всем|бот|команд|клиент|сотрудни|групп|канал|чат)", re.I)
+_DATIVES = {f for n in ALL_NAMES for f in forms(_w(n), 0)}
+_FILE = re.compile(r"\.[a-zа-я0-9]{2,4}[\s.!?]*$", re.I)
+_NOT_WORDS = re.compile(r"^(?:(?:последн|вчерашн|нов|мо|наш)[а-яё]*\s+)?(?:отч[её]т|курс|смет|резюме|договор|сч[её]т(?![а-яё])|чек(?![а-яё])|презентаци|таблиц|документ|файл|ссылк|напоминани|ту\s|тот\s|те\s)", re.I)
+# вторая просьба в той же фразе — «…: привет. Включи музыку», «привет и напомни мне завтра…»: разбирает модель, а не готовый текст
+_MORE = re.compile(r"(?:[.!?;,]\s*|\s)(?:(?:и|а|потом|затем|ещ[её])\s+)*(?:напомни|поставь|включи|выключи|запиши|открой|найди|позвони|набери|отправь|напиши|запусти|добавь|покажи|расскажи|сохрани|удали|прочитай|переведи|создай|закрой|сочини|придумай|спроси)(?:те)?(?![а-яё])", re.I)
+
+
+def to_person(who):
+    """«Ане», «моей маме», «Марии Ивановне» — точно человек: имя или родня в дательном. «Смету», «рекламу», «боту», «команде» — нет."""
+    ws = [_w(x) for x in MY.sub("", str(who or "").strip()).split()]
+    if not ws or len(ws) > 3 or _NOT_WHO.search(who):
+        return False
+    return ws[0] in _DATIVES or bool(_nicks(ws[0]) and DAT.search(ws[0])) or bool(KIN.match(ws[0]) and not KIN_NOT.match(ws[0]) and DAT.search(ws[0]))
+
+
+def other_send(text, names=()):
+    """«Отправь Ане в Телеграм: опоздаю на десять минут» -> {"who", "app", "text"}: от имени человека в чужой мессенджер Лира с компьютера не
+    пишет — скажет сразу и отдаст готовый текст (экзамен 24.12: модель спрашивала ник, будто может). Только когда адресат — точно человек, а
+    после двоеточия — точно слова; сомнение (предмет, файл, «сочини», вторая просьба) — None, решает модель."""
+    m = _OTHER_SEND.match(_clean(text, names))
+    if not m:
+        return None
+    body, who = m.group("b").strip(" \n«»\"„“"), m.group("w1") or m.group("w2")
+    app = next((n for rx, n in _APP_NAME if re.search(rx, (m.group("a1") or m.group("a2")).lower())), "")
+    if not app or not to_person(who) or _MORE.search(" " + body) or MAKE.match(body) or NOUN0.match(body) or THING_ONLY.search(body) \
+            or _FILE.search(body) or _NOT_WORDS.match(body) or WHEN.match(body + ":") and len(body.split()) < 4:
+        return None
+    return {"who": who, "app": app, "text": body[:1].upper() + body[1:]}
+
+
 def parse(text, people, groups=(), names=()):
     if not people and not groups:
         return None

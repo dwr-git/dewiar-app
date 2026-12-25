@@ -1285,6 +1285,7 @@ function turnContext(text) {
   try { const pc = payContext(text); if (pc) t += " " + pc; } catch (e) { }   // №891: «Платежи» с компьютера — Лира на телефоне знает
   let mp = []; try { mp = memPick(text); } catch (e) { }
   try { const rl = window.DewiarMemRules ? DewiarMemRules.line(rulesNow()) : ""; if (rl) t += " " + rl; } catch (e) { }   // 1.1.85: правила человека — к каждому вопросу
+  try { const near = window.DewiarMemDates && DewiarMemDates.nearest ? DewiarMemDates.nearest(text, memArr().concat(mp).join("\n")) : ""; if (near) t += " " + near; } catch (e) { }
   return (rp ? rp.trim() + "\n\n" : "") + t + (n ? " " + n : "")
     + (mp.length ? "\n\nИз памяти о пользователе (подобрано к этому вопросу — используй, если к месту):\n- " + mp.join("\n- ") : "");
 }
@@ -6838,8 +6839,9 @@ async function runTool(name, a) {
           if (same.length === 1) { f.splice(f.indexOf(same[0]), 1); f.unshift([same[0][0], 1e3]); }
         }
         const one = f.length === 1 || f[0][1] > f[1][1];                  // о какой заметке речь — ясно: её читаем целиком
-        return one ? head(f[0][0]) + noteView(noteShown(f[0][0].text), [...new Set([...said, ...noteWords(a.query)])].filter(x => !noteFlat(f[0][0].title).includes(noteStem(x))), a.part)
-          + (f.length > 1 ? "\n\nЕщё похожие: " + f.slice(1, 6).map(x => `«${x[0].title}»`).join(", ") : "") : show(f.map(x => x[0]));
+        const near = window.DewiarMemDates && DewiarMemDates.nearest ? DewiarMemDates.nearest(String(turnAsk || "").split(/\n\nВложения:/)[0], f.map(x => noteShown(x[0].text)).join("\n")) : "";
+        return (near ? near + "\n\n" : "") + (one ? head(f[0][0]) + noteView(noteShown(f[0][0].text), [...new Set([...said, ...noteWords(a.query)])].filter(x => !noteFlat(f[0][0].title).includes(noteStem(x))), a.part)
+          + (f.length > 1 ? "\n\nЕщё похожие: " + f.slice(1, 6).map(x => `«${x[0].title}»`).join(", ") : "") : show(f.map(x => x[0])));
       }
       if (!all.length) return "Заметок пока нет.";
       return (w.length ? "По этим словам в заметках ничего нет. " : "") + `Всего заметок: ${all.length}. Последние:\n\n` + show(all.slice(0, 10));

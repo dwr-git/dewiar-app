@@ -62,7 +62,7 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         self.s, self.personas, self.bridge = settings, personas, bridge
         try:
             from settings import STATE_DIR
-            xray.setup(STATE_DIR, on=self.s.get("llm", "xray") is not False)
+            xray.setup(STATE_DIR)
             xray.instrument(self)                          # быстрые команды — путь хода в «Рентгене»
             xray.on_finish(self.qual_note)                 # шаг 4 «Качества»: замер по «где думает» — в пульс
             xray.on_finish(self.dom_note)                  # 06.12: «куда вопрос» — сколько ходов укладывается в одно направление

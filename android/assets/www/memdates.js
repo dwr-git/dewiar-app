@@ -123,5 +123,30 @@
     if (/^[A-ZА-ЯЁ]/.test(String(fact)) && /^[a-zа-яё]/.test(text)) text = text.charAt(0).toUpperCase() + text.slice(1);
     return text;
   }
-  window.DewiarMemDates = { absolute };
+  /* «чей день рождения ближайший и через сколько дней?» — дни считает программа, как memdates.nearest на компьютере (экзамен 24.12). Чья дата —
+     модель читает в записи: имена программа не угадывает нарочно (рецензия 1.2.25) */
+  const ASK_DAY = /(?:^|[^а-яё])(?:(?:день|дня|дню|дни|дней|дням|днях)\s+рожден[иь]|дат[аы]\s+рождени|днюх|годовщин|именин|юбиле|родил(?:ся|ась|ись)\s+(?:(?:мо|наш)[а-яё]+\s+)?(?:мам[аы]|пап[аы]|баб[а-яё]+|дед(?:ушк[аи])?|сын|доч[а-яё]+|брат|сестр[аы]|муж|жен[аы]|внук|внучк[аи])(?![а-яё])|(?:мам[аы]|пап[аы]|баб[а-яё]+|дед(?:ушк[аи])?|сын|доч[а-яё]+|брат|сестр[аы]|муж|жен[аы]|внук|внучк[аи])\s+родил(?:ся|ась)(?![а-яё]))/i;
+  const ASK_WHEN = /ближайш|скоро|следующ|раньше|первы|сколько|когда|у\s+кого|чей|чья|чь[её]|какого\s+числа|в\s+какой\s+день/i;
+  const MON3 = GEN.map(m => m.slice(0, 3));
+  const DATE_SRC = "(^|[^\\d.:])(?:(\\d{1,2})(?:-?(?:го|ое|е))?\\s+(" + GEN.join("|") + "|(?:янв|февр?|мар|апр|июн|июл|авг|сент?|окт|нояб?|дек)(?=[^а-яё]|$))(?![а-яё])"
+    + "|(\\d{1,2})\\.(\\d{1,2})(?:\\.\\d{4}(?![\\d:]|\\.\\d)|(?![\\d:]|\\.\\d|\\s*(?:руб|₽|\\$|€|%|кг|км|шт|г(?![а-яё])))))";
+  const SERVICE = [/\*[^*\n]{0,60}\d{4},?\s+\d{1,2}:\d{2}[^*\n]{0,20}\*/gi, /_\([^)\n]{0,80}\)_/gi, /(^|\D)\d{1,2}\.\d{1,2}(?:\.\d{2,4})?,?\s+\d{1,2}:\d{2}\s*[—–-]/gi, /^\s*\d{1,2}\s+[а-яё]+\s+\d{4},?\s+\d{1,2}:\d{2}\s*$/gim,
+    /^\[[^\]\n]{0,160}\]/gim, /\((?:прошлый разговор|раньше:)[^)\n]{0,200}\)/gi];
+  const daysWord = (n) => n % 10 === 1 && n % 100 !== 11 ? "день" : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? "дня" : "дней";
+  function onDay(y, m, d) { const x = new Date(y, m - 1, d); return x.getMonth() === m - 1 && x.getDate() === d ? x : m === 2 && d === 29 ? new Date(y, 1, 28) : null; }
+  function nearest(ask, material, today, limit = 12) {
+    ask = String(ask || ""); if (!ASK_DAY.test(ask) || !ASK_WHEN.test(ask)) return "";
+    const t0 = today || new Date(), now = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate()), got = new Map(), rx = new RegExp(DATE_SRC, "gi");
+    let text = String(material || ""); SERVICE.forEach((r, i) => { text = text.replace(r, i === 2 ? "$1 " : " "); });
+    for (let m; (m = rx.exec(text));) {
+      const day = +(m[2] || m[4]), mon = m[3] ? MON3.indexOf(m[3].slice(0, 3).toLowerCase()) + 1 : +m[5];
+      const d = mon >= 1 && mon <= 12 ? [0, 1].map(n => onDay(now.getFullYear() + n, mon, day)).find(x => x && x >= now) : null;
+      if (d) got.set(+d + mon * 100 + day, [+d, `${day} ${GEN[mon - 1]}`]);   // 28 и 29 февраля в обычный год — один день, но две даты
+    }
+    if (!got.size) return "";
+    const say = (n) => n === 0 ? "сегодня" : n === 1 ? "завтра" : `через ${n} ${daysWord(n)}`;
+    return "Сколько осталось до дат, которые есть в этих записях, — по порядку, посчитано программой (чья дата — смотри в самой записи; среди них могут быть и другие события): "
+      + [...got.keys()].sort((a, b) => a - b).slice(0, limit).map(k => `${got.get(k)[1]} — ${say(Math.round((got.get(k)[0] - now) / 864e5))}`).join("; ") + (got.size > limit ? `; и ещё дат дальше: ${got.size - limit}` : "") + ".";
+  }
+  window.DewiarMemDates = { absolute, nearest };
 })();

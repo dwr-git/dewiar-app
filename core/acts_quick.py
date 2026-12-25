@@ -318,7 +318,16 @@ class QuickMixin:
             log.exception("близкие: разбор не удался")
             return False
         if not r:
-            return False
+            o = people_ask.other_send(text, [a for v in dict(getattr(self, "aliases", None) or {}).values() for a in v])
+            team = [{"pid": k, "name": x.get("name")} for k, x in ((getattr(getattr(self, "team", None), "st", None) or {}).get("members") or {}).items()]
+            if not o or any(people_ask.person([w], [x]) for w in o["who"].split() for x in team):
+                return False                               # сотруднику из «Поручений» пишет бот (team_message) — решит модель
+            near = people_ask.parse(f"напиши {o['who']}: {o['text']}", list(st.get("people") or []), list(st.get("groups") or []))
+            say = (f"В {o['app']} от вашего имени я не пишу. Текст готов — скопируйте и отправьте сами:\n\n«{o['text']}»"
+                   + (f"\n\nА в «Близких» отправлю сразу — скажите: «напиши {o['who']}: {o['text']}»." if near else ""))
+            self._say_quick(say, text, via)
+            log.info("✉ Просят написать в %s — честно: отсюда не пишу", o["app"])
+            return True
         from close import CloseError
         name = {x.get("pid") or x.get("gid"): x["name"] for x in (st.get("people") or []) + (st.get("groups") or [])}
         if r["op"] == "call":

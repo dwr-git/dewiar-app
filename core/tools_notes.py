@@ -568,6 +568,13 @@ def _the_note(ctx, q, res, part=0):
 def t_find_notes(a, ctx):
     """Сначала поиск recall.py (ранжированный, с Obsidian), ничего — простой поиск по папке ассистента. К найденному —
     строки памяти «Обо мне» (_memory_hits): «вспомни, что я говорил…» часто про запомненное, а не про заметки."""
+    out, ask = _find_notes(a, ctx), str((ctx.get("turn_text") or (lambda: ""))() or "").split("\n\nВложения:")[0]
+    import memdates
+    near = memdates.nearest(ask, str(out))                 # ближайшая дата и «через сколько» — не в уме модели
+    return f"{out}\n\n{near}" if near else out
+
+
+def _find_notes(a, ctx):
     q = str(a.get("query", "") or "")
     if not [w for w in re.split(r"[\s,.]+", q.lower().replace("ё", "е")) if len(w) > 2 and not NOTES_GENERIC.match(w)]:
         return _latest_notes(ctx)

@@ -151,6 +151,7 @@ function turnContext(text) {
   try { const pc = payContext(text); if (pc) t += " " + pc; } catch (e) { }   // №891: «Платежи» с компьютера — Лира на телефоне знает
   let mp = []; try { mp = memPick(text); } catch (e) { }
   try { const rl = window.DewiarMemRules ? DewiarMemRules.line(rulesNow()) : ""; if (rl) t += " " + rl; } catch (e) { }   // 1.1.85: правила человека — к каждому вопросу
+  try { const near = window.DewiarMemDates && DewiarMemDates.nearest ? DewiarMemDates.nearest(text, memArr().concat(mp).join("\n")) : ""; if (near) t += " " + near; } catch (e) { }
   return (rp ? rp.trim() + "\n\n" : "") + t + (n ? " " + n : "")
     + (mp.length ? "\n\nИз памяти о пользователе (подобрано к этому вопросу — используй, если к месту):\n- " + mp.join("\n- ") : "");
 }

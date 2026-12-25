@@ -625,8 +625,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             from llm import wants_think
             if prof.get("think") not in ("on", "off") and self.s.get("llm", "think_auto") is not False and wants_think(think_ask(text, getattr(turn, "raw", False))):
                 # сложная просьба — модель думает (дольше, но стих с рифмой, а расчёт со смыслом); лимит — с запасом на размышления
-                prof = dict(prof, think="on", max_tokens=max(6144, int(prof.get("max_tokens") or 0)),
-                            **({"_think_say": True} if self.s.get("llm", "think_explicit") and prof.get("cloud") else {}))
+                prof = dict(prof, think="on", max_tokens=max(6144, int(prof.get("max_tokens") or 0)))
                 turn.think_auto = True
                 log.info("🧠 Сложная просьба — модель подумает перед ответом")
             econ_main = None                            # экономный режим (economy.py): простое — дешёвой модели, основная — запасом
@@ -809,6 +808,14 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 ctx.append("Из записей пользователя в твоей папке (нашлось по словам вопроса). Если это отвечает на "
                            "вопрос — ответь по ним и коротко скажи, откуда («в заметке …»). Если не относится — не "
                            "упоминай:\n" + recalled)
+            try:                                         # вопрос о ближайшем дне рождения — порядок и дни считает программа (экзамен 24.12)
+                import memdates
+                near_ = memdates.nearest(ask_core(text), "\n".join(x for x in (recalled, mlines, self._personal(False)) if x)) if "\n\nВложения:" not in text else ""
+                if near_:
+                    ctx.append(near_)
+                    log.info("📅 Ближайшие даты из записей посчитала сама")
+            except Exception:  # noqa: BLE001
+                log.debug("ближайшие даты", exc_info=True)
             try:                                         # 1.2.1, №1520: «дочитай» — следующий кусок присланного кладёт программа
                 import att_more
                 more_ = att_more.next_ctx(self.__dict__.get("_att_read") or {}, ask_core(text)) if "\n\nВложения:" not in text else ""
