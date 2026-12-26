@@ -1098,8 +1098,15 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     return out_
                 from xray import earlier as _earlier_
                 # слова человека (у дела — поручение); у сводки — с её данными: по ним модель-проверка понимает ответ
-                turn.led = (key_, _ledger.check(user_words(text), turn.full, acts_, _ask_,
-                                                [e for e in _earlier_() if e.get("ts") != (xr_ or {}).get("ts")]))
+                before_ = [e for e in _earlier_() if e.get("ts") != (xr_ or {}).get("ts")]
+                bad_ = _ledger.check(user_words(text), turn.full, acts_, _ask_, before_)
+                # замер 26.12: «Готово, заметка сохранена», «Взялась…» при пустом журнале модель-сверка пропускала (8 из 25 провалов). Просили дело
+                # прямо, изменений нет — судит и правило своей модели (ledger.unbacked_done)
+                said_ = user_words(text, getattr(turn, "raw", False))
+                if not bad_ and not getattr(turn, "raw", False) and _ledger.deed_asked(said_) and _ledger.program_thing(said_) and not _ledger.changed_any([a for a in acts_ if a.get("ok")]) \
+                        and _ledger.unbacked_done(said_, turn.full, [a for a in acts_ if a.get("ok")], before_):
+                    bad_ = [s_ for _, s_ in _ledger.claims_of(turn.full)][:2]
+                turn.led = (key_, bad_)
                 return turn.led[1]
 
             for step in range(6):                       # модель → действия → результаты → модель…
@@ -1448,8 +1455,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 if not calls and not turn.cancel.is_set() and step < 5 and getattr(turn, "remind_at", "") and not time_asked and specs \
                         and not called_n & {"set_reminder", "change_reminder", "schedule_job", "cancel_reminder"}:
                     from when import asks_time
-                    # время названо и посчитано, а модель спрашивает час — ставить, а не спрашивать. Молчит о нём — не трогаем: в «Составь сообщение маме.
-                    # Напомни завтра в 9 про лекарства» ответ и есть сообщение (рецензия 1.2.28). Свой флаг: хвост «не поставлено» — не отсюда
+                    # время названо и посчитано, а модель спрашивает час — ставить, а не спрашивать. Молчит о нём — не трогаем: «Нужен слоган для чата.
+                    # Напомни завтра в 18 про эфир» — ответ и есть слоган, а списком слов просьбу о тексте не узнать (рецензии 1.2.28 и 1.3.0, дважды).
+                    # Свой флаг: хвост «не поставлено» — не отсюда
                     if asks_time(step_text):
                         time_asked = True
                         log.info("✋ Время напоминания названо, а модель переспрашивает — прошу поставить")
@@ -1590,7 +1598,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         continue
                 if not calls and not turn.cancel.is_set() and step < 5 and (specs or getattr(turn, "plans_only", False)) and not deed_checked:
                     from quality import agenda_invented, council_missing, feature_deny, invented_numbers, open_claim, poem_check, \
-                        songs_count, money_unwritten, url_unread, writing_missing, agenda_missed, weather_invented, system_invented, plugin_offer_missed, habit_said, \
+                        songs_count, money_unwritten, task_unstarted, url_unread, writing_missing, agenda_missed, weather_invented, system_invented, plugin_offer_missed, habit_said, \
                         looked_claim, LOOK_TOOLS
                     names_ = __import__("domains").narrow_of_big({x.get("name") for x in specs or []})   # и узкие за крупными
                     gs_ = not getattr(turn, "plans_only", False) \
@@ -1620,6 +1628,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         or (habit_said(step_text, getattr(turn, "habit", None)) if getattr(turn, "no_habits", False) else "") \
                         or plugin_offer_missed(getattr(turn, "plugin_hint", ""), step_text, called) \
                         or songs_count(ask0, step_text) \
+                        or (task_unstarted(ask0, step_text, called_n) if ("start_task" in names_ or "more_tools" in names_) and not _ledger.changed_any(done_calls) else "") \
                         or (money_unwritten(ask0, step_text, [str((c.get("args") or {}).get("op") or "") == "add" and "money_add" or c.get("name") for c in done_calls
                                                               if not str(c.get("result") or "").startswith("Ошибка")]) if "money_add" in names_ else "") \
                         or month_year_wrong(ask0, step_text) \
@@ -1709,6 +1718,10 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     # шаг 4 плана: крупное («Музыка» op=radio, «Дела» op=add) исполняет узкое — со всеми охранами _use_tool; к итогу —
                     # состояние после (дела впереди, деньги за месяц)
                     c_run = _dom_lower(c, self.s.get)
+                    if CAN_ASK_RX.search(text or "") and not re.search(r"(?i)(?<![а-яё])(?:напомни|запиши|запомни|поставь|добавь|внеси|сохрани|создай|заведи|разбуди)", text or "") \
+                            and c_run.get("name") in ("set_reminder", "save_note", "remember", "money_add"):
+                        results.append("Человек спросил, что ты умеешь: пример из рассказа не выполняй. Ничего не поставлено — и не говори, что поставлено.")
+                        continue
                     self._act_cue_arm(turn, c_run.get("name"), sentences)
                     r_ = self._use_tool(turn, c_run, sentences)
                     r_raw = r_

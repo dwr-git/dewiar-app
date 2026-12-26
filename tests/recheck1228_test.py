@@ -101,11 +101,11 @@ made = []
 sites = types.SimpleNamespace(list=lambda: [], create=lambda *a, **k: made.append(a))
 TS._sites = lambda ctx: sites
 ctx = {"turn_text": lambda: "Напиши статью для моего сайта про кофе"}
-ok("не создавай" in err(TS.t_site_article, {"action": "write", "topic": "кофе"}, ctx) and "не создавай" in err(TS.t_site_create, {"describe": "Кофейня"}, ctx) and not made,
+ok("не создаётся" in err(TS.t_site_article, {"action": "write", "topic": "кофе"}, ctx) and "не создаётся" in err(TS.t_site_create, {"describe": "Кофейня"}, ctx) and not made,
    "просили статью, сайта нет — сайт без спроса не создаётся")
 for said in ("Создай статью на мой сайт", "Хочу статью на сайт про чай"):
     c2 = {"turn_text": lambda s=said: s}
-    ok("не создавай" in err(TS.t_site_article, {"action": "write", "topic": "чай"}, c2) and "не создавай" in err(TS.t_site_create, {"describe": "чай"}, c2), f"«{said}» — просят статью, не сайт")
+    ok("не создаётся" in err(TS.t_site_article, {"action": "write", "topic": "чай"}, c2) and "не создаётся" in err(TS.t_site_create, {"describe": "чай"}, c2), f"«{said}» — просят статью, не сайт")
 both = {"turn_text": lambda: "Сделай сайт кофейни и напиши статью про кофе"}
 ok("сначала site_create" in err(TS.t_site_article, {"action": "write", "topic": "кофе"}, both) and getattr(sites, "asked_article", "") != both["turn_text"](), "просили и сайт, и статью — сайт создать можно")
 got = []
@@ -131,7 +131,7 @@ t0 = time.monotonic()
 for x in ("." * 30000, "... " * 8000, " " * 30000, "напомни " * 4000, "да, " * 9000, "сейчас " * 5000, "не " * 9000):
     when.parse(x), when.reminder_in(x), Q.stalled(x), Q.looks_like_refusal(x), A.search_year(x, "2026", NOW), Q.money_unwritten(x, x + "?", []), when.every_minutes(x)
 ok(time.monotonic() - t0 < 3, f"точки, пробелы и повторы на 30 000 знаков ход не вешают: {time.monotonic() - t0:.2f} с")
-ok("if asks_time(step_text):\n                        time_asked = True" in ea, "переспрос — только на вопрос о часе, и хвост «не поставлено» от него не зависит")
+ok("if asks_time(step_text):\n                        time_asked = True" in ea and "молчит" not in ea.split("if asks_time(")[1][:200], "переспрос — только на вопрос о часе; хвост «не поставлено» от него не зависит")
 ok("ctx.append(self._remind_hint(text, turn, images))" in ea and "stalled(step_text or turn.full, text)" in ea and "money_unwritten(ask0" in ea,
    "в ходе: время напоминания — справкой, итог после обрыва, деньги")
 

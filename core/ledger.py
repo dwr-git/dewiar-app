@@ -512,6 +512,13 @@ _WILL_DO = re.compile(r"^[^а-яё]*(?:[а-яё]+,\s+)?(?:не\s+)?(?:запиш
                       r"перенесёшь|перенесешь|отменишь|запустишь)(?![а-яё])", re.I)
 
 
+def program_thing(ask):
+    """В просьбе названа вещь в программе — заметка, расход, напоминание, список, файл: «добавь туда шутку», «сохрани спокойствие» — нет."""
+    q = str(ask or "").split("\n\nВложения:")[0]
+    return bool(_OUR_NOUN.search(q) or re.search(r"(?i)(?<![а-яё])(?:спис(?:ок|к[аеиу])|напомни(?:те)?(?!(?:\s+мне)?,?\s+(?:что|чем|как|кто|кого|где|куда|когда|сколько|почему|зачем|какой|какая|какие|на\s+ч[её]м|о\s+ч[её]м|про\s+что)(?![а-яё]))|"
+                                                     r"на\s+(?:завтра|сегодня)|встреч)", q))
+
+
 def deed_asked(ask):
     """Просили о деле прямо: «запиши…», «включи…», «можешь открыть…?», «поставишь…?», «измени встречу»."""
     q = str(ask or "").split("\n\nВложения:")[0]
@@ -586,6 +593,8 @@ def unbacked_done(ask, answer, done_calls, earlier=None):
             continue                                       # «Проверила: правильно „I have“», «Исправила: …» — после двоеточия сам ответ
         if (_TEXT_WORK.search(q) or _OWN_TEXT.search(q)) and not _FILE_ASK.search(q) and not _OUTSIDE.search(s) or (len(a) > 400 and (_DOC_ASK.search(q) or not asked) or "```" in a) and not _OUR_NOUN.search(s):
             continue                                       # сочиняем или правим текст, длинный рассказ: ответ и есть работа
+        if re.search(r"(?i)(?<![а-яё])(?:напиши|сочини|придумай|набросай|сгенерируй)(?:те)?(?![а-яё])", q) and not program_thing(q) and re.match(r"добав|встав|убра|исправ|помен|измен|переставил", v):
+            continue                                       # «Напиши тост и добавь туда шутку» → «Добавила шутку»: правка своего же текста
         if _EDITED.match(v) and re.search(r":\s*\S", s) and not _OUR_NOUN.search(q + " " + s) and not _FILE_ASK.search(q):
             continue
         if re.match(r"откр|обнов", v) and did or _I_DID.search(q) and v[:5] in q.lower():

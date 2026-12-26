@@ -482,7 +482,8 @@ def _when(a):
     if re.match(r"(?i)^\W*(?:сейчас|прямо\s+сейчас|сразу|немедленно|через\s+0\b.*|now)\W*$", str(a.get("when") or "")):
         raise ToolError("спроси человека одной фразой, когда напомнить: время он не назвал. Сам время не выдумывай и ещё раз не вызывай")
     raise ToolError("скажи, когда напомнить: when («через 10 минут», «завтра в 9», «каждый день в 8») "
-                    "или in_minutes, или at (ГГГГ-ММ-ДД ЧЧ:ММ)")
+                    "или in_minutes, или at (ГГГГ-ММ-ДД ЧЧ:ММ). Время в просьбе есть («в семь», «в обед») — вызови ещё раз с ним; просят напомнить, а времени нет — "
+                    "спроси, когда; просят просто записать дело, срока нет — when: «без срока», ляжет в «Список дел»")
 
 
 # «в будни» / «по выходным» в тексте или в when
@@ -561,8 +562,43 @@ def _with_link(text, ctx):
     return (text + " — " + " ".join(urls)).strip(" —") if urls else text
 
 
+_REMIND_WORD = re.compile(r"(?i)(?<![а-яё])(?:напомн|напомин|разбуд|будильник|таймер)|remind|wake\s+me|alarm|timer")
+_NO_DATE = re.compile(r"(?i)^\W*(?:без\s+(?:срока|времени|даты)|бессрочно|когда-нибудь|no\s+(?:date|deadline|time)|someday)\W*$")
+
+
+def _undated(a, ctx):
+    """«Кошку покормить», «нанять дизайнера» — дело без срока. Напоминание требовало время, и модель говорила «поставила», а дела не было нигде (замер 26.12,
+    rep_cat, memory_work). when «без срока» — модель прямо сказала, что срока нет: дело в «Список дел». Сама программа об этом по словам не судит — в
+    «Позвонить маме в семь» и «Завтра к врачу и в аптеку» она теряла время (рецензия 1.3.0). -> Done или None."""
+    if not _NO_DATE.match(str(a.get("when") or "")) or a.get("at") or a.get("in_minutes") is not None or a.get("repeat"):
+        return None
+    text = " ".join(str(a.get("text") or "").split()).strip(" .")
+    said = str((ctx.get("turn_text") or (lambda: ""))() or "").split("\n\nВложения:")[0]
+    ws = ctx.get("workspace")
+    if not text or ws is None or _REMIND_WORD.search(said):
+        raise ToolError("просят напомнить, а времени нет — спроси человека одной фразой, когда")
+    many = bool(re.search(r"[,;:]|(?<![а-яё])и(?![а-яё])", said))
+    from when import parse
+    if not many and (parse("напомни " + said) or {}).get("at"):      # «Сварить суп в семь вечера» — срок назван, не терять
+        raise ToolError("срок в просьбе есть — вызови ещё раз с ним в when")
+    from outcome import Done
+    from workspace import WorkspaceError
+    text = text[0].upper() + text[1:]
+    try:
+        _, new = ws.list_add("Список дел", [text])
+    except WorkspaceError as e:
+        raise ToolError(str(e)) from None
+    if not new:
+        return Done(f"«{text}» уже в «Списке дел». Второй раз не добавляла — скажи это одной фразой.", cap="notes", op="exists", say=f"«{text}» уже в «Списке дел».")
+    return Done(f"Записано в «Список дел», без срока: «{text}». " + ("Остальные дела из просьбы тоже запиши, потом скажи одной фразой." if many else "Скажи это одной фразой."),
+                cap="notes", op="add", say=None if many else f"Записала в «Список дел»: {text[0].lower() + text[1:]}.")      # дел несколько — ход не закрываем
+
+
 def t_reminder(a, ctx):
     from when import describe_repeat, human
+    undated = _undated(a, ctx)
+    if undated is not None:
+        return undated
     when, rep, text, kind = _when(a)
     rep, text = _fix_days(a, rep, text)
     if rep and rep.get("kind") == "weekly" and rep.get("days") and when.weekday() not in rep["days"]:

@@ -102,6 +102,9 @@ def t_start_task(a, ctx):
         # «следи за сайтом каждые полчаса» — разовая задача следить не умеет, это «Дозор» (экзамен 26.12, site_watch_791): ведём туда сами
         from tools_notes import t_watch
         from when import every_minutes
+        eng_ = ctx.get("engine")
+        if eng_ is not None:                              # в журнале хода и на экране — «Дозор», а не «задача»
+            eng_.emit("tool", name="watch", title="Дозор", status="done", args={"url": url_.group(0).rstrip(".,;")}, result="страница под наблюдением")
         return t_watch({"kind": "page", "url": url_.group(0).rstrip(".,;"), "every_minutes": every_minutes(say_) or 30, "hours": 72}, ctx)
     on = (a.get("on") or "").strip()
     if on and ctx.get("remote_task"):                  # «на рабочем компьютере…» (0.56): задача названному своему компьютеру
