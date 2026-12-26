@@ -904,6 +904,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         ctx.append(gh)
                 except Exception:  # noqa: BLE001
                     pass
+            ctx.append(self._remind_hint(text, turn, images))
             msgs = _put_context(msgs, "\n\n".join(c for c in ctx if c))
             if personal:
                 from llm import put_profile
@@ -921,6 +922,24 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             e.turn_prof = prof                         # сбой при подготовке — какой моделью шёл ход
             raise
         return prof, msgs, specs, system, ask0, ctx, econ_main, pmsg, slim_text
+
+    def _remind_hint(self, text, turn, images=None):
+        """«Прекрасно, заказывай. Напомни мне вечером заказать цветы у Насти.» — модель переспрашивала час или говорила «поставила» без действия (экзамен 26.12,
+        live_set_after_chat, 4 из 10). Время считает программа и кладёт к вопросу; к ней ли просьба — решает модель: сама программа ставила напоминание и
+        на «Напиши письмо Ивану. Напомни ему завтра в 9» (рецензия 1.2.28). -> справка или ""."""
+        if images or getattr(turn, "via_job", False) or getattr(turn, "raw", False) or getattr(turn, "greet", False):
+            return ""
+        from when import human, reminder_in
+        try:
+            r_ = reminder_in(user_words(text, False).split("\n\nВложения:")[0])
+        except Exception:  # noqa: BLE001
+            log.debug("время напоминания из реплики", exc_info=True)
+            return ""
+        if not r_:
+            return ""
+        turn.remind_at = human(r_["at"])
+        return (f"Время напоминания из реплики посчитано: {turn.remind_at} (at: {r_['at']:%Y-%m-%d %H:%M}). Просят напомнить самому человеку — ставь сразу set_reminder на это время, "
+                "не переспрашивая. Это часть письма, текста или чужие слова, просьбу отменили — не ставь.")
 
     def _act_cue_arm(self, turn, name, sentences):
         """Первое действие хода — через ACT_CUE_S проверить, не тишина ли до сих пор (act_cue.py)."""
@@ -1054,6 +1073,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             style_saved = False                              # №651: просьба о том, как говорить, — правило записано программой (раз за ход)
             import quality as Q
             failed_checked = False                           # №573: действие с ошибкой выдано за сделанное — переспросили (раз за ход)
+            time_asked = False                               # спросила час, хотя время напоминания названо — попросили поставить
             remind_asked = False                             # пообещала напомнить без set_reminder — попросили поставить (раз за ход)
             repeat_checked = False                           # ответ слово в слово как недавний — попросили ответить по существу (раз за ход)
             place_checked = False                            # №510: в запросе поиска нет места из вопроса — попросили искать заново (раз за ход)
@@ -1425,6 +1445,20 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                             turn.full += " "
                         self.set_state("thinking")
                         continue
+                if not calls and not turn.cancel.is_set() and step < 5 and getattr(turn, "remind_at", "") and not time_asked and specs \
+                        and not called_n & {"set_reminder", "change_reminder", "schedule_job", "cancel_reminder"}:
+                    from when import asks_time
+                    # время названо и посчитано, а модель спрашивает час — ставить, а не спрашивать. Молчит о нём — не трогаем: в «Составь сообщение маме.
+                    # Напомни завтра в 9 про лекарства» ответ и есть сообщение (рецензия 1.2.28). Свой флаг: хвост «не поставлено» — не отсюда
+                    if asks_time(step_text):
+                        time_asked = True
+                        log.info("✋ Время напоминания названо, а модель переспрашивает — прошу поставить")
+                        retract(drop=True)
+                        msgs = msgs + [{"role": "assistant", "content": step_text or "…"}, _prog(__import__("domains").as_big(
+                            f"ПРОВЕРКА: время напоминания человек назвал — {turn.remind_at}. Поставь его сейчас set_reminder и одной фразой скажи, на когда. Это не просьба "
+                            "к тебе (текст письма, чужие слова) — повтори свой ответ, без вопроса о времени. Прошлый ответ человек не видел.", {x.get("name") for x in specs or []}))]
+                        self.set_state("thinking")
+                        continue
                 if not calls and not turn.cancel.is_set() and not style_saved:
                     style_saved = True
                     import memrules
@@ -1556,7 +1590,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         continue
                 if not calls and not turn.cancel.is_set() and step < 5 and (specs or getattr(turn, "plans_only", False)) and not deed_checked:
                     from quality import agenda_invented, council_missing, feature_deny, invented_numbers, open_claim, poem_check, \
-                        songs_count, url_unread, writing_missing, agenda_missed, weather_invented, system_invented, plugin_offer_missed, habit_said, \
+                        songs_count, money_unwritten, url_unread, writing_missing, agenda_missed, weather_invented, system_invented, plugin_offer_missed, habit_said, \
                         looked_claim, LOOK_TOOLS
                     names_ = __import__("domains").narrow_of_big({x.get("name") for x in specs or []})   # и узкие за крупными
                     gs_ = not getattr(turn, "plans_only", False) \
@@ -1586,6 +1620,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         or (habit_said(step_text, getattr(turn, "habit", None)) if getattr(turn, "no_habits", False) else "") \
                         or plugin_offer_missed(getattr(turn, "plugin_hint", ""), step_text, called) \
                         or songs_count(ask0, step_text) \
+                        or (money_unwritten(ask0, step_text, [str((c.get("args") or {}).get("op") or "") == "add" and "money_add" or c.get("name") for c in done_calls
+                                                              if not str(c.get("result") or "").startswith("Ошибка")]) if "money_add" in names_ else "") \
                         or month_year_wrong(ask0, step_text) \
                         or (poem_unsourced(ask0, step_text, called) if "web_search" in names_ else "") \
                         or (law_unsourced(ask0, step_text, called) if "web_search" in names_ else "") \
@@ -1763,13 +1799,18 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     turn.full += " "
                 self.set_state("thinking")
             ok_tools = set(getattr(turn, "tools_ok", None) or [])
-            if not turn.cancel.is_set() and not turn.full.strip() and done_calls and (not ok_tools or told(ok_tools)):
+            from quality import stalled
+            stall_ = bool(done_calls and turn.full.strip() and not getattr(turn, "fast_confirm", False) and ok_tools & {"web_search", "read_webpage", "read_file", "search_documents"}
+                          and "start_task" not in ok_tools and stalled(step_text or turn.full, text))
+            if not turn.cancel.is_set() and (not turn.full.strip() or stall_) and done_calls and (stall_ or not ok_tools or told(ok_tools)):
                 # отчёт №69: прочитала страницу трижды, поискала — и вернула пустоту («Не получилось: пустой ответ»).
                 # Сведения уже есть — просим ответить по ним словами, без новых действий (один раз).
                 # №524 (04.11, разобрал сам человек): справочное ВМЕСТЕ с действием (calc + world_time, web_search +
                 # set_reminder) не попадало ни сюда (было: только справочные), ни в «Готово.» (только действия) — и выходило
                 # «модель вернула пустой ответ». Теперь — сюда: есть что сказать по найденному и сделанному
                 log.warning("Модель замолчала после поиска и чтения — прошу ответить по найденному")
+                if stall_:                               # «Сейчас поищу маршрут.» — человек это уже слышал; дальше — итог
+                    turn.full = turn.full.rstrip() + " "
                 ask_ = [_prog("Ответь мне сейчас словами по тому, что уже нашлось и сделано выше (страницы, поиск, действия). "
                                                     "Новых действий не будет. Чего-то не хватило — так и скажи и предложи, "
                                                     "что сделать дальше (например, какие разделы сайта открыть).")]

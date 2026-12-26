@@ -1277,7 +1277,8 @@ class Toolbox:
             import tools_base                           # в разговоре навык-сценарий -> «поставь задачу» (skills.task_note)
             # в задаче и в деле по расписанию («выполни сам», CALL.job) — шаги навыка, как раньше
             return self.skills.use(str(args.get("name", "")), in_task=bool(getattr(tools_base.CALL, "task", False)
-                                                                            or getattr(tools_base.CALL, "job", False)))
+                                                                            or getattr(tools_base.CALL, "job", False)),
+                                   tasks=self.policy("start_task")[0])
         if name == "read_skill_file":
             return self.skills.read_file(str(args.get("name", "")), str(args.get("path", "")))
         if self.mcp and self.mcp.has(name):

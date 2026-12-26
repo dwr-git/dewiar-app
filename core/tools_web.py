@@ -201,6 +201,8 @@ def t_web_search(a, ctx):
     q = (a.get("query") or "").strip()
     if not q:
         raise ToolError("пустой запрос")
+    from answer_rules import search_year
+    q = search_year((ctx.get("turn_text") or (lambda: ""))() if isinstance(ctx, dict) else "", q)
     # DEWIAR_SEARCH_URL — свой поиск (SearXNG JSON) поверх настроек: проверки и экзамен с локальным «интернетом» (docs/HARNESS.md)
     searx = os.environ.get("DEWIAR_SEARCH_URL") or ctx["settings"].get("tools", "search_url") or ""
     via = ctx.get("dewiar_web")                                     # запасной путь: поиск через сервер Dewiar
@@ -608,10 +610,49 @@ def t_read_webpage(a, ctx):
     if "html" not in r.headers.get("content-type", "html"):
         return page_excerpt(r.text, find, question)
     out = page_excerpt(html_to_text(r.text), find, question)
+    parts = toc_texts(r.text, str(r.url), question or find) if out != PAGE_EMPTY else ""
+    if parts:
+        return out + parts
     links = page_links(r.text, str(r.url))
     if len(links) >= 3 and out != PAGE_EMPTY:      # справочник, документация: что ещё есть на сайте — открыть нужное
         out += "\n\nРазделы этого сайта (нужное можно открыть read_webpage по адресу):\n" + "\n".join(f"- {t} — {u}" for t, u in links)
     return out
+
+
+_TOC_ASK = re.compile(r"(?i)(?<![а-яё])(?:глав[аыуе]|раздел|параграф)(?![а-яё])")
+_TOC_LINK = re.compile(r"(?i)^(?:ст(?:атья|\.)|§|параграф)\s*\d")
+
+
+def toc_texts(page, base, question, most=6):
+    """Спросили про главу, а страница — одно оглавление: «Статья 779…», «Статья 780…» ссылками. Модель пересказывала статьи по памяти и ошибалась
+    (экзамен 26.12, law_chapter_sourced, 5 из 10) — тексты первых статей читаем сами. -> приписка к странице или ""."""
+    if not _TOC_ASK.search(question or ""):
+        return ""
+    arts = [(t, u) for t, u in page_links(page, base, limit=400) if _TOC_LINK.match(t)]
+    body = html_to_text(page)
+    if len(arts) < 2 or any(len(p) > 400 for p in body.split("\n")):      # текст статей уже на странице
+        return ""
+    from concurrent.futures import ThreadPoolExecutor
+    from urllib.parse import urlparse
+
+    def one(x):
+        try:
+            r = httpx.get(x[1], headers=UA, timeout=10, follow_redirects=True)
+            r.raise_for_status()
+            if urlparse(str(r.url)).netloc != urlparse(base).netloc or "html" not in r.headers.get("content-type", "") or len(r.content) > 3_000_000:
+                return ""                                  # увело на чужой сайт, не страница или слишком велика
+            text = html_to_text(r.text)
+            i = text.rfind(x[0][:40])                      # заголовок статьи — последний раз перед текстом: до него меню и «крошки»
+            return re.sub(r"\s*\n\s*", "\n", text[max(0, i):])[:1500].strip()
+        except Exception:  # noqa: BLE001 — статья не открылась: остальные есть, а о ней скажем
+            return ""
+    with ThreadPoolExecutor(max_workers=most) as pool:
+        got = [(t, x) for (t, _), x in zip(arts[:most], pool.map(one, arts[:most])) if len(x) > 80]
+    if not got:
+        return ""
+    rest = [t for t, _ in arts if t not in {g[0] for g in got}]
+    return ("\n\nЭто оглавление; тексты статей с этого же сайта (пересказывай только по ним):\n\n" + "\n\n".join(f"### {t}\n{x}" for t, x in got)
+            + ("\n\nЭтих текстов здесь нет — только названия, содержание не додумывай: " + "; ".join(rest[:20]) if rest else ""))
 
 
 def page_links(page, base, limit=30):

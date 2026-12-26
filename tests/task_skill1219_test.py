@@ -45,7 +45,7 @@ for x in task_skills:
        f"{x['name']}: в разговоре — «поставь фоновую задачу», а не шаги навыка")
     full = sk.use(x["name"])
     ok("## План" in full and "Папка навыка" in full, f"{x['name']}: в задаче — текст навыка, как раньше")
-plain = next(x for x in sk.enabled() if not x.get("task"))
+plain = next(x for x in sk.enabled() if not x.get("task") and not skills.WORKSHOP_RX.search(x.get("body") or ""))   # мастерская — тоже задачей (1.2.28)
 ok(sk.use(plain["name"], in_task=False) == sk.use(plain["name"]), f"обычный навык ({plain['name']}) в разговоре — как раньше")
 ok("folders" in sk.use("files-dupes", in_task=False), "указание называет folders — куда папку")
 

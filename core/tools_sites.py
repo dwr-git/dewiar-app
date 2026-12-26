@@ -1,6 +1,7 @@
 """Действия модели: «Сайты» (сделать, переделать фразой, показать, опубликовать, статьи, оценка) и плагины
 (включить, сделать, изменить)."""
 
+import re
 import os
 import time
 
@@ -41,6 +42,9 @@ def t_site_create(a, ctx):
     S = _sites(ctx)
     ct = {k: a[k] for k in ("phone", "email", "address", "hours", "telegram", "whatsapp", "vk") if str(a.get(k) or "").strip()}
     describe = str(a.get("describe") or "").strip()
+    said_ = str((ctx.get("turn_text") or (lambda: ""))() or "")
+    if said_ and getattr(S, "asked_article", "") == said_:      # просили статью, сайта нет — сайт без спроса не создаём (экзамен 26.12, site_article)
+        raise ToolError("Человек просил статью, а не сайт — сам сайт не создавай. Скажи, что сайта пока нет, и спроси одной фразой, для чего его сделать.")
     if not describe and not a.get("name") and not a.get("ref"):
         raise ToolError("Спроси одной фразой, для чего сайт: чем занимается человек и как называется дело.")
     try:
@@ -134,6 +138,12 @@ def t_site_article(a, ctx):
     import sites_blog as B
     S = _sites(ctx)
     act = str(a.get("action") or "list").lower()
+    if not S.list():
+        said_ = str((ctx.get("turn_text") or (lambda: ""))() or "")
+        if re.search(r"(?i)(?<![а-яё])(?:сделай|создай|собери|нужен|хочу)(?:те)?(?:\s+(?:мне|нам|пожалуйста|новый|простой|красивый|небольшой|свой|один)){0,3}\s+сайт(?![а-яё])", said_):
+            raise ToolError("Сайта ещё нет, а статьи живут на сайте: сначала site_create, потом site_publish, затем статья.")
+        S.asked_article = said_
+        raise ToolError("Сайта ещё нет, а статьи живут на сайте. Сам сайт не создавай: скажи это и спроси одной фразой, для чего сделать сайт.")
     try:
         sid = S.find(a.get("site") or "")
         s = S.get(sid)

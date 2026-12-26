@@ -662,6 +662,10 @@ class PromptMixin:
             my = month_years(text, now)
             if my:
                 out += " " + my
+        from quality_answer import CAN_ASK_RX
+        if CAN_ASK_RX.search(text or "") and not re.search(r"(?i)подробн|списк|перечисл|вс[её]\s|полностью", text or ""):
+            out += (" Спрашивают, что ты умеешь: это разговор, а не справка. Две-четыре фразы без списков и заголовков — три дела, полезных именно этому человеку, "
+                    "и один пример, что сказать прямо сейчас.")      # экзамен 26.12, rep_hello_can: лекция на восемь разделов
         try:
             note = self.conv.turn_note()
             if self._scene_on():                                 # «Ум Лиры», шаг 1: сцена — в справку, не в системную подсказку

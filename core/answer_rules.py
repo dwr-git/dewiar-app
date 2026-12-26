@@ -113,6 +113,28 @@ def month_years(text, now):
             ". Этот год пиши и в запросах поиска, и в ответе.")
 
 
+# едем, покупаем, выбираем — впереди; только с таким признаком год в запросе меняем сами, остальное решает модель (в справке ближайший год уже назван)
+_AHEAD_RX = re.compile(r"(?i)(?<![а-яё])(?:забронир\w*|брон[ьи]\w*|куп(?:и|ить|лю)|хочу|хотим|собира(?:юсь|емся)|поед(?:у|ем)|поехать|съездить|слетать|лет(?:им|еть)|лечу|едем|планиру\w*|будет|будут|"
+                       r"с\s+\d{1,2}(?:-?го)?\s+по\s+\d{1,2}|на\s+\d{1,2}\s+(?:дн|ноч|январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр)\w*)(?![а-яё])")
+_PAST_RX = re.compile(r"(?i)(?<![а-яё])(?:был[аио]?|прошл\w*|прошедш\w*|итог\w*|стоил\w*|отзыв\w*|[а-яё]{3,}(?:ал|ел|ил|ял|ёл|ала|ела|ила|яла|али|или|яли|лись|лось|лась|лся))(?![а-яё])")
+
+
+def search_year(ask, query, now=None):
+    """Запрос поиска с нынешним годом про месяц, который уже прошёл, а спрашивают о будущем («номер в Праге с 1 по 14 января», запрос «…2026») ->
+    запрос с ближайшим годом. Подсказка о годе в справке была, а модель всё равно искала прошлый январь (экзамен 26.12, 3 из 10)."""
+    now = now or datetime.now()
+    q, t = str(query or ""), ask or ""
+    if re.search(r"(?<!\d)(?:19|20)\d\d(?!\d)", t):
+        return q
+    parts = [x for x in re.split(r"[,.;!?]\s+", t) if any(rx.search(x) for _, rx in _MONTH_RX)]     # судим по той части фразы, где назван месяц
+    if not parts or not all(_AHEAD_RX.search(x) and not _PAST_RX.search(x) for x in parts):
+        return q
+    months = [m for m, rx in _MONTH_RX if rx.search(t)]
+    if not months or any(m >= now.month for m in months):
+        return q
+    return re.sub(r"(?<!\d)" + str(now.year) + r"(?!\d)", str(now.year + 1), q)
+
+
 def month_year_wrong(ask, answer, now=None):
     """Спросили месяц без года (ноябрь 2026, «с 1 по 14 января»), а в ответе этот месяц с прошедшим годом («январь 2026»)
     -> подсказка переделать или "" (экзамен 0.99, 15.11: подсказка «январь — 2027» была, а после долгого поиска ответ —
@@ -159,7 +181,7 @@ LAW_CODE_RX = re.compile(r"\b(?:ГК|УК|КоАП|ТК|НК|ЖК|СК|АПК|Г
 def law_unsourced(ask, answer, called=()):
     """Вопрос про статью или главу закона (кодекса) — ответ только по найденному тексту закона, не по памяти (№738)."""
     a = ask or ""
-    if not answer or len(answer) < 160 or not LAW_REF_RX.search(a) or not LAW_CODE_RX.search(a):
+    if not answer or answer.rstrip().endswith("?") or not LAW_REF_RX.search(a) or not LAW_CODE_RX.search(a):
         return ""
     if set(called or ()) & {"web_search", "read_webpage", "search_documents", "find_notes", "ask_knowledge"}:
         return ""

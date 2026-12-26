@@ -84,6 +84,11 @@ TASK_MARK = "фоновой задачей: start_task"
 TASK_NOTE_HEAD = "Навык "      # начало указания task_note: по нему ход добавляет «Задачи» в набор (engine_answer)
 
 
+# навык мастерской (презентация, документ, отчёт): шаги — для задачи. Модель читала их в разговоре и делала сама — файл терялся, а в ответе
+# «сохранила slides.html» (экзамен 26.12, task_presentation, 5 из 10)
+WORKSHOP_RX = re.compile(r"^_Навык мастерской: в разговоре — запусти start_task", re.M)
+
+
 def is_task_note(text):
     """Результат use_skill — указание «поставь фоновую задачу» (task_note), а не текст навыка?"""
     return isinstance(text, str) and text.startswith(TASK_NOTE_HEAD + "«") and "выполняется ФОНОВОЙ ЗАДАЧЕЙ" in text[:200]
@@ -225,7 +230,7 @@ class Skills:
 
     # ---- инструменты для модели ----
     @staticmethod
-    def task_note(sk):
+    def task_note(sk, folder=True):
         """Навык-сценарий (поле task) в разговоре -> указание программы: это фоновая задача, а не шаги в разговоре.
         Стенд 19.12 (pc_dupes1204, 0/3): «Почисти Загрузки от дубликатов» — модель читала навык files-dupes и выполняла
         его шаги сама (run_command, delete_files без списка). Шаги навыка рассчитаны на задачу: там план, проверка кодом и
@@ -233,24 +238,28 @@ class Skills:
         return (f"{TASK_NOTE_HEAD}«{sk['name']}» выполняется ФОНОВОЙ ЗАДАЧЕЙ, а не в разговоре: {sk.get('description', '')}\n"
                 "Сейчас вызови start_task: цель — просьба человека его словами; папку, если названа, — в folders "
                 "(«Загрузки», «Документы», «Изображения»…). Задача сама возьмёт этот навык с его планом и проверками. "
-                "Папка не названа — спроси одной фразой, какую. Шаги навыка в разговоре не выполняй (run_command, "
+                + ("Папка не названа — спроси одной фразой, какую. " if folder else "Ничего не уточняй. ") + "Шаги навыка в разговоре не выполняй (run_command, "
                 "delete_files и т. п.) и не пиши «нашла» или «удалила» — это сделает задача и сообщит.")
 
-    def use(self, name, in_task=True):
+    def use(self, name, in_task=True, tasks=True):
         """use_skill: текст навыка (до 24000 знаков) + список его файлов (до 40) + путь папки — для скриптов.
+        tasks=False — фоновые задачи выключены: навык мастерской отдаёт свои шаги, отсылать некуда.
         in_task=False (разговор): навык-сценарий (поле task) -> указание поставить фоновую задачу (task_note)."""
         sk = self.items.get(name)
         if not sk or sk not in self.enabled():
             raise SkillError(f"нет навыка {name}")
         if not in_task and sk.get("task"):
             return self.task_note(sk)
+        if not in_task and tasks and WORKSHOP_RX.search(sk.get("body") or ""):      # «в разговоре — запусти start_task»: программа и ведёт туда
+            return self.task_note(sk, folder=False)
         files = [p.relative_to(sk["dir"]).as_posix() for p in sorted(sk["dir"].rglob("*"))
                  if p.is_file() and p.name != "SKILL.md"][:40]
         extra = ("\n\nФайлы навыка (read_skill_file): " + ", ".join(files)) if files else ""
         plugins = getattr(self, "plugins", None)
         if sk.get("plugin") and plugins:               # настройки плагина (имя ребёнка, город дачи…) — к инструкции
             extra = plugins.note(sk["plugin"]) + extra
-        return sk["body"][:24000] + extra + f"\n\nПапка навыка: {sk['dir']}"
+        body = sk["body"] if in_task or tasks else re.sub(r"(?m)^_Навык мастерской: в разговоре — запусти start_task.*\n?", "", sk["body"], count=1)
+        return body[:24000] + extra + f"\n\nПапка навыка: {sk['dir']}"
 
     def read_file(self, name, rel):
         """read_skill_file: файл навыка (до 12000 знаков). Путь от модели — только внутри папки навыка (../ не пройдёт)."""

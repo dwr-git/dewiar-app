@@ -85,10 +85,24 @@ def guess_folders(goal, home=None, limit=4000):
     return list(dict.fromkeys(out))
 
 
+# «следи за страницей и скажи, если изменится» — «Дозор»; попросили ещё и работу над найденным («собери», «переводи», «пришли выжимку») — задача
+WATCH_PAGE_RX = re.compile(r"(?i)(?<![а-яё])(?:следи|последи|отслеживай|мониторь|присмотри|присматривай|проверяй)(?:те)?(?![а-яё])[^\n]{0,300}?(?:измен|обнов|поменя|появ|нов(?:ое|ые|ого))")
+WATCH_WORK_RX = re.compile(r"(?i)(?<![а-яё])(?:состав\w*|собер\w*|собир\w*|сдела\w*|делай|перевод\w*|перевед\w*|исправ\w*|выгруж\w*|выгруз\w*|проанализир\w*|анализир\w*|сравни\w*|"
+                           r"запис(?:ывай|ать)|веди|сохраня\w*|скачив\w*|напиши\s+(?!мне|если)|пиши\s+(?!мне|если)|пришли\s+(?!(?:мне\s+)?(?:уведомл|сообщен|если|когда))(?:мне\s+)?[а-яё]+|присылай|"
+                           r"кажд\w+\s+(?:день|утро|вечер|недел\w*)|ежедневн\w*|сводк\w*|отч[её]т\w*)(?![а-яё])")
+
+
 def t_start_task(a, ctx):
     goal = (a.get("goal") or "").strip()
     if not goal:
         raise ToolError("опиши цель задачи")
+    say_ = str((ctx.get("turn_text") or (lambda: ""))() or "").split("\n\nВложения:")[0]
+    url_ = re.search(r"https?://[^\s<>«»\"')]+", say_)
+    if url_ and ctx.get("watch") is not None and not a.get("_unattended") and WATCH_PAGE_RX.search(say_[:1000]) and not WATCH_WORK_RX.search(say_[:1000]):
+        # «следи за сайтом каждые полчаса» — разовая задача следить не умеет, это «Дозор» (экзамен 26.12, site_watch_791): ведём туда сами
+        from tools_notes import t_watch
+        from when import every_minutes
+        return t_watch({"kind": "page", "url": url_.group(0).rstrip(".,;"), "every_minutes": every_minutes(say_) or 30, "hours": 72}, ctx)
     on = (a.get("on") or "").strip()
     if on and ctx.get("remote_task"):                  # «на рабочем компьютере…» (0.56): задача названному своему компьютеру
         try:

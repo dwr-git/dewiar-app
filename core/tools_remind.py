@@ -479,6 +479,8 @@ def _when(a):
             continue
     if rep and rep.get("kind") == "interval":
         return next_time(rep, datetime.now()), rep, text, "reminder"
+    if re.match(r"(?i)^\W*(?:сейчас|прямо\s+сейчас|сразу|немедленно|через\s+0\b.*|now)\W*$", str(a.get("when") or "")):
+        raise ToolError("спроси человека одной фразой, когда напомнить: время он не назвал. Сам время не выдумывай и ещё раз не вызывай")
     raise ToolError("скажи, когда напомнить: when («через 10 минут», «завтра в 9», «каждый день в 8») "
                     "или in_minutes, или at (ГГГГ-ММ-ДД ЧЧ:ММ)")
 
