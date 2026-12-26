@@ -1,0 +1,15 @@
+{
+ "version": "1.2.28",
+ "date": "2026-12-26",
+ "tag": "v1.2.28",
+ "arm64": {
+  "dmg": "Dewiar-1.2.28-mac.dmg",
+  "sha256": "a6f1c96e2d86b4cafeff0b15b42950f4ac8d0a1f20e35d2e153518b5b3ed67fc",
+  "size": 149713853
+ },
+ "x86_64": {
+  "dmg": "Dewiar-1.2.28-mac-intel.dmg",
+  "sha256": "91caa498584c50dc8b2474471f340781919f266f386dc50f410e9a46b2785f5c",
+  "size": 160628365
+ }
+}
