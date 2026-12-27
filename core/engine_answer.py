@@ -653,6 +653,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             # попросит сама (more_tools) — вопрос легче вдвое: окно своей модели, свой ключ, очередь облака
             slim_text = ask_core(text) + "\n" + "\n".join(
                 str(m.get("content") or "")[:300] for m in self.history[-4:] if m.get("role") == "user" and isinstance(m.get("content"), str))
+            if turn.via and not getattr(turn, "via_job", False):      # №1593: «Пришли мне фото сюда» из Telegram — справка называла send_telegram, а самого
+                turn.packs = set(getattr(turn, "packs", None) or ()) | {"telegram"}      # действия не было: группа приходила только по слову «телеграм»
             if images and img_edit_ask(ask_core(text)):
                 # владелец 08.12: «Сделай девушку с тёмными волосами» и картинка — слов «нарисуй» нет, и действия «Фото» в ходе
                 # не было: модель писала скрипт или создавала плагин (стенд 0–1 из 5). Картинка + «сделай / поменяй / убери…» —

@@ -687,6 +687,11 @@ class HealthMixin:
         with self._health_lock:                          # вычесть отправленное (пока шёл запрос, могло прибавиться)
             for k in ("turns", "net_ok", "net_fail", "errors", "rude", "refused"):
                 self._h[k] = max(0, int(self._h.get(k, 0)) - int(body.get(k, 0)))
+            for k, v in (body.get("misses") or {}).items():   # промахи не вычитались: каждый пульс слал их заново (пакет 27.12: «почта — 286,9 на 100»)
+                if "miss_" + k in self._h:
+                    self._h["miss_" + k] = max(0, int(self._h["miss_" + k]) - int(v))
+                    if not self._h["miss_" + k]:
+                        del self._h["miss_" + k]
             w = self._h.get("net_why") or {}
             for k, n in body["net_why"].items():
                 if k in w:

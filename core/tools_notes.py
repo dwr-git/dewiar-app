@@ -331,6 +331,10 @@ def t_suggest_idea(a, ctx):
 def t_save_note(a, ctx):
     from workspace import WorkspaceError
     ws = _ws(ctx)
+    if not str(a.get("text") or "").strip():                 # №1594: текст назван иначе или забыт — пустую заметку не заводим
+        a = {**a, "text": str(a.get("content") or a.get("body") or "")}
+        if not a["text"].strip():
+            raise ToolError("заметка не записана — нет текста. Вызови ещё раз: text — что записать, целиком; title — короткое название")
     if a.get("append"):
         # №516: «дописать в существующую» — ищем её по названию (как update_note), а не только точное имя в «Заметках»;
         # не нашлась — новая заметка, и так и говорим (раньше молча рождалась вторая, а модель считала, что дописала)

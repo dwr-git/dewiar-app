@@ -2475,7 +2475,11 @@ $("a-file").onchange = (e) => { addFiles([...e.target.files]); e.target.value = 
 $("a-shot").onclick = guard($("a-shot"), () => core.call("screenshot_attach").then(url => { atts.push({ kind: "image", name: "Снимок экрана", url }); renderAtts(); }).catch(showErr));
 document.addEventListener("dragover", (e) => { e.preventDefault(); document.body.classList.add("drop"); });
 document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("drop"); });
-document.addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.remove("drop"); addFiles([...(e.dataTransfer.files || [])]); });
+document.addEventListener("drop", (e) => { e.preventDefault(); document.body.classList.remove("drop");
+  // №1601: перетащили папку — браузер отдаёт её «файлом», и чтение падало с NotFoundError
+  const dir = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(x => x && x.isDirectory).map(x => x.name);
+  if (dir.length) showCap(null, `«${dir[0]}» — папка. Перетащите сами файлы из неё или скажите, что с ней сделать: «Посмотри папку ${dir[0]}».`);
+  addFiles([...(e.dataTransfer.files || [])].filter(f => !dir.includes(f.name))); });
 
 /* ---------- диктофон и выжимка записи (1.1.93; recui.js — вид записи, recbrief.js — карточка выжимки) ----------
    «Записать звук» в скрепке -> rec_start; кадры микрофона пишет ядро (core/recorder.py), событие «rec» — уровень и время.

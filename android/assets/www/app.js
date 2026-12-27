@@ -6807,6 +6807,10 @@ async function runTool(name, a) {
       // «что я записывал про ремонт?» — вопрос, а не просьба записать (экзамен 13.10: найденную заметку сохраняла второй раз)
       if (turnAsk && !noteAsked(turnAsk))
         return "Записывать не нужно: пользователь не просил сохранять. Это не ошибка — ничего о записи и сбоях не говори, просто ответь на вопрос прямо в чате (список — пунктами в самом ответе).";
+      // №1594 (25.12): модель вызвала запись без текста (или назвала его content) — появлялась пустая «Заметка», а Лира говорила «сохранила»
+      const nx = a.text || a.content || a.body || a.note; a.text = String(nx && typeof nx === "object" ? JSON.stringify(nx) : nx || "").trim();
+      if (!a.text && !(turnAtt && turnAtt.length)) return "Ошибка: заметка не записана — нет текста. Вызови ещё раз: text — что записать, целиком; title — короткое название.";
+      a.title = String(a.title || "").trim() || clip(a.text.split("\n")[0].replace(/^[#*\s>-]+/, ""), 48);
       const att = noteAttSave(turnAtt); turnAtt = [];             // фото и файлы этого хода — в заметку
       const fold = folderName(a.folder);
       const n = notes();
