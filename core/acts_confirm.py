@@ -97,7 +97,9 @@ class ConfirmMixin:
                   **({"always_title": "Это действие плагина — дальше без вопроса"} if plug else
                      {"always_title": "Команды «только посмотреть» на этом компьютере — дальше без вопроса"} if loc else {}))
         self.follow_up_until = time.monotonic() + timeout
-        self.set_state("listening")
+        early, turn.said_early = getattr(turn, "said_early", ""), ""
+        if not (early and self._answer_confirm(early)):    # ответили, пока вопрос ещё звучал (ears_turns)
+            self.set_state("listening")
         answered = box["event"].wait(timeout)
         self.pending_confirm = None
         self.emit("confirm_done", ok=box["answer"])

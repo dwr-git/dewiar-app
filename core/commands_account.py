@@ -84,6 +84,13 @@ class AccountCommands:
             n = examtrace.remove(self.workspace, self.money, self.done, list(a.get("items") or []))
             log.info("🧹 записи экзамена убраны: %s", n)     # удаление уйдёт ближайшей синхронизацией — и с телефона тоже
             return {"removed": n}
+        if cmd == "exam_turn" and os.environ.get("DEWIAR_EXAM_LAUNCH"):      # «Кому сказано»: решение слуха по словам и модели, без звука
+            from ears_turns import turn_words
+            heard, said = str(a.get("heard") or ""), str(a.get("said") or "")
+            v = turn_words(heard, asked=said.rstrip(" …»\"").endswith("?"), far=bool(a.get("far")))
+            t0_ = time.monotonic()
+            return {"who": v or self._turn_ask_model(heard, said, a.get("q"), bool(a.get("typed")), wait=15), "by": "words" if v else "model",
+                    "ms": int((time.monotonic() - t0_) * 1000)}
         if cmd == "exam_history" and os.environ.get("DEWIAR_EXAM_LAUNCH"):
             # экзамен (№625–628): разговор до сценария — как его оставило прошлое (например, перебитый вопрос «Выполнить?»).
             # Только в ядре экзамена (DEWIAR_EXAM_LAUNCH ставит exam.py); строки — {role: user|assistant, content}

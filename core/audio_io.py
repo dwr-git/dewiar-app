@@ -800,6 +800,7 @@ class Player:
         self._written = 0
         self.captured = []           # для тестов (null=True)
         self.gain = 1.0              # приглушить, пока пользователь начинает говорить поверх ответа
+        self._pause_at = 0.0         # голос поверх ответа (ears_turns): стоим на том же месте, пока не ясно, мне ли это
         self.far_sink = None         # своё эхоподавление (soft_aec.SoftAEC.far): что и когда зазвучит
 
     def start(self, rate, channels=1):
@@ -844,6 +845,8 @@ class Player:
         if getattr(self, "_lead", 0):
             pcm, self._lead = b"\x00" * self._lead + pcm, 0
         for i in range(0, len(pcm), step):
+            while self._pause_at and not self._stopped and time.monotonic() - self._pause_at < self.PAUSE_MAX:
+                time.sleep(0.02)
             if self._stopped:
                 return False
             chunk = pcm[i:i + step]
@@ -905,8 +908,15 @@ class Player:
         if self.on_level:
             self.on_level(0.0)
 
+    PAUSE_MAX = 20.0             # дольше на паузе не стоим, что бы ни случилось с решением
+
+    def pause(self, on):
+        """Пауза на том же месте (True) и продолжение (False). Уже отданное системе (до AHEAD, 0,25 с) доиграет."""
+        self._pause_at = time.monotonic() if on else 0.0
+        self.gain = 1.0
+
     def stop(self):
-        self._stopped = True
+        self._stopped, self._pause_at = True, 0.0
         with self._lock:
             self._kill()
         if self.on_level:

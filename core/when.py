@@ -683,6 +683,69 @@ _TIME_Q = re.compile(r"(?i)(?<![а-яё])(?:во\s+сколько|в\s+кото�
                      r"(?:это|примерно|или|лучше|скажем|может)\s+(?:примерно\s+)?в\s+\d)[^.!?\n]{0,80}\?|\d{1,2}[:.]\d\d[^.!?\n]{0,20}\?")
 
 
+# Поправил себя в той же просьбе (стенд «Живой разговор» 29.12): «на семь утра… ой нет, на восемь», «завтра, точнее послезавтра»,
+# «через пять минут, нет, через десять». Верно последнее; чего в поправке нет («утра», день) — остаётся из сказанного раньше.
+_MONTH = r"(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)"
+_HALF = r"полтора|час(?![а-я])|пол(?:часа|первого|второго|третьего|четвертого|пятого|шестого|седьмого|восьмого|девятого|десятого|одиннадцатого|двенадцатого)"
+_FIX_CLOCK = (rf"(?:(?P<pre>в|на|к|через)\s+)?(?P<num>\d{{1,2}}(?::\d\d)?|{_HALF})(?![\d:.а-я])(?!\s+{_MONTH})(?:\s+(?P<unit>час(?:а|ов)?|минут[уы]?)(?![а-я]))?"
+              r"(?:\s+(?P<part>утра|вечера|дня|ночи)(?![а-я]))?")
+_FIX_DAY = rf"(?:(?:в|во|на)\s+)?(?:послезавтра|завтра|сегодня|понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье|\d{{1,2}}\s+{_MONTH})(?![а-я])"
+_CLOCK_RX, _DAY_RX = re.compile(r"(?<![\d:.а-я])" + _FIX_CLOCK), re.compile(r"(?<![а-я])" + _FIX_DAY)
+_OI = r"(?:ой|ох|ай|тьфу|блин|хотя|извини|прости|стоп)"
+_SAY = r"(?:нет|точнее|вернее|то\s+есть|ошиб(?:ся|лась)|(?:давай\s+)?лучше)"
+SELF_FIX = re.compile(rf"[\s,—–-]+(?P<mark>(?:а[\s,]+(?=нет))?(?:(?:{_OI}[\s,—–-]+)+(?:{_SAY}[\s,—–-]+)*|(?:{_SAY}[\s,—–-]+)+))(?={_FIX_DAY}|{re.sub(r'[(][?]P<[a-z]+>', '(?:', _FIX_CLOCK)})")
+
+
+_FIX_PART = re.compile(rf"(\d{{1,2}}(?::\d\d)?\s+)(?:утра|вечера|дня|ночи)[\s,—–-]+(?:{_OI}[\s,]+)?(?:нет|точнее|вернее|то\s+есть)[\s,]+(утра|вечера|дня|ночи)(?![а-я])")
+
+
+def _self_fix(t):
+    if len(t) > 400:                                    # длинный текст — не оговорка, а вставка: повторы в нём разбирались бы минутами
+        return t
+    t, pos = _FIX_PART.sub(r"\1\2", t), 0              # «в 10 утра, нет, вечера»
+    for _ in range(6):                                  # «на 7, нет, на 8, ой, на 9»
+        m = SELF_FIX.search(t, pos)
+        if not m:
+            break
+        head, rest, spots = t[:m.start()], t[m.end():], []
+        if re.search(r"(?:^|\s)(?:или|либо|ли)$", head):   # «работает ли в субботу или нет, в воскресенье» — вопрос, а не поправка
+            pos = m.end()
+            continue
+        olds = {rx: list(rx.finditer(head)) for rx in (_DAY_RX, _CLOCK_RX)}
+        end = 0
+        for _i in range(2):                             # поправка: день, время или оба подряд — но только то, что уже называли
+            for rx in (_DAY_RX, _CLOCK_RX):
+                g = rx.match(rest, end)
+                if g and olds[rx] and all(x[2] is not rx for x in spots):
+                    spots.append((olds[rx][-1], g, rx))
+                    end = re.compile(r"[\s,]*").match(rest, g.end()).end()
+        near = any(o and o[-1].end() >= len(head.rstrip(" ,")) for o in olds.values())     # сразу после прежнего времени…
+        if not spots or not near and (rest[end:].strip() or "лучше" in m.group("mark")):     # …или в самом конце просьбы
+            pos = m.end()                               # «спросить, нет ли…», «в пятницу нет занятий в 7» — слова как есть
+            continue
+        for o, g, rx in sorted(spots, key=lambda x: -x[0].start()):
+            put = g.group(0).strip()
+            if rx is _CLOCK_RX:
+                pre, was = g.group("pre") or o.group("pre") or "", o.group("pre") or ""
+                unit = g.group("unit") or (o.group("unit") if pre == was and not g.group("part") and g.group("num")[0].isdigit() else "") or ""
+                if o.group("num") == "час" and pre == was and not unit and pre in ("через", "на", ""):
+                    unit = "часа"                       # «через час, нет, через два»
+                keep = pre != "через" and (not g.group("num")[0].isdigit() or int(g.group("num").split(":")[0]) <= 12)
+                put = " ".join(x for x in (pre, g.group("num"), unit, g.group("part") or (o.group("part") if keep else "") or "") if x)
+            head = head[:o.start()] + put + head[o.end():]
+        t, pos = f"{head.rstrip(' ,')} {rest[end:].strip()}".strip(), 0
+    return t
+
+
+def time_fix(text):
+    """Фраза целиком — поправка времени: «ой нет, на восемь», «точнее, послезавтра», «я ошибся, в шесть вечера»."""
+    if len(text or "") > 80:
+        return False
+    t = _norm(text)
+    m = re.match(rf"(?:(?:а|ну|не|я|нет|давай|лучше|исправь|поправь|поменяй|перенеси|{_OI}|{_SAY})[\s,—–-]+)+", t)
+    return bool(m) and bool(re.fullmatch(rf"(?:(?:{_FIX_DAY}|{re.sub(r'[(][?]P<[a-z]+>', '(?:', _FIX_CLOCK)})\s*,?\s*){{1,2}}", t[m.end():]))
+
+
 def asks_time(answer):
     """Ответ спрашивает время напоминания: «Во сколько напомнить?», «Вечером — это примерно в 18:00?»."""
     return bool(_TIME_Q.search(str(answer or "")[-400:]))
@@ -700,7 +763,7 @@ def parse(text, now=None):
     quoted = [next(g for g in q.groups() if g is not None).strip() for q in QUOTED_RX.finditer(text or "")]
     _qi = iter(range(len(quoted)))
     src = QUOTED_RX.sub(lambda q: f" zq{next(_qi)}z ", text or "")
-    t = _lead(_norm(src))
+    t = _self_fix(_lead(_norm(src)))
     # 03.12: «поставь ещё один таймер на 5 минут», «второй таймер на 5» — уходило модели
     t = re.sub(r"(?:(?:^|(?<=\s))(?:еще|ещё)\s+(?:(?:один|одну|1)\s+)?|(?:^|(?<=\s))(?:второй|третий|новый|другой)\s+)(?=таймер|будильник)", "", t)
     if re.search(r"(?:^|\s)(?:если|ежели|в случае|когда будет|если не)\s", t) or re.search(r"\b(?:иначе|а если|если нет)\b", t):

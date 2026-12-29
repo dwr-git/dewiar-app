@@ -126,10 +126,16 @@ class NameMixin:
                 self.interrupt("имя")
             # распознали только начало или не тем распознавателем, что для вопросов, — фразу целиком распознаем заново
             if len(pcm) > len(chunk) or checker is not self.current_stt():
+                if self.turns_on():
+                    self._final_mark(pcm, uid, True, False, at=t0)
                 self.stt_q.put((pcm, True, False))
                 self.set_state("thinking")
             else:
                 self.set_state("thinking")
+                if self.turns_on():                        # имя и вопрос одной фразой — тоже могли не договорить (ears_turns)
+                    self._final_mark(pcm, uid, True, False, at=t0)
+                    if self._wait_more(pcm, text):
+                        continue
                 self.handle_text(text, True, False, dur=len(pcm) / 2 / RATE)
 
     def _name_alone(self, pcm, uid):

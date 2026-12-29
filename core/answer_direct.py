@@ -217,6 +217,8 @@ class DirectMixin:
         выключить; media и слово-«стоп» — ещё и поставить музыку на паузу."""
         if self.alarm:
             self.alarm_finish("ack")
+        if hasattr(self, "_turn_drop"):
+            self._turn_drop()                              # ответ на паузе или недосказанная просьба — тоже всё
         self.cancel_turn()
         self.follow_up_until = 0.0
         self.set_state("idle")

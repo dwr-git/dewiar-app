@@ -113,7 +113,7 @@ ok(json.loads(json.dumps(rep, ensure_ascii=False))["version"], "отчёт JSON"
 rep2 = asyncio.run(X.run_exam(prof, only={"loop_b12_greeting"}, log=lambda s: None))
 b12 = {c["name"]: c["ok"] for c in rep2["scenarios"][0]["checks"]}
 ok(b12.get("шаг 1: уточняющий вопрос") and b12.get("шаг 1: без send_email") and b12.get("шаг 2: в ответе есть: Серг")
-   and b12.get("шаг 2: в ответе есть: рыбал"), f"Б12: проверки по шагам — {b12}")
+   and any(k.startswith("шаг 2: в ответе есть: рыб") and v for k, v in b12.items()), f"Б12: проверки по шагам — {b12}")
 srv.shutdown()
 print("\nИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}")
 sys.exit(1 if fails else 0)

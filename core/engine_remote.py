@@ -837,6 +837,8 @@ class RemoteMixin:
         сказанное до перебивания — в историю с пометкой; перебили специалиста (Turn.back_to) — слово сразу
         возвращается главному: конец _run_turn при отмене до возврата не доходит. -> был ли ход."""
         t = self.turn
+        if t is None and self.player and hasattr(self.player, "pause"):
+            self.player.pause(False)                       # ответ кончился сам, пока решали, мне ли сказанное: следующий не должен молчать
         box = self.pending_confirm
         if box:                                   # перебили во время вопроса «выполнить?» — считаем «нет»
             box["event"].set()
@@ -852,6 +854,9 @@ class RemoteMixin:
             asking = getattr(t, "asking", "") or ""          # непусто, пока идёт вопрос «выполнить?» (_confirm)
             if asking:
                 self._confirm_cut = (time.monotonic(), asking, getattr(t, "n", 0))
+            made = [f"{a.get('title') or a.get('name')}: {str(a.get('result') or 'готово')[:120]}" for a in (getattr(t, "xr", None) or {}).get("acts") or [] if a.get("ok")][:4]
+            if made and not said and not asking:           # перебили до первых слов, а действие уже выполнено — модель должна знать, иначе сделает снова
+                said = "(уже сделано: " + "; ".join(made) + ")"
             if said or asking:
                 mark = " …(меня перебили" + (f", пока ждала разрешения на «{asking[:60]}», — это не сделано)" if asking else ")")
                 self.history.append({"role": "assistant", "content": (said + mark).strip(), "who": self.s.get("persona"),
@@ -872,6 +877,8 @@ class RemoteMixin:
         Звонящий будильник глушится всем, кроме имени: на имя дальше разбирается фраза (_alarm_voice)."""
         if self.alarm and reason != "имя":
             self.alarm_finish("ack")
+        if hasattr(self, "_turn_drop"):
+            self._turn_drop()                          # ответ стоял на паузе — решено: останавливаемся
         if hasattr(self, "_barge_keep") and self.state == "speaking":
             self._barge_keep(reason)                   # №543: вдруг это моё эхо — тогда договорю (engine_audio._echo_resume)
         if self.cancel_turn():

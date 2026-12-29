@@ -921,6 +921,8 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
 
     def emit(self, type_, **kw):
         if type_ in ("tool", "answer", "quick"):
+            if type_ != "answer":
+                self._acted_at = time.monotonic()          # дело началось или сделано — такой ход «вы продолжили» уже не отменяет (ears_turns)
             xray.event(type_, kw)                          # «Рентген»: действия (и быстрые команды) и итог хода; к итогу — номер рентгена
         if type_ == "wake":
             self._ui_wake()                                # имя услышано, а виджета нет (закрыт, упал) — открыть

@@ -136,6 +136,7 @@ class ListenMixin:
                         log.info("🎤 Имя посреди долгого звука (%.1f с) — начинаю фразу с имени", long_s)
                         utt = utt[-keep:]
                         t0, silence, speech_frames = now - len(utt) * FRAME_S, 0, len(utt)
+                        self._turn_skip, self.barge_sent = None, -1       # чужое начало отрезано вместе с его ранней проверкой: дальше — уже мне
                         if long_s > LONG_WAKE_S and self.state == "idle" and self.wake_checker() is not None:
                             # №717 (14.11: «смотрю видео на YouTube — он включается, записывает часть голосового от видео»):
                             # имя посреди долгой сплошной речи — почти всегда видео или разговор рядом («агент», «Оскар»
@@ -267,7 +268,13 @@ class ListenMixin:
                 if p > 0.5:
                     self.mic_voice_t = now                    # суфлёр: «человек говорит» — для «замешкались» и пауз
                 silence = silence + 1 if p < 0.35 else 0
-                if speaking and barge in ("smart", "any_speech") and self.status["aec"] and now >= self._barge_name_until:
+                if self._hold_turn is not None:
+                    self._turn_listen(utt, self.utt_id, len(utt) * FRAME_S)       # ответ на паузе: понять, мне ли это
+                elif self.state == "thinking" and speech_frames >= 10 and self._join_uid != self.utt_id and self.turns_on():
+                    self._join_uid = self.utt_id       # одна попытка на фразу; начать она могла и раньше, чем я задумалась
+                    self._join_start(self.utt_id, t0, self._pcm_rms(b"".join(utt)))   # не договорил — дослушать, ответить на всё
+                if speaking and self._hold_turn is None and barge in ("smart", "any_speech") and self.status["aec"] and now >= max(self._barge_name_until, self._turn_quiet_until) \
+                        and getattr(self, "_turn_skip", None) != self.utt_id:
                     # Перебить можно просто начав говорить: через ~0,25 с речи ответ приглушается («слышу вас»),
                     # через ~0,8 с (any_speech — ~0,4 с) замолкает, а сказанное идёт как новый вопрос, без имени.
                     # Свой голос, просочившийся через эхоподавление, тише живой речи — порог считаем от него.
@@ -285,7 +292,10 @@ class ListenMixin:
                     if bs >= 8 and not ducked and self.player:
                         self.player.gain, ducked = 0.3, True
                         log.debug("слышу речь поверх ответа — приглушаю")
-                    if bs >= (12 if barge == "any_speech" else 25):
+                    if bs >= (12 if barge == "any_speech" else 16) and self.turns_on() and not getattr(self, "alarm", None):
+                        bs, ducked = 0, False
+                        self._turn_hold(self.utt_id)
+                    elif bs >= (12 if barge == "any_speech" else 25):
                         self.barge_hit = self.utt_id           # эта фраза — новый вопрос
                         self.barge_speech = self.utt_id        # …возможно, с именем другого персонажа
                         bs, ducked = 0, False
@@ -334,7 +344,14 @@ class ListenMixin:
                 return
             self._stop_sleep = False
             self.barge_hit = self.utt_id                   # «стоп, расскажи лучше…» — это новый вопрос
-        if dur < 0.35:                                     # щелчок, кашель — не речь
+        rest = self._turn_rest(self.utt_id, t0)
+        if rest and len(pcm) / 2 / RATE - rest > 0.4:      # начало фразы сказали не мне, а потом позвали — берём с этого места
+            pcm, t0 = pcm[int(rest * RATE) * 2:], t0 + rest
+            dur = len(pcm) / 2 / RATE
+        if self._turn_utterance(pcm, self.utt_id):         # поверх ответа: решает «очередь в разговоре» (ears_turns)
+            return
+        joined = (getattr(self, "_last_final", None) or {}).get("held") and self._last_final.get("cut") == self.utt_id
+        if dur < 0.35 and not joined:                      # щелчок, кашель — не речь
             return
         pr = getattr(self, "prompter", None)
         if pr is not None and (pr.on or pr.enrolling is not None):   # суфлёр: фразы — во встречу или в запись голоса
@@ -374,15 +391,23 @@ class ListenMixin:
             if not follow and t0 <= self._wake_follow_till:
                 named, by_wake = self._wake_follow_pid, True
             self._wake_follow_uid = -1
-        lf = getattr(self, "_last_final", None)
-        if lf and lf.get("cut") == uid and self.state == "thinking":
+        lf, merged, joins = getattr(self, "_last_final", None), False, 0
+        if lf and lf.get("cut") == uid and (self.state == "thinking" and int(lf.get("joins") or 0) < 2 or lf.get("held") or lf.get("acted") or lf.get("soft")):
             # человек договаривал: первая часть ещё у модели — склеиваем обе в один вопрос (первая отменится, в историю не попадёт)
             gap = np.zeros(int(RATE * 0.25), dtype=np.int16).tobytes()
             # «продолжение разговора» — только если оно было и у первой части: иначе склейка превращала отклонённую
             # фразу без имени (разговор людей рядом) в вопрос, и Лира отвечала сама (отчёт 11.10)
-            pcm, by_wake, follow, named = lf["pcm"] + gap + pcm, lf["by_wake"], bool(lf.get("follow")), lf.get("named")
-            self.cancel_turn()
-            log.info("⏸ Фраза продолжилась после паузы — склеиваю в один вопрос (%.1f с)", len(pcm) / 2 / RATE)
+            if lf.get("soft") and self.barge_hit != uid and self.turns_on():
+                threading.Thread(target=self._join_ask, args=(lf, pcm), name="join-ask", daemon=True).start()
+                return
+            if self._join_acted(lf):                       # дело по первой части уже сделано — второй раз его не делаем: дальше только новое
+                by_wake, follow = False, True
+                log.info("⏸ Фраза продолжилась, но первая часть уже выполнена — отвечаю на продолжение отдельно")
+            else:
+                pcm, by_wake, follow, named = lf["pcm"] + gap + pcm, lf["by_wake"], bool(lf.get("follow")), lf.get("named")
+                self.cancel_turn()
+                merged, joins = True, int(lf.get("joins") or 0) + 1
+                log.info("⏸ Фраза продолжилась после паузы — склеиваю в один вопрос (%.1f с)", len(pcm) / 2 / RATE)
         own_tail = not by_wake and (self.state == "speaking" or t0 < self.last_speak_end + 0.1)
         if not (by_wake or follow) and self.meeting and self._meeting_mode() == "pause":
             return                                         # созвон: фразы коллег не проверяем (и не грузим процессор)
@@ -400,7 +425,8 @@ class ListenMixin:
             self._wake_off = (self.wake_time - t0) if self.wake_time else None
             self.wake_time = 0.0
         log.info("Фраза %.1f с → распознаю (%s)", dur, "по имени" if by_wake else "продолжение разговора")
-        self._last_final = {"t": now, "uid": uid, "pcm": pcm, "by_wake": by_wake, "follow": follow, "named": named}
+        self._final_mark(pcm, uid, by_wake, follow, named, now)
+        self._last_final.update(merged=merged, joins=joins)
         if getattr(self, "lat", None) is not None:
             self.lat.start(now)                            # «Голос без пауз»: отсюда меряем до первого звука
         self.stt_q.put((pcm, by_wake, follow, named) if named else (pcm, by_wake, follow))
@@ -578,6 +604,8 @@ class ListenMixin:
             self.emit("hearing", text=text, by=stt.name, name="", ms=int((time.monotonic() - t0) * 1000), full=True)
             if held:
                 self.handle_held(text)
+            elif self.turns_on() and self._wait_more(pcm, text):
+                continue                                   # не договорил: обе части уйдут одним вопросом
             else:
                 self.handle_text(text, by_wake, follow, forced, dur=len(pcm) / 2 / RATE)
 

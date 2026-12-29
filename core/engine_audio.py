@@ -19,6 +19,7 @@ from ears_mic import MicMixin
 from ears_listen import ListenMixin
 from ears_name import NameMixin
 from ears_echo import EchoMixin
+from ears_turns import TurnsMixin
 
 
 
@@ -32,7 +33,7 @@ NOT_ME_RX = re.compile(r"^(?:(?:да|нет|ой|это|я|ну|а|так|эй|�
                        r"|(?:я\s+)?(?:с\s+тобой|к\s+тебе)\s+не\s+(?:говорю|разговариваю|обращаюсь|обращался|обращалась)"
                        r")(?:\s+(?:сейчас|вообще|же))?[\s.!,]*$")
 
-class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
+class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin, TurnsMixin):
     # ---------- перезапуск и фоновые циклы ----------
 
     def restart_core(self, delay=1.5):
@@ -276,7 +277,9 @@ class AudioMixin(ModelsMixin, MicMixin, ListenMixin, NameMixin, EchoMixin):
         if not win or abs(win[1] - self.follow_up_until) > 0.01:
             return 0.0
         d = time.monotonic() - float(dur or 0.0) - win[0] - STT_SLACK_S   # распознавание идёт ещё 1–3 с (ревью 1.1.71)
-        return d if d > FOLLOW_FREE_S else 0.0
+        # только что рядом говорили не со мной (ears_turns: телевизор, коллеги) — строгость сразу, а не через 20 с
+        near = self.turns_on() and time.monotonic() - getattr(self, "_turn_other_at", -1e9) < 20
+        return max(d, 0.1) if near else d if d > FOLLOW_FREE_S else 0.0
 
     def play_tone(self, kind):
         """Короткий сигнал состояния. Вывод для сигналов держится открытым (ToneOut): открывать звук каждый раз —

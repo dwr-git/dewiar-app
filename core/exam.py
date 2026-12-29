@@ -1005,6 +1005,17 @@ async def _run_scenario(core, sc, judge_prof, work, log, t0, res):
             await core.call("exam_history", items=sc["seed"]["history"])
         if sc.get("big"):
             state_text = await run_big(core, sc, res, t0, work, log)
+        elif sc.get("turns"):                              # «Кому сказано» (1.4): фразы поверх ответа — мне, рядом или поддакивают
+            tn, slow = sc["turns"], []
+            for x in tn["heard"]:
+                r = await core.call("exam_turn", q=tn["q"], said=tn["said"], heard=x["t"], typed=bool(tn.get("typed")), timeout=30)
+                go_on = lambda w: "дальше" if w in ("back", "other") else "мне" if w == "me" else "нет решения"   # noqa: E731
+                res["steps"].append({"say": f"[поверх ответа] {x['t']}", "answer": f"{go_on(r['who'])} ({'по словам' if r['by'] == 'words' else 'модель'}, {r['ms']} мс)"})
+                res["checks"].append({"name": f"«{x['t'][:50]}» — {go_on(x['who'])}", "ok": go_on(r["who"]) == go_on(x["who"]), "detail": go_on(r["who"])})
+                slow += [r["ms"]] if r["by"] == "model" else []
+            if slow:
+                res["checks"].append({"name": "решение быстрее 2,5 с", "ok": sorted(slow)[len(slow) // 2] <= 2500, "detail": f"медиана {sorted(slow)[len(slow) // 2]} мс"})
+            state_text = ""
         elif sc.get("code"):
             c = sc["code"]
             repo = make_repo(c["repo"], work)

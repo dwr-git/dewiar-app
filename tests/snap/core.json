@@ -164,6 +164,7 @@
   "exam_history",
   "exam_traces",
   "exam_traces_remove",
+  "exam_turn",
   "fam_accept",
   "fam_bill",
   "fam_bill_del",
