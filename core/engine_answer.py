@@ -10,7 +10,7 @@ from answer_rules import (
     ACTS_RX, APPT_RX, APPT_TIME_RX, ATT_DEFAULT_Q, ATT_PATH_RX, ATT_REF_RX, BIG_PC_RX, CORE_TOOLS, COURSE_RX,
     crash_blocks, _CRASH_RX, DATE_ASK_RX, device_os, DISK_ASK_RX, facts_shown, giveup_answer, honest_rest, IDEA_RULE, INFO_TOOLS, told,
     JOB_ASK_RX, user_words, LAW_CODE_RX, LAW_REF_RX, law_unsourced, model_label, _MONTH_NOM, _MONTH_RX, month_year_wrong,
-    month_years, MORNING_RX, _no_money, _norm_answer, _plural, POEM_READ_RX, poem_unsourced, PRIVACY_ASK_RX,
+    month_years, MORNING_RX, _no_link, _no_money, _norm_answer, _plural, POEM_READ_RX, poem_unsourced, PRIVACY_ASK_RX,
     PROFILE_COUNTERS, profile_delta, _put_context, REF_RX, RESUME_RX, SAY_AGAIN_RX, _rep_norm, repeat_head, repeat_cut, cloud_cmp_note, ack_again, REPEAT_RX, LIVE_ASK_RX, NOW_AGAIN_RX, LIVE_Q_RX, PIC_REF_RX, FILE_NAME_RX, shown_q, SONGS_ASK_RX,
     SPEED_RX, TALER_RX, TASK_ASK_RX, TASK_GIVE_RX, relay_to, team_window, think_ask, _thumb, turn_hints, VISION_HINT, hist_calls)  # noqa: F401 — прежние имена на месте
 from answer_prompt import PromptMixin, prompt_parts, spec_names
@@ -1199,7 +1199,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                 log.warning("Модель замолчала после действий (%s) — попрошу ответить по сделанному", e3)
                                 events = iter(())
                         elif specs and step == 0 and not turn.full and not turn.cancel.is_set() and not self._cloud_said(prof, e) \
-                                and "без текста" not in str(e) and not _no_money(e):     # деньги на ключе кончились — без действий не поможет
+                                and "без текста" not in str(e) and not _no_money(e) and not _no_link(e):     # деньги на ключе кончились — без действий не поможет
                             # с инструментами модель не отвечает — ответим хотя бы без них
                             log.warning("Модель не справилась с инструментами (%s) — отвечаю без действий", e)
                             from health import brain_kind, why_kind

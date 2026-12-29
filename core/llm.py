@@ -280,6 +280,46 @@ def connect_hint(base_url):
     return ""
 
 
+NO_NET = "похоже, на этом компьютере сейчас нет интернета — проверьте Wi-Fi или роутер. Связь вернётся — повторите просьбу"
+_NAME_RX = re.compile(r"nodename nor servname|Name or service not known|getaddrinfo|name resolution|No address associated|\b1100[12]\b", re.I)
+_UNREACH_RX = re.compile(r"Network is (?:unreachable|down)|Errno (?:50|51|100|101)\]|WinError 1005[01]\]", re.I)
+_HOME_RX = re.compile(r"^[^.]+$|\.(?:local|lan|home|internal|localdomain|corp|intranet)$", re.I)
+
+
+def no_internet(e, names=("ya.ru", "cloudflare.com", "google.com"), wait=2.0):
+    """Интернета на компьютере нет совсем (а не «сайт недоступен»)? До сервиса не дошли — спрашиваем ещё три известных имени: не нашлось
+    ни одно — сети нет. Нашлось хоть одно или не успели узнать — «нет», остаётся прежний ответ. «Network is unreachable» само по себе
+    ничего не значит: так кончается и блокировка сайта, у которого есть IPv6, а у компьютера его нет. Через прокси — не судим."""
+    if not (_NAME_RX.search(str(e)) or _UNREACH_RX.search(str(e))):
+        return False
+    try:
+        import net
+        if net.current()[0] or net._env_proxies():
+            return False
+    except Exception:  # noqa: BLE001 — не узнали про прокси: решаем по именам
+        pass
+    import queue
+    import socket
+    import threading
+    got = queue.Queue()
+
+    def ask(n):
+        try:
+            got.put(bool(socket.getaddrinfo(n, 443)))
+        except OSError:
+            got.put(False)
+    for n in names:
+        threading.Thread(target=ask, args=(n,), daemon=True).start()
+    end = time.monotonic() + wait
+    for _ in names:
+        try:
+            if got.get(timeout=max(0.01, end - time.monotonic())):
+                return False
+        except queue.Empty:
+            return False
+    return True
+
+
 def _humanize(e, base_url, model=""):
     """Ошибка сети или HTTP → короткое объяснение по-русски для окна и голоса."""
     if "Ничего не уходит в интернет" in str(e):           # стоп-кран (core/egress.py): модель в интернете — на паузе
@@ -299,6 +339,14 @@ def _humanize(e, base_url, model=""):
         return "прокси не принял логин или пароль — проверьте их у продавца прокси"
     if isinstance(e, httpx.ConnectError):
         host = (re.match(r"^\w+://([^/:?#]+)", str(base_url or "")) or [None, ""])[1]
+        cloudish = bool(host) and not LOCAL_HOST_RX.match(host) and not LAN_HOST_RX.search(host) and not _HOME_RX.search(host)
+        if cloudish and no_internet(e):
+            # №1619 (29.12): Wi-Fi отвалился, а Лира винила dewiar.pro и провайдера и советовала облако, на котором уже работала;
+            # человек решил, что она «не может заходить на сайты»
+            return NO_NET
+        if host == "dewiar.pro":
+            return ("не могу подключиться к dewiar.pro — сайт недоступен из вашей сети (бывает, что блокирует провайдер). "
+                    "Помогут прокси («Подключение» → «Прокси») или другая сеть")
         if host and not re.match(r"^(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1)|\.local$", host):
             # облачный сервис (пакет 20.10, №140: «openrouter.ai — сервер запущен?» — человеку непонятно, что делать)
             return (f"не могу подключиться к {host} — нет интернета или сайт недоступен из вашей сети (провайдер бывает, что "

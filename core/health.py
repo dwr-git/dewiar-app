@@ -124,7 +124,7 @@ def _cpu_total():
         return None
 
 
-WHY_RX = (("timeout", r"не ответил вовремя|timed? ?out|таймаут"), ("connect", r"подключ|connect|resolve|сеть|network|refused"),
+WHY_RX = (("timeout", r"не ответил вовремя|timed? ?out|таймаут"), ("connect", r"подключ|connect|resolve|сеть|network|refused|нет интернета"),
           ("context", r"окна контекста|context"), ("busy", r"много людей|занят|429|503|busy"), ("balance", r"заряд|талер|402|quota"),
           ("key", r"ключ|401|403|forbidden"), ("rejected", r"отклонил|400|422|413"), ("server", r"\b5\d\d\b|недоступн"))
 

@@ -259,6 +259,9 @@ _TOKENS = [
     (re.compile(r"(Bearer\s+)[\w.~+/=-]{8,}", re.I), r"\1***"),
     (re.compile(r"\b(sk-(?:ant-|proj-)?|ghp_|gho_|github_pat_|xox[abpr]-|glpat-|hf_|AIza)[\w-]{12,}"), r"\1***"),
     (re.compile(r"\bbot\d{5,}:[\w-]{20,}"), "bot***"),
+    # №1619 (29.12): секретная ссылка календаря ушла в отчёт целиком — по ней календарь читает кто угодно
+    (re.compile(r"\b((?:https?|webcals?)://[^/\s\"'<>,]{1,200})(?=/)[^\s\"'<>,]{0,2000}?(?:\.ics\b(?!\.\w)|private_token=|/private-[0-9a-f]{6}|/public-calendars/|/published/\d/)"
+                r"[^\s\"'<>,]{0,2000}", re.I), r"\1/***"),
     (re.compile(r"\b\d{6,12}:AA[\w-]{30,}"), "***:***"),                                                 # токен Telegram без «bot»
     (re.compile(r"((?:токен\w*|token|api[_ -]?key|ключ\w*(?:\s+api)?|secret|секрет\w*)[\"']?\s*(?:api\s*)?[:=]?\s*[\"'«]?)"
                 r"(?=[\w.+/=-]*\d)(?=[\w.+/=-]*[A-Za-z])[\w.+/=-]{20,}", re.I), r"\1***"),
