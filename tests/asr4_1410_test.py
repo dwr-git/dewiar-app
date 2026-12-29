@@ -138,4 +138,15 @@ S.GigaAMSTT(V3)._drop_hub(); ok(hub.is_dir(), "чистка кэша v3 не т�
 import re as _re  # noqa: E402
 opts = _re.findall(r'<option value="([^"]+)">', (ROOT / "ui/settings.html").read_text(encoding="utf-8").split('data-k="stt.gigaam_model"')[1].split("</select>")[0])
 ok(opts[:3] == [V3, V4, "v3"], f"выбор в «Слухе»: {opts}")
+# 29.12 (снимок владельца): «GigaAM v3 — 1291 МБ» вместо 250 — ссылка и сам файл в кэше Hugging Face считались дважды, и чужие модели тоже
+h = B / "hubsize"; (h / "a/blobs").mkdir(parents=True); (h / "a/snapshots/1").mkdir(parents=True)
+(h / "a/blobs/f").write_bytes(b"x" * 3 * 1048576)
+try:
+    (h / "a/snapshots/1/enc.onnx").symlink_to(h / "a/blobs/f")
+except OSError:
+    pass
+ok(ModelsMixin._dir_mb(h / "a") == 3, f"файл и ссылка на него — один раз: {ModelsMixin._dir_mb(h / 'a')}")
+ok(ModelsMixin._dir_mb(h / "a", h / "a", h / "нет", h / "a/blobs/f") == 3, "одна папка дважды и пропавшая — без ошибок")
+ok('"hf" / "hub")' in (src := (ROOT / "core/ears_models.py").read_text(encoding="utf-8")) and 'models--*{g.hub_key}*' in src, "размер — только своей модели, не всего кэша")
+
 print("ИТОГ:", "всё прошло" if not fails else f"провалов {len(fails)}"); sys.exit(1 if fails else 0)

@@ -276,15 +276,15 @@ class ModelsMixin:
 
     @staticmethod
     def _dir_mb(*paths):
-        total = 0
+        total, seen = 0, set()                 # кэш Hugging Face держит файл и ссылку на него: считаем один раз (29.12: 1291 МБ вместо 250)
         for p in paths:
             try:
-                p = Path(p)
-                if p.is_file():
-                    total += p.stat().st_size
-                elif p.is_dir():
-                    total += sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
-            except OSError:
+                p = Path(p).resolve()
+                for f in {x.resolve() for x in p.rglob("*") if x.is_file()} if p.is_dir() else {p} if p.is_file() else ():
+                    if f not in seen:
+                        seen.add(f)
+                        total += f.stat().st_size
+            except (OSError, RuntimeError):    # RuntimeError — ссылки по кругу (Python до 3.13)
                 pass
         return round(total / 1048576)
 
@@ -308,7 +308,7 @@ class ModelsMixin:
                       "title": "Parakeet v3 — точное распознавание речи" if g.title == "Parakeet" else "GigaAM v4 — точное распознавание речи" if "-v4-" in gm else "GigaAM v3 — точное распознавание речи",
                       "about": "Английский и ещё 24 европейских языка, на процессоре, без интернета." if g.title == "Parakeet"
                       else "Лучшее качество для русского, на процессоре, без интернета.", "installed": gok,
-                      "mb": self._dir_mb(g.local_dir, MODELS_DIR / "hf" / "hub") if gok else g.mb, "used": st.get("engine") == "gigaam"})
+                      "mb": self._dir_mb(g.local_dir, *(MODELS_DIR / "hf" / "hub").glob(f"models--*{g.hub_key}*")) if gok else g.mb, "used": st.get("engine") == "gigaam"})
         eng = getattr(self, "english", None)
         if eng is not None and (st.get("english") or eng.installed()):
             from lang2 import EN_MODEL
