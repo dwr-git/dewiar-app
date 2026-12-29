@@ -72,7 +72,7 @@ function factQuick(text) {
 }
 /* Значок «Записать» (CaptureWidget): приложение открылось — сразу слушаем; сказанное — напоминание («напомни…»), заметка
    («запиши…») или мысль в «Заметки/Идеи» как есть, без модели. Записали — через пару секунд обратно на рабочий стол. */
-let captureAt = 0, captureHome = 0;
+let captureAt = 0, captureHome = 0, capTurn = false;      // capTurn — этот ход после «Записать» разбирает модель
 function captureStart() {
   closeSheets(); captureAt = Date.now(); vCount("capture");
   showBot("Говорите — запишу в «Идеи». «Напомни завтра в 10…» — поставлю напоминание, вопрос — отвечу.");
@@ -108,6 +108,10 @@ function captureAsk(text) {
   const q = (x) => !CAP_THOUGHT.test(x) && (CAP_ASK.test(x) || CAP_ASK_EN.test(x));
   return q(t) || !!(m && nameLike(m[1]) && q(m[2]));
 }
+const IDEAS = "Идеи";                               // папка мыслей — имя в данных, одно на всех языках
+const CAP_NOTE = () => "Человек нажал значок «Записать» и сказал это на ходу. Реши, что это. Мысль, идея, что-то на память — запиши save_note: "
+  + "folder «{1}», text — его слова как есть. Сказал, что дело сделано, — отметь его mark_done. Просьба, поправка или вопрос — выполни "
+  + "или ответь, а мыслью это не записывай. Ответ — одна короткая фраза.";
 function captureBack() {
   clearTimeout(captureHome);
   // ответ договорён (или текстом) — уходим на рабочий стол; человек начал что-то делать в приложении — остаёмся
@@ -120,7 +124,7 @@ function ideaNote(text, att) {
   body = body ? body[0].toUpperCase() + body.slice(1) : "Фото";
   const words = body.replace(/[.!?…].*$/s, "").split(/\s+/), title = words.slice(0, 6).join(" ").replace(/[,:;—–-]+$/, "") + (words.length > 6 ? "…" : "");
   const files = noteAttSave(att || []); turnAtt = [];
-  const n = notes(); n.push(Object.assign({ id: uid("n"), title, text: body, time: Date.now(), folder: "Идеи" }, files.length ? { att: files } : {})); saveNotes(n);
+  const n = notes(); n.push(Object.assign({ id: uid("n"), title, text: body, time: Date.now(), folder: IDEAS }, files.length ? { att: files } : {})); saveNotes(n);
   plog("info", "💡 идея без модели: " + clip(title, 60));
   return `${persona().gender === "female" ? "Записала" : "Записал"} в «Идеи».`;
 }

@@ -1487,6 +1487,6 @@ def run(argv, root, *, grants=(), net=False, timeout=180, env=None, hide=(), pro
 def shell_argv(cmd):
     """Команда run_shell -> argv: bash (или sh) в Linux и macOS, PowerShell в Windows."""
     if WIN:
-        return ["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd]
+        return ["powershell", "-ExecutionPolicy", "RemoteSigned", "-NoProfile", "-NonInteractive", "-Command", cmd]   # npm.ps1 (№1614)
     sh = "/bin/bash" if os.path.exists("/bin/bash") else "/bin/sh"
     return [sh, "-c", cmd]

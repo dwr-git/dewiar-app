@@ -476,7 +476,7 @@ def t_run_command(a, ctx):
             return ("команда не закончилась за 30 с — остановил. Если она долгая (обход сетевого диска, поиск по всему "
                     "диску), сузь её или запусти в фоне: Start-Job { … }")
         out = ((r.stdout or "") + ("\n" + r.stderr if r.stderr else "")).strip()
-        return f"код выхода {r.returncode}\n{out[-3000:]}"
+        return f"код выхода {r.returncode}\n{out[-3000:]}" + base.winsys.ps_hint(cmd, r.returncode, out)
     env, timeout = desktop_env(), 30
     if SUDO_AT.search(cmd):                                # пароль — в окне системы, не через ассистента
         cmd = SUDO_AT.sub(r"\1sudo -A ", cmd)

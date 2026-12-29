@@ -1753,12 +1753,14 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                 specs = []
                                 log.warning("✋ %s (%s): третий отказ подряд — дальше без действий", nm_, c.get("name"))
                     results.append(r_)
-                    done_calls.append({"name": c_run.get("name"), "args": c_run.get("args") or {}, "result": __import__("outside_guard").plain(r_raw)[:300],
+                    done_calls.append({"name": c_run.get("name"), "args": c_run.get("args") or {}, "result": __import__("outside_guard").plain(r_raw)[:1500 if c_run.get("name") in ("run_command", "lab_run") else 300],
                                        **({"as": {"name": c.get("name"), "args": c.get("args") or {}}} if c_run is not c else {})})
                 if turn.cancel.is_set():
                     break
                 more = [str(g) for c, r in zip(calls, results) if c.get("name") == "more_tools" and str(r).startswith("Добавлены")
                         for g in (c.get("args") or {}).get("packs") or []]
+                if "bills" in more and "money" not in more:
+                    more.append("money")             # №1617: попросила «Платежи» — и «Деньги» (как tools.t_more_tools)
                 # навык-сценарий в разговоре (skills.task_note: «поставь фоновую задачу») — «Задачи» в ход, если их нет
                 # (ревью 1.2.8: «собери дайджест» — общий ход без start_task, указание звало действие, которого нет)
                 if any(c.get("name") == "use_skill" and __import__("skills").is_task_note(r) for c, r in zip(calls, results)) \
@@ -2103,10 +2105,15 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 turn.full = ""
                 sentences.put(getattr(e, "say", "") or "Талеры закончились. Пополнить — кнопкой на экране.")
             else:
+                # №1612 (28.12): скрипт выполнился, модель на итоге дважды «ушла в размышления» — человек видел только
+                # «модель думала, но так и не ответила», а результат остался в журнале. Сделанное показывает программа
+                did = [c for c in getattr(turn, "done_calls", None) or [] if c.get("name") in ("run_command", "lab_run")
+                       and str(c.get("result") or "").strip() and not str(c["result"]).startswith("Ошибка")]
+                shown = f"Команда отработала, а модель не смогла о ней рассказать. Вот что получилось:\n\n{did[-1]['result']}\n\n{msg}" if did else msg
                 self.emit("error", text=msg)
-                self.emit("answer", text=msg, done=True)
+                self.emit("answer", text=shown, done=True)
                 turn.full = ""
-                sentences.put(msg)
+                sentences.put("Команда отработала, результат — на экране. Рассказать о нём модель не смогла." if did else msg)
         sentences.put(None)
         speaker.join()
         turn.ended = True                              # _wait_watch: ход кончился — строку ожидания убрать

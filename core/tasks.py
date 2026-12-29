@@ -801,7 +801,8 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
                     # «Задачи на часы» (пакет 29.10: «модель думала, но так и не ответила» — 42 раза у 4 человек, и задача
                     # падала): ушла в размышления и не уложилась — это тоже сбой шага, а не конец работы
                     thought = "так и не ответила" in str(e)
-                    if ("без текста" not in str(e) and not thought) or blanks >= 3:
+                    broken = bool(__import__("llm").CALL_BROKEN_RX.search(str(e)))
+                    if ("без текста" not in str(e) and not thought and not broken) or blanks >= 3:
                         raise
                     t.data["blank_replies"] = blanks + 1       # пустой ответ — сбой модели: подсказать и продолжить, а не провал
                     if thought:
@@ -809,6 +810,10 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
                         self._add_user(msgs, "Ты слишком долго размышлял(а) и не успел(а) ответить. Не рассуждай длинно: в двух-трёх "
                                              "фразах реши следующий шаг и сразу вызови нужный инструмент (или finish с итогом, если всё "
                                              "сделано). Большой шаг раздели на несколько маленьких.")
+                    elif broken:
+                        t.journal("↻ Модель написала вызов действия с ошибкой — прошу повторить.")
+                        self._add_user(msgs, "Твой вызов инструмента не разобрать: разметка с ошибкой. Вызови его ещё раз аккуратно; "
+                                             "большой файл пиши частями.")
                     else:
                         t.journal("↻ Модель ответила пустотой — прошу продолжить.")
                         self._add_user(msgs, "Твой ответ пришёл пустым. Продолжай задачу: вызови нужный инструмент (или finish с итогом, "

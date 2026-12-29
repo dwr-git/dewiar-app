@@ -185,12 +185,27 @@ RATE_RX = re.compile(r"retry in \d|try again in \d|per[ _-]?minute|per[ _-]?seco
 DAY_RX = re.compile(r"per[ _-]?day|daily", re.I)
 
 
+# №1606 (27.12): «Проверить» в «Мозге» молчала по 4,5 минуты — у бесплатных моделей кончился предел на день или неделю, а
+# программа трижды ждала по 90 с, как при «слишком часто». Такой предел ожиданием не лечится: сразу и по-русски
+FREE_RX = re.compile(r"free (?:usage |tier )?(?:limit|allowance|quota)[^.\n]{0,30}(?:reached|exceeded|used|exhausted)|used (?:up )?(?:this|your)[^.\n]{0,30}free (?:allowance|limit|quota)|"
+                     r"(?:daily|weekly|monthly)[^.\n]{0,20}(?:limit|quota)[^.\n]{0,20}(?:reached|exceeded|exhausted)|free-models-per-day|"
+                     r"исчерпан[аоы]?[^.\n]{0,30}(?:суточн|дневн|недельн|месячн|бесплатн)", re.I)
+
+
+def free_over(text):
+    """Кончился бесплатный предел на день, неделю или месяц (ждать минуту бессмысленно)?"""
+    t = str(text or "")
+    return bool(FREE_RX.search(t)) and not RATE_RX.search(t) and "Dewiar" not in t
+
+
 def no_money(text):
     """Сервис говорит, что на ключе нет денег (а не «слишком часто»)?"""
     t = str(text or "")
     return bool(NO_MONEY_RX.search(t)) and not (RATE_RX.search(t) and not DAY_RX.search(t))
 
 
+# пакеты 27.12 и 29.12: Ollama не разобрала вызов, который модель написала с опиской, — это описка, а не поломка: повторить
+CALL_BROKEN_RX = re.compile(r"XML syntax error|expected element type <|(?:failed|unable|error)[^\n]{0,20}pars\w*[^\n]{0,20}(?:tool|function)|invalid (?:tool|function) call", re.I)
 LOCATION_RX = re.compile(r"location is not supported|unsupported_country|not available in your (country|region)", re.I)
 
 
@@ -326,6 +341,10 @@ def _humanize(e, base_url, model=""):
             return (NO_MONEY_TEXT + (f" {name}" if name else "") + (f": {page}" if page else "")
                     + (". Подписка GLM Coding Plan работает по своему адресу (…/api/coding/paas/v4), и по правилам Z.ai — "
                        "только в программах для кода" if zai else "") + ". " + NO_MONEY_DEWIAR)
+        if free_over(body + " " + msg):
+            host = (re.match(r"^\w+://([^/:?#]+)", str(base_url or "")) or [None, ""])[1]
+            return (f"бесплатные запросы у сервиса {host} на сегодня или на неделю кончились — это его предел, модель и ключ в порядке. "
+                    "Подождите, пополните баланс у сервиса или выберите в «Мозге» другую модель")
         if msg and code == 402 and (ej.get("topup") or "Dewiar" in msg or "Талер" in msg):
             # облако Dewiar: талеры кончились (0.82.1) — на экран полный текст с номером DW-…, голосом — коротко, без ссылки
             t = HumanText(msg.rstrip("."))
@@ -777,6 +796,56 @@ def _lmstudio_wake(url):
         log.info("LM Studio: включить сервер не вышло: %s", e)
 
 
+_OLL_WOKE = [0.0]
+
+
+def ollama_launch(name=None, env=None, which=None):
+    """Чем запустить установленную Ollama -> argv или None. Linux со службой ollama — None: свой `ollama serve` не увидел бы
+    моделей службы (они в её папке), а службу включает только администратор."""
+    import shutil
+    from pathlib import Path
+    name, env, which = name or sys.platform, os.environ if env is None else env, which or shutil.which
+    if name.startswith("win"):
+        for v, sub in (("LOCALAPPDATA", "Programs/Ollama"), ("LOCALAPPDATA", "Ollama"), ("ProgramFiles", "Ollama")):
+            if env.get(v) and (Path(env[v]) / sub / "ollama app.exe").is_file():
+                return [str(Path(env[v]) / sub / "ollama app.exe")]
+        exe = which("ollama")
+        return [exe, "serve"] if exe else None
+    if name == "darwin":
+        return ["open", "-g", "-a", "Ollama"]
+    if any(Path(d, "ollama.service").exists() for d in ("/etc/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system")):
+        return None
+    exe = which("ollama")
+    return [exe, "serve"] if exe else None
+
+
+def _ollama_wake(url, wait=12.0):
+    """Пакет 29.12: «Ollama установлена, но не запущена» — самый частый сбой 1.3.1 (42 раза, 15 компьютеров): человек выбрал её
+    мозгом, а после перезагрузки она не открылась. Запускаем сами, как сервер LM Studio (не чаще раза в 10 минут), и ждём порт."""
+    try:
+        from urllib.parse import urlparse
+        u = urlparse(str(url))
+        if not LOCAL_HOST_RX.match(u.hostname or "") or u.port != 11434 or time.time() - _OLL_WOKE[0] < 600 or not ollama_installed():
+            return False
+        _OLL_WOKE[0] = time.time()
+        argv = ollama_launch()
+        if not argv:
+            return False
+        import subprocess
+        kw = {"creationflags": 0x08000000 | 0x00000008} if os.name == "nt" else {"start_new_session": True}
+        subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
+            if _port_open("127.0.0.1", 11434):
+                log.info("Ollama была не запущена — запустила")
+                return True
+            time.sleep(0.4)
+        log.info("Ollama: запустила, но порт 11434 за %.0f с не открылся", wait)
+    except Exception as e:  # noqa: BLE001
+        log.info("Ollama: запустить не вышло: %s", e)
+    return False
+
+
 # Голос (владелец 06.12: «с голосом да, нужно делать… наше сильное проседание»): ход — это 2–3 круга к модели подряд
 # (действие, потом ответ), и каждый открывал новое соединение с шифрованием (≈ 0,4 с по пакету). Теперь соединение с сайтом
 # живёт KEEP_S секунд и переиспользуется: круги одного хода и быстрый следующий вопрос идут по уже открытому. Дольше не
@@ -868,7 +937,8 @@ def _stream_retry(method, url, tries=2, **kw):
                 raise
             log.info("Сервер модели: соединение не установилось (%s) — пробую ещё раз через %.1f с", type(e).__name__, waits[i])
             _lmstudio_wake(url)
-            time.sleep(waits[i])
+            if not _ollama_wake(url):
+                time.sleep(waits[i])
             continue
         exc = (None, None, None)
         try:
@@ -1231,10 +1301,14 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
                         time.sleep(0.2)
                     yield from stream_events(dict(p, _busy=True), system, messages, cancel, tools, _retry)
                     return
+                if r.status_code >= 500 and CALL_BROKEN_RX.search(err) and not p.get("_broken"):
+                    log.info("Сервер %s не разобрал вызов действия у модели — спрашиваю ещё раз", base)
+                    yield from stream_events(dict(p, _broken=True), system, messages, cancel, tools, _retry)
+                    return
                 # «много запросов» — подождать (денег нет — не ждать; свой лимит дня или месяца облака Dewiar — тоже: до завтра;
                 # лимит пробного разговора — на час: №1451, 12.12 — «тупой» ждал ответа 245 с, четыре круга по 15+30+60 с,
                 # а каждый повтор ещё и съедал пробные ответы)
-                if r.status_code == 429 and n < len(RATE_WAIT) and not no_money(err) \
+                if r.status_code == 429 and n < len(RATE_WAIT) and not no_money(err) and not free_over(err) and not p.get("_quick") \
                         and not re.search(r'"(?:user_limit|day_limit|trial_limit|trial_busy)"', err):
                     try:
                         wait = min(90.0, float(r.headers.get("retry-after") or RATE_WAIT[n]))
@@ -1545,13 +1619,13 @@ def test_profile(p):
         return {"ok": False, "models": models, "error": no_chat_help(p.get("base_url"), models)}      # №258
     model = p.get("model") or pick_model(models)
     first, text = None, ""
-    for piece in stream_chat(dict(p, model=model), "Ты помощник. Отвечай очень коротко, по-русски.",
+    for piece in stream_chat(dict(p, model=model, _quick=True), "Ты помощник. Отвечай очень коротко, по-русски.",   # проверка не ждёт (№1606)
                              [{"role": "user", "content": "Скажи одно слово: готово."}]):
         if first is None:
             first = time.monotonic() - t0
         text += piece
     base = _base(p)
-    tools_mode = (probe_tools(dict(p, model=model)) or "") if text.strip() else ""
+    tools_mode = (probe_tools(dict(p, model=model, _quick=True)) or "") if text.strip() else ""
     win = context_window(dict(p, model=model)) if text.strip() else None
     return {"ok": bool(text.strip()), "models": models, "model": model, "api": "ollama" if base in _native else p.get("kind", "openai"),
             "tools_mode": tools_mode, "ctx": win or 0,

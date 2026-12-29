@@ -507,7 +507,7 @@ class CodeWork:
         try:
             if os.name == "nt":                    # Windows: PowerShell; вывод переключаем на UTF-8, иначе кириллица — кракозябры
                 ps = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + command
-                r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], cwd=self.work,
+                r = subprocess.run(["powershell", "-ExecutionPolicy", "RemoteSigned", "-NoProfile", "-NonInteractive", "-Command", ps], cwd=self.work,
                                    capture_output=True, text=True, timeout=timeout, encoding="utf-8", errors="replace",
                                    env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1", **GIT_ENV), stdin=subprocess.DEVNULL,
                                    creationflags=0x08000000)
@@ -699,7 +699,7 @@ class CodeWork:
         out = open(log_path, "wb")
         if os.name == "nt":
             ps = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + command
-            pr = subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], cwd=self.work, stdout=out,
+            pr = subprocess.Popen(["powershell", "-ExecutionPolicy", "RemoteSigned", "-NoProfile", "-NonInteractive", "-Command", ps], cwd=self.work, stdout=out,
                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=dict(os.environ, PYTHONIOENCODING="utf-8", **GIT_ENV),
                                   creationflags=0x08000000 | 0x00000200)
         else:

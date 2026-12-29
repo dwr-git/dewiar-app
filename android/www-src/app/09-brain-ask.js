@@ -124,7 +124,11 @@ async function ask(text, opts = {}) {
     : receiptLook ? ((await receiptPropose(rcUrls)) || attQuick()) : att.length ? attQuick() : await quick(text);
   if (pics.length) lastPics = { urls: pics.map(a => a.url), at: Date.now() };     // и после чека: «а сколько там за хлеб?»
   const capAsk = cap && !fast && !att.length && captureAsk(text);   // №631: вопрос после «Записать» — ответ, а не «Идея»
-  if (cap && !capAsk && (!fast || fast.switchTo)) fast = { say: ideaNote(text, att) };       // не напоминание и не заметка по форме — в «Идеи»
+  // №1607 (28.12): «Отдал наклейки и зашёл в ДНС», «не надо в идеи всё подряд писать» — и это уходило в «Идеи». Что сказано —
+  // мысль, дело или просьба, — решает модель (подсказка CAP_NOTE); её нет или не ответила — в «Идеи», как раньше
+  const capModel = !!(cap && !capAsk && !fast && !att.length && S.llm.base_url && navigator.onLine !== false);
+  capTurn = capModel;
+  if (cap && !capAsk && !capModel && (!fast || fast.switchTo)) fast = { say: ideaNote(text, att) };       // не напоминание и не заметка по форме — в «Идеи»
   if (cap && !capAsk) captureBack();
   if (fast && fast.switchTo) { setState("idle"); showYou(text); switchPersona(fast.switchTo, fast.question); return; }
   // пакет 27.10 (1437), №356: «звони Дмитрий Коновалов» отвечалось без модели, а в журнале ни слова — что сказали, не видно
@@ -214,7 +218,7 @@ async function ask(text, opts = {}) {
   lastDone = "";
   try {
     let guided = false, dayPlans = false;                   // руководство приложено к вопросу (как вызов app_help); планы дня — справкой
-    const ctxParts = [turnContext(text)].concat(turnNotes);   // меняющееся — в справку к вопросу, подсказка остаётся прежней
+    const ctxParts = [turnContext(text)].concat(turnNotes, capModel ? [CAP_NOTE().replace("{1}", IDEAS)] : []);   // меняющееся — в справку к вопросу, подсказка остаётся прежней
     if (!opts.hidden) {
       const kb = await personaKnowledge(text);
       if (turnAbort !== ctl) return;
@@ -236,7 +240,7 @@ async function ask(text, opts = {}) {
     ctxParts.push(privacyNote(text, liveHistory()));      // короткая подсказка: факты о данных — только к вопросу о них
     // «Чистый разговор» (1.0.61): беседа без дел — модели характер, разговор и главное; дело — модель просит действия (more_tools),
     // и следующий круг идёт с полной подсказкой. Справка к вопросу и личное — те же, что и всегда
-    let lean = talkLeanOn() && !actTurn && !opts.hidden && !att.length && !kidsOn() && !guided && !dayPlans && !deep && !longGen && !photoTurn
+    let lean = talkLeanOn() && !actTurn && !capModel && !opts.hidden && !att.length && !kidsOn() && !guided && !dayPlans && !deep && !longGen && !photoTurn
       && !DIAGRAM_ASK.test(text) && talkTurn(text, liveHistory()), leanKeep = false;
     if (lean) { msgs[0].content = systemStable(true); plog("info", `🍃 чистый разговор: подсказка ${Math.round(msgs[0].content.length / 1000)} тыс. знаков, действия — по просьбе модели`); }
     putContext(msgs, ctxParts.filter(Boolean).join("\n\n"));
@@ -579,6 +583,12 @@ async function ask(text, opts = {}) {
         toast(`«${was}» не отвечает — думают модели Dewiar по аккаунту`, 4500);
       } catch (x) { console.log("облако по аккаунту: " + x.message); }
       if (moved) { busy = false; turnAbort = null; return ask(text, Object.assign({}, opts, { fallback: true })); }
+    }
+    if (capModel && !ranTools && !sink.text().trim()) {   // мысль не теряется: модель не ответила — в «Идеи»
+      plog("warn", "💡 brain did not answer, saved as an idea: " + clip(e.message, 100));
+      const m = trL(gfix(ideaNote(text, []))); showBot(m); say(m);
+      history.push({ role: "user", content: text, t: Date.now() }, { role: "assistant", content: m, who: persona().id, t: Date.now() }); saveH();
+      return;
     }
     fsMark("fail");
     if (e.net) netIncident(e);                          // повторы — уже в round1 (по кругу, без повторных действий)

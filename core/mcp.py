@@ -201,6 +201,10 @@ class HttpTransport:
                 return None
             if r.status_code >= 400:
                 r.read()
+                if r.status_code in (401, 403):      # №1613: Notion — «401», «restricted_resource», а что делать, непонятно
+                    raise MCPError(f"сервер не пустил ({r.status_code}): ему нужен вход через браузер или другой ключ. Вход через браузер "
+                                   "(OAuth) Dewiar пока не умеет — подключите вариант сервера, который запускается на компьютере "
+                                   f"командой и берёт ключ. Ответ сервера: {r.text[:120]}")
                 raise MCPError(f"сервер MCP ответил {r.status_code}: {r.text[:160]}")
             sid = r.headers.get("mcp-session-id")
             if sid:

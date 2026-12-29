@@ -21,6 +21,9 @@
   /* фон листа — фон темы виджета (--skin-bg), если он у темы есть; своё имя, без ссылки на саму себя (WebKitGTK: цикл
      переменных — фон пропадал, лист был тёмным при светлой теме) */
   body { --paper: var(--skin-bg, var(--bg)); }
+  /* №1610 (28.12): у половины тем --skin-bg — градиент, а заливке SVG и color-mix нужен цвет: круг Пульта становился
+     чёрным (на «Снеге» — серое пятно). --solid — цвет листа одним цветом, для fill, stroke и color-mix */
+  body { --solid: #14161f; } body.light { --solid: #f6f9fd; } body.neu { --solid: var(--skin-bg, #dbe5f1); }
   body.neu.light { --shadow: inset 2px 2px 5px var(--neu-dark, #b8c5d6), inset -2px -2px 5px var(--neu-light, #fff); }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; overflow: hidden; }
@@ -450,20 +453,20 @@
   #pu-sky { position: absolute; inset: 0; }
   #pu-names { position: absolute; inset: 0; pointer-events: none; }
   /* «Циферблат дня» (16.11): круг — сутки вокруг «сейчас»; слева прошедшее, справа впереди */
-  .pu-face { fill: var(--paper); fill-opacity: .55; }
-  body.neu.light .pu-face { fill: var(--paper); fill-opacity: 1; filter: drop-shadow(4px 5px 9px rgba(140,158,184,.45)) drop-shadow(-4px -4px 9px rgba(255,255,255,.9)); }
+  .pu-face { fill: var(--solid); fill-opacity: .55; }
+  body.neu.light .pu-face { fill: var(--solid); fill-opacity: 1; filter: drop-shadow(4px 5px 9px rgba(140,158,184,.45)) drop-shadow(-4px -4px 9px rgba(255,255,255,.9)); }
   .pu-past path, .pu-fut path { fill: none; stroke-linecap: butt; }
   .pu-fut path { stroke: var(--pu-mem); stroke-width: 7; } .pu-past path { stroke: var(--pu-think); stroke-width: 3; }
   .pu-hand { stroke: var(--pu-think); stroke-width: 2; stroke-linecap: round; stroke-opacity: .55; }
   .pu-ticks path { stroke: var(--ink); stroke-opacity: .16; stroke-width: 1.2; stroke-linecap: round; }
   .pu-ticks path.big { stroke-opacity: .32; stroke-width: 1.6; }
   .pu-hours text { font: 600 10.5px "Manrope", sans-serif; fill: var(--muted); text-anchor: middle; font-variant-numeric: tabular-nums; }
-  .pu-now { fill: var(--paper); stroke: var(--pu-think); stroke-width: 3; filter: drop-shadow(0 0 6px var(--pu-think)); }
+  .pu-now { fill: var(--solid); stroke: var(--pu-think); stroke-width: 3; filter: drop-shadow(0 0 6px var(--pu-think)); }
   .pu-sweep { animation: pu-spin 2.4s linear infinite; }
   .pu-sweep path { fill: none; stroke: var(--pu-think); stroke-width: 7; stroke-linecap: round; opacity: .9; filter: drop-shadow(0 0 6px var(--pu-think)); }
   .pu-ev .e { cursor: pointer; outline: none; }
   .pu-ev .hit { fill: transparent; }
-  .pu-ev .dot { stroke: var(--paper); stroke-width: 2; }
+  .pu-ev .dot { stroke: var(--solid); stroke-width: 2; }
   .pu-ev .e.diary .dot { fill: var(--pu-think); } .pu-ev .e.radar .dot { fill: var(--pu-radar); }
   .pu-ev .e.lead .dot { fill: var(--pu-lead); filter: drop-shadow(0 0 5px var(--pu-lead)); }
   .pu-ev .e.remind .dot, .pu-ev .e.job .dot { fill: var(--pu-mem); }
@@ -507,7 +510,7 @@
   /* владелец 21.11: «квадрат в круге — не очень эстетично»: вопрос — в круглой линзе посреди циферблата, по центру */
   .pu-q { position: absolute; left: var(--pu-cx, 50%); top: 50%; transform: translate(-50%, -50%); --d: min(calc(100% - 32px), calc(var(--pu-r, 140px) * 1.56));
           width: var(--d); aspect-ratio: 1; border-radius: 50%; padding: 0 calc(var(--d) * .14); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-          background: radial-gradient(circle at 50% 30%, var(--paper) 55%, color-mix(in srgb, var(--paper) 88%, var(--pu-think))); box-shadow: 0 16px 36px var(--pu-glow), var(--pu-lift);
+          background: radial-gradient(circle at 50% 30%, var(--solid) 55%, color-mix(in srgb, var(--solid) 88%, var(--pu-think))); box-shadow: 0 16px 36px var(--pu-glow), var(--pu-lift);
           animation: pu-rise .45s cubic-bezier(.2,.8,.2,1) both; z-index: 1; }
   #pu-qt { font: 600 14.5px/1.38 "Manrope", sans-serif; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-wrap: balance; }
   #pu-steps { list-style: none; display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 10px; max-width: 100%; font-size: 12px; line-height: 1.4; color: var(--muted); }

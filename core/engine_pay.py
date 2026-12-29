@@ -230,4 +230,8 @@ def t_payments(a, ctx):
         st = pm.stats(int(a.get("year") or _dt.date.today().year))
         return (f"За {st['year']} год: {fmt_money(st['total'])}" + (f" (за прошлый — {fmt_money(st['total_prev'])})" if st["total_prev"] else "")
                 + ". По платежам: " + "; ".join(f"{x['name']} — {fmt_money(x['sum'])}" for x in st["by_bill"]) + ".")
-    return pm.text_report(a.get("bill") or ("open" if act == "open" else ""))
+    out = pm.text_report(a.get("bill") or ("open" if act == "open" else ""))
+    # №1617 (29.12): «на что больше всего ушло денег» — модель прочла постоянные счета и сказала «трат не вижу». Итог сам
+    # говорит, что это не все деньги и где остальные
+    return out if a.get("bill") else out + (" Это только постоянные счета. Все траты и доходы по категориям (на что ушло больше всего) — "
+                                            "в «Деньгах»: money op report (или money_report).")

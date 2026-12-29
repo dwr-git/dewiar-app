@@ -132,6 +132,8 @@ def t_more_tools(args, ctx):
     known = {g["id"]: g["title"] for g in modules.groups()}
     known["core"] = "главные действия"           # «Чистый разговор» (talk_lean): из беседы — к делу
     known.update(EXTRA_GROUPS)                  # «Мой день», «Программа»
+    if "bills" in ids and "money" in known and "money" not in ids:
+        args["packs"] = ids = ids + ["money"]      # №1617: «на что ушло денег» — модель взяла «Платежи», а траты — в «Деньгах»
     got = [known[i] for i in ids if i in known]
     if not got:
         raise ToolError("таких групп нет — смотри список в описании more_tools")

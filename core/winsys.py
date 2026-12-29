@@ -7,6 +7,7 @@
 import ctypes
 import logging
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -293,6 +294,30 @@ def kill_tree(pid):
         pass
 
 
+# №1614 (29.12): npm и npx в PowerShell — это npm.ps1, а Windows по умолчанию сценарии не запускает: «выполнение сценариев
+# отключено», и человек четыре раза зря нажал «Выполнить». RemoteSigned — только этому запуску, настройка Windows не
+# меняется; скачанные из интернета неподписанные сценарии по-прежнему не идут
+PS_POLICY = ("-ExecutionPolicy", "RemoteSigned")
+
+
+def ps_text(b):
+    """Вывод PowerShell -> текст. Ошибку разбора команды он пишет до переключения на UTF-8 — кодировкой консоли (cp866)."""
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        try:
+            return b.decode("oem" if os.name == "nt" else "cp866")
+        except (UnicodeDecodeError, LookupError):
+            return b.decode("utf-8", "replace")
+
+
+def ps_hint(cmd, rc, out):
+    """Частый тупик модели в PowerShell -> подсказка к выводу или ""."""
+    if rc and re.search(r"&&|\|\|", cmd or "") and not re.match(r"\s*cmd(?:\.exe)?\s", cmd or "", re.I):
+        return "\nПодсказка: в PowerShell нет && и || — выполни команды по одной или через «;»."
+    return ""
+
+
 def shell(cmd, timeout=30, cwd=None, popen=None, killer=None):
     """Команда в PowerShell (аналог bash -lc в Linux) -> CompletedProcess с текстом stdout/stderr.
     №1309 (04.12, «задачи как становились на паузу, так и становятся»): «pip install …» висел час вместо 30 с —
@@ -300,7 +325,7 @@ def shell(cmd, timeout=30, cwd=None, popen=None, killer=None):
     шаг задачи молчал 60 минут, и задача вставала на паузу. Вывод — в файлы (не трубы), на тайм-ауте — всё дерево процессов."""
     import tempfile
     cmd = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + cmd     # кириллица без «кракозябр»
-    args = ["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd]
+    args = ["powershell", *PS_POLICY, "-NoProfile", "-NonInteractive", "-Command", cmd]
     with tempfile.TemporaryFile() as fo, tempfile.TemporaryFile() as fe:
         pr = (popen or popen_hidden)(args, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, cwd=cwd)
         try:
@@ -314,4 +339,4 @@ def shell(cmd, timeout=30, cwd=None, popen=None, killer=None):
             raise subprocess.TimeoutExpired(args, timeout) from None
         fo.seek(0)
         fe.seek(0)
-        return subprocess.CompletedProcess(args, rc, fo.read().decode("utf-8", "replace"), fe.read().decode("utf-8", "replace"))
+        return subprocess.CompletedProcess(args, rc, ps_text(fo.read()), ps_text(fe.read()))

@@ -2369,7 +2369,7 @@ function webTrimSettings() {
    с полной подсказкой и всеми действиями. Беседа ли это — грубым отбором «нужно ли здесь действие»: слова дел, вопросы, на которые
    отвечают действия, повелительное наклонение, работа в последних репликах. Сомнение — полная подсказка. */
 const TL_DEED = /(?:включи|выключи|поставь|напомни|напоминай|открой|запусти|закрой|позвони|набери|отправь|пошли|напиши|найди|поищи|ищи|покажи|сделай|создай|удали|запиши|запомни|добавь|перенеси|скачай|сохрани|распечатай|переведи|посчитай|рассчитай|вычисли|(?:^|[^а-яё])код|программ|скрипт|сайт|таблиц|документ|файл|папк|письм|отч[её]т|презентац|интернет|новост|погод|курс|цен[аыуе]|сколько стоит|фото|сфот|снимок|сним[иу]|камер|экран|скриншот|музык|песн|радио|видео|ютуб|youtube|почт|календар|задани|сводк|купи|закаж|заказ|оплат|сч[её]т|баланс|умн[а-яё]* дом|свет|розетк|термостат|фонар|громк|блютуз|bluetooth|wi-?fi|вай-?фай|смс|sms|whatsapp|ватсап|телеграм|telegram|такси|контакт|https?:|www\.|\.ru(?![a-z])|\.com(?![a-z])|заметк|напоминан|мои дела|дела на|список|план на|будильник|таймер|маршрут|дорог|turn on|turn off|remind|open |play |search|find |send |call |note|weather|timer)/i;
-const TL_ASK = /(?:через сколько|сколько (?:дней|минут|часов|времени|осталось|будет)|который час|какое число|какой (?:сегодня )?день|день рожд|завтра|послезавтра|вчера|сегодня|утром|вечером|\d|температур|градус|прогноз|доллар|евро|рубл|умеешь|можешь ли|есть (?:ли )?у тебя|у тебя есть|где (?:у тебя|тут|здесь|в приложении|найти)|приложени|dewiar|девиар|настройк|функци|бюджет|трат|расход|доход|деньг|близк|рядом|(?:^|\s)я (?:уже |только что |сегодня |тоже )?[а-яё]+(?:л|ла|ли|лся|лась)(?![а-яё])|сделал|выполнил|отмет|готово|данн(?:ые|ых|ым|ыми)|приватн|конфиденц|шифр|защищ|кто\s+(?:может\s+)?(?:читает|читать|видит|видеть|слышит)|где\s+хран)/i;
+const TL_ASK = /(?:через сколько|сколько (?:дней|минут|часов|времени|осталось|будет)|который час|какое число|какой (?:сегодня )?день|день рожд|завтра|послезавтра|вчера|сегодня|утром|вечером|\d|температур|градус|прогноз|доллар|евро|рубл|умеешь|можешь ли|есть (?:ли )?у тебя|у тебя есть|где (?:у тебя|тут|здесь|в приложении|найти)|приложени|dewiar|девиар|настройк|функци|бюджет|трат|расход|доход|ден(?:ьг|ег|еж|юж)|близк|рядом|(?:^|\s)я (?:уже |только что |сегодня |тоже )?[а-яё]+(?:л|ла|ли|лся|лась)(?![а-яё])|сделал|выполнил|отмет|готово|данн(?:ые|ых|ым|ыми)|приватн|конфиденц|шифр|защищ|кто\s+(?:может\s+)?(?:читает|читать|видит|видеть|слышит)|где\s+хран)/i;
 const TL_NOT_ORDER = /^(?:кстати|почти|если|очень|есть|здесь|теперь|опять|ведь|чуть|пусть|жаль|жизнь|день|ночь|осень|весь|спасибо|здравствуй|давай|давайте|слушай|слушайте|смотри|смотрите|расскажи|расскажите|скажи|скажите|подскажи|подскажите|представь|угадай|пошути|погоди|подожди|извини|извините|прости|простите|поверь|пойми|объясни|объясните|поговорить|поболтать|пообщаться|посмеяться|подумать|вспомнить|рассказать|спросить|узнать|понять|объяснить|сказать|подружиться|отдохнуть|поспать|познакомиться|порассуждай|поразмышляй|поделись|опиши|сравни|продолжи|продолжай|повтори|уточни|помоги|посоветуй|сочини|придумай)$/;
 function tlOrdered(text) {                         // просьба-действие по форме: «помаши», «отметь», «выполните», «выключить»
   for (const w of String(text || "").toLowerCase().replace(/ё/g, "\u0435").match(/[а-я]+/g) || []) {
@@ -3551,7 +3551,11 @@ async function ask(text, opts = {}) {
     : receiptLook ? ((await receiptPropose(rcUrls)) || attQuick()) : att.length ? attQuick() : await quick(text);
   if (pics.length) lastPics = { urls: pics.map(a => a.url), at: Date.now() };     // и после чека: «а сколько там за хлеб?»
   const capAsk = cap && !fast && !att.length && captureAsk(text);   // №631: вопрос после «Записать» — ответ, а не «Идея»
-  if (cap && !capAsk && (!fast || fast.switchTo)) fast = { say: ideaNote(text, att) };       // не напоминание и не заметка по форме — в «Идеи»
+  // №1607 (28.12): «Отдал наклейки и зашёл в ДНС», «не надо в идеи всё подряд писать» — и это уходило в «Идеи». Что сказано —
+  // мысль, дело или просьба, — решает модель (подсказка CAP_NOTE); её нет или не ответила — в «Идеи», как раньше
+  const capModel = !!(cap && !capAsk && !fast && !att.length && S.llm.base_url && navigator.onLine !== false);
+  capTurn = capModel;
+  if (cap && !capAsk && !capModel && (!fast || fast.switchTo)) fast = { say: ideaNote(text, att) };       // не напоминание и не заметка по форме — в «Идеи»
   if (cap && !capAsk) captureBack();
   if (fast && fast.switchTo) { setState("idle"); showYou(text); switchPersona(fast.switchTo, fast.question); return; }
   // пакет 27.10 (1437), №356: «звони Дмитрий Коновалов» отвечалось без модели, а в журнале ни слова — что сказали, не видно
@@ -3641,7 +3645,7 @@ async function ask(text, opts = {}) {
   lastDone = "";
   try {
     let guided = false, dayPlans = false;                   // руководство приложено к вопросу (как вызов app_help); планы дня — справкой
-    const ctxParts = [turnContext(text)].concat(turnNotes);   // меняющееся — в справку к вопросу, подсказка остаётся прежней
+    const ctxParts = [turnContext(text)].concat(turnNotes, capModel ? [CAP_NOTE().replace("{1}", IDEAS)] : []);   // меняющееся — в справку к вопросу, подсказка остаётся прежней
     if (!opts.hidden) {
       const kb = await personaKnowledge(text);
       if (turnAbort !== ctl) return;
@@ -3663,7 +3667,7 @@ async function ask(text, opts = {}) {
     ctxParts.push(privacyNote(text, liveHistory()));      // короткая подсказка: факты о данных — только к вопросу о них
     // «Чистый разговор» (1.0.61): беседа без дел — модели характер, разговор и главное; дело — модель просит действия (more_tools),
     // и следующий круг идёт с полной подсказкой. Справка к вопросу и личное — те же, что и всегда
-    let lean = talkLeanOn() && !actTurn && !opts.hidden && !att.length && !kidsOn() && !guided && !dayPlans && !deep && !longGen && !photoTurn
+    let lean = talkLeanOn() && !actTurn && !capModel && !opts.hidden && !att.length && !kidsOn() && !guided && !dayPlans && !deep && !longGen && !photoTurn
       && !DIAGRAM_ASK.test(text) && talkTurn(text, liveHistory()), leanKeep = false;
     if (lean) { msgs[0].content = systemStable(true); plog("info", `🍃 чистый разговор: подсказка ${Math.round(msgs[0].content.length / 1000)} тыс. знаков, действия — по просьбе модели`); }
     putContext(msgs, ctxParts.filter(Boolean).join("\n\n"));
@@ -4006,6 +4010,12 @@ async function ask(text, opts = {}) {
         toast(`«${was}» не отвечает — думают модели Dewiar по аккаунту`, 4500);
       } catch (x) { console.log("облако по аккаунту: " + x.message); }
       if (moved) { busy = false; turnAbort = null; return ask(text, Object.assign({}, opts, { fallback: true })); }
+    }
+    if (capModel && !ranTools && !sink.text().trim()) {   // мысль не теряется: модель не ответила — в «Идеи»
+      plog("warn", "💡 brain did not answer, saved as an idea: " + clip(e.message, 100));
+      const m = trL(gfix(ideaNote(text, []))); showBot(m); say(m);
+      history.push({ role: "user", content: text, t: Date.now() }, { role: "assistant", content: m, who: persona().id, t: Date.now() }); saveH();
+      return;
     }
     fsMark("fail");
     if (e.net) netIncident(e);                          // повторы — уже в round1 (по кругу, без повторных действий)
@@ -6805,7 +6815,7 @@ async function runTool(name, a) {
       if (turnAsk && apptTurn !== turnAsk && apptAsk(turnAsk)) { apptTurn = turnAsk; plog("info", "📝 дело со временем — не в заметки, а напоминанием"); return APPT_NOTE; }
       // стихи, список идей, ответ на вопрос — в чат, а не в заметки без спроса (экзамен 11.10)
       // «что я записывал про ремонт?» — вопрос, а не просьба записать (экзамен 13.10: найденную заметку сохраняла второй раз)
-      if (turnAsk && !noteAsked(turnAsk))
+      if (turnAsk && !capTurn && !noteAsked(turnAsk))          // нажал «Записать» — просил (№1607)
         return "Записывать не нужно: пользователь не просил сохранять. Это не ошибка — ничего о записи и сбоях не говори, просто ответь на вопрос прямо в чате (список — пунктами в самом ответе).";
       // №1594 (25.12): модель вызвала запись без текста (или назвала его content) — появлялась пустая «Заметка», а Лира говорила «сохранила»
       const nx = a.text || a.content || a.body || a.note; a.text = String(nx && typeof nx === "object" ? JSON.stringify(nx) : nx || "").trim();
@@ -7798,7 +7808,7 @@ function factQuick(text) {
 }
 /* Значок «Записать» (CaptureWidget): приложение открылось — сразу слушаем; сказанное — напоминание («напомни…»), заметка
    («запиши…») или мысль в «Заметки/Идеи» как есть, без модели. Записали — через пару секунд обратно на рабочий стол. */
-let captureAt = 0, captureHome = 0;
+let captureAt = 0, captureHome = 0, capTurn = false;      // capTurn — этот ход после «Записать» разбирает модель
 function captureStart() {
   closeSheets(); captureAt = Date.now(); vCount("capture");
   showBot("Говорите — запишу в «Идеи». «Напомни завтра в 10…» — поставлю напоминание, вопрос — отвечу.");
@@ -7834,6 +7844,10 @@ function captureAsk(text) {
   const q = (x) => !CAP_THOUGHT.test(x) && (CAP_ASK.test(x) || CAP_ASK_EN.test(x));
   return q(t) || !!(m && nameLike(m[1]) && q(m[2]));
 }
+const IDEAS = "Идеи";                               // папка мыслей — имя в данных, одно на всех языках
+const CAP_NOTE = () => "Человек нажал значок «Записать» и сказал это на ходу. Реши, что это. Мысль, идея, что-то на память — запиши save_note: "
+  + "folder «{1}», text — его слова как есть. Сказал, что дело сделано, — отметь его mark_done. Просьба, поправка или вопрос — выполни "
+  + "или ответь, а мыслью это не записывай. Ответ — одна короткая фраза.";
 function captureBack() {
   clearTimeout(captureHome);
   // ответ договорён (или текстом) — уходим на рабочий стол; человек начал что-то делать в приложении — остаёмся
@@ -7846,7 +7860,7 @@ function ideaNote(text, att) {
   body = body ? body[0].toUpperCase() + body.slice(1) : "Фото";
   const words = body.replace(/[.!?…].*$/s, "").split(/\s+/), title = words.slice(0, 6).join(" ").replace(/[,:;—–-]+$/, "") + (words.length > 6 ? "…" : "");
   const files = noteAttSave(att || []); turnAtt = [];
-  const n = notes(); n.push(Object.assign({ id: uid("n"), title, text: body, time: Date.now(), folder: "Идеи" }, files.length ? { att: files } : {})); saveNotes(n);
+  const n = notes(); n.push(Object.assign({ id: uid("n"), title, text: body, time: Date.now(), folder: IDEAS }, files.length ? { att: files } : {})); saveNotes(n);
   plog("info", "💡 идея без модели: " + clip(title, 60));
   return `${persona().gender === "female" ? "Записала" : "Записал"} в «Идеи».`;
 }
