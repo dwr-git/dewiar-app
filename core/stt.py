@@ -65,6 +65,12 @@ def oom_error(e):
 EN_ASR = "nemo-parakeet-tdt-0.6b-v3"
 
 
+# 1.4.1: GigaAM v4 (27.11.2026, MIT) — по данным авторов 6 % ошибок в словах против 9,5 % у v3, тот же размер (int8, 250 МБ)
+ASR_V3, ASR_V4 = "gigaam-v3-e2e-rnnt", "gigaam-v4-e2e-rnnt"
+# части модели, как их называет источник: у v4 кодер общий у двух голов, поэтому имена не по приставке
+ASR_PARTS = {ASR_V4: ("v4_rnnt_encoder", "v4_rnnt_e2e_decoder", "v4_rnnt_e2e_joint")}
+
+
 def asr_title(model_name):
     return "Parakeet" if "parakeet" in str(model_name) else "GigaAM"
 
@@ -79,14 +85,23 @@ class GigaAMSTT:
     def __init__(self, model_name="gigaam-v3-e2e-rnnt"):
         self.model_name = model_name
         self.title, self.mb = asr_title(model_name), asr_mb(model_name)
-        self.hub_key = "gigaam" if self.title == "GigaAM" else model_name.removeprefix("nemo-")
+        self.hub_key = ("gigaam-v4" if "-v4-" in model_name else "gigaam-v3") if self.title == "GigaAM" else model_name.removeprefix("nemo-")
         self.name = f"{self.title} ({model_name})"
         self.model = None
         self.error = ""
         self.oom = False                # не загрузился из-за нехватки памяти — повторять в фоне бессмысленно
         self.loading = False
         self.mirror = None              # {"url", "sha256"} — архив модели на своём сайте (dewiar.pro/dwrapp)
+        self.warm_ms = 0                # сколько занимает фраза 4 с на этом компьютере (_warm)
         self._lock = threading.Lock()
+
+    def _warm(self):
+        """Прогрев, а вторым проходом — замер: фраза 4 с тихого шума. По нему asr_choice решает, не медленнее ли здесь новая модель."""
+        self.model.recognize(np.zeros(8000, dtype=np.float32), sample_rate=16000)
+        a = np.random.default_rng(4).normal(0, 0.01, 64000).astype(np.float32)
+        t0 = time.monotonic()
+        self.model.recognize(a, sample_rate=16000)
+        self.warm_ms = int((time.monotonic() - t0) * 1000)
 
     @property
     def local_dir(self):
@@ -109,7 +124,7 @@ class GigaAMSTT:
         hub = MODELS_DIR / "hf" / "hub"
         if not hub.is_dir():
             return False
-        if self.hub_key != "gigaam":                  # Parakeet: кодер, декодер и словарь
+        if self.title != "GigaAM":                    # Parakeet: кодер, декодер и словарь
             for snap in hub.glob(f"models--*{self.hub_key}*/snapshots/*"):
                 names = [p.name for p in snap.glob("*.onnx") if p.stat().st_size > 1024]
                 if any(n.startswith("encoder") for n in names) and any(n.startswith("decoder") for n in names) \
@@ -117,8 +132,12 @@ class GigaAMSTT:
                     return True
             return False
         prefix = self.model_name.removeprefix("gigaam-").replace("-", "_")
-        for snap in hub.glob("models--*gigaam*/snapshots/*"):
+        for snap in hub.glob(f"models--*{self.hub_key}*/snapshots/*"):
             names = [p.name for p in snap.glob("*.onnx") if p.stat().st_size > 1024]
+            if self.model_name in ASR_PARTS:
+                if all(any(n.startswith(p + ".") for n in names) for p in ASR_PARTS[self.model_name]):
+                    return True
+                continue
             if "rnnt" in prefix:
                 if all(any(n.startswith(f"{prefix}_{part}") for n in names) for part in ("encoder", "decoder", "joint")):
                     return True
@@ -188,7 +207,7 @@ class GigaAMSTT:
                     q = "int8" if any(self.local_dir.glob("*int8*.onnx")) else None
                     with _heavy():                      # не одновременно с загрузкой голосов
                         self.model = onnx_asr.load_model(self.model_name, str(self.local_dir), quantization=q, sess_options=so)
-                        self.model.recognize(np.zeros(8000, dtype=np.float32))
+                        self._warm()
                     log.info("GigaAM готов за %.1f с (%s)", time.monotonic() - t0, self.local_dir)
                     self.error = ""
                     return True
@@ -211,7 +230,7 @@ class GigaAMSTT:
                             self.model = onnx_asr.load_model(self.model_name, str(self.local_dir), quantization=q, sess_options=so)
                         else:
                             self.model = onnx_asr.load_model(self.model_name, sess_options=so)
-                    self.model.recognize(np.zeros(8000, dtype=np.float32))     # прогрев
+                    self._warm()
                 log.info("%s готов за %.1f с", self.title, time.monotonic() - t0)
                 self.error = ""
                 return True

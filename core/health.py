@@ -665,6 +665,11 @@ class HealthMixin:
         cl = [x for x in xs if x.get("how") == "dewiar" and x.get("kb")]
         if cl:                                           # 1.0.94: сколько запросов ушло «только новым»
             out["pre"] = [sum(1 for x in cl if x.get("pre") in ("use", "part")), len(cl)]   # 1.1.3: «part» — дослали 1–2 новых куска
+        import llm
+        fl = list(llm.FLOW)
+        if fl:                                           # 29.12: ответов от 200 знаков, из них пришли одним куском (< 0,3 с на весь ответ)
+            out["flow"] = [len(fl), sum(1 for n_, s_ in fl if s_ < 0.3), _med([s_ for n_, s_ in fl])]
+            llm.FLOW.clear()
         out["cc"] = device_country()                     # «Рентген дороги» (1.0.70): дорога — по странам
         out["_n"] = len(xs)
         return out

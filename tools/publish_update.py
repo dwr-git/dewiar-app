@@ -59,6 +59,9 @@ GIGAAM_REPO = "istupakov/gigaam-v3-onnx"
 GIGAAM_NAME = "gigaam-v3-e2e-rnnt"
 GIGAAM_PATTERNS = ["config.json", "v3_e2e_rnnt_encoder?int8.onnx", "v3_e2e_rnnt_decoder?int8.onnx",
                    "v3_e2e_rnnt_joint?int8.onnx", "v3_e2e_rnnt_vocab.txt"]
+GIGAAM4_REPO = "istupakov/gigaam-v4-onnx"                 # 1.4.1: рядом с v3 (она нужна старым выпускам) — models.gigaam4
+GIGAAM4_NAME = "gigaam-v4-e2e-rnnt"
+GIGAAM4_PATTERNS = ["config.json", "v4_rnnt_encoder?int8.onnx", "v4_rnnt_e2e_decoder?int8.onnx", "v4_rnnt_e2e_joint?int8.onnx", "v4_rnnt_e2e_vocab.txt"]
 PIPER = ["ru_RU-denis-medium", "ru_RU-dmitri-medium", "ru_RU-ruslan-medium", "ru_RU-irina-medium"]
 
 
@@ -158,28 +161,32 @@ def models_vosk_tts(target, md):
     return entry(target, z, name=name)
 
 
-def models_gigaam(target, md):
-    info = get_json(f"{HF}/api/models/{GIGAAM_REPO}")
+def models_gigaam(target, md, repo=GIGAAM_REPO, name=GIGAAM_NAME, patterns=tuple(GIGAAM_PATTERNS)):
+    info = get_json(f"{HF}/api/models/{repo}")
     names = [s["rfilename"] for s in info.get("siblings", [])]
     want = []
-    for pat in GIGAAM_PATTERNS:
+    for pat in patterns:
         hit = [n for n in names if fnmatch.fnmatch(n, pat)]
         if not hit and pat != "config.json":
-            raise RuntimeError(f"в {GIGAAM_REPO} нет файла {pat}")
+            raise RuntimeError(f"в {repo} нет файла {pat}")
         want += hit
         base = pat.removesuffix(".onnx")                      # большие модели — с внешними данными .onnx.data
         want += [n for n in names if pat.endswith(".onnx") and fnmatch.fnmatch(n, base + ".onnx?data")]
-    tmp = md / f".{GIGAAM_NAME}"
+    tmp = md / f".{name}"
     for n in want:
-        fetch(f"{HF}/{GIGAAM_REPO}/resolve/main/{n}", tmp / Path(n).name)
-    z = md / f"{GIGAAM_NAME}-int8.zip"
+        fetch(f"{HF}/{repo}/resolve/main/{n}", tmp / Path(n).name)
+    z = md / f"{name}-int8.zip"
     part = z.with_name(z.name + ".part")
     with zipfile.ZipFile(part, "w", zipfile.ZIP_STORED) as zz:
         for n in want:
             zz.write(tmp / Path(n).name, Path(n).name)
     part.replace(z)
     shutil.rmtree(tmp, ignore_errors=True)
-    return entry(target, z, name=GIGAAM_NAME)
+    return entry(target, z, name=name)
+
+
+def models_gigaam4(target, md):
+    return models_gigaam(target, md, GIGAAM4_REPO, GIGAAM4_NAME, tuple(GIGAAM4_PATTERNS))
 
 
 def models_piper(target, md):
@@ -205,6 +212,7 @@ def fill_models(target, data):
     models = dict(data.get("models") or {})
     for key, fn, what in [("vosk_small", models_vosk_small, "распознавание имён Vosk (45 МБ)"),
                           ("gigaam", models_gigaam, "распознавание речи GigaAM (≈250 МБ)"),
+                          ("gigaam4", models_gigaam4, "распознавание речи GigaAM v4 (≈250 МБ)"),
                           ("vosk_tts", models_vosk_tts, "голоса Vosk TTS"),
                           ("piper", models_piper, "голоса Piper (4 × 60 МБ)"),
                           ("speaker", models_speaker, "голос владельца для суфлёра (28 МБ)")]:

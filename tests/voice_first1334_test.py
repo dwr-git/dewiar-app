@@ -82,7 +82,7 @@ ok(p.notes[-1].startswith("Голос не скачался") and "через п
 
 src = (ROOT / "core/ears_models.py").read_text(encoding="utf-8")
 bl = src[src.index("def _background_loads"):src.index("def _gigaam_fail_text")]
-ok(bl.index("self.ensure_vosk_tts()") < bl.index("self.stt.load("), "запуск: голос Vosk — до точного распознавания (GigaAM)")
+ok(bl.index("self.ensure_vosk_tts()") < bl.index("self._asr_load("), "запуск: голос Vosk — до точного распознавания (GigaAM)")
 
 print("\nИТОГ:", "все проверки пройдены" if not fails else f"провалов: {len(fails)}")
 sys.exit(1 if fails else 0)

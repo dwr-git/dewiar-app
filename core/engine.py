@@ -1091,6 +1091,14 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
             pass
         return text
 
+    def _prewarm(self):
+        try:
+            import egress
+            if not egress.local_only() and not self.s.get("ui", "text_mode") and not getattr(self, "wav_input", None):
+                __import__("llm").prewarm(self.persona_llm())
+        except Exception:  # noqa: BLE001
+            log.debug("соединение заранее", exc_info=True)
+
     def set_state(self, st):
         if st != "listening":
             self._mute_pass = False                        # разовая фраза при выключенном микрофоне — услышана или не сложилась
@@ -1101,6 +1109,8 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
                 self._spoke_until = time.monotonic()      # для узнавания своего эха сразу после ответа
             self.state = st
             log.debug("состояние: %s", st)
+            if st in ("listening", "thinking"):            # заговорили — соединение с облаком открыть заранее (llm.prewarm)
+                self._prewarm()
         radio = getattr(self, "radio", None)
         if radio is not None:
             # слушаем и думаем — радио молчит (команду слышно без крика, фраза кончается вовремя);

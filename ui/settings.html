@@ -2386,10 +2386,12 @@
     </div>
     <h2>Распознавание фраз</h2>
     <label class="opt" data-eng="dewiar" id="srv-stt-opt" style="display:none"><input type="radio" name="stt"><div><b>Сервер Dewiar</b><span>Быстро и точно даже на слабом компьютере, немного расходует заряд. Настраивать ничего не нужно — работает по вашему аккаунту dewiar.pro или ключу Dewiar. Пропала связь — ассистент сам перейдёт на распознавание этого компьютера.</span></div></label>
-    <label class="opt" data-eng="gigaam"><input type="radio" name="stt"><div><b>GigaAM v3 на этом компьютере</b><span>Лучшее качество для русского, работает на процессоре, без интернета. Скачивается один раз, около 250 МБ.</span></div></label>
+    <label class="opt" data-eng="gigaam"><input type="radio" name="stt"><div><b>GigaAM на этом компьютере</b><span>Лучшее качество для русского, работает на процессоре, без интернета. Скачивается один раз, около 250 МБ.</span></div></label>
     <div class="sub" data-for="gigaam"><label class="f">Вариант модели<select data-k="stt.gigaam_model">
-      <option value="gigaam-v3-e2e-rnnt">v3 e2e RNNT — с пунктуацией, точнее</option>
-      <option value="gigaam-v3-e2e-ctc">v3 e2e CTC — с пунктуацией, быстрее</option>
+      <option value="gigaam-v3-e2e-rnnt">Сама выберет — новая v4, как только скачается</option>
+      <option value="gigaam-v4-e2e-rnnt">v4 — точнее всех, скачать сейчас (250 МБ)</option>
+      <option value="v3">v3 — прежняя</option>
+      <option value="gigaam-v3-e2e-ctc">v3 быстрая — для слабого компьютера</option>
       <option value="gigaam-v3-rnnt">v3 RNNT — без пунктуации</option></select></label></div>
     <label class="opt" data-eng="remote"><input type="radio" name="stt"><div><b>Свой сервер распознавания</b><span>Для тех, у кого свой сервер: любой OpenAI-совместимый <kbd>/v1/audio/transcriptions</kbd> — например, GigaAM из комплекта Dewiar Server. Адрес и ключ вписываете сами.</span></div></label>
     <div class="sub row" data-for="remote">

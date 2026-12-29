@@ -640,7 +640,7 @@ class BrainMixin:
             return False
         self._stt_retry_at = time.monotonic()
         if back == "gigaam":
-            name = self._asr_name() if hasattr(self, "_asr_name") else (st.get("gigaam_model") or "gigaam-v3-e2e-rnnt")
+            name = self._asr_name() if hasattr(self, "_asr_name") else "gigaam-v3-e2e-rnnt"
             g = self.gigaam if getattr(self, "gigaam", None) and self.gigaam.model_name == name else GigaAMSTT(name)
             if not g.ready:
                 if getattr(g, "oom", False):

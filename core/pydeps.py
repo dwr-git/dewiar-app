@@ -52,6 +52,73 @@ def add_path():
         importlib.invalidate_caches()
 
 
+def _new_dir():
+    """Папка новой версии onnx_asr — только она одна, поэтому может стоять ПЕРЕД основным окружением (add_new)."""
+    return extra_dir().parent / f"new-py{sys.version_info[0]}{sys.version_info[1]}"
+
+
+def version(module="onnx_asr"):
+    """Версия библиотеки, которая загрузится, — (0, 13, 0); нет её — ()."""
+    from importlib import metadata
+    try:
+        return tuple(int(x) for x in metadata.version(module.replace("_", "-")).split(".")[:3])
+    except (metadata.PackageNotFoundError, ValueError):
+        return ()
+
+
+def add_new():
+    """Своя новая onnx_asr — вперёд, если она новее той, что в окружении (1.4.1). До первой загрузки onnx_asr."""
+    d = _new_dir()
+    if not (d / "onnx_asr").is_dir() or "onnx_asr" in sys.modules or str(d) in sys.path:
+        return
+    have = version()
+    sys.path.insert(0, str(d))
+    importlib.invalidate_caches()
+    if version() <= have:                                  # окружение уже обновили — своя папка больше не нужна
+        sys.path.remove(str(d))
+        importlib.invalidate_caches()
+
+
+NET_RX = __import__("re").compile(r"connect|network|resolve|dns|timed out|timeout|unreachable|proxy|ssl|certificate|tunnel|reset|fetch", 2)
+
+
+def drop_new():
+    """Новая onnx_asr подвела — убрать её совсем, чтобы прежняя модель загрузилась прежней библиотекой в этом же запуске."""
+    d = _new_dir()
+    if str(d) in sys.path:
+        sys.path.remove(str(d))
+        for m in [m for m in sys.modules if m == "onnx_asr" or m.startswith("onnx_asr.")]:
+            del sys.modules[m]
+    shutil.rmtree(d, ignore_errors=True)
+    importlib.invalidate_caches()
+
+
+def get_new(need=(0, 13), run=subprocess.run):
+    """onnx_asr не старше need — есть или кладём в свою папку (подключит add_new). Версия закреплена сверху: несовместимая новая не
+    должна сама прийти к людям; после установки — проба загрузки отдельным процессом. -> (да/нет, причина)."""
+    if version() >= need:
+        return True, ""
+    d, err, seen = _new_dir(), "", ""
+    kw = dict(capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL, creationflags=0x08000000 if os.name == "nt" else 0)
+    for cmd in _installers(f"onnx-asr>={need[0]}.{need[1]},<{need[0]}.{need[1] + 1}", d):
+        shutil.rmtree(d, ignore_errors=True)               # после неудачи прошлого установщика — с чистого места
+        try:
+            r = run(cmd, **kw)
+            seen += f"\n{r.stderr or ''}\n{r.stdout or ''}" if r.returncode else ""
+            if r.returncode == 0 and (d / "onnx_asr").is_dir():
+                r = run([_python(), "-c", f"import sys; sys.path.insert(0, {str(d)!r}); import onnx_asr; print(onnx_asr.__file__)"], **kw)
+                if r.returncode == 0:
+                    log.info("📦 Новая onnx_asr — в %s", d)
+                    return True, ""
+        except (OSError, subprocess.SubprocessError) as e:
+            err, seen = str(e), seen + f"\n{e}"
+            continue
+        err = ((r.stderr or r.stdout or "").strip().splitlines() or [f"код {r.returncode}"])[-1][:200]
+    shutil.rmtree(d, ignore_errors=True)
+    # pip о связи пишет в начале, а последней строкой — «No matching distribution»; uv — наоборот: смотрим весь вывод всех попыток
+    return False, f"нет связи с pypi.org (network): {err}" if NET_RX.search(seen) else err
+
+
 def _python():
     """Консольный Python рядом с этим (в Windows ядро работает в pythonw.exe — у него pip пишет в никуда)."""
     exe = Path(sys.executable)
@@ -81,6 +148,8 @@ def _missing(module, e):
 
 def ensure(module, on_status=None, run=subprocess.run):
     """-> (есть ли библиотека теперь, причина неудачи словами)."""
+    if module == "onnx_asr":
+        add_new()
     add_path()
     try:
         importlib.import_module(module)

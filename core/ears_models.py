@@ -98,7 +98,12 @@ class ModelsMixin:
         from stt import EN_ASR
         if self._ui_en():
             return self.s.get("stt", "en_model") or EN_ASR
-        return self.s.get("stt", "gigaam_model") or "gigaam-v3-e2e-rnnt"
+        import asr_choice                                     # 1.4.1: v4, если она здесь есть и работает; иначе v3. На один запуск — одна модель
+        want = self.s.get("stt", "gigaam_model") or ""
+        got = getattr(self, "_asr_pick", None)
+        if got is None or got[0] != want:
+            got = self._asr_pick = (want, asr_choice.name(want))
+        return got[1]
 
     def apply_engines(self):
         """Выставляет распознаватель и удалённый голос по настройкам и сообщает статус в интерфейс.
@@ -146,6 +151,82 @@ class ModelsMixin:
                            llm=(prof or {}).get("name", ""))
         self.emit("status", status=self.status)
 
+    def _asr_mirror(self, g):
+        """Откуда качать модель: v3 и v4 лежат на сайте отдельно (старым программам нужна v3)."""
+        m = self._mirror("gigaam4" if "-v4-" in g.model_name else "gigaam")
+        if m and m.get("name", g.model_name) == g.model_name:
+            g.mirror = m
+        return g
+
+    def _asr_set(self, old, new):
+        """Заменить распознаватель, если человек за это время не выбрал другой (облако, Vosk)."""
+        if self.gigaam is old:
+            self.gigaam = new
+        if self.stt is old:
+            self.stt = new
+            self.status["stt"] = new.name
+
+    def _asr_load(self, prog=None):
+        """Загрузить точное распознавание; v4 не загрузилась или здесь слишком медленная — прежняя v3 (asr_choice). Работаем со своей
+        ссылкой g: пока качается, человек может выбрать облако, и self.stt станет другим."""
+        import asr_choice
+        import egress
+        import pydeps
+        from stt import ASR_V3, ASR_V4
+        want, g = self.s.get("stt", "gigaam_model") or "", self.stt
+        if g.title == "GigaAM" and not g.cached() and asr_choice.first(want, self._mirror("gigaam4")):
+            new = GigaAMSTT(ASR_V4)                            # новый компьютер — сразу новая модель
+            self._asr_pick = (want, ASR_V4)
+            self._asr_set(g, new)
+            g = new
+        if g.model_name == ASR_V4 and not asr_choice.lib_ok():      # выбрали v4 сами, а библиотека прежняя
+            got, why = (False, "включён стоп-кран «Безопасности»") if egress.local_only() else pydeps.get_new()
+            if not asr_choice.lib_ok():
+                log.info("🎤 GigaAM v4: %s", "библиотека обновлена — включится после перезапуска" if got else why)
+                self.note("Новое распознавание включится после перезапуска Dewiar." if got else f"Новое распознавание пока не включить: {why}")
+                new = GigaAMSTT(ASR_V3)
+                self._asr_pick = (want, ASR_V3)                # до перезапуска — прежняя, что бы ни меняли в настройках
+                self._asr_set(g, new)
+                g = new
+        if not g.cached():
+            self._asr_mirror(g)
+        ok = g.load(on_progress=prog)
+        if ok and asr_choice.loaded(g, want):
+            asr_choice.tidy(want)
+            return True
+        if g.model_name != ASR_V4:
+            return ok
+        if not ok:
+            lib = bool(__import__("re").search(r"import|module|onnx_asr|attribute|unexpected keyword", str(g.error), 2))
+            if asr_choice.failed(g.error, lib) and lib:
+                pydeps.drop_new()                              # дело в новой библиотеке: прежняя модель — с прежней
+        old = GigaAMSTT(ASR_V3)
+        if not old.cached():
+            self._asr_mirror(old)
+        if not old.load(on_progress=prog):
+            return ok                                          # прежней нет: медленная, но исправная v4 лучше запасной
+        self._asr_pick = (want, ASR_V3)
+        self._asr_set(g, old)
+        return True
+
+    def _asr_upgrade(self):
+        """Поток asr-upgrade: раз в полчаса — не пора ли скачать v4 (сама включится при следующем запуске)."""
+        import asr_choice
+        from stt import ASR_V3
+        if self.stopping.wait(600):
+            return
+        while not self.stopping.is_set():
+            try:
+                if self.s.get("stt", "engine") != "gigaam" or self._ui_en() or getattr(self.stt, "model_name", "") != ASR_V3 or not self.stt.ready:
+                    return
+                r = asr_choice.upgrade(self.s.get("stt", "gigaam_model") or "", self._mirror("gigaam4"))
+                if r in ("ready", "no"):
+                    return
+            except Exception:  # noqa: BLE001
+                log.exception("распознавание: обновление модели")
+                return
+            self.stopping.wait(1800)
+
     def _background_loads(self):
         """Поток loader: загрузка GigaAM (до готовности распознаёт Vosk, см. current_stt) и голоса персонажа."""
         low_priority()
@@ -161,14 +242,10 @@ class ModelsMixin:
         if not text_only and isinstance(self.stt, GigaAMSTT) and not self.stt.ready:
             self.note("Загружаю GigaAM (при первом запуске ~250 МБ) — пока распознаю запасной моделью")
             self._load("stt", "Точное распознавание речи" if self.stt.cached() else "Скачиваю точное распознавание речи (~250 МБ)")
-            if not self.stt.cached():
-                m = self._mirror("gigaam")
-                if m and m.get("name", self.stt.model_name) == self.stt.model_name:
-                    self.stt.mirror = m
-            ok = self.stt.load(on_progress=lambda f: self._dl("stt", f))
+            ok = self._asr_load(lambda f: self._dl("stt", f))
             self._loaded("stt")
             self.status["stt_ready"] = ok
-            self.note("" if ok else self._gigaam_fail_text(self.stt.error))
+            self.note("" if ok else self._gigaam_fail_text(getattr(self.stt, "error", "")))
             if not ok:
                 self._names_note()
                 try:
@@ -177,6 +254,9 @@ class ModelsMixin:
                 except Exception:  # noqa: BLE001
                     log.exception("распознавание: временная замена")
         self.ensure_voice(self.s.get("persona"))
+        if hasattr(self, "_asr_upgrade") and not (getattr(self, "_asr_th", None) is not None and self._asr_th.is_alive()):
+            self._asr_th = threading.Thread(target=self._asr_upgrade, name="asr-upgrade", daemon=True)
+            self._asr_th.start()
         self.health_mark("full")                               # загрузилось всё: распознавание и голос персонажа
 
     @staticmethod
@@ -225,7 +305,7 @@ class ModelsMixin:
         g = self.gigaam if self.gigaam is not None and self.gigaam.model_name == gm else GigaAMSTT(gm)
         gok = g.cached()
         items.append({"key": "gigaam", "group": "ears",
-                      "title": "Parakeet v3 — точное распознавание речи" if g.title == "Parakeet" else "GigaAM v3 — точное распознавание речи",
+                      "title": "Parakeet v3 — точное распознавание речи" if g.title == "Parakeet" else "GigaAM v4 — точное распознавание речи" if "-v4-" in gm else "GigaAM v3 — точное распознавание речи",
                       "about": "Английский и ещё 24 европейских языка, на процессоре, без интернета." if g.title == "Parakeet"
                       else "Лучшее качество для русского, на процессоре, без интернета.", "installed": gok,
                       "mb": self._dir_mb(g.local_dir, MODELS_DIR / "hf" / "hub") if gok else g.mb, "used": st.get("engine") == "gigaam"})
@@ -272,9 +352,7 @@ class ModelsMixin:
                 elif key == "gigaam":
                     gm = self._asr_name()
                     g = self.gigaam if self.gigaam is not None and self.gigaam.model_name == gm else GigaAMSTT(gm)
-                    m = self._mirror("gigaam")
-                    if m and m.get("name", gm) == gm:
-                        g.mirror = m
+                    self._asr_mirror(g)
                     if not g.load(on_progress=prog):
                         raise RuntimeError(g.error or "не загрузился")
                     if self.s.get("stt", "engine") != "gigaam" and g is not self.gigaam:

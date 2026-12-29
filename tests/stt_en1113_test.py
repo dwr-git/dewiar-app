@@ -35,7 +35,7 @@ for lang, want in (("en", ST.EN_ASR), ("ru", "gigaam-v3-e2e-rnnt")):
 
 g = ST.GigaAMSTT(ST.EN_ASR)
 ok(g.title == "Parakeet" and g.mb >= 600 and g.hub_key == "parakeet-tdt-0.6b-v3" and g.name.startswith("Parakeet"), f"Parakeet: {g.name}, ~{g.mb} МБ")
-ok(ST.GigaAMSTT().title == "GigaAM" and ST.GigaAMSTT().hub_key == "gigaam", "GigaAM — как был")
+ok(ST.GigaAMSTT().title == "GigaAM" and ST.GigaAMSTT().hub_key == "gigaam-v3" and ST.GigaAMSTT(ST.ASR_V4).hub_key == "gigaam-v4", "GigaAM: v3 и v4 — разные источники")
 # кэш Hugging Face: полный снимок Parakeet узнаётся, оборванный (без кодера) — нет
 hub = ST.MODELS_DIR / "hf" / "hub" / "models--istupakov--parakeet-tdt-0.6b-v3-onnx" / "snapshots" / "abc"
 hub.mkdir(parents=True, exist_ok=True)

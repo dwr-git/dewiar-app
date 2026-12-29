@@ -200,6 +200,17 @@ notes = lambda: len([p for p in (home / "Documents/Dewiar").rglob("*.md") if "п
 n = notes()
 r = scene("выполнить", [(0.5, 2.4, "Лира, будь добра сохрани мысль открыть пекарню"), (7.6, 1, "да конечно")], [NOTE, "Сохранила.", "Хорошо."], 15)
 ok(notes() == n + 1 and len(r["asked"]) == 1, f"«да, конечно» на ещё звучащее «Выполнить?» — выполнено один раз (заметок +{notes() - n})", r)
+REM = lambda s: {"name": "set_reminder", "args": {"text": s, "when": "завтра в 9"}}   # noqa: E731
+CITY, n = {"name": "world_time", "args": {"city": "Токио"}}, len(e.reminders.items)
+r = scene("дважды", [(0.5, 2.4, "Лира, не дай мне завтра в девять забыть отчёт и сколько сейчас в Токио"), (6.6, 1, "и сколько в Лондоне")],
+          [[REM("Отчёт"), CITY], "Поставила. В Токио вечер.", "В Лондоне день."], 15, delay=2.2)
+seen = " ".join(str(m.get("content")) for m in e.history)
+ok(len(e.reminders.items) == n + 1 and any("Лондоне" in q and "отчёт" not in q for q in r["asked"][1:]), "дело уже сделано, человек добавил вопрос — напоминание одно, вопрос отдельно", r)
+ok("уже сделано" in seen or "Поставила" in seen, f"в истории видно, что уже сделано: {seen[:160]}")
+e.server = False                                          # сервер вслух не говорит — напоминанию нужен обычный компьютер
+r = scene("напоминание поверх паузы", [MAYAK, (6, 5, "там в накладной три позиции не сходятся у кладовщика совсем")], [STORY], 20, jm={"накладной": "ЛЮДЯМ"},
+          do=[(6.9, "напоминание", lambda e: threading.Thread(target=lambda: e.announce("Напоминание: выпить таблетку."), daemon=True).start())])
+ok(any("таблетку" in x for x in r["said"]) and not r["held"] and not r["paused"], "сработало напоминание, пока ответ на паузе, — оно прозвучало", r)
 e.s.update({"audio": {"turns": False}})
 r = scene("выключено", [MAYAK, (6, .9, "ага понятно")], [STORY, "Хорошо."], 10)
 ok(len(r["said"]) < 3 or "ага понятно" in r["asked"], "audio.turns выключен — прежнее поведение", r)

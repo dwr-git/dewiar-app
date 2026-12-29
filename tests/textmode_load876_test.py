@@ -40,6 +40,7 @@ def eng(tm):
         setattr(e, n, lambda *a, **k: None)
     e.note = lambda t: e.notes.append(t)
     e._mirror = lambda *a: None
+    e._asr_load = lambda prog=None: e.stt.load(on_progress=prog)   # выбор модели — asr4_1410
     return e
 
 

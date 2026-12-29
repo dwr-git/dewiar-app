@@ -874,6 +874,40 @@ def _pooled(proxy, verify, trust_env, need=0):
         return c
 
 
+_WARM = [-1e9]
+
+
+def prewarm(prof):
+    """1.4.1 «Голос без пауз»: человек заговорил — соединение с облаком Dewiar открываем уже сейчас (в фоне), пока он договаривает:
+    адрес, шифрование — ≈ 0,4 с, которые раньше начинались после фразы. Запрос пустой (HEAD маленького файла сайта). -> поток или None."""
+    base = str((prof or {}).get("base_url") or "")
+    if not (prof or {}).get("cloud") or not base.startswith("https://"):
+        return None
+    now = time.monotonic()
+    if now - _WARM[0] < KEEP_S - 5:
+        return None                                       # недавно уже открывали
+    _WARM[0] = now
+
+    def run():                                            # и создание клиента — здесь: шифрование готовится 30–160 мс, слух ждать не должен
+        try:
+            c = _pooled(None, True, True, 8 * 1024)
+            if now - getattr(c, "_dw_warm", -1e9) < KEEP_S - 5:
+                return                                    # соединение ещё живое
+            c.head(base.split("?")[0].rsplit("/", 1)[0] + "/latest.json", timeout=6)
+            c._dw_warm, c._dw_bytes = time.monotonic(), getattr(c, "_dw_bytes", 0) + 1024
+        except Exception as e:  # noqa: BLE001              — не вышло: вопрос откроет соединение сам, как раньше
+            _WARM[0] = -1e9
+            log.debug("соединение заранее: %s", e)
+    th = threading.Thread(target=run, name="llm-warm", daemon=True)
+    th.start()
+    return th
+
+
+# Как пришёл ответ облака: [(знаков, секунд от первого слова до конца)] — весь ответ одним куском значит, что его копит
+# посредник (входной nginx, прокси), и человек ждёт конец вместо начала (29.12). В пульс — health._lat_summary
+FLOW = __import__("collections").deque(maxlen=60)
+
+
 def _req_size(kw):
     b = kw.get("content")
     if isinstance(b, (bytes, bytearray, str)):
@@ -904,6 +938,7 @@ def _httpx_stream(method, url, extensions=None, cookies=None, proxy=None, verify
     finally:
         got = getattr(response, "num_bytes_downloaded", 0) if response is not None else 0
         c._dw_bytes = getattr(c, "_dw_bytes", 0) + need + (got or 0) + 1024      # + заголовки туда и обратно
+        c._dw_warm = time.monotonic()
 
 
 @contextlib.contextmanager
@@ -1227,6 +1262,7 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
         col.tags.no_bracket = turn_read                     # рецензия 0.86: в ходе уже читали внешнее — «[Вызов…]» не вызов
         col.no_cjk = not wants_cjk(messages)
         net_buf = []
+        flow_t, flow_n = 0.0, 0
         _net.v = False
         if p.get("cloud"):                       # «Сеть Лиры»: что спрашивал человек — для проверки вызовов от узла
             last_u = next((m for m in reversed(messages) if m.get("role") == "user"), {})
@@ -1407,6 +1443,9 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
                     # открытым, а облако — слать «: keepalive»: ход ждал минутами)
                     break
                 piece = bare.feed(col.feed_line(line))
+                if piece and not flow_t:
+                    flow_t = time.monotonic()
+                flow_n += len(piece or "")
                 if st is not None:
                     st.update(reasoning=col.reasoning, calls=bool(col.calls), last=time.monotonic())
                 if piece and col.net:
@@ -1434,6 +1473,8 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
                 elif piece:
                     got_text = True
                     _said.append(piece); yield "text", piece
+        if p.get("cloud") and flow_t and flow_n >= 200 and not col.net:
+            FLOW.append((flow_n, round(time.monotonic() - flow_t, 2)))
         if col.usage:
             _usage.v = col.usage
         _usage.out = col.out
