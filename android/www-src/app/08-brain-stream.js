@@ -393,6 +393,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
    переключилась на Лиру — а Лира отвечает про задачу Патрика). Реплика человека относится к тому, кто на неё ответил;
    последняя — к нынешнему. Как team_window в core/engine_answer.py. */
 // ответ программы о сделанном (не отказ и не просьба назвать сумму) — ему пометка «уже сделано» (как answer_rules.QUICK_DONE_RX)
+const TURN_TAGS = /ответила программа сама|в этом ответе выполнено|узнано инструментами/.source.split("|").map(x => "[" + x);   // служебные пометки истории, не надписи
 const QUICK_DONE_RX = /^[^а-яёa-z0-9]*(?:хорошо,?\s+)?(?:записал[аи]?|поставил[аи]?|напомню|буду\s+напоминать|удалил[аи]?|перенес(?:ла|ли)?|отметил[аи]?|добавил[аи]?|вычеркнул[аи]?|включаю|включил[аи]?|выключил[аи]?|отменил[аи]?|сняла?|сохранил[аи]?|по\s+чеку|напоминание\s+«[^»]+»(?:\s+\([^)]*\))?\s+удалено|будильник|таймер|звоню|отправил[аи]?|открываю|готово)/i;
 function chatHistory(hist, text) {
   const out = [], me = persona().id;
@@ -538,6 +539,20 @@ function sentenceSink() {
   /* экзамен 0.9.18: «Посчитай, сколько дней до Нового года, и поставь таймер на столько же минут» — до calc модель
      сказала «до Нового года 28 дней — это 40 320 минут», а calc дал 59: в ответе противоречие. На просьбу посчитать
      (holdNums) фразы с числами придерживаем до конца круга; круг кончился вызовом calc — их не показываем и не озвучиваем */
+  /* Пометка истории «[ответила программа сама…]» (chatHistory) — не слова Лиры: модель повторила — не показываем и не читаем. Текст идёт кусочками
+     по два-три знака, и проверка куска целиком пометку не видела (№1631: она стояла в ответе дважды): «[» придерживаем, пока не ясно, она ли это */
+  let tagBuf = "";
+  const untag = (s, end) => {
+    tagBuf += s; let out = "";
+    for (;;) {
+      const i = tagBuf.indexOf("["); if (i < 0) { out += tagBuf; tagBuf = ""; return out; }
+      out += tagBuf.slice(0, i); tagBuf = tagBuf.slice(i);
+      const mine = TURN_TAGS.some(x => tagBuf.startsWith(x)), maybe = !mine && TURN_TAGS.some(x => x.startsWith(tagBuf));
+      if (mine) { const j = tagBuf.indexOf("]"); if (j < 0) { if (end) tagBuf = ""; return out; } tagBuf = tagBuf.slice(j + 1); if (!out.trim() || /\s$/.test(out)) tagBuf = tagBuf.replace(/^\s+/, ""); continue; }
+      if (maybe && (!end || tagBuf.length > 6)) { if (end) tagBuf = ""; return out; }   // и оборванная на полуслове — не слова
+      out += "["; tagBuf = tagBuf.slice(1);
+    }
+  };
   let holdOn = false, hold = "", allOn = false;   // allOn — весь первый круг придерживаем (№528: «я на актуальной версии» — не в голос)
   const release = (drop) => {
     const h = hold; hold = ""; if (!h) return;
@@ -566,8 +581,7 @@ function sentenceSink() {
       if (mute) return;
       if (probing) { probe += piece; decide(false); return; }
       if (piece) turnTime("word");
-      // пометка истории «[ответила программа сама…]» (chatHistory) — не слова Лиры: модель повторила — не показываем и не читаем
-      if (/\[ответила программа/.test(piece)) piece = piece.replace(/\s*\[ответила программа сама[^\]]*\]?/g, "");
+      piece = untag(piece); if (!piece) return;
       shown += piece; showBot(gfix(shown)); raw += piece; pending += speakable(false);    // героиня, а модель сбилась на «рад», «понял» — правим сами
       for (;;) {
         const m = pending.match(/^([\s\S]*?[.!?…](?:["»)]?)(?:\s+|$)|[\s\S]*?\n)/);
@@ -583,7 +597,7 @@ function sentenceSink() {
       }
     },
     own(t) { release(false); if (probing && probe) decide(true); probing = false; mute = false; api.pushNow(t); },   // наши слова (не модели) — не глушим как повтор
-    flush() { release(false); if (probing && probe) decide(true); pending += speakable(true); if (pending.trim()) say(gfix(pending)); pending = ""; },
+    flush() { release(false); if (tagBuf) { const r = untag("", true); if (r) { shown += r; pending += r; showBot(gfix(shown)); } } if (probing && probe) decide(true); pending += speakable(true); if (pending.trim()) say(gfix(pending)); pending = ""; },
     text: () => gfix(shown),
   };
   return api;

@@ -29,7 +29,7 @@ src = (ROOT / "core/acts_quick.py").read_text(encoding="utf-8")
 ok('"quick": True' in src, "быстрый ответ пишется в историю с отметкой quick")
 app = (ROOT / "android/assets/www/app.js").read_text(encoding="utf-8")
 ok("t: Date.now(), quick: 1 }" in app and "m.role === \"assistant\" && m.quick && QUICK_DONE_RX.test(" in app
-   and "piece.replace(/\\s*\\[ответила программа сама" in app, "телефон — так же (chatHistory); повторённую моделью пометку не показываем")
+   and "TURN_TAGS" in app and "untag(" in app, "телефон — так же (chatHistory); повторённую моделью пометку не показываем")
 import answer_rules as AR  # noqa: E402
 ok(not AR.QUICK_DONE_RX.match("Не вижу на фото итога чека — назовите сумму, и я запишу.") and AR.QUICK_DONE_RX.match("Записала расход 14,50 руб.")
    and "ответила программа сама" in AR.ACTS_RX.pattern, "ревью 1.1.99: пометка — только к сделанному; повторённая моделью — вычищается")

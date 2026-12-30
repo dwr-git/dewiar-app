@@ -12,6 +12,8 @@
   const VERB_SOFT = /^(?:(?:поменя(?:й|йте|ть|ем|ешь)|измен(?:и|ите|ить|им|ишь)|смен(?:и|ите|ить|им|ишь)|поправ(?:ь|ьте|ить)|исправ(?:ь|ьте|ить)))$/;
   const SOFT_OBJ = /^(?:(?:врем[а-я]*|дат[ауы]|напоминани[а-я]*|будильник[а-я]*))$/;
   const REM = /^(?:напоминан[а-я]*|напоминалк[а-я]*|напоминани[а-я]*)$/;
+  // «перенеси событие на 21:00» — так тоже зовут напоминание (№1631); если так названо само дело («Важное событие») — это его слово
+  const EVENT = /^(?:событи[еяюй]|мероприяти[еяюй]|дел[оу]|задач[уи])$/;
   const ALARM = /^(?:будильник[а-я]*)$/;
   const PREP = new Set(["в", "вместо", "во", "до", "к", "ко", "на", "с", "со"]);
   const LATER = new Set(["вперед", "дальше", "позднее", "позже", "попозже"]), EARLIER = new Set(["назад", "пораньше", "раньше"]);
@@ -64,8 +66,21 @@
   const numWords = (t) => (typeof window !== "undefined" && window.DewiarWhen && window.DewiarWhen.numWords ? window.DewiarWhen.numWords(t) : t);
 
   function mon(w) { if (/^ма[йяюе]$/.test(w)) return 5; const f = MONTHS.find(([p]) => String(w).startsWith(p)); return f ? f[1] : null; }
+  /* №1631 (30.12, владелец: «ломается на простейшем»): поправляют почти всегда без глагола — «через полтора часа, а не в 19:19», «я же сказал
+     в 9». Только что поставили (fresh), во фразе время и ничего нового — это поправка; лишнее слово — уже другое дело. Как в core/rem_move.py. */
+  // Слова — своим коротким списком, а не FILL: тот писался для фраз с «перенеси», и «завтра меня не будет», «в 10 у мамы» двигали напоминание (ревью 1.4.6).
+  // SAY_OK — и без знака поправки; SAY_MORE — вместе со знаком; SAY_WRONG — знак твёрдый: «не то сделала»
+  const SAY_OK = new Set(["в", "во", "вот", "его", "ее", "к", "ко", "лирочка", "можно", "на", "надо", "напомни", "напомните", "напомнить", "ну", "нужно", "плиз", "пожалуйста", "поставь", "поставьте", "пусть", "сделай", "сделайте", "ставь", "это"]);
+  const SAY_MORE = new Set(["про", "чуть", "а", "будет", "ведь", "виду", "вообще-то", "время", "все-таки", "да", "же", "и", "извини", "именно", "не", "погоди", "прости", "так", "то", "тогда", "только", "точно", "туда", "уж", "хотя", "что", "я"]);
+  const HEARD = /^(?:понял[аи]?|услышал[аи]?|расслышал[аи]?)$/;   // «не понял», «ты не так услышала» — знак; «понял, завтра» — согласие
+  const SAY_SIGN = /^(?:нет|неа|блин|ой|стоп|стой(?:те)?|лучше|давай(?:те)?|точнее|вернее|сказала?|говор(?:ила?|ю)|просила?|имела?|имею|имелось|исправ(?:ь|ьте|ить)|поправ(?:ь|ьте|ить)|поменя(?:й|йте|ть)|измени(?:те|ть)?|смени(?:те|ть)?|неточно|неправильн[а-я]*|неверн[а-я]*|ошиб[а-я]*|перепутал[аи]?)$/;
+  const SAY_WRONG = /^(?:нет|неа|блин|ой|неточно|неправильн[а-я]*|неверн[а-я]*|ошиб[а-я]*|перепутал[аи]?)$/;
+  // только что поставленное — «попозже», «не то время»: на когда — спросим
+  const BARE = /^(?:(?:(?:нет|ой|а|ну|да|лучше|давай|давайте|можно|нужно|надо|сделай|поставь|пожалуйста|это|хочу|чуть|немного|пусть|будет|мне|стоп)\s+)*(?:(?:по)?(?:позже|раньше|позднее)|(?:не\s+(?:(?:на|в)\s+)?то|неправильн[а-я]+|неверн[а-я]+|друг[а-я]+)\s+время|время\s+(?:не\s+то|неправильн[а-я]+|неверн[а-я]+|друг[а-я]+)))$/;
+  const NOT_FIX = new Set(["если", "еще", "кстати", "ли", "пока", "сейчас", "также", "тоже"]), BYE = new Set(["ладно", "ок", "окей", "отлично", "понятно", "спасибо", "супер", "хорошо"]);
+  const halves = (t) => (typeof window !== "undefined" && window.DewiarWhen && window.DewiarWhen.halves ? window.DewiarWhen.halves(t, "(?:(?:через|на|за|не|а)\\s+)?") : t);
   function norm(text) {
-    let t = " " + String(text || "").toLowerCase().replace(/ё/g, "е") + " ";
+    let t = " " + halves(String(text || "").toLowerCase().replace(/ё/g, "е")) + " ";
     t = t.replace(/(\d{1,2})\s*[-–]\s*([0-5]\d)(?=[\s.,!?])(?!\s*(?:числ|январ|феврал|март|апрел|ма|июн|июл|август|сентябр|октябр|ноябр|декабр))/g, "$1:$2");
     t = t.replace(/[,!?;«»"()„“]|\s[—–-]\s|[.:](?!\d)/g, " ").replace(/(^|[^\d])[.:]/g, "$1 ");
     t = t.replace(/([а-я])-ка(?=\s)/g, "$1").replace(/\s+/g, " ").trim().replace(/^(?:(?:слушай|эй)\s+)?(?:лира|лера|ева|патрик|джарвис)\s+/, "");
@@ -154,9 +169,19 @@
       if (w === "через") {                                 // «через …» — от сейчас
         let j = k + 1, q = num(g(j));
         if (g(j) === "полчаса") { i = put(i0, j + 1, p, "abs", { at: addMin(now, 30) }); continue; }
+        const hm = /^(\d{1,2}):([0-5]\d)$/.exec(g(j));       // «через 1:30» — полтора часа
+        if (hm && !isPart(g(j + 1))) { i = put(i0, j + (/^час/.test(g(j + 1)) ? 2 : 1), p, "abs", { at: addMin(now, +hm[1] * 60 + +hm[2]) }); continue; }
         if (q !== null) j++; else q = 1;
         const u = g(j);
-        if (/^(?:минут|мин$|час)/.test(u)) { i = put(i0, j + 1, p, "abs", { at: addMin(now, q * (u.startsWith("час") ? 60 : 1)) }); continue; }
+        if (/^(?:минут|мин$|час)/.test(u)) {
+          let n_ = q * (u.startsWith("час") ? 60 : 1); j++;
+          if (u.startsWith("час")) {                         // «через час 20», «через 1 час 30 минут», «через 2 часа и 15 минут»
+            const e = j + (g(j) === "и" ? 1 : 0), mi = /^(?:минут|мин$)/.test(g(e + 1));
+            if (/^\d{1,2}$/.test(g(e)) && +g(e) < 60 && (mi || !NOT_HOUR.test(g(e + 1)))) { n_ += +g(e); j = e + (mi ? 2 : 1); }
+            else if (g(j) === "с" && g(j + 1) === "половиной") { n_ += 30; j += 2; }
+          }
+          i = put(i0, j, p, "abs", { at: addMin(now, n_) }); continue;
+        }
         if (/^(?:д(?:ень|ня|ней)$|сут|недел|месяц)/.test(u)) {
           i = put(i0, j + 1, p, "day", { d: u.startsWith("месяц") ? months(today, Math.trunc(q)) : addDays(today, q * (u.startsWith("недел") ? 7 : 1)) }); continue; }
       }
@@ -243,27 +268,60 @@
     return tk.some(w => MODAL.has(w)) || pre.every(w => FILL.has(w) || REM.test(w) || w.length < 3);
   }
 
+  /* Поправка без глагола: слова, которых нет ни во времени, ни среди служебных (их сверят с самим напоминанием), или null — это не поправка
+     (как rem_move._say_left) */
+  function sayLeft(tk, at, neg, isEv) {
+    const has = (w) => tk.includes(w), end = Math.max(...at.map(a => a.j)), t = tk.join(" "), heard = tk.some(w => HEARD.test(w));
+    if (heard && !has("не") && !has("ты") && !has("вы") && !tk.some(w => w.startsWith("неправильн"))) return null;   // «понял, завтра» — согласие
+    const wrong = neg.size > 0 || heard || tk.some(w => SAY_WRONG.test(w)) || /(?:^| )не (?:на |в )?(?:так|то|туда)(?: |$)/.test(t), sign = wrong || tk.some(w => SAY_SIGN.test(w));
+    if (tk[0] === "и" || (tk[0] === "а" && !sign && !has("можно")) || has("назад")) return null;   // «и завтра», «а завтра», «неделю назад»
+    if (tk.some((w, i) => w === "не" && ![...neg].some(a => i < a.i && tk.slice(i + 1, a.i).every(x => NEED.has(x)))
+      && !/^(?:(?:на |в )?(?:так|то|туда)|(?:пон|усл|рассл)[а-я]*)(?: |$)/.test(tk.slice(i + 1, i + 3).join(" ")))) return null;   // «завтра не надо», «завтра меня не будет»
+    const asks = tk.some(w => w.startsWith("напомн"));
+    if (!asks && tk.slice(end).some(w => w === "надо" || w === "нужно")) return null;   // «завтра надо» — о жизни
+    if (!wrong && at.every(a => a.k === "shift") && !tk.some(isLE)) return null;   // «5 минут», «на неделю»
+    if (!sign && !asks && /^(?:со? )?\d{1,2} [а-я]{3,}$/.test(t) && at.every(a => grp(a) === "day")) return null;   // «1 января», «с 8 марта»
+    if (/^\d{1,2} дня$/.test(t) || (!sign && !asks && has("сегодня") && at.every(a => grp(a) === "day"))) return null;   // «3 дня», «сегодня 30 декабря»
+    const you = heard || tk.some(w => /^(?:неправильн[а-я]*|ошиб[а-я]*|перепутал[аи]?)$/.test(w)), must = /(?:^| )(?:(?:надо|нужно) было|должно быть)(?: |$)/.test(t);
+    const ok = (w) => SAY_OK.has(w) || (sign ? SAY_MORE.has(w) : w === "будет" && has("пусть")) || (["мне", "про", "о", "об"].includes(w) && (wrong || asks)) || (w === "а" && has("можно")) || (must && ["было", "должно", "быть"].includes(w))
+      || (you && (["ты", "вы", "меня"].includes(w) || HEARD.test(w) || /^(?:(?:по|на|за)?(?:ставил|писал|значил)[аи]?|сделал[аи]?)$/.test(w)));
+    const left = tk.filter((w, i) => !at.some(a => a.i <= i && i < a.j) && !ok(w) && !isLE(w) && !SAY_SIGN.test(w) && !REM.test(w) && !(isEv(w) && (wrong || has("это"))));
+    // «маме завтра 60», «мама сказала в 9» — о маме; «такое же, как в контуре, в 9» — названо само напоминание
+    return !left.length || wrong || (left.filter(w => w.length > 2).length > 1 && !sign) ? left : null;
+  }
+
   /* Просьба перенести -> {words, old, new, alarm, rem, all, verb, …} | null. fresh — только что ставили или переносили: тогда и
-     поправка без глагола («нет, лучше в 10», «не в 7, а в 8») */
-  function ask(text, now, fresh) {
+     поправка без глагола («нет, лучше в 10», «не в 7, а в 8»). event === false — «событие», «дело» — слова из названия */
+  function ask(text, now, fresh, event) {
     const t = norm(text); if (!t || t.length > 300 || HOWTO.test(t + " ")) return null;
     const tk = t.split(" "); let v = tk.findIndex(w => VERB.test(w));
-    if (v < 0 && tk.some(w => SOFT_OBJ.test(w))) v = tk.findIndex(w => VERB_SOFT.test(w));
+    const isEv = (w) => event !== false && EVENT.test(w), ev = tk.some(isEv);
+    if (v < 0 && tk.some(w => SOFT_OBJ.test(w) || isEv(w))) v = tk.findIndex(w => VERB_SOFT.test(w));
     const verb = v >= 0;
     if (verb && !order(tk, v)) return null;
     const at = atoms(tk, now); if (verb && !VERB.test(tk[v]) && !at.length && !tk.some(w => /^(?:врем[а-я]*|дат[ауы])$/.test(w))) return null;   // «поменяй мелодию будильника»
+    if (fresh && !verb && !at.length && BARE.test(t)) return { words: [], old: [], new: [], alarm: false, rem: false, event: false, all: false, verb: false, corr: true, loose: true, shift_verb: false, later: false, tk, other: false };
     const inst = tk.includes("вместо") && tk.some(w => /^(?:постав|сдела)(?:ь|й)(?:те)?$/.test(w)); let corr = null;
+    if (fresh && !verb && at.length && !inst && tk.length <= 12 && !QUEST.has(tk[0]) && !QUEST.has(tk[tk.length - 1])) {
+      const neg = new Set(at.filter(a => { let q = a.i - 1; while (q >= 0 && NEED.has(tk[q])) q--; return q >= 0 && tk[q] === "не"; }));   // «а не в 19:19»
+      const left = sayLeft(tk, at, neg, isEv);
+      if (left && !tk.some(w => NOT_FIX.has(w) || OTHER.test(w) || ALARM.test(w)) && !at.some(a => a.p === "до") && (neg.size || !tk.some(w => BYE.has(w)))) {
+        const old = at.filter(x => neg.has(x) && ["day", "time", "part"].includes(x.k)); let nw = at.filter(x => !neg.has(x));
+        for (const x of nw.slice()) if ((["с", "со", "вместо"].includes(x.p) && x.k === "time") || (grp(x) && nw.some(y => y.i > x.i && grp(y) === grp(x)))) nw = nw.filter(y => y !== x);
+        return { words: left, old, new: nw, alarm: false, rem: tk.some(w => REM.test(w)), event: ev, all: false, verb: false, corr: true, loose: true, shift_verb: false, later: false, tk, other: false };
+      }
+    }
     if (!verb) {                                           // поправка: «не в 7, а в 8», «не надо на 13:48 … на 13:10»
       for (let x = 0; x + 1 < at.length; x++) {
         let q = at[x].i - 1; const need = q >= 0 && NEED.has(tk[q]); while (q >= 0 && NEED.has(tk[q])) q--;
         // «мне не нужно к 7 на работу, к 9 пойду» — о жизни; поправка — только о только что поставленном
         if (q >= 0 && tk[q] === "не" && grp(at[x]) && grp(at[x]) === grp(at[x + 1]) && (fresh || !need)) { corr = at[x]; break; }
       }
-      if (!corr && !inst && !(fresh && at.length && tk.slice(0, at[at.length - 1].j + 3).some(w => MARK.has(w)) && !tk.includes("сейчас") && !at.some(a => a.p === "до") && tk.length <= 9)) return null;   // «давай до пятницы» — не поправка
+      if (!corr && !inst) return null;   // «давай до пятницы» — не поправка
     }
     const used = new Set(); at.forEach(a => { for (let i = a.i; i < a.j; i++) used.add(i); });
     const rest = tk.filter((w, i) => !used.has(i) && i !== v && !(verb && VERB.test(w)));
-    const words = rest.filter(w => !FILL.has(w) && !REM.test(w) && !ALARM.test(w) && !ALL.test(w) && !isLE(w) && w !== "после" && !/^\d+$/.test(w) && w.length > 2);
+    const words = rest.filter(w => !FILL.has(w) && !isEv(w) && !REM.test(w) && !ALARM.test(w) && !ALL.test(w) && !isLE(w) && w !== "после" && !/^\d+$/.test(w) && w.length > 2);
     if (!verb && !corr && !inst && words.length) return null;   // «лучше в 10 кофе» — не поправка
     let old = [], nw = [];
     if (corr) { old = [corr]; nw = at.filter(x => x !== corr && x.i > corr.i); }
@@ -280,9 +338,9 @@
       }
       if (inst && !(old.length && nw.length)) return null;
       // «напоминание на завтра перенеси» — какое, а не куда
-      if (verb && nw.length && nw.every(x => x.i < v && grp(x)) && !words.length && nw[0].i > 0 && REM.test(tk[nw[0].i - 1])) { old = old.concat(nw); nw = []; }
+      if (verb && nw.length && nw.every(x => x.i < v && grp(x)) && !words.length && nw[0].i > 0 && (REM.test(tk[nw[0].i - 1]) || isEv(tk[nw[0].i - 1]))) { old = old.concat(nw); nw = []; }
     }
-    return { words, old, new: nw, alarm: tk.some(w => ALARM.test(w)), rem: tk.some(w => REM.test(w)), all: verb && rest.some(w => ALL.test(w)), verb,
+    return { words, old, new: nw, alarm: tk.some(w => ALARM.test(w)), rem: tk.some(w => REM.test(w)), event: ev, all: verb && rest.some(w => ALL.test(w)), verb,
       corr: !!corr || !verb, shift_verb: verb && VERB_SHIFT.test(tk[v]), later: verb && tk[v].startsWith("отлож"), tk, other: tk.some((w, i) => i !== v && OTHER.test(w)) };
   }
 
@@ -315,7 +373,7 @@
     if (!q.words.length) {
       const f = last ? c.find(x => x.id === last) : null; if (f) return ["one", f];
       if (c.length === 1 && (q.rem || q.alarm || q.old.length)) return ["one", c[0]];
-      if (c.length === 1 && (q.tk || []).some(w => w === "его" || w === "ее")) return ["maybe", c[0]];   // одно, но давно не говорили: уточнить
+      if (c.length === 1 && (q.event || (q.tk || []).some(w => w === "его" || w === "ее"))) return ["maybe", c[0]];   // одно, но давно не говорили: уточнить
       return c.length ? ["many", c] : ["none", []];
     }
     const sc = [];
@@ -391,9 +449,9 @@
   function plan(text, items, now, human, last, wait, fresh) {
     now = now || new Date();
     if (wait) { const r = answer(text, items, now, human, wait); if (r) return r; }
-    const q = ask(text, now, fresh === undefined ? !!last : fresh); if (!q) return null;
+    const titles = [].concat(...items.map(x => textWords(x.text))), q = ask(text, now, fresh === undefined ? !!last : fresh, !titles.some(w => EVENT.test(w))); if (!q) return null;
     const sure = q.rem || q.alarm;
-    if (q.other && !items.some(x => textWords(x.text).some(w => OTHER.test(w)))) return null;   // «перенеси … и напиши Ане» — две просьбы
+    if (q.other && !titles.some(w => OTHER.test(w))) return null;   // «перенеси … и напиши Ане» — две просьбы
     if (q.all && !q.words.length) {
       const c = items.filter(x => !x.repeat && !!x.alarm === q.alarm && fit(x, q.old));
       if (!c.length || (!sure && !last) || !q.new.length || q.new.some(a => ["time", "part", "abs"].includes(a.k))) return null;
@@ -401,17 +459,29 @@
       return mv.length ? { op: "all", moves: mv } : null;
     }
     if (!q.new.length && q.tk.some(w => /^(?:телефон|компьютер|планшет|календар|устройств|ноутбук)/.test(w))) return null;   // «перенеси напоминания на телефон»
-    const [kind, got] = pick(q, items, last), guard = q.tk.filter(w => GUARD.test(w));
+    let [kind, got] = pick(q, items, last);
+    if (q.loose) {
+      const mine = items.find(x => x.id === last);
+      if (!q.new.length && q.old.length && mine && !fit(mine, q.old)) return null;   // «не завтра», а стоит на сегодня — не о нём
+      const own = mine ? String(mine.text).toLowerCase().replace(/ё/g, "е").split(/[^a-zа-я0-9]+/) : [];
+      if (q.words.length && mine && !q.words.every(w => own.includes(w) || textWords(mine.text).some(y => sameWord(w, y)))) return null;   // сказано ещё о чём-то — не поправка
+      if (q.words.length || (kind !== "one" && kind !== "many")) [kind, got] = mine ? ["one", mine] : ["none", []];   // старое время назвали неточно — речь всё равно о нём
+      const r = kind === "one" ? retime(q.new, got.at, now) : null;
+      if (r && r.at && +r.at === +got.at) return { op: "say", say: `Да, ${qt(got.text)} — ${human(got.at)}.` };
+    }
+    const guard = q.tk.filter(w => GUARD.test(w));
+    // «событие» без своих слов — о напоминании; «отложи это дело», «задачу» без времени — о чём угодно
+    const ev = q.event && !q.words.length && (q.new.length > 0 || q.tk.some(w => /^(?:событ|меропр)/.test(w)));
     if (guard.length && !sure) { const tw = kind === "one" || kind === "maybe" ? textWords(got.text) : []; if (!guard.some(w => tw.some(y => sameWord(w, y)))) return null; }
-    if (q.corr && kind !== "one") return null;
-    if (kind === "one") return !q.new.length && !sure && !q.words.length ? null : go(q, got, q.new, now, human);
+    if (q.corr && kind !== "one" && !(q.loose && kind === "many")) return null;
+    if (kind === "one") return !q.new.length && !sure && !ev && !q.words.length && !q.loose && !(fresh && got.id === last) ? null : go(q, got, q.new, now, human);
     if (kind === "maybe") {
-      if (!sure && !q.new.length) return null;
+      if (!sure && !ev && !q.new.length) return null;
       const r = go(q, got, q.new, now, human); if (!r || !["move", "series"].includes(r.op)) return r;
       return { op: "ask", say: `Есть ${qt(got.text)} — ${human(got.at)}. Это перенести: ${r.op === "move" ? human(r.at) : `${r.h}:${pad(r.m)}`}?`, wait: { k: "which", ids: [got.id], new: q.new, shift_verb: q.shift_verb } };
     }
     if (kind === "many") {
-      if (!sure && !q.words.length && !(q.new.length && got.length <= 4 && q.tk.some(w => w === "его" || w === "ее"))) return null;
+      if (!sure && !ev && !q.loose && !q.words.length && !(q.new.length && got.length <= 4 && q.tk.some(w => w === "его" || w === "ее"))) return null;
       return which(q, got, human, "Какое перенести?");
     }
     if (!sure) return null;

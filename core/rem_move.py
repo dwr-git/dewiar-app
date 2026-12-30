@@ -12,7 +12,7 @@
 import re
 from datetime import datetime, timedelta
 
-from when import MONTHS, WEEKDAYS, _num_words, word_day
+from when import MONTHS, WEEKDAYS, _num_words, halves, word_day
 
 L = "а-я"
 VERB = re.compile(r"(?:перенес(?:и|ите|ти|ем|ешь|ете)|переноси(?:те|ть|м)?|(?:пере|по|с|ото)двин(?:ь|ьте|уть|ем|ешь|ете)|перемест(?:и|ите|ить|им|ишь)|"
@@ -22,6 +22,8 @@ VERB_INF = re.compile(r".*(?:ть|ти)")                                 # «п
 VERB_SOFT = re.compile(r"(?:поменя(?:й|йте|ть|ем|ешь)|измен(?:и|ите|ить|им|ишь)|смен(?:и|ите|ить|им|ишь)|поправ(?:ь|ьте|ить)|исправ(?:ь|ьте|ить))")
 SOFT_OBJ = re.compile(r"(?:врем[а-я]*|дат[ауы]|напоминани[а-я]*|будильник[а-я]*)")
 REM = re.compile(r"напоминан[а-я]*|напоминалк[а-я]*|напоминани[а-я]*")
+# «перенеси событие на 21:00» — так тоже зовут напоминание (№1631); если так названо само дело («Важное событие») — это его слово
+EVENT = re.compile(r"событи[еяюй]|мероприяти[еяюй]|дел[оу]|задач[уи]")
 ALARM = re.compile(r"будильник[а-я]*")
 PREP = {"на", "в", "во", "к", "ко", "с", "со", "до", "вместо"}
 LATER, EARLIER = {"позже", "попозже", "позднее", "вперед", "дальше"}, {"раньше", "пораньше", "назад"}
@@ -70,8 +72,27 @@ NTH = [r"перв(?:ое|ый|ую|ая)", r"втор(?:ое|ой|ую|ая)", r
 ALL = re.compile(r"(?:все|оба|обе)")
 
 
+# №1631 (30.12, владелец: «ломается на простейшем»): поправляют почти всегда без глагола — «через полтора часа, а не в 19:19», «я же сказал в 9»,
+# «неправильно, завтра». Только что поставили или перенесли (fresh), во фразе время и ничего нового — это поправка. Не список фраз, а наоборот:
+# лишнее, незнакомое слово («…встреча», «к 9 на работу») — уже другое дело, решают дальше.
+# Слова — своим коротким списком, а не FILL: тот писался для фраз с «перенеси», и «завтра меня не будет», «в 10 у мамы» двигали напоминание (ревью 1.4.6).
+SAY_OK = {"пожалуйста", "плиз", "это", "его", "ее", "на", "в", "во", "к", "ко", "напомни", "напомните", "напомнить", "поставь", "поставьте", "ставь", "сделай",
+          "сделайте", "пусть", "можно", "надо", "нужно", "ну", "вот", "лирочка"}           # можно и без знака поправки
+SAY_MORE = {"я", "же", "виду", "что", "а", "да", "не", "так", "то", "туда", "время", "только", "именно", "точно", "вообще-то", "тогда", "все-таки", "уж", "ведь",
+            "хотя", "про", "чуть", "извини", "прости", "погоди", "будет", "и"}                            # вместе со знаком
+HEARD = re.compile(r"понял[аи]?|услышал[аи]?|расслышал[аи]?")   # «не понял», «ты не так услышала» — знак; «понял, завтра» — согласие
+SAY_SIGN = re.compile(r"нет|неа|блин|ой|стоп|стой(?:те)?|лучше|давай(?:те)?|точнее|вернее|сказала?|говор(?:ила?|ю)|просила?|имела?|имею|имелось|"
+                      r"исправ(?:ь|ьте|ить)|поправ(?:ь|ьте|ить)|поменя(?:й|йте|ть)|измени(?:те|ть)?|смени(?:те|ть)?|неточно|неправильн[а-я]*|неверн[а-я]*|"
+                      r"ошиб[а-я]*|перепутал[аи]?")
+SAY_WRONG = re.compile(r"нет|неа|блин|ой|неточно|неправильн[а-я]*|неверн[а-я]*|ошиб[а-я]*|перепутал[аи]?")   # знак твёрдый: «не то сделала»
+# только что поставленное — «попозже», «не то время»: на когда — спросим
+BARE = re.compile(r"(?:(?:нет|ой|а|ну|да|лучше|давай|давайте|можно|нужно|надо|сделай|поставь|пожалуйста|это|хочу|чуть|немного|пусть|будет|мне|стоп)\s+)*(?:(?:по)?(?:позже|раньше|позднее)|(?:не\s+(?:(?:на|в)\s+)?то|неправильн[а-я]+|неверн[а-я]+|друг[а-я]+)\s+время|время\s+(?:не\s+то|неправильн[а-я]+|неверн[а-я]+|друг[а-я]+))")
+NOT_FIX = {"тоже", "также", "еще", "сейчас", "если", "ли", "пока", "кстати"}          # «и завтра тоже», «напомни ещё в 10» — второе, а не поправка
+BYE = {"спасибо", "хорошо", "ладно", "отлично", "ок", "окей", "супер", "понятно"}   # «спасибо, до завтра», «хорошо, завтра» — согласие
+
+
 def norm(text):
-    t = " " + str(text or "").lower().replace("ё", "е") + " "
+    t = " " + halves(str(text or "").lower().replace("ё", "е"), r"(?:(?:через|на|за|не|а)\s+)?") + " "
     t = re.sub(r"(\d{1,2})\s*[-–]\s*([0-5]\d)(?=[\s.,!?])(?!\s*(?:числ|" + "|".join(MONTHS) + "))", r"\1:\2", t)
     t = re.sub(r"[,!?;«»\"()„“]|\s[—–-]\s|[.:](?!\d)|(?<!\d)[.:]", " ", t)
     t = re.sub(r"(?<=[" + L + r"])-ка(?=\s)", "", t)
@@ -237,11 +258,22 @@ def atoms(tk, now):
             if g(j) == "полчаса":
                 i = put(i0, j + 1, p, "abs", at=now + timedelta(minutes=30))
                 continue
+            hm = re.fullmatch(r"(\d{1,2}):([0-5]\d)", g(j))   # «через 1:30» — полтора часа
+            if hm and g(j + 1) not in PARTS:
+                i = put(i0, j + (2 if re.match(r"час", g(j + 1)) else 1), p, "abs", at=now + timedelta(hours=int(hm[1]), minutes=int(hm[2])))
+                continue
             j += 1 if q is not None else 0
             q = 1 if q is None else q
             u = g(j)
             if re.match(r"минут|мин$|час", u):
-                i = put(i0, j + 1, p, "abs", at=now + timedelta(minutes=q * (60 if u.startswith("час") else 1)))
+                n_, j = q * (60 if u.startswith("час") else 1), j + 1
+                if u.startswith("час"):                   # «через час 20», «через 1 час 30 минут», «через 2 часа и 15 минут»
+                    e = j + (1 if g(j) == "и" else 0)
+                    if re.fullmatch(r"\d{1,2}", g(e)) and int(g(e)) < 60 and (re.match(r"минут|мин$", g(e + 1)) or not NOT_HOUR.match(g(e + 1))):
+                        n_, j = n_ + int(g(e)), e + (2 if re.match(r"минут|мин$", g(e + 1)) else 1)
+                    elif g(j) == "с" and g(j + 1) == "половиной":
+                        n_, j = n_ + 30, j + 2
+                i = put(i0, j, p, "abs", at=now + timedelta(minutes=n_))
                 continue
             if re.match(r"д(?:ень|ня|ней)$|сут|недел|месяц", u):
                 dd = today + timedelta(days=q * (7 if u.startswith("недел") else 1)) if not u.startswith("месяц") else _months(today, int(q))
@@ -404,9 +436,46 @@ def order(tk, v):
     return any(w in MODAL for w in tk) or all(w in FILL or REM.fullmatch(w) or len(w) < 3 for w in pre)
 
 
-def ask(text, now=None, fresh=False):
+def _say_left(tk, at, neg, ev):
+    """Поправка без глагола: слова, которых нет ни во времени, ни среди служебных (их сверят с самим напоминанием), или None — это не поправка."""
+    s, last = set(tk), max(a["j"] for a in at)
+    heard = any(HEARD.fullmatch(w) for w in tk)
+    if heard and not s & {"не", "ты", "вы"} and not any(w.startswith("неправильн") for w in tk):
+        return None                                       # «понял, завтра» — согласие
+    t = " ".join(tk)
+    wrong = bool(neg) or heard or any(SAY_WRONG.fullmatch(w) for w in tk) or bool(re.search(r"(?:^| )не (?:на |в )?(?:так|то|туда)(?: |$)", t))
+    sign = wrong or any(SAY_SIGN.fullmatch(w) for w in tk)
+    if tk[0] == "и" or tk[0] == "а" and not sign and "можно" not in s or "назад" in s:
+        return None                                       # «и завтра», «а завтра», «неделю назад»
+    for i, w in enumerate(tk):
+        if w == "не" and not any(all(x in NEED for x in tk[i + 1:a["i"]]) and i < a["i"] for a in neg) \
+                and not re.match(r"(?:(?:на |в )?(?:так|то|туда)|(?:пон|усл|рассл)[а-я]*)(?: |$)", " ".join(tk[i + 1:i + 3])):
+            return None                                   # «завтра не надо», «завтра меня не будет»
+    asks = any(w.startswith("напомн") for w in tk)
+    if any(w in ("надо", "нужно") for w in tk[last:]) and not asks:
+        return None                                       # «завтра надо» — о жизни
+    if not wrong and all(a["k"] == "shift" for a in at) and not s & (LATER | EARLIER):
+        return None                                       # «5 минут», «на неделю»
+    if not sign and not asks and re.match(r"(?:со? )?\d{1,2} [а-я]{3,}$", t) and all(_grp(a) == "day" for a in at):
+        return None                                       # «1 января», «с 8 марта»
+    if re.fullmatch(r"\d{1,2} дня", t) or not sign and not asks and "сегодня" in s and all(_grp(a) == "day" for a in at):
+        return None                                       # «3 дня», «сегодня 30 декабря»
+    ok = SAY_OK | (SAY_MORE if sign else {"будет"} if "пусть" in s else set()) | ({"мне", "про", "о", "об"} if wrong or asks else set()) \
+        | ({"а"} if "можно" in s else set())
+    if heard or any(re.fullmatch(r"неправильн[а-я]*|ошиб[а-я]*|перепутал[аи]?", w) for w in tk):
+        ok = ok | {"ты", "вы", "меня"} | {w for w in tk if HEARD.fullmatch(w) or re.fullmatch(r"(?:по|на|за)?(?:ставил|писал|значил)[аи]?|сделал[аи]?", w)}
+    if re.search(r"(?:^| )(?:(?:надо|нужно) было|должно быть)(?: |$)", t):
+        ok = ok | {"было", "должно", "быть"}
+    left = [w for i, w in enumerate(tk) if not any(a["i"] <= i < a["j"] for a in at) and w not in ok and w not in LATER | EARLIER and not SAY_SIGN.fullmatch(w)
+            and not REM.fullmatch(w) and not (w in ev and (wrong or "это" in s))]
+    # «маме завтра 60», «мама сказала в 9» — о маме; «такое же, как в контуре, в 9» — названо само напоминание
+    return left if not left or wrong or sum(len(w) > 2 for w in left) > 1 and not sign else None
+
+
+def ask(text, now=None, fresh=False, event=True):
     """Просьба перенести -> {"words": слова о нём, "old": [старое], "new": [новое], "alarm", "rem", "all", "verb"} или None.
-    fresh — только что ставили или переносили напоминание: тогда и поправка без глагола («нет, лучше в 10», «не в 7, а в 8»)."""
+    fresh — только что ставили или переносили напоминание: тогда и поправка без глагола («нет, лучше в 10», «не в 7, а в 8»).
+    event — «событие», «дело», «задача» значат «напоминание» (а не слово из его названия)."""
     now = now or datetime.now()
     t = norm(text)
     if not t or len(t) > 300 or HOWTO.match(t + " "):
@@ -414,15 +483,39 @@ def ask(text, now=None, fresh=False):
     tk = t.split()
     v = next((i for i, w in enumerate(tk) if VERB.fullmatch(w)), None)
     soft = v is None and next((i for i, w in enumerate(tk) if VERB_SOFT.fullmatch(w)), None)
-    if v is None and soft is not False and soft is not None and any(SOFT_OBJ.fullmatch(w) for w in tk):
+    ev = {w for w in tk if event and EVENT.fullmatch(w)}
+    if v is None and soft is not False and soft is not None and any(SOFT_OBJ.fullmatch(w) or w in ev for w in tk):
         v = soft
     if v is not None and not order(tk, v):
         return None
     at = atoms(tk, now)
     if v is not None and soft is not False and not at and not any(re.fullmatch(r"врем[а-я]*|дат[ауы]", w) for w in tk):
         return None                                       # «поменяй мелодию будильника»
+    if fresh and v is None and not at and BARE.fullmatch(t):
+        return {"words": [], "old": [], "new": [], "alarm": False, "rem": False, "event": False, "all": False, "verb": False, "corr": True,
+                "loose": True, "shift_verb": False, "later": False, "tk": tk, "other": False}
     inst = "вместо" in tk and any(re.fullmatch(r"(?:постав|сдела)(?:ь|й)(?:те)?", w) for w in tk)
     corr = None
+    loose = False
+    if fresh and v is None and at and not inst and len(tk) <= 12 and not {tk[0], tk[-1]} & QUEST:
+        neg = set()
+        for a in at:                                      # «а не в 19:19», «не надо в 7»
+            q = a["i"] - 1
+            while q >= 0 and tk[q] in NEED:
+                q -= 1
+            if q >= 0 and tk[q] == "не":
+                neg.add(id(a))
+        left = _say_left(tk, at, [a for a in at if id(a) in neg], ev)
+        loose = left is not None and not (NOT_FIX & set(tk)) and not any(a["p"] == "до" for a in at) and not any(OTHER.fullmatch(w) for w in tk) \
+            and (bool(neg) or not BYE & set(tk)) and not any(ALARM.fullmatch(w) for w in tk)
+        if loose:
+            old = [x for x in at if id(x) in neg and x["k"] in ("day", "time", "part")]
+            new = [x for x in at if id(x) not in neg]
+            for x in list(new):                           # «с 9 на 10», «в 9… нет, в 10»: последнее сказанное — верное
+                if x["p"] in ("с", "со", "вместо") and x["k"] == "time" or _grp(x) and any(y["i"] > x["i"] and _grp(y) == _grp(x) for y in new):
+                    new.remove(x)
+            return {"words": left, "old": old, "new": new, "alarm": False, "rem": any(REM.fullmatch(w) for w in tk), "event": bool(ev), "all": False, "verb": False, "corr": True,
+                    "loose": True, "shift_verb": False, "later": False, "tk": tk, "other": False}
     if v is None:                                         # поправка: «не в 7, а в 8», «не надо на 13:48 … на 13:10»
         for a, b in zip(at, at[1:]):
             q = a["i"] - 1
@@ -434,12 +527,10 @@ def ask(text, now=None, fresh=False):
                 corr = (a, b)
                 break
         if not corr and not inst:
-            # «давай до пятницы», «нет, сейчас 3 часа дня» — не поправка
-            if not (fresh and at and any(w in MARK for w in tk[:at[-1]["j"] + 3])) or "сейчас" in tk or any(a["p"] == "до" for a in at) or len(tk) > 9:
-                return None
+            return None                                   # сразу после напоминания поправку без глагола разобрали выше
     used = {i for a in at for i in range(a["i"], a["j"])}
     rest = [w for i, w in enumerate(tk) if i not in used and i != v and not (v is not None and VERB.fullmatch(w))]
-    words = [w for w in rest if w not in FILL and not REM.fullmatch(w) and not ALARM.fullmatch(w) and not ALL.fullmatch(w)
+    words = [w for w in rest if w not in FILL and w not in ev and not REM.fullmatch(w) and not ALARM.fullmatch(w) and not ALL.fullmatch(w)
              and w not in LATER | EARLIER and w != "после" and not re.fullmatch(r"\d+", w) and len(w) > 2]
     if v is None and not corr and not inst and words:
         return None                                       # «лучше в 10 кофе» — не поправка
@@ -463,9 +554,9 @@ def ask(text, now=None, fresh=False):
         if inst and not (old and new):
             return None
         # «напоминание на завтра перенеси» — какое, а не куда
-        if v is not None and new and all(x["i"] < v and _grp(x) for x in new) and not words and new[0]["i"] > 0 and REM.fullmatch(tk[new[0]["i"] - 1]):
+        if v is not None and new and all(x["i"] < v and _grp(x) for x in new) and not words and new[0]["i"] > 0 and (REM.fullmatch(tk[new[0]["i"] - 1]) or tk[new[0]["i"] - 1] in ev):
             old, new = old + new, []
-    return {"words": words, "old": old, "new": new, "alarm": any(ALARM.fullmatch(w) for w in tk), "rem": any(REM.fullmatch(w) for w in tk),
+    return {"words": words, "old": old, "new": new, "alarm": any(ALARM.fullmatch(w) for w in tk), "rem": any(REM.fullmatch(w) for w in tk), "event": bool(ev),
             "all": v is not None and any(ALL.fullmatch(w) for w in rest), "verb": v is not None, "corr": bool(corr) or v is None,
             "shift_verb": bool(v is not None and VERB_SHIFT.match(tk[v])), "later": bool(v is not None and tk[v].startswith("отлож")), "tk": tk,
             "other": any(OTHER.fullmatch(w) for i, w in enumerate(tk) if i != v)}
@@ -535,7 +626,7 @@ def pick(q, items, last=None):
             return "one", fresh[0]
         if len(c) == 1 and (q["rem"] or q["alarm"] or q["old"]):
             return "one", c[0]
-        if len(c) == 1 and any(w in ("его", "ее") for w in q.get("tk") or []):
+        if len(c) == 1 and (q.get("event") or any(w in ("его", "ее") for w in q.get("tk") or [])):
             return "maybe", c[0]                          # «перенеси его на пятницу» — одно, но давно не говорили: уточнить
         return ("many", c) if c else ("none", [])
     sc = []
@@ -678,11 +769,13 @@ def plan(text, items, now=None, human=None, last=None, wait=None, fresh=None):
         r = answer(text, items, now, human, wait)
         if r:
             return r
-    q = ask(text, now, fresh=bool(last) if fresh is None else fresh)
+    titles = [w for x in items for w in text_words(x["text"])]
+    just = bool(last) if fresh is None else fresh
+    q = ask(text, now, fresh=just, event=not any(EVENT.fullmatch(w) for w in titles))
     if not q:
         return None
     sure = q["rem"] or q["alarm"]
-    if q["other"] and not any(OTHER.fullmatch(w) for x in items for w in text_words(x["text"])):
+    if q["other"] and not any(OTHER.fullmatch(w) for w in titles):
         return None                                       # «перенеси … и напиши Ане» — две просьбы
     if q["all"] and not q["words"]:
         c = [x for x in items if not x.get("repeat") and bool(x.get("alarm")) == q["alarm"] and _fit(x, q["old"])]
@@ -694,21 +787,35 @@ def plan(text, items, now=None, human=None, last=None, wait=None, fresh=None):
         mv = [{"id": x["id"], "at": r["at"], "was": x["at"]} for x, r in mv if r and "at" in r and r["at"] != x["at"]]
         return {"op": "all", "moves": mv} if mv else None
     kind, got = pick(q, items, last)
+    if q.get("loose"):
+        mine = next((x for x in items if x["id"] == last), None)
+        if not q["new"] and q["old"] and mine and not _fit(mine, q["old"]):
+            return None                                   # «не завтра», а стоит на сегодня — не о нём
+        own = re.split(r"[^a-zа-я0-9]+", str(mine["text"]).lower().replace("ё", "е")) if mine else []
+        if q["words"] and mine and not all(w in own or any(same_word(w, y) for y in text_words(mine["text"])) for w in q["words"]):
+            return None                                   # сказано ещё о чём-то — это не поправка
+        if q["words"] or kind not in ("one", "many"):                   # старое время назвали неточно — речь всё равно о только что поставленном
+            kind, got = ("one", mine) if mine else ("none", [])
+        r = retime(q["new"], got["at"], now) if kind == "one" else None
+        if r and r.get("at") == got["at"]:
+            return {"op": "say", "say": f"Да, {_q(got['text'])} — {human(got['at'])}."}
     if any(re.match(r"телефон|компьютер|планшет|календар|устройств|ноутбук", w) for w in q["tk"]) and not q["new"]:
         return None                                       # «перенеси напоминания на телефон», «в календарь»
     guard = [w for w in q["tk"] if GUARD.match(w)]
+    # «событие» без своих слов — о напоминании; «отложи это дело», «задачу» без времени — о чём угодно
+    ev = q.get("event") and not q["words"] and bool(q["new"] or any(re.match(r"событ|меропр", w) for w in q["tk"]))
     if guard and not sure:
         tw = text_words(got["text"]) if kind in ("one", "maybe") else []
         if not any(same_word(w, y) for w in guard for y in tw):
             return None                                   # файлы, календарь, письма, деньги — не напоминания
-    if q["corr"] and not (kind == "one"):
+    if q["corr"] and kind != "one" and not (q.get("loose") and kind == "many"):
         return None
     if kind == "one":
-        if not q["new"] and not sure and not q["words"]:
-            return None                                   # «отложи», «перенеси это» — о чём угодно
+        if not q["new"] and not sure and not ev and not q["words"] and not q.get("loose") and not (fresh and got["id"] == last):
+            return None                                   # «отложи», «перенеси это» — о чём угодно (но не сразу после напоминания)
         return _go(q, got, q["new"], now, human)
     if kind == "maybe":
-        if not sure and not q["new"]:
+        if not sure and not ev and not q["new"]:
             return None
         r = _go(q, got, q["new"], now, human)
         if not r or r["op"] not in ("move", "series"):
@@ -717,7 +824,7 @@ def plan(text, items, now=None, human=None, last=None, wait=None, fresh=None):
         return {"op": "ask", "say": f"Есть {_q(got['text'])} — {human(got['at'])}. Это перенести: {to}?",
                 "wait": {"k": "which", "ids": [got["id"]], "new": q["new"], "shift_verb": q.get("shift_verb")}}
     if kind == "many":
-        if not sure and not q["words"] and not (q["new"] and len(got) <= 4 and any(w in ("его", "ее") for w in q["tk"])):
+        if not sure and not ev and not q.get("loose") and not q["words"] and not (q["new"] and len(got) <= 4 and any(w in ("его", "ее") for w in q["tk"])):
             return None
         return _which(q, got, now, human, "Какое перенести?")
     if not sure:

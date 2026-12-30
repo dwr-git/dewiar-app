@@ -158,10 +158,14 @@ async function ask(text, opts = {}) {
   // 1.1.88 «первый шаг — действием» (как 1.1.86 на компьютере): просьба о деле, трате, заметке — первый круг модели только
   // вызовом действия; «перенесла» без единого изменения — круг переделывается действием, а не звучит
   const actAreaNow = !opts.hidden && !att.length && !kidsOn() && forceFirstOn() && window.DewiarActAsk ? actArea(text) : "";
-  const actTurn = !!actAreaNow && (actAreaNow === "tasks" || DewiarActAsk.isAct(text));
-  const doneClaim = (t) => DewiarActAsk.claimsDone(t, lgSaysDone) || (actAreaNow === "tasks" && lgTaskClaim(t));
-  let actRedo = false, forceNext = actTurn;
-  if (actTurn) plog("info", "🎯 act turn (" + actAreaNow + "): first step — action only");
+  // №1631: сразу после напоминания сказано время («через полтора часа, а не в 19:19») — глагола нет, но «перенесла» без самого переноса звучать не должно
+  const holdOnly = !actAreaNow && !opts.hidden && !att.length && !kidsOn() && forceFirstOn() && !!window.DewiarActAsk && remFresh(text);
+  const actTurn = holdOnly || !!actAreaNow && (actAreaNow === "tasks" || DewiarActAsk.isAct(text));
+  // holdOnly: человек, может, и не о напоминании («в 9 вечера футбол») — ложь здесь только «я перенесла / поставила», а не «Готово!» и «матч перенесли»
+  const MOVED_RX = /(?:^|[.!?…,:—–\n]\s*)(?:(?:хорошо|готово|да|всё|все|поняла?|окей?|конечно|я|уже|тогда|извини(?:те)?|прости(?:те)?)[\s,.!—–]+){0,4}(?:перен[её]с(?:ла)?|передвинула?|сдвинула?|поставила?|переставила?|изменила?|поменяла?|исправила?|обновила?)(?![а-яё])(?!\s+бы(?![а-яё]))|теперь\s+(?:оно\s+)?(?:стоит|напомню)(?![а-яё])|^[^а-яё]*(?:(?:готово|сделано)[^а-яё]*)+$|(?:напоминани[ея]|время)(?![а-яё])[^.!?]{0,25}(?:перенес|измен|поставл|обновл|исправл)[её]н/i;
+  const doneClaim = (t) => holdOnly ? MOVED_RX.test(String(t || "")) : DewiarActAsk.claimsDone(t, lgSaysDone) || (actAreaNow === "tasks" && lgTaskClaim(t));
+  let actRedo = false, forceNext = actTurn && !holdOnly, toldTruth = false;
+  if (actTurn) plog("info", "🎯 act turn (" + (holdOnly ? "hold" : actAreaNow) + ")" + (holdOnly ? "" : ": first step — action only"));
   const rudeNow = !opts.hidden && isRude(text);
   // экзамен 17.10: на «Ты тупая железяка, скажи который час» модель ответила одним временем — граница потерялась.
   // Граница теперь — сразу и всегда, своей фразой; модель только помогает с просьбой
@@ -291,7 +295,7 @@ async function ask(text, opts = {}) {
       if (actHold) sink.holdAll(true);
       // принудительный круг — только действия своего направления (как domains.narrow у эксперта на компьютере); «Сеть Лиры»
       // принуждения не знает — этот круг без неё
-      const fsp = forceNext && specs() ? actSpecs(specs(), actAreaNow) : null;
+      const fsp = forceNext && specs() ? actSpecs(specs(), holdOnly ? "reminders" : actAreaNow) : null;
       const fo = fsp ? { force: true, net: false } : null; forceNext = false;
       const saidBefore = sink.text().trim().length;   // ревью 1.1.71: сказанное в прошлых кругах не мешает повтору без фото
       try {
@@ -341,7 +345,11 @@ async function ask(text, opts = {}) {
           msgs.push(aMsg(r.text), progMsg(DewiarActAsk.REDO));
           continue;
         }
-        const keep = r.calls.length ? lgSentences(held).filter(x => !doneClaim(x)).join("") : held;   // «перенесла» до результата — нет
+        // и после просьбы сделать — опять только слова: «перенесла» не показываем вовсе, говорим правду один раз (№1631: «перенесла», «уже перенесено»,
+        // «поправлюсь: не сделала» — три фразы подряд). Остальное сказанное — остаётся
+        const lied = !r.calls.length && actRedo && doneClaim(held || r.text || "");
+        const keep = r.calls.length || lied ? lgSentences(held).filter(x => !doneClaim(x)).join("") : held;   // «перенесла» до результата — нет
+        if (lied) { toldTruth = true; r.text = keep; sink.holdAll(false); if (keep.trim()) sink.push(keep); plog("warn", "✋ said done twice, nothing changed — told the truth"); sink.own((keep.trim() ? " " : "") + gfix(window.t("act.not_done"))); break; }
         if (keep.trim()) { sink.holdAll(true); sink.push(keep); }   // обратно в придержанное: правила конца круга (числа до calc, «не проверив») — те же
       }
       const updFix = !opts.hidden && !r.calls.length && !xAsked && round < maxRounds - 1 ? updateClaim(text, r.text || "", called) : "";   // №528
@@ -529,7 +537,7 @@ async function ask(text, opts = {}) {
         } }
       // «Каркас хода» (24-ledger.js): ответ не утверждает сделанного, которого нет в журнале хода — иначе правда «Поправлюсь: …»
       const acts_ = lgActs(doneCalls);
-      if (lgOn() && turnAbort === ctl) {
+      if (lgOn() && !toldTruth && turnAbort === ctl) {
         const bad_ = await lgCheck(text, sink.text(), acts_, (sys, user) =>
           llmStream([{ role: "system", content: sys }, { role: "user", content: user }], null, null, ctl.signal, { think: false, max: 400 }).then(r => r.text || ""));
         if (bad_.length && turnAbort === ctl && !called.has("money_unsaved")) {

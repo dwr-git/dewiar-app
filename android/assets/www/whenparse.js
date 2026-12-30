@@ -71,8 +71,21 @@
       return n <= 31 && (!tens || ORD_DAY[w] < 10) ? pre + n + " " + mon : x;
     });
   }
+  // №1631: «через 2 1/2 часа», «1,5 часа», «два с половиной часа» — в минуты, до всякого разбора (как halves в core/when.py)
+  const HOUR_U = "час(?:а|ов|ик|ика)?(?![а-я])", HALF_N = { "один": 1, "два": 2, "три": 3, "четыре": 4, "пять": 5, "шесть": 6, "семь": 7, "восемь": 8, "девять": 9, "десять": 10, "одиннадцать": 11, "двенадцать": 12 };
+  const FRAC = { "1/2": 30, "½": 30, "5": 30, "1/4": 15, "¼": 15, "25": 15, "3/4": 45, "¾": 45, "75": 45 };
+  function halves(t, pre) {
+    // «через 2,5 ч», «в 18 ч»: полным словом; «5 ч. л.», «ч/б» — не час
+    t = t.replace(/(^|[^а-я\d])((?:через|таймер(?:\s+на)?|на|в|к)\s+((?:\d{1,2}[.,])?(?:\d{1,2}\s+)?(?:\d{1,2}|[1-3]\/[24]|\d?[½¼¾])))\s*ч(?:\.(?!\s*л)|(?![а-яa-z.]))(?!\s*[\/л](?![а-я]))/g, (x, b, a, q) => {
+      const n = /^\d+$/.test(q) ? +q : 2; return b + a + " час" + (n % 10 === 1 && n !== 11 ? "" : n % 10 >= 2 && n % 10 <= 4 && !(n >= 12 && n <= 14) ? "а" : "ов"); });
+    const p = "(^|[^а-я\\d])(" + (pre || "(?:через|таймер(?:\\s+на)?)\\s+") + ")", w = Object.keys(HALF_N).join("|"), n = (x) => (/^\d+$/.test(x) ? +x : HALF_N[x]);
+    t = t.replace(new RegExp(p + "(\\d{1,2})(?:\\s+(1/2|1/4|3/4)|\\s*([½¼¾])|[.,](5|25|75))\\s*" + HOUR_U, "g"), (x, b, q, a, f1, f2, f3) => `${b}${q}${+a * 60 + FRAC[f1 || f2 || f3]} минут`);
+    t = t.replace(new RegExp(p + "(1/2|1/4|3/4|[½¼¾]|0[.,]5)\\s*" + HOUR_U, "g"), (x, b, q, f) => `${b}${q}${f[0] === "0" ? 30 : FRAC[f]} минут`);
+    t = t.replace(new RegExp(p + "(\\d{1,2}|" + w + ")\\s+(?:с\\s+половиной\\s+" + HOUR_U + "|" + HOUR_U + "\\s+с\\s+половиной(?![а-я]))", "g"), (x, b, q, a) => `${b}${q}${n(a) * 60 + 30} минут`);
+    return t.replace(new RegExp(p + "(?:(?:один\\s+|1\\s+)?час\\s+с\\s+половиной|полутора\\s+часов|полтора\\s+часика)(?![а-я])", "g"), (x, b, q) => `${b}${q}90 минут`);
+  }
   function norm(text) {
-    let t = String(text || "").toLowerCase().replace(/ё/g, "е");
+    let t = halves(String(text || "").toLowerCase().replace(/ё/g, "е"));
     // 15-30 → 15:30; только настоящее время и не кусок длинного числа — «dwrapp/31-32», «123-45-67» как есть (19.12, как when.py)
     t = t.replace(/(^|[^\d\/.\-№#])([01]?\d|2[0-3])[:\-]([0-5]\d)(?![\-\/.:]?\d)/g, "$1$2:$3");
     t = t.replace(/((?:^|[^а-яёa-z0-9_])(?:в|на|к)\s+\d{1,2})\.(\d\d)(?![\d./])/g, "$1:$2");
@@ -495,6 +508,7 @@
   const C_VERB = /(^|[^а-яё])(?:удали|отмени|убери|сними|сотри|удалить|отменить|убрать|снять|стереть)(?:те)?(?![а-яё])/g;
   const C_SET = /(^|[^а-яё])(?:напомни|напоминай|поставь|создай|сделай|добавь|заведи|запиши|перенеси|передвинь|сдвинь|будильник[а-яё]*|таймер[а-яё]*)(?![а-яё])/;
   const C_REM = /(^|[^а-яё])напоминани[а-яё]*/g;
+  const C_EV = /(^|[^а-яё])(?:событи|мероприяти)[а-яё]*/g;   // «удали это событие» (№1631) — soft: без слов о нём — только сразу после напоминания
   const C_REMV = /(^|[^а-яё])напомнить(?![а-яё])/;
   const C_RECENT = /(^|[^а-яё])(?:только\s+что|последнее|последн[а-яё]+\s+напоминани[а-яё]*|(?:я\s+)?(?:тебя\s+)?(?:сейчас|недавно)\s+(?:по)?просил[а-яё]*)/g;
   const C_NONEED = /(^|[^а-яё])(?:(?:больше\s+|уже\s+)?не\s+(?:нужн[а-яё]*|надо)|можно\s+(?:убрать|удалить|отменить|снять)|отменяется)(?![а-яё])/;
@@ -504,17 +518,17 @@
     let t = norm(String(text || "").replace(/[,!?;«»"]|\s[—–-]\s/g, " "));
     t = t.replace(/(^|[^\d])[.:]|[.:](?!\d)/g, "$1 ").replace(/\s+/g, " ").trim();
     for (let i = 0; i < 2; i++) t = lead(t.replace(/^(?:(?:а|и|ну|так|слушай|теперь|эй)\s+)+/, ""));
-    if (!t || C_SET.test(t) || /(^|[^а-яё])все\s+напоминани/.test(t)) return null;
-    const rem = hasRx(C_REM, t), verb = hasRx(C_VERB, t), recent = hasRx(C_RECENT, t);
-    if (!((verb && (rem || (recent && C_REMV.test(t)))) || (rem && C_NONEED.test(t)))) return null;   // ревью 1.1.98: «удали последнее фото» — не сюда
+    if (!t || C_SET.test(t) || /(^|[^а-яё])все\s+(?:напоминани|событи|мероприяти)/.test(t)) return null;
+    const soft = !hasRx(C_REM, t) && !/календар|канал/.test(t) && hasRx(C_EV, t), rem = soft || hasRx(C_REM, t), verb = hasRx(C_VERB, t), recent = hasRx(C_RECENT, t);
+    if (!((verb && (rem || (recent && C_REMV.test(t)))) || (rem && C_NONEED.test(t) && (!soft || /(^|[^а-яё])(?:это|про)(?![а-яё])/.test(t))))) return null;   // ревью 1.1.98: «удали последнее фото» — не сюда
     let c = clock(t);
     const pm = c ? t.match(DAYPART_RX) : null;
     if (pm && daypart(c, pm)) { c = daypart(c, pm); const sp = span(pm); t = t.slice(0, sp[0]) + " ".repeat(sp[1] - sp[0]) + t.slice(sp[1]); }
     let desc = c ? t.slice(0, c[3][0]) + " " + t.slice(c[3][1]) : t;
     const sp = (m, pre) => (pre || "") + " ";
-    for (let i = 0; i < 2; i++) desc = desc.replace(C_RECENT, sp).replace(C_VERB, sp).replace(C_REM, sp).replace(C_FILL, sp);
+    for (let i = 0; i < 2; i++) desc = desc.replace(C_RECENT, sp).replace(C_VERB, sp).replace(soft ? C_EV : C_REM, sp).replace(C_FILL, sp);
     desc = desc.replace(/[^а-яёa-z0-9]+/g, " ").trim();
-    return { desc, time: c ? [c[0], c[1], !!c[2] || c[0] >= 12 || c[0] === 0] : null, recent };
+    return { desc, time: c ? [c[0], c[1], !!c[2] || c[0] >= 12 || c[0] === 0] : null, recent, soft };
   }
   // items — [{ id, text, at: Date|ms, created: ms }], hit(текст, описание) -> 0…1  →  ["one", item] | ["none", []] | ["many", [...]]
   function cancelPick(items, ask, hit) {
@@ -546,7 +560,7 @@
     const d = t.match(/(^|[^а-яё])(сегодня|завтра)(?![а-яё])/);
     return { alarm: alarm && !rem, day: d ? d[2] : null };
   }
-  const api = { parse, nextTime, numWords, cancelAsk, cancelPick, listAsk, otherQuestion };
+  const api = { halves, parse, nextTime, numWords, cancelAsk, cancelPick, listAsk, otherQuestion };
   if (typeof window !== "undefined") window.DewiarWhen = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })();

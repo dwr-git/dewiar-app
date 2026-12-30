@@ -365,11 +365,12 @@ async function quick(text) {
   // названное время ничего — так и говорим; два равных или ничего по словам — модели
   { const ask = window.DewiarWhen && window.DewiarWhen.cancelAsk ? window.DewiarWhen.cancelAsk(t) : null;
     if (ask) {
-      const items = alarmsNow().filter(x => x.kind !== "alarm" && x.kind !== "timer" && !x.paused)
+      let items = alarmsNow().filter(x => x.kind !== "alarm" && x.kind !== "timer" && !x.paused)
         .map(x => ({ id: x.id, text: x.title || "", at: +x.at, created: +x.from || 0, x }));
+      if (ask.soft && !ask.desc) { const last = remJust(); items = items.filter(y => y.id === last); }   // «удали это событие» — о том, что поставили только что; иначе — может, и о календаре
       const [res, got] = window.DewiarWhen.cancelPick(items, ask, (title, desc) => hitOk(title, stems(desc), desc.split(" ")));
       const atTime = ask.time ? items.filter(y => { const d = new Date(y.at); return d.getMinutes() === ask.time[1] && (d.getHours() === ask.time[0] || (!ask.time[2] && d.getHours() % 12 === ask.time[0] % 12)); }) : [];
-      if (res === "none" && ask.time && items.length && !atTime.length) {        // на это время нет ничего — так и говорим
+      if (res === "none" && ask.time && items.length && !atTime.length && !ask.soft) {        // на это время нет ничего — так и говорим
         const near = items.slice().sort((a, b) => a.at - b.at).slice(0, 3).map(y => `${whenText(new Date(y.at))} — ${y.text}`).join("; ");
         return { say: `На ${String(ask.time[0]).padStart(2, "0")}:${String(ask.time[1]).padStart(2, "0")} напоминаний нет. Сейчас стоят: ${near}.` };
       }

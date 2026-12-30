@@ -35,7 +35,8 @@ function colloqTime(t) {
   return t.replace(/\s(?:в\s+)?(\d{1,2})\s+минут[а-я]*\s+([а-я]+ого)(?=\s)/g, (x, n, o) => ORDG[o] && +n > 0 && +n < 30 ? hm(ORDG[o] - 1, +n) : x);
 }
 function parseWhen(t, now = new Date(), again = false) {
-  t = colloqTime(" " + String(t || "").toLowerCase().replace(/ё/g, "е") + " ");
+  t = " " + String(t || "").toLowerCase().replace(/ё/g, "е") + " ";
+  t = colloqTime(window.DewiarWhen && DewiarWhen.halves ? DewiarWhen.halves(t) : t);   // «через 2 1/2 часа» — №1631
   // 1.1.29: «разбуди меня завтра в семь утра» ставилось на 9:00 (часы словами не понимались — день без времени): «в семь»,
   // «к восьми» нет — только именительный; «в семь тридцать», «в двадцать один» — цифрами, как на компьютере (when._num_words)
   t = t.replace(/(\s(?:в|во|на|к)\s+)((?:(?:ноль|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать|тринадцать|четырнадцать|пятнадцать|шестнадцать|семнадцать|восемнадцать|девятнадцать|двадцать|тридцать|сорок|пятьдесят)\s+)+)/g,
@@ -275,7 +276,7 @@ const remItems = () => alarmsNow().filter(x => x.kind !== "timer" && !x.paused &
   .map(x => ({ id: x.id, text: x.title || "", at: new Date(+x.at), repeat: x.repeat || null, alarm: x.kind === "alarm" }));
 function remLast() {                                     // о каком говорили только что: [id, мс назад] | [null, 0]; два сразу — неясно
   const now = Date.now(), l = alarmsNow().filter(x => x.kind !== "timer" && !x.paused && now - (+x.from || 0) < 9e5).map(x => [+x.from || 0, x.id]);
-  if (remMoved && remMoved.back.length === 1 && now - remMoved.at < 9e5) l.push([remMoved.at, remMoved.back[0].id]);
+  if (remMoved && remMoved.back.length === 1 && now - remMoved.at < 9e5 && alarmsNow().some(x => x.id === remMoved.back[0].id)) l.push([remMoved.at, remMoved.back[0].id]);
   l.sort((a, b) => a[0] - b[0]); const z = l[l.length - 1], y = l[l.length - 2];
   return !z || (y && y[1] !== z[1] && z[0] - y[0] < 5000) ? [null, 0] : [z[1], now - z[0]];
 }
@@ -287,11 +288,19 @@ function remReply(text) {                                // ответ на во
   if (mv && said === mv.shown && Date.now() - mv.at < 9e5 && M.back(text)) return remBackDo();
   return null;
 }
+// последнее, что сказано, — о только что поставленном или перенесённом: тогда и поправка без глагола — о нём (как acts_quick._rem_move_cmd)
+function remJust() {
+  const M = window.DewiarRemMove, [last, ago] = remLast(), u = [...history].reverse().find(m => m && m.role === "user" && m.t);
+  return M && last && ago < 18e4 && M.about(saidLast()) && (!u || ago < Date.now() - u.t + 25e3) ? last : null;
+}
+function remFresh(text) {                                // только что говорили о напоминании (хоть о двух сразу) и сказано время, а не вопрос
+  const M = window.DewiarRemMove, t = String(text || ""), now = Date.now(); if (!M || /\?\s*$/.test(t) || !M.about(saidLast())) return false;
+  if (!(remMoved && now - remMoved.at < 18e4) && !alarmsNow().some(x => x.kind !== "timer" && now - (+x.from || 0) < 18e4)) return false;
+  return M.atoms(M.norm(t).split(" "), new Date()).length > 0;
+}
 function remMoveQuick(text) {
   const M = window.DewiarRemMove; if (!M) return null;
-  const [last, ago] = remLast(), u = [...history].reverse().find(m => m && m.role === "user" && m.t);
-  // поправка без глагола — только если последнее, что сказано, и было о напоминании (как acts_quick._rem_move_cmd)
-  const fresh = !!last && ago < 18e4 && M.about(saidLast()) && (!u || ago < Date.now() - u.t + 25e3), r = M.plan(text, remItems(), new Date(), whenText, last, null, fresh); return r ? remDo(r) : null;
+  const [last] = remLast(), fresh = !!remJust(), r = M.plan(text, remItems(), new Date(), whenText, last, null, fresh); return r ? remDo(r) : null;
 }
 function remPut(x, patch) {                              // записать и не поверить себе на слово: вернуть то, что стоит на самом деле
   const y = Object.assign({}, x, patch);

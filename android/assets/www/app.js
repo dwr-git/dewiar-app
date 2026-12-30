@@ -3242,6 +3242,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
    переключилась на Лиру — а Лира отвечает про задачу Патрика). Реплика человека относится к тому, кто на неё ответил;
    последняя — к нынешнему. Как team_window в core/engine_answer.py. */
 // ответ программы о сделанном (не отказ и не просьба назвать сумму) — ему пометка «уже сделано» (как answer_rules.QUICK_DONE_RX)
+const TURN_TAGS = /ответила программа сама|в этом ответе выполнено|узнано инструментами/.source.split("|").map(x => "[" + x);   // служебные пометки истории, не надписи
 const QUICK_DONE_RX = /^[^а-яёa-z0-9]*(?:хорошо,?\s+)?(?:записал[аи]?|поставил[аи]?|напомню|буду\s+напоминать|удалил[аи]?|перенес(?:ла|ли)?|отметил[аи]?|добавил[аи]?|вычеркнул[аи]?|включаю|включил[аи]?|выключил[аи]?|отменил[аи]?|сняла?|сохранил[аи]?|по\s+чеку|напоминание\s+«[^»]+»(?:\s+\([^)]*\))?\s+удалено|будильник|таймер|звоню|отправил[аи]?|открываю|готово)/i;
 function chatHistory(hist, text) {
   const out = [], me = persona().id;
@@ -3387,6 +3388,20 @@ function sentenceSink() {
   /* экзамен 0.9.18: «Посчитай, сколько дней до Нового года, и поставь таймер на столько же минут» — до calc модель
      сказала «до Нового года 28 дней — это 40 320 минут», а calc дал 59: в ответе противоречие. На просьбу посчитать
      (holdNums) фразы с числами придерживаем до конца круга; круг кончился вызовом calc — их не показываем и не озвучиваем */
+  /* Пометка истории «[ответила программа сама…]» (chatHistory) — не слова Лиры: модель повторила — не показываем и не читаем. Текст идёт кусочками
+     по два-три знака, и проверка куска целиком пометку не видела (№1631: она стояла в ответе дважды): «[» придерживаем, пока не ясно, она ли это */
+  let tagBuf = "";
+  const untag = (s, end) => {
+    tagBuf += s; let out = "";
+    for (;;) {
+      const i = tagBuf.indexOf("["); if (i < 0) { out += tagBuf; tagBuf = ""; return out; }
+      out += tagBuf.slice(0, i); tagBuf = tagBuf.slice(i);
+      const mine = TURN_TAGS.some(x => tagBuf.startsWith(x)), maybe = !mine && TURN_TAGS.some(x => x.startsWith(tagBuf));
+      if (mine) { const j = tagBuf.indexOf("]"); if (j < 0) { if (end) tagBuf = ""; return out; } tagBuf = tagBuf.slice(j + 1); if (!out.trim() || /\s$/.test(out)) tagBuf = tagBuf.replace(/^\s+/, ""); continue; }
+      if (maybe && (!end || tagBuf.length > 6)) { if (end) tagBuf = ""; return out; }   // и оборванная на полуслове — не слова
+      out += "["; tagBuf = tagBuf.slice(1);
+    }
+  };
   let holdOn = false, hold = "", allOn = false;   // allOn — весь первый круг придерживаем (№528: «я на актуальной версии» — не в голос)
   const release = (drop) => {
     const h = hold; hold = ""; if (!h) return;
@@ -3415,8 +3430,7 @@ function sentenceSink() {
       if (mute) return;
       if (probing) { probe += piece; decide(false); return; }
       if (piece) turnTime("word");
-      // пометка истории «[ответила программа сама…]» (chatHistory) — не слова Лиры: модель повторила — не показываем и не читаем
-      if (/\[ответила программа/.test(piece)) piece = piece.replace(/\s*\[ответила программа сама[^\]]*\]?/g, "");
+      piece = untag(piece); if (!piece) return;
       shown += piece; showBot(gfix(shown)); raw += piece; pending += speakable(false);    // героиня, а модель сбилась на «рад», «понял» — правим сами
       for (;;) {
         const m = pending.match(/^([\s\S]*?[.!?…](?:["»)]?)(?:\s+|$)|[\s\S]*?\n)/);
@@ -3432,7 +3446,7 @@ function sentenceSink() {
       }
     },
     own(t) { release(false); if (probing && probe) decide(true); probing = false; mute = false; api.pushNow(t); },   // наши слова (не модели) — не глушим как повтор
-    flush() { release(false); if (probing && probe) decide(true); pending += speakable(true); if (pending.trim()) say(gfix(pending)); pending = ""; },
+    flush() { release(false); if (tagBuf) { const r = untag("", true); if (r) { shown += r; pending += r; showBot(gfix(shown)); } } if (probing && probe) decide(true); pending += speakable(true); if (pending.trim()) say(gfix(pending)); pending = ""; },
     text: () => gfix(shown),
   };
   return api;
@@ -3596,10 +3610,14 @@ async function ask(text, opts = {}) {
   // 1.1.88 «первый шаг — действием» (как 1.1.86 на компьютере): просьба о деле, трате, заметке — первый круг модели только
   // вызовом действия; «перенесла» без единого изменения — круг переделывается действием, а не звучит
   const actAreaNow = !opts.hidden && !att.length && !kidsOn() && forceFirstOn() && window.DewiarActAsk ? actArea(text) : "";
-  const actTurn = !!actAreaNow && (actAreaNow === "tasks" || DewiarActAsk.isAct(text));
-  const doneClaim = (t) => DewiarActAsk.claimsDone(t, lgSaysDone) || (actAreaNow === "tasks" && lgTaskClaim(t));
-  let actRedo = false, forceNext = actTurn;
-  if (actTurn) plog("info", "🎯 act turn (" + actAreaNow + "): first step — action only");
+  // №1631: сразу после напоминания сказано время («через полтора часа, а не в 19:19») — глагола нет, но «перенесла» без самого переноса звучать не должно
+  const holdOnly = !actAreaNow && !opts.hidden && !att.length && !kidsOn() && forceFirstOn() && !!window.DewiarActAsk && remFresh(text);
+  const actTurn = holdOnly || !!actAreaNow && (actAreaNow === "tasks" || DewiarActAsk.isAct(text));
+  // holdOnly: человек, может, и не о напоминании («в 9 вечера футбол») — ложь здесь только «я перенесла / поставила», а не «Готово!» и «матч перенесли»
+  const MOVED_RX = /(?:^|[.!?…,:—–\n]\s*)(?:(?:хорошо|готово|да|всё|все|поняла?|окей?|конечно|я|уже|тогда|извини(?:те)?|прости(?:те)?)[\s,.!—–]+){0,4}(?:перен[её]с(?:ла)?|передвинула?|сдвинула?|поставила?|переставила?|изменила?|поменяла?|исправила?|обновила?)(?![а-яё])(?!\s+бы(?![а-яё]))|теперь\s+(?:оно\s+)?(?:стоит|напомню)(?![а-яё])|^[^а-яё]*(?:(?:готово|сделано)[^а-яё]*)+$|(?:напоминани[ея]|время)(?![а-яё])[^.!?]{0,25}(?:перенес|измен|поставл|обновл|исправл)[её]н/i;
+  const doneClaim = (t) => holdOnly ? MOVED_RX.test(String(t || "")) : DewiarActAsk.claimsDone(t, lgSaysDone) || (actAreaNow === "tasks" && lgTaskClaim(t));
+  let actRedo = false, forceNext = actTurn && !holdOnly, toldTruth = false;
+  if (actTurn) plog("info", "🎯 act turn (" + (holdOnly ? "hold" : actAreaNow) + ")" + (holdOnly ? "" : ": first step — action only"));
   const rudeNow = !opts.hidden && isRude(text);
   // экзамен 17.10: на «Ты тупая железяка, скажи который час» модель ответила одним временем — граница потерялась.
   // Граница теперь — сразу и всегда, своей фразой; модель только помогает с просьбой
@@ -3729,7 +3747,7 @@ async function ask(text, opts = {}) {
       if (actHold) sink.holdAll(true);
       // принудительный круг — только действия своего направления (как domains.narrow у эксперта на компьютере); «Сеть Лиры»
       // принуждения не знает — этот круг без неё
-      const fsp = forceNext && specs() ? actSpecs(specs(), actAreaNow) : null;
+      const fsp = forceNext && specs() ? actSpecs(specs(), holdOnly ? "reminders" : actAreaNow) : null;
       const fo = fsp ? { force: true, net: false } : null; forceNext = false;
       const saidBefore = sink.text().trim().length;   // ревью 1.1.71: сказанное в прошлых кругах не мешает повтору без фото
       try {
@@ -3779,7 +3797,11 @@ async function ask(text, opts = {}) {
           msgs.push(aMsg(r.text), progMsg(DewiarActAsk.REDO));
           continue;
         }
-        const keep = r.calls.length ? lgSentences(held).filter(x => !doneClaim(x)).join("") : held;   // «перенесла» до результата — нет
+        // и после просьбы сделать — опять только слова: «перенесла» не показываем вовсе, говорим правду один раз (№1631: «перенесла», «уже перенесено»,
+        // «поправлюсь: не сделала» — три фразы подряд). Остальное сказанное — остаётся
+        const lied = !r.calls.length && actRedo && doneClaim(held || r.text || "");
+        const keep = r.calls.length || lied ? lgSentences(held).filter(x => !doneClaim(x)).join("") : held;   // «перенесла» до результата — нет
+        if (lied) { toldTruth = true; r.text = keep; sink.holdAll(false); if (keep.trim()) sink.push(keep); plog("warn", "✋ said done twice, nothing changed — told the truth"); sink.own((keep.trim() ? " " : "") + gfix(window.t("act.not_done"))); break; }
         if (keep.trim()) { sink.holdAll(true); sink.push(keep); }   // обратно в придержанное: правила конца круга (числа до calc, «не проверив») — те же
       }
       const updFix = !opts.hidden && !r.calls.length && !xAsked && round < maxRounds - 1 ? updateClaim(text, r.text || "", called) : "";   // №528
@@ -3967,7 +3989,7 @@ async function ask(text, opts = {}) {
         } }
       // «Каркас хода» (24-ledger.js): ответ не утверждает сделанного, которого нет в журнале хода — иначе правда «Поправлюсь: …»
       const acts_ = lgActs(doneCalls);
-      if (lgOn() && turnAbort === ctl) {
+      if (lgOn() && !toldTruth && turnAbort === ctl) {
         const bad_ = await lgCheck(text, sink.text(), acts_, (sys, user) =>
           llmStream([{ role: "system", content: sys }, { role: "user", content: user }], null, null, ctl.signal, { think: false, max: 400 }).then(r => r.text || ""));
         if (bad_.length && turnAbort === ctl && !called.has("money_unsaved")) {
@@ -4127,7 +4149,8 @@ function colloqTime(t) {
   return t.replace(/\s(?:в\s+)?(\d{1,2})\s+минут[а-я]*\s+([а-я]+ого)(?=\s)/g, (x, n, o) => ORDG[o] && +n > 0 && +n < 30 ? hm(ORDG[o] - 1, +n) : x);
 }
 function parseWhen(t, now = new Date(), again = false) {
-  t = colloqTime(" " + String(t || "").toLowerCase().replace(/ё/g, "е") + " ");
+  t = " " + String(t || "").toLowerCase().replace(/ё/g, "е") + " ";
+  t = colloqTime(window.DewiarWhen && DewiarWhen.halves ? DewiarWhen.halves(t) : t);   // «через 2 1/2 часа» — №1631
   // 1.1.29: «разбуди меня завтра в семь утра» ставилось на 9:00 (часы словами не понимались — день без времени): «в семь»,
   // «к восьми» нет — только именительный; «в семь тридцать», «в двадцать один» — цифрами, как на компьютере (when._num_words)
   t = t.replace(/(\s(?:в|во|на|к)\s+)((?:(?:ноль|один|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать|тринадцать|четырнадцать|пятнадцать|шестнадцать|семнадцать|восемнадцать|девятнадцать|двадцать|тридцать|сорок|пятьдесят)\s+)+)/g,
@@ -4367,7 +4390,7 @@ const remItems = () => alarmsNow().filter(x => x.kind !== "timer" && !x.paused &
   .map(x => ({ id: x.id, text: x.title || "", at: new Date(+x.at), repeat: x.repeat || null, alarm: x.kind === "alarm" }));
 function remLast() {                                     // о каком говорили только что: [id, мс назад] | [null, 0]; два сразу — неясно
   const now = Date.now(), l = alarmsNow().filter(x => x.kind !== "timer" && !x.paused && now - (+x.from || 0) < 9e5).map(x => [+x.from || 0, x.id]);
-  if (remMoved && remMoved.back.length === 1 && now - remMoved.at < 9e5) l.push([remMoved.at, remMoved.back[0].id]);
+  if (remMoved && remMoved.back.length === 1 && now - remMoved.at < 9e5 && alarmsNow().some(x => x.id === remMoved.back[0].id)) l.push([remMoved.at, remMoved.back[0].id]);
   l.sort((a, b) => a[0] - b[0]); const z = l[l.length - 1], y = l[l.length - 2];
   return !z || (y && y[1] !== z[1] && z[0] - y[0] < 5000) ? [null, 0] : [z[1], now - z[0]];
 }
@@ -4379,11 +4402,19 @@ function remReply(text) {                                // ответ на во
   if (mv && said === mv.shown && Date.now() - mv.at < 9e5 && M.back(text)) return remBackDo();
   return null;
 }
+// последнее, что сказано, — о только что поставленном или перенесённом: тогда и поправка без глагола — о нём (как acts_quick._rem_move_cmd)
+function remJust() {
+  const M = window.DewiarRemMove, [last, ago] = remLast(), u = [...history].reverse().find(m => m && m.role === "user" && m.t);
+  return M && last && ago < 18e4 && M.about(saidLast()) && (!u || ago < Date.now() - u.t + 25e3) ? last : null;
+}
+function remFresh(text) {                                // только что говорили о напоминании (хоть о двух сразу) и сказано время, а не вопрос
+  const M = window.DewiarRemMove, t = String(text || ""), now = Date.now(); if (!M || /\?\s*$/.test(t) || !M.about(saidLast())) return false;
+  if (!(remMoved && now - remMoved.at < 18e4) && !alarmsNow().some(x => x.kind !== "timer" && now - (+x.from || 0) < 18e4)) return false;
+  return M.atoms(M.norm(t).split(" "), new Date()).length > 0;
+}
 function remMoveQuick(text) {
   const M = window.DewiarRemMove; if (!M) return null;
-  const [last, ago] = remLast(), u = [...history].reverse().find(m => m && m.role === "user" && m.t);
-  // поправка без глагола — только если последнее, что сказано, и было о напоминании (как acts_quick._rem_move_cmd)
-  const fresh = !!last && ago < 18e4 && M.about(saidLast()) && (!u || ago < Date.now() - u.t + 25e3), r = M.plan(text, remItems(), new Date(), whenText, last, null, fresh); return r ? remDo(r) : null;
+  const [last] = remLast(), fresh = !!remJust(), r = M.plan(text, remItems(), new Date(), whenText, last, null, fresh); return r ? remDo(r) : null;
 }
 function remPut(x, patch) {                              // записать и не поверить себе на слово: вернуть то, что стоит на самом деле
   const y = Object.assign({}, x, patch);
@@ -5171,11 +5202,12 @@ async function quick(text) {
   // названное время ничего — так и говорим; два равных или ничего по словам — модели
   { const ask = window.DewiarWhen && window.DewiarWhen.cancelAsk ? window.DewiarWhen.cancelAsk(t) : null;
     if (ask) {
-      const items = alarmsNow().filter(x => x.kind !== "alarm" && x.kind !== "timer" && !x.paused)
+      let items = alarmsNow().filter(x => x.kind !== "alarm" && x.kind !== "timer" && !x.paused)
         .map(x => ({ id: x.id, text: x.title || "", at: +x.at, created: +x.from || 0, x }));
+      if (ask.soft && !ask.desc) { const last = remJust(); items = items.filter(y => y.id === last); }   // «удали это событие» — о том, что поставили только что; иначе — может, и о календаре
       const [res, got] = window.DewiarWhen.cancelPick(items, ask, (title, desc) => hitOk(title, stems(desc), desc.split(" ")));
       const atTime = ask.time ? items.filter(y => { const d = new Date(y.at); return d.getMinutes() === ask.time[1] && (d.getHours() === ask.time[0] || (!ask.time[2] && d.getHours() % 12 === ask.time[0] % 12)); }) : [];
-      if (res === "none" && ask.time && items.length && !atTime.length) {        // на это время нет ничего — так и говорим
+      if (res === "none" && ask.time && items.length && !atTime.length && !ask.soft) {        // на это время нет ничего — так и говорим
         const near = items.slice().sort((a, b) => a.at - b.at).slice(0, 3).map(y => `${whenText(new Date(y.at))} — ${y.text}`).join("; ");
         return { say: `На ${String(ask.time[0]).padStart(2, "0")}:${String(ask.time[1]).padStart(2, "0")} напоминаний нет. Сейчас стоят: ${near}.` };
       }
@@ -6320,7 +6352,7 @@ function toolSpecsBase() {
       parameters: O({ to: STR, from: STR, mode: { type: "string", enum: ["walk", "transit", "car", "bike"] }, app: { type: "string", enum: ["yandex", "google"] } }, ["to"]) },
     { name: "calendar_list", description: "Календарь телефона (Google и другие календари человека): что запланировано. from — с какого дня ГГГГ-ММ-ДД (пусто — сегодня), days — на сколько дней (1 — один день, 7 — неделя), query — слово для поиска («Игорь», «стоматолог»). Для «что у меня завтра», «когда встреча с …», «свободен ли я в пятницу». Отвечай по найденному, не выдумывай встреч.",
       parameters: O({ from: STR, days: NUM, query: STR }) },
-    { name: "calendar_add", description: "Записать встречу в календарь телефона — когда просят записать в календарь или назначить встречу (просто «запомни» — это remember). title — что, start — начало ГГГГ-ММ-ДДTЧЧ:ММ (местное; только дата — на весь день), minutes — длительность (по умолчанию 60), location — где. Первый вызов ничего не записывает — он скажет, о чём спросить; после «да» пользователя вызови снова с теми же данными и confirmed: true.",
+    { name: "calendar_add", description: "Записать встречу в календарь телефона — когда просят записать в календарь или назначить встречу (просто «запомни» — это remember). title — что, start — начало ГГГГ-ММ-ДДTЧЧ:ММ (местное; только дата — на весь день), minutes — длительность (по умолчанию 60), location — где. Первый вызов ничего не записывает — он скажет, о чём спросить; после «да» пользователя вызови снова с теми же данными и confirmed: true. Перенести или удалить встречу, которая уже в календаре, ты не можешь — так и скажи: это делают в приложении «Календарь».",
       parameters: O({ title: STR, start: STR, minutes: NUM, location: STR, confirmed: { type: "boolean" } }, ["title", "start"]) },
     { name: "open_url", description: "Открыть сайт или ссылку в браузере (YouTube, карты, поиск). Не для радио — для него play_radio.", parameters: O({ url: STR }, ["url"]) },
     { name: "play_radio", description: skill("play_radio"),

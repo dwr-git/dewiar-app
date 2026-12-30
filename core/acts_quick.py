@@ -795,10 +795,13 @@ class QuickMixin:
             except (KeyError, ValueError):
                 continue
             items.append({"id": x["id"], "text": str(x.get("text") or ""), "at": at, "created": made, "x": x})
+        if ask["soft"] and not ask["desc"]:                 # «удали это событие» — о том, что поставили только что; иначе — может, и о календаре
+            last = self._rem_fresh()
+            items = [y for y in items if last and y["id"] == last]
         res, got = cancel_pick(items, ask, lambda title, desc: D._hit_ok(title, D.stems(desc), desc.split()))
         h, m, sure = ask.get("time") or (0, 0, True)
         at_time = [y for y in items if y["at"].minute == m and (y["at"].hour == h or (not sure and y["at"].hour % 12 == h % 12))]
-        if res == "none" and ask.get("time") and items and not at_time:       # на это время нет ничего — так и говорим
+        if res == "none" and ask.get("time") and items and not at_time and not ask["soft"]:       # на это время нет ничего — так и говорим
             near = "; ".join(f"{human(y['at'])} — {y['text']}" for y in sorted(items, key=lambda y: y["at"])[:3])
             self._say_quick(f"На {h:02d}:{m:02d} напоминаний нет. Сейчас стоят: {near}.", text, via)
             return True
@@ -969,7 +972,7 @@ class QuickMixin:
             if timedelta() <= now - made <= timedelta(minutes=15):
                 best.append((made, x["id"]))
         mv = getattr(self, "_rem_moved", None)
-        if mv and time.monotonic() - mv["at"] < 900 and len(mv["back"]) == 1:
+        if mv and time.monotonic() - mv["at"] < 900 and len(mv["back"]) == 1 and self.reminders.get(mv["back"][0][0]):
             best.append((now - timedelta(seconds=time.monotonic() - mv["at"]), mv["back"][0][0]))
         if not best:
             return None, 0
@@ -981,6 +984,15 @@ class QuickMixin:
     def _said_last(self):
         return next((m.get("content") for m in reversed(list(getattr(self, "history", []) or []))
                      if m.get("role") == "assistant" and isinstance(m.get("content"), str)), "")
+
+    def _rem_fresh(self):
+        """Последнее, что сказано, — о только что поставленном или перенесённом -> его id, иначе None (как remJust на телефоне). Тогда и поправка
+        без глагола («нет, лучше в 10») — о нём; спросила «во сколько созвониться с Олей?» — «давай в 10» уже не о нём."""
+        import rem_move as RM
+        last, ago = self._rem_last()
+        u = next((m.get("t") for m in reversed(list(getattr(self, "history", []) or [])) if m.get("role") == "user"), None)
+        ok = last and ago < 180 and RM.about(self._said_last()) and (not isinstance(u, (int, float)) or ago < time.time() - u + 25)
+        return last if ok else None
 
     def _rem_reply_cmd(self, text, via=None):
         """Ответ на «Какое перенести?», «На когда?» и «верни» сразу после переноса — раньше остальных команд: пока это последнее,
@@ -1006,12 +1018,7 @@ class QuickMixin:
         import rem_move as RM
         t = re.sub(r"^\s*[А-ЯЁ][а-яё]+,\s+(?=\S)", "", str(text or "")) if re.match(r"\s*[А-ЯЁ][а-яё]+,\s", str(text or "")) \
             and not RM.VERB.fullmatch(str(text).strip().split(",")[0].lower()) and str(text).strip().split(",")[0].lower() not in RM.MARK else text
-        last, ago = self._rem_last()
-        # поправка без глагола («нет, лучше в 10») — только если последнее, что сказано, и было о напоминании: спросила «во сколько
-        # созвониться с Олей?» — «давай в 10» уже не о нём
-        u = next((m.get("t") for m in reversed(list(getattr(self, "history", []) or [])) if m.get("role") == "user"), None)
-        fresh = bool(last) and ago < 180 and RM.about(self._said_last()) and (not isinstance(u, (int, float)) or ago < time.time() - u + 25)
-        r = RM.plan(t, self._rem_items(), datetime.now(), last=last, fresh=fresh)
+        r = RM.plan(t, self._rem_items(), datetime.now(), last=self._rem_last()[0], fresh=bool(self._rem_fresh()))
         return self._rem_do(r, text, via) if r else False
 
     def _rem_do(self, r, text, via):

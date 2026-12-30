@@ -831,6 +831,7 @@
  "ledger.user": "The person's request: {ask}\n\nThe assistant's answer: {answer}\n\nTurn log:\n{log}",
  "ledger.fix": "Correction: this wasn't actually done: “{what}”.{fail} Say it again and I'll do it.",
  "ledger.fix_part": "Correction: part of that wasn't actually done.{fail} Say it again and I'll do it.",
+ "act.not_done": "It didn't work: I haven't done that yet. Say it again — what exactly and for what time.",
  "ledger.fix_short": "Correction: I didn't actually do that.{fail} Say it again and I'll do it.",
  "ledger.failed": "Didn't work: {list}.",
  "ledger.wait": "Correction: I haven't done it yet — waiting for your answer.",

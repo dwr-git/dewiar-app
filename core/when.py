@@ -105,9 +105,38 @@ def _ord_days(t):
     return ORD_RX.sub(one, t)
 
 
+# №1631 (30.12): распознавание телефона пишет «полтора часа» и «два с половиной часа» дробью: «через 2 1/2 часа» становилось «через 2» (минуты) и
+# делом «1/2 часа делать…». Дробные часы — в минуты, до всякого разбора: минуты понимают все. Так же — halves() в whenparse.js.
+_HOUR_U = r"час(?:а|ов|ик|ика)?(?![а-я])"
+_HALF_N = {"один": 1, "два": 2, "три": 3, "четыре": 4, "пять": 5, "шесть": 6, "семь": 7, "восемь": 8, "девять": 9, "десять": 10, "одиннадцать": 11, "двенадцать": 12}
+_FRAC = {"1/2": 30, "½": 30, "5": 30, "1/4": 15, "¼": 15, "25": 15, "3/4": 45, "¾": 45, "75": 45}
+
+
+def _hours_end(n):
+    if not n.isdigit():
+        return "а"
+    n = int(n)
+    return "" if n % 10 == 1 and n != 11 else "а" if 2 <= n % 10 <= 4 and not 12 <= n <= 14 else "ов"
+
+
+def halves(t, pre=r"(?:через|таймер(?:\s+на)?)\s+"):
+    """«через 2 1/2 часа», «1,5 часа», «два с половиной часа», «час с половиной», «1/2 часа» -> «через 150 минут». pre — после каких слов."""
+    # «через 2,5 ч», «в 18 ч»: полным словом; «5 ч. л.», «ч/б» — не час
+    t = re.sub(r"(?<![а-я\d])((?:через|таймер(?:\s+на)?|на|в|к)\s+((?:\d{1,2}[.,])?(?:\d{1,2}\s+)?(?:\d{1,2}|[1-3]/[24]|\d?[½¼¾])))\s*ч(?:\.(?!\s*л)|(?![а-яa-z.]))(?!\s*[/л](?![а-я]))",
+               lambda m: f"{m[1]} час" + _hours_end(m[2]), t)
+    p = r"(?<![а-я\d])(" + pre + r")"
+    w = "|".join(_HALF_N)
+    n = lambda x: int(x) if x.isdigit() else _HALF_N[x]    # noqa: E731
+    t = re.sub(p + r"(\d{1,2})(?:\s+(1/2|1/4|3/4)|\s*([½¼¾])|[.,](5|25|75))\s*" + _HOUR_U,
+               lambda m: f"{m[1]}{int(m[2]) * 60 + _FRAC[m[3] or m[4] or m[5]]} минут", t)
+    t = re.sub(p + r"(1/2|1/4|3/4|[½¼¾]|0[.,]5)\s*" + _HOUR_U, lambda m: f"{m[1]}{30 if m[2][0] == '0' else _FRAC[m[2]]} минут", t)
+    t = re.sub(p + rf"(\d{{1,2}}|{w})\s+(?:с\s+половиной\s+{_HOUR_U}|{_HOUR_U}\s+с\s+половиной(?![а-я]))", lambda m: f"{m[1]}{n(m[2]) * 60 + 30} минут", t)
+    return re.sub(p + r"(?:(?:один\s+|1\s+)?час\s+с\s+половиной|полутора\s+часов|полтора\s+часика)(?![а-я])", lambda m: f"{m[1]}90 минут", t)
+
+
 def _norm(text):
     """Нижний регистр, ё → е, время к виду «15:30», без кавычек и знаков (кроме точек в датах), числа — цифрами."""
-    t =(text or "").lower().replace("ё", "е").replace("четвертого", "четвертого")
+    t = halves((text or "").lower().replace("ё", "е").replace("четвертого", "четвертого"))
     # 15-30 → 15:30; живые фразы 19.12: только настоящее время и не кусок длинного числа — «dwrapp/31-32», «123-45-67» как есть
     t = re.sub(r"(?<![\d/.\-№#])\b([01]?\d|2[0-3])[:\-]([0-5]\d)\b(?![\-/.:]?\d)", r"\1:\2", t)
     t = re.sub(r"\b((?:в|на|к)\s+\d{1,2})\.(\d\d)\b(?![./]\d)", r"\1:\2", t)   # «в 15.30» → 15:30, но 05.10 — дата
@@ -1017,6 +1046,7 @@ CANCEL_VERB = re.compile(r"(?<![а-я])(?:удали|отмени|убери|с�
 CANCEL_SET = re.compile(r"(?<![а-я])(?:напомни|напоминай|поставь|создай|сделай|добавь|заведи|запиши|перенеси|передвинь|сдвинь|"
                         r"будильник\w*|таймер\w*)(?![а-я])")
 CANCEL_REM = re.compile(r"(?<![а-я])напоминани[а-я]*")
+CANCEL_EV = re.compile(r"(?<![а-я])(?:событи|мероприяти)[а-я]*")   # «удали это событие» (№1631) — soft: без слов о нём — только сразу после напоминания
 CANCEL_REMV = re.compile(r"(?<![а-я])напомнить(?![а-я])")      # «просил напомнить … — отмени» (только вместе с «только что»)
 CANCEL_RECENT = re.compile(r"(?<![а-я])(?:только\s+что|последнее|последн[а-я]+\s+напоминани[а-я]*|"
                            r"(?:я\s+)?(?:тебя\s+)?(?:сейчас|недавно)\s+(?:по)?просил[а-я]*)")
@@ -1028,16 +1058,18 @@ CANCEL_FILL = re.compile(r"(?<![а-я])(?:которое|которые|кото
 
 def cancel_ask(text):
     """Просьба снять напоминание по описанию -> {"desc": слова о нём, "time": (час, мин, часть суток названа) | None,
-    "recent": «только что / последнее»} или None (не про то: поставить, перенести, будильник, таймер, «все напоминания»)."""
+    "recent": «только что / последнее», "soft": названо «событием»} или None (не про то: поставить, перенести, будильник, таймер, «все напоминания»)."""
     t = _norm(re.sub(r"[,!?;«»\"]|\s[—–-]\s", " ", str(text or "")))
     t = re.sub(r"\s+", " ", re.sub(r"(?<!\d)[.:]|[.:](?!\d)", " ", t)).strip()
     for _ in range(2):
         t = _lead(re.sub(r"^(?:(?:а|и|ну|так|слушай|теперь|эй)\s+)+", "", t))
-    if not t or CANCEL_SET.search(t) or re.search(r"(?<![а-я])все\s+напоминани", t):
+    if not t or CANCEL_SET.search(t) or re.search(r"(?<![а-я])все\s+(?:напоминани|событи|мероприяти)", t):
         return None
     rem, verb, recent = CANCEL_REM.search(t), CANCEL_VERB.search(t), CANCEL_RECENT.search(t)
+    soft = not rem and not re.search(r"календар|канал", t) and bool(CANCEL_EV.search(t))
+    rem = rem or soft
     # ревью 1.1.98: «удали последнее фото», «отмени то, что я только что поставил» (таймер) — не напоминание: без слова о нём нет
-    if not ((verb and (rem or (recent and CANCEL_REMV.search(t)))) or (rem and CANCEL_NONEED.search(t))):
+    if not ((verb and (rem or (recent and CANCEL_REMV.search(t)))) or (rem and CANCEL_NONEED.search(t) and (not soft or re.search(r"(?<![а-я])это(?![а-я])|(?<![а-я])про(?![а-я])", t)))):
         return None
     c = _clock(t)
     pm = DAYPART_RX.search(t) if c else None
@@ -1047,9 +1079,9 @@ def cancel_ask(text):
     desc = t
     if c:
         desc = desc[:c[3][0]] + " " + desc[c[3][1]:]
-    desc = CANCEL_FILL.sub(" ", CANCEL_REM.sub(" ", CANCEL_VERB.sub(" ", CANCEL_RECENT.sub(" ", desc))))
+    desc = CANCEL_FILL.sub(" ", (CANCEL_EV if soft else CANCEL_REM).sub(" ", CANCEL_VERB.sub(" ", CANCEL_RECENT.sub(" ", desc))))
     desc = re.sub(r"[^а-яa-z0-9]+", " ", desc).strip()
-    return {"desc": desc, "time": (c[0], c[1], bool(c[2]) or c[0] >= 12 or c[0] == 0) if c else None, "recent": bool(recent)}
+    return {"desc": desc, "time": (c[0], c[1], bool(c[2]) or c[0] >= 12 or c[0] == 0) if c else None, "recent": bool(recent), "soft": soft}
 
 
 def cancel_pick(items, ask, hit):
