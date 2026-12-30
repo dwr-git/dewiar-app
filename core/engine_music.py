@@ -102,6 +102,27 @@ class MusicMixin:
         self._say_quick("Открыла поиск города: найдите свой и выберите из списка — дальше погода будет по нему.", text, via)
         return True
 
+    def _route_cmd(self, text, via=None):
+        """«Как пройти от … до …», «построй маршрут на машине до вокзала» — карта сразу, без модели, и ссылка в ответе (№1621)."""
+        import route as RT
+        c = RT.parse_ask(text)
+        if not c or self.toolbox.policy("route")[0] is False:
+            return False
+        r = RT.plan_ask(c, str((self.s.get("morning") or {}).get("city") or "").split(",")[0].strip())
+        opened = False
+        if not via:                                          # из Telegram — ссылкой: карта на чужом экране ни к чему
+            try:
+                import tools_base
+                tools_base.launch(["xdg-open", r["url"]])
+                opened = True
+            except Exception as e:  # noqa: BLE001 — нет браузера: останется ссылка
+                log.info("🗺 карта не открылась: %s", e)
+        msg = RT.say_ask(r, opened)
+        self._links = (time.monotonic(), [("Маршрут на карте", r["url"])])
+        self.emit("tool", name="route", title="Карта: маршрут", status="done", args={"to": r["b"], "from": r["a"], "mode": r["mode"]}, detail=msg, result=msg)
+        self._say_quick(msg, text, via)
+        return True
+
     def _weather_cmd(self, text, via=None):
         """«Какая погода?», «погода в Минске завтра», «сколько градусов на улице» — сразу настоящие числа, без модели
         (№373: маленькая модель погоду не искала и выдумывала). Город: названный → «Утро» (morning.city) → память;

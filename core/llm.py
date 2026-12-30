@@ -211,6 +211,15 @@ LOCATION_RX = re.compile(r"location is not supported|unsupported_country|not ava
 
 LOCAL_HOST_RX = re.compile(r"^(localhost|127\.|0\.0\.0\.0|\[?::1)")
 LAN_HOST_RX = re.compile(r"^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local$")
+_no_eff = set()                  # (адрес, модель), что не приняли reasoning_effort: none
+
+
+def effort_off(base):
+    """Размышления здесь выключает reasoning_effort: none (LM Studio, Ollama на /v1), а не chat_template_kwargs? Узнаём по порту
+    своей программы: 1234/1235 и 11434."""
+    return bool(re.search(r":(?:1234|1235|11434)(?:/|$)", str(base or "")))
+
+
 LOCAL_APPS = (("Ollama", 11434), ("LM Studio", 1234), ("vLLM", 8000), ("llama.cpp", 8080))
 # модели с таким именем у сервиса нет (OpenRouter: «… is not a valid model ID», Ollama: «model "x" not found»)
 NO_MODEL_RX = re.compile(r"not a valid model|model\b[^\n]{0,80}?\b(not found|does not exist|not exist)|unknown model|invalid model|"
@@ -1287,7 +1296,11 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
                 body["max_completion_tokens"] = body.pop("max_tokens")
                 body.pop("temperature", None)
             # chat_template_kwargs понимают vLLM/SGLang (Qwen3 и др.); облачные API на незнакомое поле отвечают ошибкой
-            if no_think and not p.get("_no_kwargs") and base not in _no_kw and not re.search(r"openai\.com|openrouter|deepseek\.com|anthropic|googleapis", base):
+            # №1620 (30.12): LM Studio и Ollama на этом адресе chat_template_kwargs молча пропускают — модель думала 20–30 с перед каждым
+            # ответом. Им — reasoning_effort: none, и только он: вместе с другим выключателем шаблон Qwen4 отвечает ошибкой 500
+            if no_think and effort_off(base) and not p.get("_no_effort") and (base, model) not in _no_eff:
+                body["reasoning_effort"] = "none"
+            elif no_think and not p.get("_no_kwargs") and base not in _no_kw and not re.search(r"openai\.com|openrouter|deepseek\.com|anthropic|googleapis", base):
                 body["chat_template_kwargs"] = {"enable_thinking": False}
             # №1284 (02.12, Gemini через совместимый вход): размышления скрыты и съедают лимит — пустой ответ с finish
             # «length» и 0 знаков размышлений, а повтор с бо́льшим лимитом — снова пустой (у Gemini 3 и 2.5 Pro размышления
@@ -1435,6 +1448,13 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
                     log.info("Сервер %s не принял обязательное действие (tool_choice) — повторяю без него", base)
                     _no_force.add(base)
                     yield from stream_events(dict(p, _force_call=False), system, messages, cancel, tools, _retry)
+                    return
+                if body.get("reasoning_effort") == "none" and r.status_code in (400, 422, 500) and re.search(r"reasoning|think|effort", err, re.I):
+                    # отказ назвал размышления (модель без выключателя, gpt-oss) — до перезапуска не просим; другая причина («контекст больше
+                    # окна») отметку не ставит — иначе модель снова думала бы перед каждым ответом
+                    log.info("Модель %s не умеет «без размышлений» так — прошу по-старому", model)
+                    _no_eff.add((base, model))
+                    yield from stream_events(dict(p, _no_effort=True), system, messages, cancel, tools, _retry)
                     return
                 if r.status_code in (400, 422) and _has_tool_history(messages) and not p.get("_flat") \
                         and base not in _flat and p.get("kind") != "anthropic" and not native:

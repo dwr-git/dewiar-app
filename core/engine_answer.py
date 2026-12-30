@@ -229,6 +229,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             return
         if fast and not quiet and not images and "\n\nВложения:" not in text and self._weather_cmd(text, via):
             return                                       # «какая погода?» — настоящие числа сразу (weatherq.py, №373)
+        if fast and not quiet and not images and "\n\nВложения:" not in text and not K and self._route_cmd(text, via):
+            return                                       # «как пройти от … до …» — карта и ссылка сразу (route.py, №1621)
         if fast and not quiet and not images and not K and MORNING_RX.match(text) and hasattr(self, "_job_prompt"):
             log.info("🌅 «%s» — утренняя сводка по данным «Утра»", text)
             self.ask(self._job_prompt({"brief": True}), via=via, raw=True, shown=text)
@@ -686,6 +688,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 # попали «обед с картой», «серия» и «всего 65 дел»; поручение «без инструментов» модель не держала)
                 specs = []
             turn.lean = False
+            turn.t0_links = time.monotonic()               # с этого мига адреса — этого хода (link_fix)
             if specs and not getattr(turn, "via_job", False) and not getattr(turn, "raw", False) \
                     and not images:
                 # «Чистый разговор» (владелец 21.11: «через Лиру — как у 4B»): просто беседа — характер, разговор и главное, без
@@ -1753,6 +1756,12 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                 specs = []
                                 log.warning("✋ %s (%s): третий отказ подряд — дальше без действий", nm_, c.get("name"))
                     results.append(r_)
+                    from quality import links_in
+                    lk_ = links_in(c_run.get("name"), r_raw)      # адреса из настоящих результатов — для «вот ссылка» без ссылки (№1621)
+                    if lk_:
+                        self._links = (time.monotonic(), lk_)
+                    elif c_run.get("name") not in ("web_search", "read_webpage"):
+                        turn.act_nolink = True                    # сделано дело, ссылка может быть под ответом или в заметке — поправки не нужно
                     done_calls.append({"name": c_run.get("name"), "args": c_run.get("args") or {}, "result": __import__("outside_guard").plain(r_raw)[:1500 if c_run.get("name") in ("run_command", "lab_run") else 300],
                                        **({"as": {"name": c.get("name"), "args": c.get("args") or {}}} if c_run is not c else {})})
                 if turn.cancel.is_set():
@@ -1929,6 +1938,16 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             if meta_ != turn.full:
                 log.warning("✋ В ответ попал спор с проверкой — убираю: %s", turn.full[:160])
                 turn.full = meta_
+            from quality import link_fix
+            lk_at, lk_ = getattr(self, "_links", None) or (0, [])
+            # адреса — этого хода; прошлого (15 минут) — только если о ссылке и спросили («где ссылка?»)
+            lk_ok = lk_at >= turn.t0_links or time.monotonic() - lk_at < 900 and re.search(r"ссылк|адрес", ask_core(text), re.I)
+            lf_ = link_fix(turn.full, lk_ if lk_ok else ()) if not turn.cancel.is_set() and (lk_ok or not getattr(turn, "act_nolink", False)) else None
+            if lf_:
+                log.warning("✋ «Вот ссылка», а ссылки в ответе нет — %s", "говорю правду" if lf_[1] else "вставляю настоящую")
+                turn.full = lf_[0]
+                if lf_[1]:
+                    sentences.put(self._g(lf_[1]))
             from quality import MEMORY_TOOLS, remember_asked
             fact_ = remember_asked(think_ask(ask0, True) if getattr(turn, "raw", False) else ask0) \
                 if not called_n & MEMORY_TOOLS and not turn.cancel.is_set() and not getattr(turn, "via_job", False) else ""

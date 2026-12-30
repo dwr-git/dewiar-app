@@ -2864,6 +2864,8 @@ function wellFormed(o) {
   return o;
 }
 let NO_GZ = "";                         // адрес облака Dewiar, не принявший сжатый запрос (сайт старше 1.0.67)
+const EFFORT_OFF = /:(?:1234|1235|11434)(?:\/|$)/;   // LM Studio и Ollama: размышления выключает reasoning_effort: none
+let NO_EFFORT = "";                     // «адрес|модель», что его не приняли (gpt-oss)
 let NO_FORCE = "";                      // 1.1.88: сервер, не принявший tool_choice=required (до перезапуска, как _no_force в llm.py)
 /* «Голос без пауз», 1.0.94 (как core/llm.py _pre_pack): правила и описания действий — 90 % запроса, одинаковые от хода к
    ходу; облаку, которое это умеет (X-Dewiar-Pre-On), — один раз (dewiar_pre_put), дальше — отпечаток (dewiar_pre) и новое.
@@ -2899,7 +2901,9 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     // или обновились — сначала снова полем tools (так модели вызывают действия надёжнее), отказ — снова текстом
     const inPrompt = tools && tools.length && (opt.toolsText || S.llm.tools_prompt === llmBase() && S.llm.tp_mark === toolsMark());
     body = { model, stream: true, messages: inPrompt ? promptToolMessages(messages, tools) : messages, max_tokens: limit, temperature: llmTemp() };
-    if (!S.llm.no_kwargs && !/openai\.com|openrouter|deepseek|anthropic|googleapis/.test(url)) body.chat_template_kwargs = { enable_thinking: think };
+    // №1620 (30.12, как effort_off в core/llm.py): LM Studio и Ollama на /v1 chat_template_kwargs пропускают — модель думала перед каждым ответом
+    if (!think && !opt.noEffort && EFFORT_OFF.test(llmBase()) && NO_EFFORT !== llmBase() + "|" + model) body.reasoning_effort = "none";
+    else if (!S.llm.no_kwargs && !/openai\.com|openrouter|deepseek|anthropic|googleapis/.test(url)) body.chat_template_kwargs = { enable_thinking: think };
     if (tools && tools.length && !inPrompt) { body.tools = tools.map(t => ({ type: "function", function: t }));
       // 1.1.88 «первый шаг — действием» (как llm.py _force_call): просьба о деле — модель обязана вызвать действие; сервер не
       // принял (ошибка о tool_choice) — до перезапуска без принуждения (NO_FORCE)
@@ -3078,6 +3082,8 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     // №529: отказ не из-за полей запроса (нет такой модели, не тот ключ, не влезло в окно) — запоминать «функции текстом»
     // и «без chat_template_kwargs» нельзя: с опечаткой в имени модели («mercuri-3») телефон навсегда переходил на действия
     // текстом и для правильной модели
+    // отказ назвал размышления — эта модель выключателя не знает: до перезапуска по-старому (как _no_eff в core/llm.py)
+    if (body.reasoning_effort === "none" && /reasoning|think|effort/i.test(String(why || ""))) { NO_EFFORT = llmBase() + "|" + model; return llmStream(messages, tools, onText, signal, opt); }
     if (NOT_FIELDS_RX.test(String(why || "")) && !/tool|function/i.test(String(why || ""))) return null;
     if (body.stream_options) { S.llm.no_usage = llmBase(); saveS(); return llmStream(messages, tools, onText, signal, opt); }   // подсчёт токенов — лишний
     // в запросе фото, а модель без зрения: отказ — из-за фото (дальше его заменит пояснение), а не из-за полей запроса.
@@ -3089,6 +3095,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
       NO_FORCE = llmBase(); plog("info", "🎯 server rejected tool_choice=required — continuing without it");
       return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { force: false }));
     }
+    if (body.reasoning_effort === "none") return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { noEffort: true }));   // причина не названа — только этот ответ
     if (body.chat_template_kwargs) { S.llm.no_kwargs = true; saveS(); return llmStream(messages, tools, onText, signal, opt); }
     // пакет 16.12 (1.0.59): после действия с неровными аргументами — 400 без слова tool/function, и телефон навсегда перешёл
     // на действия текстом, хотя секунду назад тот же сервер принял их полем. Отказ при истории вызовов — из-за истории:
@@ -3164,6 +3171,9 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     // №529: «нет такой модели» — сказать словами, что поправить, а не перебирать поля запроса
     if (!ollama && r.status < 500 && MODEL_GONE_RX.test(String(msg)) && !/tool|function/i.test(String(msg)))
       throw Object.assign(new Error(`${brainName()}: сервис не знает модель «${model}» (${clip(msg, 100)}). Проверьте имя модели: Настройки → Мозг.`), { human: true });
+    // отказ (и 500 от шаблона модели) назвал размышления — выключателя у неё нет: до перезапуска по-старому (как _no_eff в core/llm.py)
+    if (body.reasoning_effort === "none" && [400, 422, 500].includes(r.status) && /reasoning|think|effort/i.test(String(msg))) {
+      NO_EFFORT = llmBase() + "|" + model; return llmStream(messages, tools, onText, signal, opt); }
     if (rejected) { const again = retryRejected(msg); if (again) return again; }
     if (S.llm.cloud && r.status === 401 && await fixDeadKey(msg)) return llmStream(messages, tools, onText, signal, opt);   // ключ удалили — думаем по аккаунту
     if (S.llm.trial && [400, 403, 429, 502, 503].includes(r.status)) throw Object.assign(new Error(String(msg)), { human: true });   // проба: пределы — словами сайта
@@ -3182,6 +3192,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
       plog("warn", `⚠ модель не принимает действия (${clip(msg, 90)}) — этот ответ без действий`);
       return llmStream(messages, null, onText, signal, opt);
     }
+    if (body.reasoning_effort === "none" && (r.status === 400 || r.status === 422)) return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { noEffort: true }));
     if (body.chat_template_kwargs && (r.status === 400 || r.status === 422)) { S.llm.no_kwargs = true; saveS(); return llmStream(messages, tools, onText, signal, opt); }
     throw new Error(`модель ответила ${r.status}: ${String(msg).slice(0, 160)}`);
   }
@@ -5147,6 +5158,7 @@ async function quick(text) {
     { const f = factQuick(text); if (f) return { say: f }; }
   }
   { const wq = await weatherQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (wq) return wq; }   // погода — сразу числами (0.63)
+  { const rq = await routeQuick(text); if (rq) return rq; }  // «как пройти от … до …» — карта и ссылка сразу (№1621)
   { const dt = dayTasksQuick(t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m)); if (dt) return dt; }
   { const pw = pcWatchQuick(t); if (pw) return pw; }          // №468: «как там дозор?» — по снимку с компьютера, а не выдумка
   // «что сейчас играет?», «какая это станция?» — по плееру (03.12: уходило модели, а та станции не знает)
@@ -9789,9 +9801,94 @@ async function routeTool(a) {
   const appRu = app === "yandex" ? "Яндекс Картах" : "Google Картах";
   if (!opened) return "Ошибка: карта не открылась — скажи об этом и предложи открыть ссылку: " + url;
   if (!c && app === "yandex") return `Открыла поиск «${where}» в ${appRu}: точное место не нашлось — пусть выберет его на карте и нажмёт «Маршрут». Скажи это одной-двумя фразами.`;
-  return `Открыла маршрут ${ROUTE_RU[mode]} до «${where}» в ${appRu}, от того места, где пользователь сейчас.`
+  return `Открыла маршрут ${ROUTE_RU[mode]} ${a.from ? `от «${a.from}» ` : ""}до «${where}» в ${appRu}${a.from ? "" : ", от того места, где пользователь сейчас"}. Ссылка: ${url}`
     + (mode === "walk" ? " Пешком карта ведёт кратчайшим путём — и дворами, и тропинками; время в пути видно на карте." : "")
     + " Скажи коротко, одной-двумя фразами, что маршрут открыт; не выдумывай улицы и время.";
+}
+
+/* ---------- «как пройти от … до …» — без модели (№1621, 30.12). Слово в слово core/route.py (parse_ask, plan_ask, say_ask): меняешь там —
+   меняй и здесь; фразы проверки общие — tests/route_ask.json. ---------- */
+const rtRx = (s, fl) => LBRX(s.replace(/\\w/g, "[а-яёa-z\\d_]"), fl || "i");
+const RT_START = rtRx("^(?:(?:а|ну|и|слушай|скажи|скажите|подскажи|подскажите|пожалуйста|мне|нам|можешь|можете|хочу|надо|нужно|лучше|быстрее|проще)[\\s,]+)*(?:как\\s+(?:мне\\s+|нам\\s+|лучше\\s+|быстрее\\s+|проще\\s+|можно\\s+|удобнее\\s+)*(?:пройти|дойти|доехать|добраться|проехать)|(?:построй|построить|проложи|проложить|покажи|показать|открой|открыть|сделай|нарисуй|найди)(?:те)?\\s+(?:мне\\s+|нам\\s+)?(?:кратчайш\\w+\\s+|коротк\\w+\\s+|быстр\\w+\\s+|удобн\\w+\\s+)?(?:пеш\\w+\\s+|автомобильн\\w+\\s+|велосипедн\\w+\\s+)?(?:маршрут|дорогу|путь)|(?:кратчайш\\w+\\s+|коротк\\w+\\s+|быстр\\w+\\s+|удобн\\w+\\s+)?(?:пеш\\w+\\s+|автомобильн\\w+\\s+|велосипедн\\w+\\s+)?маршрут)(?![а-яё])\\s*");
+const RT_STREET = rtRx("(?<![а-яё])(?:ул(?:\\.|иц[аыуе])?|просп(?:\\.|ект\\w*)|пр-т|переул\\w*|пер\\.|площад[иью]\\w*|пл\\.|шоссе|бульвар\\w*|набережн\\w*|микрорайон\\w*)(?![а-яё])");
+const RT_HUB = rtRx("(?<![а-яё])(?:\\w*вокзал[ауе]?|аэропорт[ауе]?|метро|станци[ияюе]\\w*|остановк[аиуе]|больниц[аыуе]|поликлиник[аиуе]|аптек[аиуе]|рынк[ауе]|рынок|парк[ауе]?|стадион[ауе]?|торгов\\w+\\s+центр[ауе]?|тц|трц)(?![а-яё])");
+const RT_NOT = rtRx("(?<![а-яё\\d-])(?:без|бесплатн\\w*|сколько|дешевл\\w*|дешёв\\w*|быстрее|проще|лучше|если|или|и|а|но|кто|что|где|когда|почему|чтобы|через|за|по|в|во|на|с|со|к|ко|из|от|до|не|нет|можно|стоит|стоить|при[её]м\\w*|работ[аыу]|игр[аыуе]|дома|домой|день|дня|дней|час(?:а|ов)?|минут[ыу]?|поезд\\w*|самол[её]т\\w*|настройк\\w*|раздел\\w*|меню|файл\\w*|папк\\w*|программ\\w*|приложени\\w*|кабинет\\w*|чат\\w*|сайт\\w*|босс\\w*|глав[аыуе]|мисси\\w*|эпизод\\w*|сери[яию]|част[ьи]|труда|сбыта|бумаг|сердца|проводник\\w*|телеграм\\w*|марса?|мордор\\w*|вечером|утром|ночью|уровн\\w*|конц[ау]|финал\\w*|лир[аыуе]|девиар\\w*)(?![а-яё-])|[?!:;]|[a-z]{3,}");
+const RT_MODE = [["walk", "пешком|пеш[аеийоых]+|пешеходн\\w*|своим\\s+ходом"],
+  ["transit", "на\\s+(?:общественном\\s+)?транспорт\\w*|на\\s+(?:автобусе|метро|трамвае|троллейбусе|маршрутке|электричке)|общественн\\w+\\s+транспорт\\w*"],
+  ["car", "на\\s+(?:машине|авто|автомобиле|такси)|автомобильн\\w*"],
+  ["bike", "на\\s+(?:велосипеде|велике|самокате)|велосипедн\\w*"]];
+const RT_NOM = [["улиц[ыеу]", "улица"],
+  ["ул\\.?", "улица"],
+  ["проспект[ауе]", "проспект"],
+  ["площад[ии]", "площадь"],
+  ["переулк[ауе]", "переулок"],
+  ["бульвар[ауе]", "бульвар"],
+  ["набережн(?:ой|ую)", "набережная"],
+  ["железнодорожного\\s+вокзала", "железнодорожный вокзал"], ["автобусного\\s+вокзала", "автобусный вокзал"], ["вокзал[ауе]", "вокзал"],
+  ["аэропорт[ауе]", "аэропорт"],
+  ["г\\.?|город[ауе]?", ""],
+  ["д\\.?|дом[ауе]?", ""]];
+const rtTrim = (s, ch) => { let a = 0, b = s.length; while (a < b && ch.includes(s[a])) a++; while (b > a && ch.includes(s[b - 1])) b--; return s.slice(a, b); };
+function rtAddr(t) {
+  t = String(t || "").replace(LBRX("(?<![а-яё])(г|ул|д|пр|пл|пер)\\.(?=\\S)", "gi"), (m, a) => m.replace(/\.$/, ". "));
+  for (const [a, b] of RT_NOM) t = t.replace(/^|$/g, " ").replace(new RegExp("([^а-яё])(?:" + a + ")(?![а-яё.])\\s*", "gi"), (m, p) => p + (b ? b + " " : ""));
+  return rtTrim(t.replace(/\s+/g, " "), " ,.?!«»\"");
+}
+// место: 2 — улица, дом или вокзал, 1 — имя собственное, 0 — не место
+function rtSpot(x) {
+  x = rtTrim(x, " ,"); const n = x ? x.split(" ").length : 0;
+  if (!n || n > 7 || RT_NOT.test(x)) return 0;
+  if (RT_STREET.test(x) && n > 1 || /(?:^|[^а-яё])[А-ЯЁ][а-яё-]{2,}[\s,]+(?:д(?:ом)?\.?\s*)?\d{1,3}[а-я]?(?:\/\d+)?$/.test(x) || RT_HUB.test(x) && n <= 3 && (n === 1 || /ближайш|[А-ЯЁ]|центр|железнодорожн|автобусн/.test(x))) return 2;
+  return /(?:^|[^А-ЯЁа-яё-])[А-ЯЁ][а-яё]{2,}/.test(x) && n <= 3 ? 1 : 0;
+}
+function rtCity(t) {
+  const m = String(t || "").match(/(?:^|[^а-яё])(?:[Гг]\.?|[Гг]ород)\s*([А-ЯЁ][а-яё-]+(?:\s[А-ЯЁ][а-яё-]+)?)/) || String(t || "").match(/^\s*([А-ЯЁ][а-яё-]+(?:\s[А-ЯЁ][а-яё-]+)?)\s*,\s*\S/);
+  return m ? m[1] : "";
+}
+function routeAsk(text) {
+  let t = rtTrim(String(text || "").replace(/\s+/g, " "), " .!?,");
+  if (t.length < 8 || t.length > 240 || t.includes("http")) return null;
+  t = t.replace(/^[А-ЯЁ][а-яё]{2,14},\s*(?=\S)/, "");
+  const m = t.match(RT_START); if (!m) return null;
+  const head = m[0]; let mode = "", rest = " " + t.slice(head.length) + " ";
+  for (const [k, rx] of RT_MODE) {
+    const w = rtRx("(^|[^а-яё])(?:" + rx + ")(?![а-яё])[,\\s]*");
+    if (w.test(rest) || w.test(head)) { mode = k; rest = rest.replace(w, "$1 "); break; }
+  }
+  rest = rest.replace(rtRx("(^|[^а-яё])(?:пожалуйста|самым\\s+коротким\\s+путём|дворами|на\\s+карте|сейчас|отсюда|от\\s+меня|от\\s+дома)(?![а-яё])[,\\s]*", "gi"), "$1 ");
+  const g = rtTrim(rest.replace(/\s+/g, " "), " ,.?!").match(/^(?:(?:от|из|с|со)\s+([\s\S]{2,90}?)\s+)?(?:до|в|во|на|к|ко)\s+([\s\S]{2,90})$/i);
+  if (!g) return null;
+  const a = rtTrim(g[1] || "", " ,"), b = rtTrim(g[2], " ,");
+  const sa = rtSpot(a), sb = rtSpot(b);
+  const num = sb === 2 && !a && !RT_STREET.test(b) && !RT_HUB.test(b);      // «дойти до Героя 3» — не адрес
+  if (num && !rtCity(b) && !/маршрут|доехать|проехать/i.test(head)) return null;
+  if (a && sa === 1 && sb === 1 && !/ехать|маршрут|добраться/i.test(head)) return null;   // «пройти от Лены до Маши»
+  if (!sb || (a && !sa) || (sb === 1 && !a && !/маршрут/i.test(head))) return null;      // «как добраться до Борисова» — вопрос, отвечает модель
+  if (!mode) mode = /пройти|дойти/i.test(head) ? "walk" : /ехать/i.test(head) ? "car" : "";
+  return { to: rtAddr(b), frm: rtAddr(a), mode, city: rtCity(b) || rtCity(a), city_a: rtCity(a) };
+}
+const rtFar = (p, q) => Math.hypot((p[0] - q[0]) * 111.2, (p[1] - q[1]) * 111.2 * Math.cos((p[0] + q[0]) / 2 * Math.PI / 180));
+function rtLike(q, name) {
+  const w = (String(q).toLowerCase().match(/[а-яёa-z-]{4,}/g) || []).filter(x => !["улица", "проспект", "площадь", "переулок", "бульвар", "набережная", "шоссе"].includes(x));
+  const n = String(name).toLowerCase(); return !w.length || w.some(x => n.includes(x.slice(0, Math.max(4, x.length - 3))));
+}
+async function routePlan(c, home) {
+  const city = c.city || (rtSpot(c.to) === 2 ? home || "" : "");
+  const full = (x, own) => !x || own || !city || x.toLowerCase().includes(city.toLowerCase().slice(0, 5)) ? x : city + ", " + x;
+  const a = full(c.frm, c.city_a), b = full(c.to), late = new Promise(r => setTimeout(() => r(null), 3000));   // дольше 3 с молчать нельзя
+  const find = async (raw, q) => { const p = parseCoords(raw); if (p) return p; const g = await geocode(q); return g && rtLike(raw, g[2]) ? [g[0], g[1]] : null; };
+  const [pb, pa] = await Promise.all([Promise.race([find(c.to, b), late]), a ? Promise.race([find(c.frm, a), late]) : null]);
+  const ok = !!pb && (!a || (!!pa && (c.mode !== "walk" || rtFar(pa, pb) < 60)));
+  const app = ok ? "yandex" : "google", mode = c.mode || (ok && pa && rtFar(pa, pb) < 3 ? "walk" : "car");
+  return { url: routeUrl(app, ok ? pb : b, (ok ? pa : a) || null, mode, false), app, mode, a, b };
+}
+async function routeQuick(text) {
+  const c = routeAsk(text); if (!c) return null;
+  const r = await routePlan(c, String(S.weatherCity || "").split(",")[0].trim());
+  const opened = SANDBOX ? true : !!D.openUrl(r.url), app = r.app === "yandex" ? "Яндекс Картах" : "Google Картах";
+  if (SANDBOX) SANDBOX.dev.push({ name: "route", args: r.b, result: "маршрут открыт на карте" });
+  const link = `[${r.a || "Отсюда"} → ${r.b}](${r.url})`;
+  return { say: opened ? `Открыла маршрут ${ROUTE_RU[r.mode]} в ${app}: путь и время — на карте. ${link}` : `Вот маршрут ${ROUTE_RU[r.mode]} в ${app}: ${link}` };
 }
 
 // «готово» о результате фоновой задачи, которой ещё нет; «сообщу, когда будет готово» — честно (как EARLY_DONE_RX в engine_brain.py)

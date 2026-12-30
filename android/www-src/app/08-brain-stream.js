@@ -15,6 +15,8 @@ function wellFormed(o) {
   return o;
 }
 let NO_GZ = "";                         // адрес облака Dewiar, не принявший сжатый запрос (сайт старше 1.0.67)
+const EFFORT_OFF = /:(?:1234|1235|11434)(?:\/|$)/;   // LM Studio и Ollama: размышления выключает reasoning_effort: none
+let NO_EFFORT = "";                     // «адрес|модель», что его не приняли (gpt-oss)
 let NO_FORCE = "";                      // 1.1.88: сервер, не принявший tool_choice=required (до перезапуска, как _no_force в llm.py)
 /* «Голос без пауз», 1.0.94 (как core/llm.py _pre_pack): правила и описания действий — 90 % запроса, одинаковые от хода к
    ходу; облаку, которое это умеет (X-Dewiar-Pre-On), — один раз (dewiar_pre_put), дальше — отпечаток (dewiar_pre) и новое.
@@ -50,7 +52,9 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     // или обновились — сначала снова полем tools (так модели вызывают действия надёжнее), отказ — снова текстом
     const inPrompt = tools && tools.length && (opt.toolsText || S.llm.tools_prompt === llmBase() && S.llm.tp_mark === toolsMark());
     body = { model, stream: true, messages: inPrompt ? promptToolMessages(messages, tools) : messages, max_tokens: limit, temperature: llmTemp() };
-    if (!S.llm.no_kwargs && !/openai\.com|openrouter|deepseek|anthropic|googleapis/.test(url)) body.chat_template_kwargs = { enable_thinking: think };
+    // №1620 (30.12, как effort_off в core/llm.py): LM Studio и Ollama на /v1 chat_template_kwargs пропускают — модель думала перед каждым ответом
+    if (!think && !opt.noEffort && EFFORT_OFF.test(llmBase()) && NO_EFFORT !== llmBase() + "|" + model) body.reasoning_effort = "none";
+    else if (!S.llm.no_kwargs && !/openai\.com|openrouter|deepseek|anthropic|googleapis/.test(url)) body.chat_template_kwargs = { enable_thinking: think };
     if (tools && tools.length && !inPrompt) { body.tools = tools.map(t => ({ type: "function", function: t }));
       // 1.1.88 «первый шаг — действием» (как llm.py _force_call): просьба о деле — модель обязана вызвать действие; сервер не
       // принял (ошибка о tool_choice) — до перезапуска без принуждения (NO_FORCE)
@@ -229,6 +233,8 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     // №529: отказ не из-за полей запроса (нет такой модели, не тот ключ, не влезло в окно) — запоминать «функции текстом»
     // и «без chat_template_kwargs» нельзя: с опечаткой в имени модели («mercuri-3») телефон навсегда переходил на действия
     // текстом и для правильной модели
+    // отказ назвал размышления — эта модель выключателя не знает: до перезапуска по-старому (как _no_eff в core/llm.py)
+    if (body.reasoning_effort === "none" && /reasoning|think|effort/i.test(String(why || ""))) { NO_EFFORT = llmBase() + "|" + model; return llmStream(messages, tools, onText, signal, opt); }
     if (NOT_FIELDS_RX.test(String(why || "")) && !/tool|function/i.test(String(why || ""))) return null;
     if (body.stream_options) { S.llm.no_usage = llmBase(); saveS(); return llmStream(messages, tools, onText, signal, opt); }   // подсчёт токенов — лишний
     // в запросе фото, а модель без зрения: отказ — из-за фото (дальше его заменит пояснение), а не из-за полей запроса.
@@ -240,6 +246,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
       NO_FORCE = llmBase(); plog("info", "🎯 server rejected tool_choice=required — continuing without it");
       return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { force: false }));
     }
+    if (body.reasoning_effort === "none") return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { noEffort: true }));   // причина не названа — только этот ответ
     if (body.chat_template_kwargs) { S.llm.no_kwargs = true; saveS(); return llmStream(messages, tools, onText, signal, opt); }
     // пакет 16.12 (1.0.59): после действия с неровными аргументами — 400 без слова tool/function, и телефон навсегда перешёл
     // на действия текстом, хотя секунду назад тот же сервер принял их полем. Отказ при истории вызовов — из-за истории:
@@ -315,6 +322,9 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     // №529: «нет такой модели» — сказать словами, что поправить, а не перебирать поля запроса
     if (!ollama && r.status < 500 && MODEL_GONE_RX.test(String(msg)) && !/tool|function/i.test(String(msg)))
       throw Object.assign(new Error(`${brainName()}: сервис не знает модель «${model}» (${clip(msg, 100)}). Проверьте имя модели: Настройки → Мозг.`), { human: true });
+    // отказ (и 500 от шаблона модели) назвал размышления — выключателя у неё нет: до перезапуска по-старому (как _no_eff в core/llm.py)
+    if (body.reasoning_effort === "none" && [400, 422, 500].includes(r.status) && /reasoning|think|effort/i.test(String(msg))) {
+      NO_EFFORT = llmBase() + "|" + model; return llmStream(messages, tools, onText, signal, opt); }
     if (rejected) { const again = retryRejected(msg); if (again) return again; }
     if (S.llm.cloud && r.status === 401 && await fixDeadKey(msg)) return llmStream(messages, tools, onText, signal, opt);   // ключ удалили — думаем по аккаунту
     if (S.llm.trial && [400, 403, 429, 502, 503].includes(r.status)) throw Object.assign(new Error(String(msg)), { human: true });   // проба: пределы — словами сайта
@@ -333,6 +343,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
       plog("warn", `⚠ модель не принимает действия (${clip(msg, 90)}) — этот ответ без действий`);
       return llmStream(messages, null, onText, signal, opt);
     }
+    if (body.reasoning_effort === "none" && (r.status === 400 || r.status === 422)) return llmStream(messages, tools, onText, signal, Object.assign({}, opt, { noEffort: true }));
     if (body.chat_template_kwargs && (r.status === 400 || r.status === 422)) { S.llm.no_kwargs = true; saveS(); return llmStream(messages, tools, onText, signal, opt); }
     throw new Error(`модель ответила ${r.status}: ${String(msg).slice(0, 160)}`);
   }

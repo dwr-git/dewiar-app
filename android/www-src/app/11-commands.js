@@ -352,6 +352,7 @@ async function quick(text) {
     { const f = factQuick(text); if (f) return { say: f }; }
   }
   { const wq = await weatherQuick(text.replace(/^[А-ЯЁA-Z][а-яёa-z-]+\s*,\s*(?=\S)/, (m) => findPersona(m.replace(/[\s,]/g, ""), true) ? "" : m)); if (wq) return wq; }   // погода — сразу числами (0.63)
+  { const rq = await routeQuick(text); if (rq) return rq; }  // «как пройти от … до …» — карта и ссылка сразу (№1621)
   { const dt = dayTasksQuick(t.replace(/^([а-яa-z-]+)\s*,?\s+(?=\S)/, (m, w) => findPersona(w, true) ? "" : m)); if (dt) return dt; }
   { const pw = pcWatchQuick(t); if (pw) return pw; }          // №468: «как там дозор?» — по снимку с компьютера, а не выдумка
   // «что сейчас играет?», «какая это станция?» — по плееру (03.12: уходило модели, а та станции не знает)
