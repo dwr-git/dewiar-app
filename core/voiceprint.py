@@ -9,6 +9,7 @@ match() сообщает и где имя кончается — остаток 
 
 import json
 import logging
+import math
 import threading
 
 import numpy as np
@@ -143,7 +144,8 @@ class Voiceprints:
         for a in range(len(tpl)):
             for b in range(len(tpl)):
                 if a != b:
-                    cross.append(sdtw(tpl[a], tpl[b], max(3, len(tpl[b]) // 3))[0])
+                    x = float(sdtw(tpl[a], tpl[b], max(3, len(tpl[b]) // 3))[0])
+                    cross.append(x if math.isfinite(x) else 9.0)      # образцы вовсе не похожи: Infinity ломал страницу (№1629)
         # С запасом к худшему сходству образцов между собой; рамки 0.28…0.42 — чтобы небрежные образцы
         # не дали ложных срабатываний на любую речь, а слишком одинаковые — не требовали идеального повтора.
         threshold = float(min(0.42, max(0.28, max(cross) * 1.6 + 0.10)))

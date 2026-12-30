@@ -354,9 +354,11 @@ class ToolsMixin(ConfirmMixin, QuickMixin, FilesQuickMixin, AlarmMixin, DevicesM
             return f"Ошибка: {e}"
         except Exception as e:  # noqa: BLE001
             log.exception("инструмент %s", name)
-            _temit(name=name, title=title, status="error", error=str(e))
-            turn.tools_err = getattr(turn, "tools_err", []) + [(name, redact(str(e))[:300])]
-            return f"Ошибка: {e}"
+            shut = folder_blocked(e)                        # Windows не дала записать (№1321; пакет 30.12 — «запомни»): сказать, что делать
+            why = folder_blocked_note(shut) if shut else str(e)
+            _temit(name=name, title=title, status="error", error=why)
+            turn.tools_err = getattr(turn, "tools_err", []) + [(name, redact(why)[:300])]
+            return f"Ошибка: {why}"
 
     def _reminder_link_files(self, turn, res):
         """Модель поставила напоминание в ответ на сообщение с картинками или файлами («вот скрины, напомни завтра

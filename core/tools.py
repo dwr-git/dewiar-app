@@ -59,7 +59,7 @@ from tools_people import (  # noqa: F401,E402 — прежние имена tool
     t_team_status, _team)
 from tools_docs import (  # noqa: F401,E402 — прежние имена tools.* на месте
     _doc_path, OCR_DIRS, OCR_EXTS, _ocr_path, _ocr_say, _ocr_vision, t_archive_open, t_ask_knowledge, t_create_skill,
-    t_doc_find, t_doc_replace, t_insight_ask, t_lab_run, t_lab_write, t_ocr, t_read_file, t_search_documents,
+    t_doc_find, t_doc_replace, t_files_list, t_insight_ask, t_lab_run, t_lab_write, t_ocr, t_read_file, t_search_documents,
     t_transcribe, t_transcripts)
 from tools_sites import (  # noqa: F401,E402 — прежние имена tools.* на месте
     _eyes, _maker, _maker_by, _plugin_done, _site_open, _sites, t_plugin_change, t_plugin_create, t_plugin_enable,
@@ -263,7 +263,8 @@ TOOLS = {
               "safe", lambda a, ctx: "Ошибка: op — что сделать: start, status, stop, resume, tell, remove. Ничего не сделано.",
               "Задачи"),
     "files": ("Файлы и документы — одним действием. path — путь или имя файла (из «Вложения», «Входящих», папки ассистента, "
-              "«Загрузок», «Документов», «Рабочего стола»). op: read — прочитать файл (сканы PDF и картинки распознаются сами); "
+              "«Загрузок», «Документов», «Рабочего стола», подключённых папок). op: list — что в папке (path — путь или имя папки) или где "
+              "лежит файл с таким именем (text); read — прочитать файл (сканы PDF и картинки распознаются сами); "
               "find — найти текст в документе Word, Excel, PowerPoint, OpenOffice (text; whole_word) — перед заменой, если не "
               "уверен в написании; replace — заменить в таком документе фамилии, даты, суммы точечно, оформление не меняется, "
               "оригинал остаётся, результат — рядом «(исправлено)» (replacements — [{find, replace}], каждый падеж — своей парой; "
@@ -273,13 +274,13 @@ TOOLS = {
               "последнее вложение), только когда просят; delete — удалить файлы или папки в корзину (paths — полные пути; "
               "человек подтвердит; системные и главные папки — Документы, Загрузки, Рабочий стол — удалить нельзя; удаляй только так, "
               "не командами терминала; «удали всё» — сначала уточни). Говори «распечатала», «удалила», «заменила» только по результату.",
-              S({"op": {"type": "string", "enum": ["read", "find", "replace", "unzip", "ocr", "print", "delete"]},
+              S({"op": {"type": "string", "enum": ["list", "read", "find", "replace", "unzip", "ocr", "print", "delete"]},
                  "path": {"type": "string"}, "text": {"type": "string"}, "whole_word": {"type": "boolean"},
                  "replacements": {"type": "array", "items": {"type": "object", "properties": {"find": {"type": "string"},
                                                                                                "replace": {"type": "string"}}}},
                  "save_as": {"type": "string"}, "pages": {"type": "string"}, "install": {"type": "boolean"},
                  "copies": {"type": "number"}, "paths": {"type": "array", "items": {"type": "string"}}, "part": {"type": "integer"}}, ["op"]),
-              "safe", lambda a, ctx: "Ошибка: op — что сделать: read, find, replace, unzip, ocr, print, delete. Ничего не сделано.",
+              "safe", lambda a, ctx: "Ошибка: op — что сделать: list, read, find, replace, unzip, ocr, print, delete. Ничего не сделано.",
               "Файлы"),
     # «Близкие» одним действием (вычитание, 1.1.83) — вид для модели: исполняют узкие (domains.LOWER) с их охранами
     "close": ("см. data/skills.json",
@@ -666,6 +667,9 @@ TOOLS = {
                     "выжимки, решений, задач и вопросов «о чём был разговор с юристом?»). Отвечай по тексту, называй время [мм:сс].",
                     S({"query": {"type": "string"}, "name": {"type": "string"}, "id": {"type": "string"}}), "safe", t_transcripts,
                     "Расшифровки"),
+    "files_list": ("Что лежит в папке или где файл с таким именем: path — путь или имя папки, text — слова имени файла. Места — папка ассистента, «Загрузки», "
+                   "«Документы», рабочий стол, подключённые папки.", S({"path": {"type": "string"}, "text": {"type": "string"}}), "safe", t_files_list,
+                   "Файлы: что в папке"),
     "doc_find": ("Найти текст в документе Word, Excel, PowerPoint или OpenOffice (docx, xlsx, pptx, odt) — где и в каком "
                  "окружении он встречается. Вызывай ПЕРЕД заменой, если не уверен в написании (падежи, инициалы, формат даты). "
                  "path — файл (имя из «Входящих» или путь); text — что искать; whole_word — только слово целиком.",
@@ -819,7 +823,7 @@ DEFAULT_OFF = set()          # команды терминала включен�
 # что нельзя — разрешаю только калькулятор»): разговор, напоминания, заметки, деньги, поиск и чтение — ничего на компьютере
 # не трогают и ничего не отправляют от вашего имени. Остальное кнопка выключает; включить по одному — «Руки» → «Умения».
 SAFE_CORE = {"calc", "world_time", "weather", "web_search", "read_webpage", "show_images", "set_reminder", "list_reminders",
-             "cancel_reminder", "change_reminder", "mark_done", "done_report", "save_note", "update_note", "save_link", "show_page", "suggest_idea", "month_summary", "writing_today", "watch", "find_notes", "read_file", "ocr", "remember", "write_diary",
+             "cancel_reminder", "change_reminder", "mark_done", "done_report", "save_note", "update_note", "save_link", "show_page", "suggest_idea", "month_summary", "writing_today", "watch", "find_notes", "read_file", "files_list", "ocr", "remember", "write_diary",
              "money_add", "money_report", "money_find", "money_fix", "payments", "calendar_list", "app_help", "call_persona", "widget", "play_radio", "media_control",
              "set_volume", "system_status", "task_status", "search_documents", "ask_knowledge", "client_note", "client_info", "client_next",
              "client_list", "client_deal", "client_deals", "site_create", "site_edit", "site_show", "site_review"}

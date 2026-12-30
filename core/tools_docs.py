@@ -205,6 +205,21 @@ def t_read_file(a, ctx):
     return r["text"] + ("\n…(дальше обрезано — продолжение: part 2)" if r.get("truncated") else "")
 
 
+def _inside(x, bases):
+    """Настоящий путь (ссылка ведёт куда угодно) — внутри дома или папок человека, не в скрытых; в доме — и не в служебных. -> Path | None."""
+    x, home = Path(x).resolve(), Path.home().resolve()
+    ok_ = None
+    for base in bases:
+        try:
+            rel = x.relative_to(base)
+        except ValueError:
+            continue
+        if any(q.startswith(".") or base == home and q.lower() in ("appdata", "library") for q in rel.parts):
+            return None
+        ok_ = x
+    return ok_
+
+
 def _outside_doc(raw, ctx):
     """Документ вне папки ассистента: полный путь внутри домашней папки или имя файла из «Моих файлов», «Загрузок», «Документов», «Рабочего
     стола» (самый новый) -> Path | None. Замок «Файлы: только папка ассистента» — None; скрытые и служебные папки — None."""
@@ -220,29 +235,89 @@ def _outside_doc(raw, ctx):
         return None
 
     def mine(x, bases):
-        """Настоящий путь (ссылка ведёт куда угодно) — внутри дома или папок человека, не в скрытых и служебных."""
-        x = Path(x).resolve()
-        for base in bases:
-            try:
-                rel = x.relative_to(base)
-            except ValueError:
-                continue
-            return x if x.is_file() and not any(q.startswith(".") or q.lower() in ("appdata", "library") for q in rel.parts) else None
-        return None
+        q = _inside(x, bases)
+        return q if q is not None and q.is_file() else None
     try:
         import file_ask as FA
         root = Path(_ws(ctx).ensure())
-        spots = FA.places(root)
+        own = [str(x) for x in ((st.get("knowledge") or {}).get("folders") or [])]
+        spots = FA.places(root, own=own)
         bases = [Path.home().resolve()] + [Path(x[1]).resolve() for x in spots]
         if p.is_absolute():
             return mine(p, bases)
-        if re.search(r"[\\/]", raw):
-            return None
+        if re.search(r"[\\/]", raw):                       # «ИП/Акты/акт.docx» — от подключённой папки или вместе с её именем
+            tries = [q for f in own for q in (Path(f) / raw, Path(f).parent / raw)] if ".." not in raw else []
+            return next((q for q in (mine(x, bases) for x in tries) if q), None)
         pool, _full = FA.collect(spots, private=(root / "Память", root / "Дневник"))
         same = sorted((x for x in pool if x[1].lower() == raw.lower()), key=lambda x: -x[2])
         return next((q for q in (mine(x[0], bases) for x in same) if q), None)
     except (OSError, ValueError, TypeError, IndexError):
         return None
+
+
+def t_files_list(a, ctx):
+    """«Файлы», op list (№1629): что в папке — или где файл / папка с таким именем. Места — папка ассистента, «Загрузки», «Документы», рабочий стол…
+    и подключённые папки. Пути — полные: с ними работают read, find, replace."""
+    import file_ask as FA
+    eng = ctx.get("engine")
+    st = getattr(eng, "s", None) or {}
+    lock = (st.get("privacy") or {}).get("files") == "folder"
+    root = Path(_ws(ctx).ensure())
+    own = [str(x) for x in ((st.get("knowledge") or {}).get("folders") or [])]
+    private, inside = (root / "Память", root / "Дневник"), str(root) if lock else ""
+    raw = str(a.get("path") or "").strip().strip("«»\"'")
+    want = str(a.get("text") or "").strip()
+    spots = FA.places(root, lock, own)
+    p = Path(raw).expanduser() if raw else None
+    outside = ("Места: " + ", ".join(dict.fromkeys(x[2] for x in spots if Path(x[1]).is_dir())) + ". Папка на другом диске или в другом месте — пусть человек "
+               "подключит её: «Мои файлы» → «Подключить папку» — или скажет полный путь.")
+    if p is not None and not p.is_absolute() and re.search(r"[\\/]", raw) and ".." not in raw:
+        p = next((q for f in [str(root)] + own for q in (Path(f) / raw, Path(f).parent / raw) if q.is_dir()), p)
+    if p is not None and p.is_absolute():
+        real = p.resolve()
+        if not real.is_dir():
+            raise ToolError(f"папки «{raw}» нет. {outside}")
+        if lock and real != root.resolve() and root.resolve() not in real.parents:
+            raise ToolError("в «Безопасности» стоит замок «Файлы: только папка Dewiar» — другие папки не смотрю")
+        if any(real == y.resolve() or y.resolve() in real.parents for y in private):
+            raise ToolError("это служебная папка — её не показываю")
+        if not lock and _inside(real, [Path.home().resolve(), root.resolve()] + [Path(x[1]).resolve() for x in spots]) is None:
+            raise ToolError(f"папка «{raw}» не подключена — без этого в неё не смотрю. Скажи человеку: «Мои файлы» → «Подключить папку» → выбрать её, и повтори просьбу")
+        return _folder_say(real, want, FA, private, inside)
+    name = " ".join(x for x in (raw, want) if x)
+    if not name:                                           # без имени — где вообще искать
+        return outside + ("" if not own else " Подключены: " + "; ".join(own) + ".")
+    dirs, _f = FA.collect(spots, folder=True, private=private, inside=inside)
+    dirs = [(str(x[1]), Path(x[1]).name, 0, x[2]) for x in spots if x[0] == "own"] + dirs
+    files, full = FA.collect(spots, private=private, inside=inside)
+    hits = FA.choose(raw or want, "", dirs) if raw or want else []
+    if not lock:                                           # папка-ссылка на неподключённое или скрытое — не открываем и по имени
+        bases = [Path.home().resolve(), root.resolve()] + [Path(x[1]).resolve() for x in spots]
+        hits = [x for x in hits if _inside(x[0], bases) is not None]
+    if len(hits) == 1:
+        return _folder_say(Path(hits[0][0]), want if raw else "", FA, private, inside)
+    fh = FA.choose(name, "", files)
+    if not hits and not fh:
+        hits, fh = FA.choose(name, "", dirs, near=True), FA.choose(name, "", files, near=True)
+        if hits or fh:
+            name += "» — точного нет, похожее: «" + name
+    if not hits and not fh:
+        return f"«{name}» не нашлось{'' if full else ' (просмотрено не всё)'}. {outside}"
+    return f"«{name}»:\n" + "\n".join([f"- папка {x[0]}" for x in hits[:12]] + [f"- {x[0]}" for x in fh[:20]])
+
+
+def _folder_say(d, want, FA, private, inside):
+    got, full = FA.scan(d, depth=0 if not want else 6, private=private, inside=inside)
+    if want:
+        names = [(i, x[1]) for i, x in enumerate(got)]
+        keep = set(FA.rank(want, names) or FA.rank(want, names, near=True))
+        got = [x for i, x in enumerate(got) if i in keep]
+    dirs, files = sorted((x for x in got if x[2]), key=lambda x: x[1].lower()), sorted((x for x in got if not x[2]), key=lambda x: -x[3])
+    if not dirs and not files:
+        return f"В папке {d} " + (f"ничего похожего на «{want}» нет." if want else "пусто.")
+    rows = [f"- папка {x[0]}" for x in dirs[:40]] + [f"- {x[0]}" for x in files[:60]]
+    more = len(dirs) + len(files) - len(rows)
+    return f"Папка {d}: файлов {len(files)}, папок {len(dirs)}{'' if full else ' (просмотрено не всё)'}.\n" + "\n".join(rows) + (f"\n…и ещё {more}" if more > 0 else "")
 
 
 def _read_outside(p, part, a, ctx):
@@ -293,6 +368,8 @@ def _doc_path(a, ctx, exts=None):
             p = cands[0] if cands else p
         except Exception:  # noqa: BLE001
             pass
+    if not p.is_file():                                    # №1629: документ в подключённой папке, на рабочем столе, в «Загрузках»
+        p = _outside_doc(raw, ctx) or p
     if not p.is_file():
         raise ToolError(f"документа «{raw}» не нашла — пришли его ещё раз или назови полный путь")
     if exts is not None:

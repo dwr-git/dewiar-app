@@ -13,6 +13,7 @@ ACT_CUE = {
     "read_emails": "Смотрю почту…",
     "mail_table": "Смотрю почту…",
     "read_file": "Читаю файл…",
+    "files_list": "Смотрю папку…",
     "search_documents": "Ищу в документах…",
     "doc_find": "Ищу в документах…",
     "ask_knowledge": "Смотрю в знаниях…",

@@ -3,6 +3,7 @@
 from engine_base import *  # noqa: F401,F403 — общие импорты и помощники движка
 from stt import stt_error_text
 from ears_base import barge_floor, LONG_WAKE_S, stop_mid_phrase
+from ears_turns import EARLY_FAR, EARLY_FRAMES
 
 
 class ListenMixin:
@@ -268,6 +269,8 @@ class ListenMixin:
                 if p > 0.5:
                     self.mic_voice_t = now                    # суфлёр: «человек говорит» — для «замешкались» и пауз
                 silence = silence + 1 if p < 0.35 else 0
+                if silence in (EARLY_FRAMES, EARLY_FAR) and not speaking:
+                    self._early_start(utt, silence, speech_frames, t0, now)
                 if self._hold_turn is not None:
                     self._turn_listen(utt, self.utt_id, len(utt) * FRAME_S)       # ответ на паузе: понять, мне ли это
                 elif self.state == "thinking" and speech_frames >= 10 and self._join_uid != self.utt_id and self.turns_on():
@@ -305,7 +308,7 @@ class ListenMixin:
                         and (self.wake_checker() or self.voiceprints.items)):
                     self.barge_sent = self.utt_id                 # 1.5 с речи поверх ответа — не имя ли это?
                     self.check_q.put(("barge", b"".join(utt), self.utt_id))
-                if silence >= self._end_need(len(utt) * FRAME_S) or len(utt) * FRAME_S > 25:  # фраза длиннее 25 с — режем принудительно
+                if silence >= self._end_soon(speech_frames, silence, self._end_need(len(utt) * FRAME_S)) or len(utt) * FRAME_S > 25:  # фраза длиннее 25 с — режем принудительно
                     log.debug("речь кончилась (фраза %d, %.1f с)", self.utt_id, len(utt) * FRAME_S)
                     in_speech, starts = False, 0
                     if ducked and self.player:                  # кашлянули, «угу» — продолжаем как было
@@ -464,6 +467,10 @@ class ListenMixin:
         lf["cut"] = self.utt_id
         if self.s.get("audio", "end_silence_auto") is False:
             return
+        if lf.get("soon"):                                 # конец решили по словам, а не по тишине — виновато это правило, а не пауза человека
+            self._early_cuts = getattr(self, "_early_cuts", 0) + 1
+            log.info("⏸ Вы продолжили через %.1f с — фраза только казалась законченной", max(0.0, t0 - lf["t"]))
+            return
         extra = min(PAUSE_EXTRA_MAX, int(self.s.get("audio", "end_silence_extra") or 0) + 150)
         self.s.update({"audio": {"end_silence_extra": extra}})
         ms = self._pause_apply()
@@ -581,13 +588,16 @@ class ListenMixin:
             pcm, by_wake, follow = item[:3]
             forced = item[3] if len(item) > 3 else None
             held = len(item) > 4 and item[4] == "hold"
-            stt = self.current_stt()
+            stt, early = self.current_stt(), None
             t0 = time.monotonic()
             if held:
                 text = self._transcribe_long(stt, pcm)
             else:
                 try:
-                    text = stt.transcribe(pcm).strip()
+                    text = early = self._early_take(stt, pcm)      # распознали, пока ждали конца фразы
+                    if text is None:
+                        text = stt.transcribe(pcm).strip()
+                        self._stt_took = time.monotonic() - t0
                 except Exception as e:  # noqa: BLE001
                     spare = self._stt_spare(stt, e)
                     text = spare.transcribe(pcm).strip() if spare is not None else ""
@@ -596,7 +606,7 @@ class ListenMixin:
                 self.lat.mark("stt")
             from vault import mask as _mask                # продиктованный для сейфа секрет — не в журнал
             log.info("📝 %s (%s, %d мс)", _mask(text) or "—", stt.name, (time.monotonic() - t0) * 1000)
-            if not held and stt is not self.vosk_stt:
+            if not held and early is None and stt is not self.vosk_stt:
                 try:
                     self._stt_timing(stt, (time.monotonic() - t0) * 1000)
                 except Exception as e:  # noqa: BLE001

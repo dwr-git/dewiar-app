@@ -54,7 +54,7 @@ class BlindSet(set):
 # шаги хода, которые только смотрят (руководство, поиск, чтение): «Ещё раз» в «Чате» не спрашивает «действия повторятся?»
 LOOK_ONLY = {"app_help", "knowledge", "web_search", "read_webpage", "show_images", "weather", "world_time", "calc", "read_emails",
              "read_email", "search_documents", "look_screen", "look_camera", "list_reminders", "money_find", "close_read",
-             "client_list", "calendar_list", "find_notes", "read_file", "doc_find", "show_page", "site_show"}
+             "client_list", "calendar_list", "find_notes", "read_file", "files_list", "doc_find", "show_page", "site_show"}
 
 class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, BrainMixin, RemoteMixin, CommandsMixin, IntroMixin, HealthMixin,
              PayMixin, SeniorMixin, WatchMixin, HomeMixin, RestMixin, ChatMixin):

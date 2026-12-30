@@ -28,7 +28,7 @@ EXTS = {"pdf": {".pdf"}, "word": {".doc", ".docx", ".odt", ".rtf"}, "excel": {".
 KIND = "|".join(f"(?:{v})" for v in KINDS.values())
 EXT = (r"(?:docx?|xlsx?|pptx?|pdf|txt|md|csv|odt|ods|odp|rtf|png|jpe?g|webp|zip|rar|7z|html?|json|fb2|epub|gif|heic|svg|psd|dwg|cdr|djvu|mobi|mp3|mp4|wav|flac|ogg|m4a|avi|mkv|mov|webm|"
        r"log|ini|sql|xml|ya?ml|srt|ics|apk|exe|msi|iso|torrent)")
-FILL = re.compile(r"(?<![а-яе])(?:пожалуйста|мне|нам|быстро|быстренько|сейчас|прямо|еще раз|снова|опять|теперь|тогда|давай|давайте|ну|ка|же|кстати|слушай|хочу|у меня|у нас|хотел бы|хотела бы|можешь|можете|будь добра?)(?![а-яе])")
+FILL = re.compile(r"(?<![а-яе])(?:пожалуйста|просто|мне|нам|быстро|быстренько|сейчас|прямо|еще раз|снова|опять|теперь|тогда|давай|давайте|ну|ка|же|кстати|слушай|хочу|у меня|у нас|хотел бы|хотела бы|можешь|можете|будь добра?)(?![а-яе])")
 OPEN = r"(?:открой|откройте|открыть|запусти|раскрой|разверни)"
 SHOW = r"(?:покажи|покажите|показать|посмотри|посмотреть|глянь|проверь|перечисли|назови|скажи|загляни в|зайди в)"
 FIND = r"(?:найди|найдите|найти|поищи|поискать|разыщи|отыщи)"
@@ -86,6 +86,8 @@ _RX = [(op, re.compile(rf"^{x}$")) for op, x in (
     ("open", rf"{OPEN}\s+(?:(?:мой|мои)\s+)?(?P<dir>{DIRS['downloads']}|{DIRS['desktop']}|{DIRS['files']}|документы)"),
     ("opendir", rf"{OPEN}\s+(?:мою\s+)?(?:папку|папочку|каталог)\s+(?:под названием\s+|с названием\s+)?{NM}(?:\s+{WH}(?P<dir>{DIR}))?"),
     ("list", rf"(?:{SHOW}\s+)?(?:что|какие(?:\s+у меня)?(?:\s+есть)?\s+файлы|какие документы|файлы|документы|список файлов|содержимое|все файлы)\s*(?:файлы\s+|у меня\s+|там\s+|есть\s+|лежит\s+|лежат\s+|нового\s+|находится\s+|хранится\s+)*(?:{WH}|папки\s+)(?:с\s+)?(?P<dir>{DIR})(?:\s+(?:лежит|лежат|есть|находится|хранится|появилось|нового|у меня))*"),
+    ("listdir", rf"(?:{SHOW}\s+)?(?:что|какие(?:\s+у меня)?(?:\s+есть)?\s+файлы|какие документы|файлы|содержимое)\s+(?:у меня\s+|есть\s+|лежит\s+|лежат\s+|находится\s+)*"
+                rf"(?:в|из)\s+(?:моей\s+)?папк[еи]\s+(?:под названием\s+|с названием\s+)?{NM}(?:\s+(?:есть|лежит|лежат))?"),
     ("dirs", rf"(?:{SHOW}\s+)?(?:какие|что за|все)\s+папки\s+(?:у меня\s+|есть\s+|лежат\s+)*{WH}(?P<dir>{DIR})(?:\s+(?:есть|лежат|у меня))*"),
     ("list", rf"(?:{SHOW}|какие|что за|список)\s+(?:у меня\s+)?(?P<dir>мои файлы|моих файлов)(?:\s+(?:есть|у меня))?"),
     ("list", rf"(?:{SHOW}\s+)?(?:какие\s+)?(?P<last>последние|новые|свежие|недавние)\s+(?:файлы|документы|загрузки)(?:\s+(?:у меня|есть))*{TAIL}"),
@@ -126,7 +128,8 @@ def parse(text):
     then = ""
     if m:                                                  # «найди файл смета и открой его» — одно дело: открыть
         then, t = "read" if m.group("v").startswith("проч") else "open", m.group("a")
-    if not t or NOT.search(t):
+    # «папка „Акты и приложения“» — приложение к документу, а не программа
+    if not t or NOT.search(re.sub(r"(?<![а-яе])приложени[а-я]+", " ", t) if re.search(r"(?<![а-яе])(?:папк|папоч|акт[аыу]?(?![а-я])|договор)", t) else t):
         return None
     for op, rx in _RX:
         m = rx.match(t)
@@ -167,7 +170,7 @@ def _made(op, g, t, quoted):
         return r
     name = (g.get("name") or "").strip(" .-")
     if "qqq" in name:
-        op, isdir = {"opendir": ("open", True), "finddir": ("find", True)}.get(op, (op, False))
+        op, isdir = {"opendir": ("open", True), "finddir": ("find", True), "listdir": ("list", True)}.get(op, (op, False))
         return {"op": op, "dir": d, "name": quoted.lower().replace("ё", "е"), "kind": kind, "sure": True} | ({"folder": True} if isdir else {})
     while TAILW.search(name):
         name = TAILW.sub("", name).strip()
@@ -200,8 +203,8 @@ def _made(op, g, t, quoted):
     if not plain and prop and (all(PROP.fullmatch(w) or many and re.fullmatch(r"[а-я]{3,}(?:ые|ие|ых|их|ое|ее)", w) for w in prop)
                                or re.match(r"(?:слов[оа]|фраз[уы]|упоминани[ея]|текст|клон[а-я]*)(?:\s|$)", name)) or re.fullmatch(EXT, name.strip(" .")):
         return None
-    if op in ("opendir", "finddir"):
-        return {"op": "open" if op == "opendir" else "find", "dir": d, "name": name, "kind": "", "folder": True} if ws else None
+    if op in ("opendir", "finddir", "listdir"):
+        return {"op": {"opendir": "open", "finddir": "find"}.get(op, "list"), "dir": d, "name": name, "kind": "", "folder": True} if ws else None
     if not ws and not (kind and d and op == "find"):
         return None
     r["name"] = name
@@ -277,21 +280,43 @@ def _same(q, x):
     return 1 if q in both or x in both and len(x) <= 4 else 2
 
 
-def rank(name, items, near=False):
+_MY = re.compile(r"(?<!\d)(1[0-2]|0?[1-9])(?:[\s._/\\-]+|\s*(?:точка|тире|дефис|ч[её]рточка(?:\s+снизу)?|подч[её]ркивание)\s*)(?:20)?([2-4]\d)(?!\d)(?![\s._-]*\d)")
+
+
+def _months(s):
+    """Месяц с годом в названии: «12_2026», «12.26», «12 26» -> {(12, 26)}. Полная дата (12.05.2026) — не сюда."""
+    return {(int(m), int(y)) for m, y in _MY.findall(_DATE.sub(" ", str(s)))}
+
+
+def _glued(d):
+    """«126» — так распознавание пишет «двенадцать двадцать шесть» (12.26 → 126, №1629) -> {(12, 26), (1, 26)}: только переспросить.
+    Пропадает цифра на стыке: конец месяца и начало года одинаковые."""
+    if not re.fullmatch(r"\d{3,4}", d):
+        return set()
+    return {(m, y) for m in range(1, 13) for y in range(20, 45) if d in (f"{m}{y}", f"{m:02d}{y}") or m > 9 and m % 10 == y // 10 and d == f"{m}{y % 10}"}
+
+
+def rank(name, items, near=False, whole=False):
     """name — слова человека, items — [(ключ, имя файла)] -> ключи подходящих. Точное имя (с расширением или без) сильнее; иначе —
     где есть каждое слово (предлоги не в счёт). Число — целиком и не из даты: «счёт 12» — не «счёт 125» и не «2026-05-12».
     near — только похожие, когда уверенных нет: слово может быть другим или совпала часть названия. Похожее не открываем — спросим."""
     want = unicodedata.normalize("NFC", str(name or "")).strip().lower().replace("ё", "е")
-    m = re.search(r"\.[a-z0-9]{1,8}$", want)                 # расширение — известное или настоящее у кого-то из файлов («песня.mp3», «чертёж.dwg»)
+    m = re.search(r"\.(?=\d*[a-z])[a-z0-9]{1,8}$", want)                 # расширение — известное или настоящее у кого-то из файлов («песня.mp3», «чертёж.dwg»)
     ext = m.group(0) if m and (re.fullmatch(EXT, m.group(0)[1:]) or any(f.lower().endswith(m.group(0)) for _, f in items)) else ""
     base = want[:-len(ext)] if ext else want
     flat = lambda s: " ".join(_words(s))                                                 # noqa: E731
-    cut = lambda f: f[:-len(ext)] if ext else re.sub(r"\.[A-Za-z0-9]{1,5}$", "", f)                                 # noqa: E731
+    cut = lambda f: f[:-len(ext)] if ext else re.sub(r"\.(?=\d*[A-Za-z])[A-Za-z0-9]{1,5}$", "", f)                                 # noqa: E731
     pool = [(k, f) for k, f in items if not ext or f.lower().endswith(ext)]
     if not near:
         exact = [k for k, f in pool if flat(cut(f)) == flat(base)]
         if exact:
             return exact
+    my = _months(base)
+    if my:                                                 # «акты 12.26» — месяц и год: в имени «12_2026», «12.26», «12-26»
+        base = _MY.sub(" ", base)
+        if not base.strip(" ._-"):
+            return [k for k, f in pool if my & _months(cut(f))]
+        pool = [(k, f) for k, f in pool if my & _months(cut(f))]
     q, num = [], [NUM.get(w) for w in _words(base)]
     for i, w in enumerate(_words(base)):                   # «двадцать пять» — 25
         if num[i] and i and num[i - 1] in (20, 30, 40, 50) and num[i] < 10:
@@ -310,6 +335,8 @@ def rank(name, items, near=False):
         out = []
         for i, w in enumerate(q):
             v = max((_same(w, x) for x in ws), default=0)
+            if not v and near and w.isdigit() and _glued(w) & _months(cut(f)):
+                v = 1                                      # «126» — может быть, 12.26
             if v and w[0].isdigit() and len(digits) > 1 and i:     # чисел несколько — наше стоит у своего слова: «глава 1» — не «Глава 2 часть 1»
                 near_ok = any(_same(w, x) and j and (_same(q[i - 1], ws[j - 1]) or j > 1 and ws[j - 1] in SMALL and _same(q[i - 1], ws[j - 2])) for j, x in enumerate(ws))
                 v = v if near_ok else 1
@@ -323,7 +350,7 @@ def rank(name, items, near=False):
     if not near:
         return [k for k, v in sc if min(v) == 2]
     full = [k for k, v in sc if min(v) >= 1]
-    if full:
+    if full or whole:
         return full
     part = [(sum(x > 0 and len(w) > 2 for x, w in zip(v, q)), k) for k, v in sc]
     top = max((n for n, _ in part), default=0)
@@ -340,15 +367,38 @@ RUN = {".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".ps1", ".vbs", ".js", ".
 SERVICE = {"о папке.md", "readme.md", "напоминания.md"}      # служебное в папке ассистента — не в списках
 
 
-def places(root, only_root=False):
-    """Где искать: [(вид, папка, «в …»)]. only_root — замок «Файлы: только папка Dewiar»."""
+def places(root, only_root=False, own=()):
+    """Где искать: [(вид, папка, «в …»)]. only_root — замок «Файлы: только папка Dewiar». own — подключённые папки («Мои файлы» →
+    «Подключить папку»): №1629, 30.12 — Лира читала их для ответов, а файл по имени в них не искала: папка на диске D для неё не существовала."""
     import known_dirs
     out = [("files", Path(root), "в «Моих файлах»"), ("inbox", Path(root) / "Входящие", "во «Входящих»")]
     for k, (ru, where) in KNOWN.items():
         d = None if only_root else known_dirs.resolve(ru, create=False)
         if d is not None:
             out.append((k, Path(d), where))
+    for f in () if only_root else own or ():
+        p = Path(os.path.expanduser(str(f)))
+        if p.name and p.is_dir():
+            out.append(("own", p, f"в папке «{p.name}»"))
     return out
+
+
+# «на диске Д»: буква диска Windows, как её пишет распознавание («С», «Ц», «си» — это C)
+_DRIVE = re.compile(r"(?<![а-яёa-z])(?:на|с|из|по)\s+диск[еауи]?\s+[«\"]?(?P<d>[a-zа-яё]|це|си|ди|дэ|де|эф|джи|аш)[»\"]?(?![а-яёa-z])[,\s]*", re.I)
+_LETTER = {"с": "C", "ц": "C", "це": "C", "си": "C", "д": "D", "ди": "D", "дэ": "D", "де": "D", "е": "E", "и": "E", "ф": "F", "эф": "F", "г": "G", "джи": "G", "ж": "G",
+           "х": "H", "аш": "H", "к": "K", "з": "Z"}
+
+
+def drive(text):
+    """«Найди папку отчёты на диске Д» -> («D», «Найди папку отчёты ») или ("", text)."""
+    m = _DRIVE.search(str(text or ""))
+    if not m:
+        return "", text
+    d = m.group("d").lower()
+    if d in ("с", "и", "к", "е", "з", "г", "ж") and not re.search(r"[«\"]", m.group(0)) and text[m.end():].strip(" .!?,:\\/"):
+        return "", text                                    # «на диске с договорами», «на диске и в облаке» — предлог, а не буква
+    d = d.upper() if re.fullmatch(r"[a-z]", d) else _LETTER.get(d, "")
+    return (d, (text[:m.start()] + " " + text[m.end():]).strip()) if d else ("", text)
 
 
 def scan(folder, depth=8, limit=40000, secs=2.0, private=(), inside=""):
@@ -420,5 +470,11 @@ def choose(name, kind, items, near=False):
         items = [x for x in items if os.path.splitext(x[1])[1].lower() in EXTS[kind]]
     if name:
         keep = set(rank(name, [(i, x[1]) for i, x in enumerate(items)], near))
+        if near:                                           # «акты приложения 12.26» — папка «Акт и приложение», а в ней «12_2026»: название по пути
+            up = lambda x: os.path.basename(os.path.dirname(x[0]))  # noqa: E731
+            whole = set(rank(name, [(i, f"{up(x)} {x[1]}") for i, x in enumerate(items)], True, whole=True)) if len(name.split()) > 1 else set()
+            bits = re.findall(r"\d+(?:[ ._-]\d+)?|[а-яёa-z]{3,}", name.lower())
+            whole = {i for i in whole if any(rank(w, [(0, items[i][1])], True) for w in bits)}      # хоть одно слово — в самом имени, а не только в пути
+            keep = whole or keep
         items = [x for i, x in enumerate(items) if i in keep]
     return sorted(items, key=lambda x: -x[2])

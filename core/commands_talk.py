@@ -190,6 +190,7 @@ class TalkCommands:
             import security
             r = security.set_(self, a)
             self.apply_engines()
+            self.mcp.reconcile()                           # замок «только папка Dewiar» — и для сервера файлов
             self.emit("settings", settings=self.s.snapshot())
             self.emit("security", local_only=r["state"]["local_only"])
             return r

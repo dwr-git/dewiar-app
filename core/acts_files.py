@@ -33,12 +33,20 @@ class FilesQuickMixin:
             read = found["op"] == "read" and not re.search(r"откр", text, re.I) or bool(re.search(r"чита", text, re.I))
             more = self.__dict__.pop("_file_more", False)   # в ответе есть и вопрос — отвечать на него, а не на прежнюю просьбу
             return self._file_read(path, found["ask"] if read and found["op"] == "read" and not more else text, via) if read else self._file_open(path, text, via)
-        r = FA.parse(text)
+        disk, said = FA.drive(text)                        # «…на диске Д»: где искать — сказано
+        r = FA.parse(said)
         if not r:
             return False
         if r["dir"] == "documents" and "папк" not in text.lower() and time.monotonic() - getattr(self, "_att_at", -1e9) < 1800:
             return False                                   # «что в документах?» — о присланных в разговор
-        where = FA.places(root, lock)
+        where = FA.places(root, lock, self._own_folders())
+        if disk and not lock:
+            top = self._drive_root(disk)
+            if not top or not r["name"]:
+                return False                               # такого диска нет — ответит модель
+            # подключённые папки с этого диска, затем сам диск; ищем дольше: диск большой, а человек назвал его сам
+            own = [x for x in where if x[0] == "own" and str(x[1]).lower().startswith(str(top).lower())]
+            return self._file_pick(r, own + [("disk", top, f"на диске {disk}")], text, via, secs=5.0)
         here = [x for x in where if x[0] == r["dir"]] if r["dir"] else where
         if not here or not any(Path(x[1]).is_dir() for x in here):
             return False                                   # папки нет или замок — объяснит модель
@@ -49,9 +57,29 @@ class FilesQuickMixin:
             return bool(new) and (self._file_read(new[0], text, via) if op == "read" else self._file_open(new[0], text, via, place=here[0][2]))
         if op == "open" and not r["name"]:
             return self._file_open(here[0][1], text, via, folder=True)
+        if op == "list" and r.get("name"):                 # «что в папке отчёты?» — папка по имени
+            pool, _full = FA.collect(here, folder=True, private=self._file_private(), inside=self._file_in)
+            own = [(str(x[1]), Path(x[1]).name, 0, x[2]) for x in here if x[0] == "own"]
+            from tools_docs import _inside
+            bases = [Path.home().resolve()] + [Path(x[1]).resolve() for x in here]
+            hits = [x for x in FA.choose(r["name"], "", own) or FA.choose(r["name"], "", pool) if _inside(x[0], bases) is not None]
+            if not hits:
+                return False                               # нет такой (или ссылка наружу) — ответит модель
+            if len({h[0] for h in hits}) == 1:
+                return self._file_list({"op": "list", "dir": "own", "name": "", "kind": ""}, [("own", Path(hits[0][0]), f"в папке «{hits[0][1]}»")], text, via)
+            return self._file_pick(dict(r, op="find"), here, text, via)
         if op == "list":
             return self._file_list(r, here, text, via)
         return self._file_pick(r, here, text, via)
+
+    def _own_folders(self):
+        """Подключённые папки: «Мои файлы» → «Подключить папку»."""
+        return [str(x) for x in (self.s.get("knowledge", "folders") or [])]
+
+    @staticmethod
+    def _drive_root(letter):
+        p = Path(f"{letter}:\\")
+        return p if os.name == "nt" and p.is_dir() else None
 
     def _file_private(self):
         root = Path(self.workspace.ensure())
@@ -102,10 +130,12 @@ class FilesQuickMixin:
         pick = choice(t, len(found["paths"]), ("открой", "открывай", "покажи", "прочитай", "читай"))
         return pick[0] if len(pick) == 1 else None
 
-    def _file_pick(self, r, here, text, via):
+    def _file_pick(self, r, here, text, via, secs=2.5):
         """Найти названное: одно — сделать, несколько или только похожее — назвать и спросить, ничего — сказать, где искали."""
         op, folder, private = r["op"], bool(r.get("folder")), self._file_private()
-        pool, full = FA.collect(here, folder=folder, private=private, inside=self._file_in)
+        pool, full = FA.collect(here, folder=folder, private=private, inside=self._file_in, secs=secs)
+        if folder:                                         # и сами подключённые папки: «найди папку бухгалтерия»
+            pool = [(str(x[1]), Path(x[1]).name, 0, "среди подключённых") for x in here if x[0] == "own"] + pool
         hits = FA.choose(r["name"], r["kind"], pool)
         near = False
         if not hits and r["name"]:                         # вид не совпал или слово похоже — покажем, но не откроем сами
@@ -116,7 +146,7 @@ class FilesQuickMixin:
         att = time.monotonic() - getattr(self, "_att_at", -1e9) < 1800
         if att and op == "read" and re.match(r"(?:раздел|пункт|глав[ау]|част[ьи]|лист|абзац|приложение)(?:\s|$)", r["name"]):
             return False                                   # прислали файл и просят его часть, а не «Раздел 3.txt» с диска
-        if not r.get("sure") and (not hits or near and (not r.get("file") or att)):
+        if not r.get("sure") and (not hits or near and (not (r.get("file") or folder and op == "find") or att)):
             return False                                   # «открой таблицу умножения», «прочитай документ громче» — может, и не про файл
         what = f"«{r['name']}»" if r["name"] else "такого"
         kindword = "Папки" if folder else "Файла"

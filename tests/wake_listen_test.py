@@ -124,7 +124,7 @@ from engine_base import is_sleep_phrase as _isp  # noqa: E402
 ok(all(_isp(t) for t in ("Ctop.", "Хорошо, Ctop", "Пayзa", "хватить")) and not any(_isp(t) for t in ("Стол", "сто", "Топ")),
    "is_sleep_phrase: латиница и ослышки — стоп, «стол», «сто», «топ» — нет")
 src = srctext.text(ROOT, "core/engine_audio.py")
-ok('bool(lf.get("follow"))' in src and '"follow": follow}' in src, "склейка частей фразы не превращает фразу без имени в вопрос")
+ok('bool(lf.get("follow"))' in src and '"follow": follow,' in src, "склейка частей фразы не превращает фразу без имени в вопрос")
 
 # --- цикл слушания: 20 с «музыки», которую детектор принимает за речь, и имя в конце ---
 FR = E.FRAME

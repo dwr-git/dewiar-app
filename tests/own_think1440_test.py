@@ -103,7 +103,9 @@ bad = [x["t"] for x in PH if cut(R.parse_ask(x["t"])) != ({k: x[k] for k in ("to
 ok(not bad, f"маршрут: {len(PH)} фраз, компьютер {bad}")
 if shutil.which("node"):
     s = (ROOT / "android/assets/www/app.js").read_text(encoding="utf-8")
-    js = s[s.index("const LB_ONE"):s.index("const MIC =")] + s[s.index("const rtRx ="):s.index("const rtFar =")]
+    js = "global.window=globalThis;" + (ROOT / "android/assets/www/routeparse.js").read_text(encoding="utf-8") + s[s.index("const LB_ONE"):s.index("const MIC =")] + "\nconst routeAsk = DewiarRoute(LBRX).ask;"
+    idx = (ROOT / "android/assets/www/index.html").read_text(encoding="utf-8")
+    ok(0 < idx.find('src="routeparse.js') < idx.find('src="app.js'), "routeparse.js подключён раньше app.js")
     js += "\nconst T=JSON.parse(require('fs').readFileSync(process.argv[1]));console.log(JSON.stringify(T.filter(x=>(g=>JSON.stringify(g&&{to:g.to,frm:g.frm,mode:g.mode,city:g.city}))(routeAsk(x.t))!==JSON.stringify(x.to?{to:x.to,frm:x.frm,mode:x.mode,city:x.city}:null)).map(x=>x.t)));"
     o = subprocess.run(["node", "-e", js, str(ROOT / "tests/route_ask.json")], capture_output=True, text=True)
     m_ = re.search(r"const EFFORT_OFF = (/.+?/);", s)

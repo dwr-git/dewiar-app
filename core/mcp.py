@@ -375,6 +375,18 @@ class MCPManager:
                 c = want[n] = dict(c, _cloud=own or cloud)
             if c.get("plugin"):
                 want[n] = dict(c, _values=dict((on.get(c["plugin"]) or {}).get("values") or {}), **({"_ws": ws} if ws else {}))
+        # №1629: сервер файлов из каталога видит только домашнюю папку — папку, подключённую в «Моих файлах», он «не пускал» (Access denied)
+        lock = (self.s.get("privacy") or {}).get("files") == "folder"
+        roots = [] if lock else [str(x) for x in (self.s.get("knowledge", "folders") or []) if os.path.isdir(str(x))]
+        for n, c in list(want.items()):
+            at = next((i for i, x in enumerate(c.get("args") or []) if "server-filesystem" in str(x)), None)
+            if at is None:
+                continue
+            if lock:                                       # под замком — только папка Dewiar
+                import workspace
+                want[n] = dict(c, args=list(c["args"])[:at + 1] + [str(self.s.get("workspace", "path") or "").strip() or str(workspace.default_dir())])
+            elif roots:
+                want[n] = dict(c, args=list(c["args"]) + [x for x in roots if x not in c["args"]])
         with self.lock:
             for n in list(self.servers):
                 if n not in want or self.servers[n].cfg != want[n]:

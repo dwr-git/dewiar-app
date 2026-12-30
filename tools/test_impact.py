@@ -814,6 +814,7 @@ PARSER_TOPICS = {
     "android/assets/www/noteparse.js": r"noteparse|DewiarNote|corpus_notes|заметк|список|списк",
     "android/assets/www/peopleparse.js": r"peopleparse|DewiarPeople|corpus_people|близк|clMatch",
     "android/assets/www/memask.js": r"memask|DewiarMemAsk|corpus_memory|забудь|запомни",
+    "android/assets/www/routeparse.js": r"routeparse|DewiarRoute|route_ask|routeAsk",
     "android/assets/www/leadparse.js": r"leadparse|DewiarLead|corpus_|лира,|обращени",
 }
 BY_UNIT = {}       # проверка -> изменённые функции, которые она покрывает (только выбранные «по функциям»)

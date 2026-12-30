@@ -41,6 +41,8 @@ class R:
 
 
 httpx = types.ModuleType("httpx"); httpx.post = lambda url, **k: (seen.__setitem__("url", url), R())[1]
+httpx.Limits = lambda **k: None; httpx.RemoteProtocolError = httpx.ReadError = httpx.WriteError = OSError
+httpx.Client = lambda **k: types.SimpleNamespace(post=httpx.post, close=lambda: None)      # живое соединение (1.4.5)
 sys.modules["httpx"] = httpx
 r = stt.RemoteSTT({"base_url": "https://console.groq.com/", "api_key": "k", "model": "whisper-large-v3-turbo"})
 ok(r.transcribe(b"\0\0" * 1600) == "привет" and seen["url"] == "https://api.groq.com/openai/v1/audio/transcriptions",

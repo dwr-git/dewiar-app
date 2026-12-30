@@ -26,6 +26,9 @@ JOIN_SOFT_S = 4.0          # позже, пока я думаю: ответ го
 JOIN_OPEN_S = 4.0          # …а если фраза явно оборвана («найди мне в…») — ждём продолжения дольше
 JOIN_MAX = 2               # больше двух раз одну просьбу не склеиваем: телевизор рядом не должен отменять ответ снова и снова
 WAIT_MORE_S = 1.4          # фраза явно не закончена («найди мне в…») — столько ждём продолжения
+EARLY_FRAMES = 8           # ≈ 0,26 с тишины внутри фразы — распознаём сказанное заранее
+EARLY_FAR = 12             # …на сервере — позже (≈ 0,38 с)
+EARLY_END = 13             # ≈ 0,42 с — конец фразы, если по словам она закончена
 FAR = 0.3                  # во столько раз тише спросившего — говорит кто-то другой, подальше
 
 # отклики слушателя: «я слушаю, продолжай» — не вопрос и не просьба замолчать
@@ -62,6 +65,25 @@ _OPEN_END = re.compile(r"(?:^|\s)(?:сколько стоит|я хочу|я б�
 
 def _plain(text):
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s:-]", " ", str(text or "").lower().replace("ё", "е"))).strip(" -")
+
+
+# Законченная фраза — только то, к чему добавить нечего: вопрос со знаком «?» от распознавания (его модель ставит по голосу) и несколько вопросов целиком.
+# Команды и «да» — никогда: сделанное не вернуть («включи свет… в спальне», «да… но не сейчас» — рецензия 1.4.5).
+_WHOLE = re.compile(r"^(?:(?:а|ну|лира|скажи|подскажи)\s+)*(?:который (?:сейчас )?час|сколько (?:сейчас )?времени|как тебя зовут|как (?:у тебя )?дела|как ты|что ты умеешь|кто ты(?: такая)?|"
+                    r"как(?:ая|ой) (?:сейчас |сегодня |завтра )?(?:погода|день недели)(?: сегодня| завтра| сейчас)?|какое сегодня число|спасибо(?: большое| тебе)?)$")
+_GOES_ON = re.compile(r"^(?:(?:а|ну|и|так|лира|слушай)\s+)*(?:(?:ты\s+)?(?:можешь|сможешь|можно|умеешь|знаешь|помнишь|хочешь)|когда|если|как только|как насч[её]т)(?![а-я])"
+                      r"|(?:^|\s)(?:плюс|минус|умножить|разделить|умножь|раздели|насч[её]т|про|будет|называется|находится|\S+(?:ая|яя|ый|ий|ое|ую|ые|ие|ого|ой|их|ых))$")
+
+
+def closed(text):
+    """По словам ясно, что фраза закончена: ждать ещё четверть секунды тишины незачем. Сомнение — нет."""
+    t = _plain(text)
+    ws = t.split()
+    if not ws or len(ws) > 14 or unfinished(text):
+        return False
+    if _WHOLE.match(t):
+        return True
+    return len(ws) >= 3 and str(text).rstrip(" »\"").endswith("?") and not _GOES_ON.search(t)
 
 
 def backchannel(text):
@@ -349,9 +371,83 @@ class TurnsMixin:
         self._invited_until = time.monotonic() + 5         # решили, что мне, — длина уже не важна
         self.handle_text(text, False, True, dur=dur)
 
+    # ---------- распознать заранее (1.4.5) ----------
+    # От последнего слова до «фраза закончена» — 0,65–1,25 с тишины, и только потом начиналось распознавание (0,2–0,5 с). Теперь: четверть
+    # секунды тишины — распознаём сказанное в фоне. Договорил — текст готов. Заговорил снова — выбрасываем. Качество то же: звук тот же.
+    # И если по словам ясно, что это законченный вопрос, конец — через 0,4 с тишины, а не 0,65. Выключатель — audio.early.
+    # Облако считает минуты речи за каждый запрос — там одна заготовка на фразу и позже (0,38 с): паузы внутри фразы обычно короче.
+
+    def _early_ok(self, stt):
+        """Кому можно лишний запрос: распознаванию на компьютере, облаку Dewiar, своему серверу дома. Чужой платный ключ — не тратим."""
+        if stt is None or stt is getattr(self, "vosk_stt", None) or self.s.get("audio", "early") is False or not self.turns_on():
+            return False
+        cfg = getattr(stt, "cfg", None)
+        if not isinstance(cfg, dict) or not cfg.get("base_url"):
+            return True
+        host = re.sub(r"^\w+://|[:/].*$", "", str(cfg["base_url"]))
+        return bool(cfg.get("cloud") or host == "dewiar.pro" or host == "localhost" or re.match(r"(?:127\.\d+|10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d+\.\d+$", host))
+
+    def _early_start(self, utt, silence, voiced, t0, now):
+        """Четверть секунды тишины внутри фразы: если фраза, похоже, мне — распознать её в фоне."""
+        uid, e = self.utt_id, getattr(self, "_early", None)
+        if voiced < 8 or self.state not in ("idle", "listening") or getattr(self, "calib", None) is not None or getattr(self, "vosk_wake_check", -1) == uid or getattr(self, "prompter", None) is not None \
+                and (self.prompter.on or self.prompter.enrolling is not None):
+            return
+        if not (self.wake_time >= t0 - 1.5 or now < self.follow_up_until + len(utt) * FRAME_S):
+            return                                         # не по имени и не продолжение — может, и не мне
+        if getattr(self, "stt", None) is None:
+            return
+        stt = self.current_stt()
+        far = isinstance(getattr(stt, "cfg", None), dict) and bool(stt.cfg.get("base_url"))
+        if silence != (EARLY_FAR if far else EARLY_FRAMES) or e and e["uid"] == uid and (e["voiced"] == voiced or e["n"] >= (1 if far else 3) or not e["done"].is_set()):
+            return
+        if not self._early_ok(stt) or not far and getattr(self, "_stt_took", 0.0) > 0.5:
+            return                                         # медленный компьютер: лишнее распознавание только задержит настоящее
+        pcm = b"".join(utt[:len(utt) - max(0, silence - 6)])          # ровно то, что уйдёт в _on_utterance
+        e = self._early = {"uid": uid, "voiced": voiced, "n": (e["n"] + 1 if e and e["uid"] == uid else 1), "pcm": pcm, "stt": stt, "text": None, "err": None, "done": threading.Event()}
+
+        def run():
+            at = time.monotonic()
+            try:
+                e["text"] = str(stt.transcribe(pcm) or "").strip()
+                self._stt_took = time.monotonic() - at
+            except Exception as x:  # noqa: BLE001 — сбой разберёт основной путь (_early_take)
+                e["err"] = x
+            e["done"].set()
+        threading.Thread(target=run, name="stt-early", daemon=True).start()
+
+    def _end_soon(self, voiced, silence, need):
+        """Сколько тишины ждать: по словам фраза закончена — короче обычного."""
+        e = getattr(self, "_early", None)
+        if silence < EARLY_END or silence >= need or not e or e["uid"] != self.utt_id or e["voiced"] != voiced or not e["done"].is_set() or not e["text"]:
+            return need
+        if self.s.get("audio", "end_silence_auto") is False or int(self.s.get("audio", "end_silence_extra") or 0) > 150 or getattr(self, "_early_cuts", 0) >= 2:
+            return need                                    # человек говорит с паузами — не торопим
+        if getattr(self, "pending_confirm", None) or getattr(self, "tasks", None) is not None and self.tasks.waiting():
+            return need                                    # ждём «да» — а может быть «да… но не сейчас»
+        if "closed" not in e:
+            pid, end = find_name(e["text"], self.aliases)
+            e["closed"] = closed(e["text"][end:] if pid else e["text"])
+        if not e["closed"]:
+            return need
+        self._ended_soon = self.utt_id
+        return EARLY_END
+
+    def _early_take(self, stt, pcm):
+        """Готовый текст этой самой фразы или None. Ещё распознаётся — дождаться: тот же запрос с тем же
+        пределом (30 с), второй его только удвоил бы. Упало — та же ошибка: сразу запасной."""
+        e, self._early = getattr(self, "_early", None), None
+        if not e or e["stt"] is not stt or e["pcm"] != pcm:
+            return None
+        e["done"].wait(31)
+        if e["err"] is not None:
+            raise e["err"]
+        return e["text"] if e["text"] else None
+
     def _final_mark(self, pcm, uid, by_wake, follow, named=None, at=None):
         """Фраза ушла в вопрос: запомнить её — для «не договорил» (_join_start, _wait_more) и громкости спросившего."""
-        self._last_final = {"t": at or time.monotonic(), "uid": uid, "pcm": pcm, "by_wake": by_wake, "follow": follow, "named": named}
+        self._last_final = {"t": at or time.monotonic(), "uid": uid, "pcm": pcm, "by_wake": by_wake, "follow": follow, "named": named,
+                            "soon": getattr(self, "_ended_soon", None) == uid}
         self._asker_rms, self._asker_at = self._pcm_rms(pcm), time.monotonic()
 
     def _turn_rest(self, uid, t0):

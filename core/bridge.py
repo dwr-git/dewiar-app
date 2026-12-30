@@ -61,6 +61,21 @@ def too_big(raw):
                      "приложите меньше файлов за раз или положите их в папку ассистента и попросите прочитать оттуда"}
 
 
+
+def page_json(obj):
+    """JSON для окна. Python пишет Infinity и NaN, а страница на них падает целиком («Unexpected token 'I'», №1629) — такие числа уходят пустыми."""
+    try:
+        return json.dumps(obj, ensure_ascii=False, allow_nan=False)
+    except ValueError:
+        def clean(x):
+            if isinstance(x, float):
+                return x if x == x and abs(x) != float("inf") else None
+            if isinstance(x, dict):
+                return {k: clean(v) for k, v in x.items()}
+            return [clean(v) for v in x] if isinstance(x, (list, tuple)) else x
+        return json.dumps(clean(obj), ensure_ascii=False)
+
+
 class Bridge:
     def __init__(self, token, host="127.0.0.1", port=8765):
         self.token, self.host, self.port = token, host, port
@@ -154,7 +169,7 @@ class Bridge:
             return
         try:
             data = await self._call("hello", {})
-            msg = json.dumps({"type": "hello", "data": data}, ensure_ascii=False)
+            msg = page_json({"type": "hello", "data": data})
             if len(msg) > 1_000_000 and isinstance(data, dict):     # 20.11: у людей бывало ~5 МБ — в журнал, из чего
                 big = sorted(((len(json.dumps(v, ensure_ascii=False)), k) for k, v in data.items()), reverse=True)[:4]
                 log.info("Ответ окну тяжёлый: %d КБ (%s)", len(msg) // 1024, ", ".join(f"{k} {n // 1024} КБ" for n, k in big))
@@ -221,7 +236,7 @@ class Bridge:
                 pass
             out = {"type": "reply", "id": mid, "ok": False, "error": err}
         try:
-            await ws.send(json.dumps(out, ensure_ascii=False))
+            await ws.send(page_json(out))
         except Exception:  # noqa: BLE001
             pass
 
@@ -230,7 +245,7 @@ class Bridge:
         Клиент, которому не отправилось, убирается из списка."""
         if not self.loop or not (self.clients or self.limited_ws):
             return
-        text = json.dumps(event, ensure_ascii=False)
+        text = page_json(event)
         extra = list(self.limited_ws) if event.get("type") in self.LIMITED_EVENTS else []
 
         async def send_all():

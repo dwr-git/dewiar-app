@@ -191,6 +191,7 @@ DEFAULTS = {
         "output": "",
         "echo_cancel": True,
         "headphones": False,        # в наушниках эха нет — можно слушать во время ответа и без эхоподавления
+        "early": True,              # 1.4.5: распознавать, пока ждём конца фразы; законченный вопрос — конец через 0,4 с тишины (ears_turns)
         "turns": True,              # «Очередь в разговоре» (1.4, ears_turns.py): голос поверх ответа — пауза, понять, мне ли; дослушать недосказанное
         "barge_in": "smart",        # smart (речью ~0,8 с, сначала приглушает) | any_speech | wakeword | off
         "barge_v2": False,          # метка разового перевода barge_in с wakeword на smart (engine.py)

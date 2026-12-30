@@ -117,7 +117,7 @@ ok(E.Engine._end_need(e, 1.5) == 20, "короткая команда — пау
 ok(E.Engine._end_need(e, 5.0) == 20 + int(LONG_SPEECH[1][1] / FRAME_S), "говорят 5 с — ждём дольше")
 ok(E.Engine._end_need(e, 12.0) == 20 + int(LONG_SPEECH[0][1] / FRAME_S), "говорят 12 с — ещё дольше")
 ea = srctext.text(ROOT, "core/engine_audio.py")
-ok("silence >= self._end_need(len(utt) * FRAME_S)" in ea, "конец фразы считается с учётом того, сколько уже говорят")
+ok("self._end_need(len(utt) * FRAME_S)) or len(utt)" in ea, "конец фразы считается с учётом того, сколько уже говорят")
 learned = []
 e = stub()
 e.state, e.utt_id = "thinking", 7

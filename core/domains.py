@@ -326,7 +326,7 @@ def with_tasks(sub, tasks_spec):
     return [tasks_spec] + [x for x in sub if spec_name(x) not in TASKS_REPLACES and spec_name(x) != "tasks"]
 
 
-FILES_REPLACES = frozenset({"read_file", "doc_find", "doc_replace", "archive_open", "ocr", "print_file", "delete_files"})
+FILES_REPLACES = frozenset({"files_list", "read_file", "doc_find", "doc_replace", "archive_open", "ocr", "print_file", "delete_files"})
 
 
 def with_files(sub, files_spec):
@@ -412,7 +412,7 @@ LOWER["mail"] = {"list": lambda a: ("read_emails", _schema("read_emails", a)), "
 LOWER["tasks"] = {"start": lambda a: ("start_task", _schema("start_task", a)), "status": lambda a: ("task_status", {}),
                   "stop": lambda a: ("stop_task", _schema("stop_task", a)), "resume": lambda a: ("resume_task", _schema("resume_task", a)),
                   "tell": lambda a: ("tell_task", _schema("tell_task", a)), "remove": lambda a: ("remove_task", _schema("remove_task", a))}
-LOWER["files"] = {"read": lambda a: ("read_file", _schema("read_file", a)), "find": lambda a: ("doc_find", _schema("doc_find", a)),
+LOWER["files"] = {"list": lambda a: ("files_list", _schema("files_list", a)), "read": lambda a: ("read_file", _schema("read_file", a)), "find": lambda a: ("doc_find", _schema("doc_find", a)),
                   "replace": lambda a: ("doc_replace", _schema("doc_replace", a)), "unzip": lambda a: ("archive_open", _schema("archive_open", a)),
                   "ocr": lambda a: ("ocr", _schema("ocr", a)), "print": lambda a: ("print_file", _schema("print_file", a)),
                   "delete": lambda a: ("delete_files", {"paths": a.get("paths") or ([a["path"]] if a.get("path") else [])})}
@@ -458,7 +458,7 @@ AS_BIG = {"set_reminder": "dela (op add)", "list_reminders": "dela (op list)", "
           "send_email": "mail (op send)", "manage_email": "mail (op delete, spam, forward)", "mail_table": "mail (op table)",
           "start_task": "tasks (op start)", "task_status": "tasks (op status)", "stop_task": "tasks (op stop)",
           "resume_task": "tasks (op resume)", "tell_task": "tasks (op tell)", "remove_task": "tasks (op remove)",
-          "read_file": "files (op read)", "doc_find": "files (op find)", "doc_replace": "files (op replace)",
+          "files_list": "files (op list)", "read_file": "files (op read)", "doc_find": "files (op find)", "doc_replace": "files (op replace)",
           "archive_open": "files (op unzip)", "ocr": "files (op ocr)", "print_file": "files (op print)",
           "delete_files": "files (op delete)", "close_send": "close (op send)", "close_read": "close (op read)",
           "close_call": "close (op call)"}

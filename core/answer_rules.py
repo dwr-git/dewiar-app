@@ -208,7 +208,7 @@ TALER_RX = re.compile(r"талер", re.I)     # №542: вопрос о тал�
 
 # №551: «может, тебе дать доступ», «стоишь на одном месте» — пока идёт задача, это про неё: её состояние и tell_task
 TASK_GIVE_RX = re.compile(r"доступ|\bправа?\b|разреш|папк|стоишь|висишь|завис", re.I)
-INFO_TOOLS = {"web_search", "weather", "read_webpage", "find_notes", "read_file", "calc", "list_reminders", "calendar_list", "money_report",
+INFO_TOOLS = {"web_search", "weather", "read_webpage", "find_notes", "read_file", "files_list", "calc", "list_reminders", "calendar_list", "money_report",
               "read_emails", "read_email", "search_documents", "ask_knowledge", "system_status", "task_status", "look_at_screen",
               "look_through_camera", "app_update", "ocr"}
 

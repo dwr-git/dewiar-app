@@ -830,7 +830,7 @@ _DONE_ANY = r"готово|сделал[аи]?|сделано|выполнил[�
 
 
 # только посмотрела (поиск, чтение) — «готово» тогда о действии с ошибкой; а если удалось другое действие — «готово» о нём
-INFO_TOOLS_ALL = {"web_search", "weather", "read_webpage", "find_notes", "read_file", "calc", "list_reminders", "calendar_list",
+INFO_TOOLS_ALL = {"web_search", "weather", "read_webpage", "find_notes", "read_file", "files_list", "calc", "list_reminders", "calendar_list",
                   "money_report", "money_find", "search_documents", "ask_knowledge", "system_status", "world_time", "app_help"}
 
 

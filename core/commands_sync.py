@@ -158,6 +158,7 @@ class SyncCommands:
                         cur = [x for x in cur if x != path and str(Path(x).resolve()) != path]
                     self.s.update({"knowledge": {"folders": cur}})
                     kn.kick.set()
+                    self.mcp.reconcile()             # сервер «Файлы» (MCP) видит те же папки (№1629)
                     self.emit("tools", tools=self.toolbox.catalog())
                 elif time.time() - getattr(kn, "folders_t", 0) > 20:
                     kn.kick.set()                    # открыли «Документы» — свою папку сверить сейчас (№428), студия спросит снова

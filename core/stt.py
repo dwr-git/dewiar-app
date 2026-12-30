@@ -292,6 +292,37 @@ def stt_error_text(stt, e, spare=None):
     return f"{what}. {pend}" + (f" Что сделать: {fix}." if fix else "") + alt
 
 
+_LIVE = {"c": None, "at": -1e9, "url": "", "lock": threading.Lock()}
+
+
+def _post(httpx, url, **kw):
+    """httpx.post по живому соединению: каждая фраза открывала новое (адрес, шифрование — 0,2–0,4 с). Соединение держим 20 с, как у модели
+    (llm.KEEP_S); закрылось, пока молчали, — повтор новым. Занято другой фразой — обычный httpx.post."""
+    if not _LIVE["lock"].acquire(blocking=False):
+        return httpx.post(url, **kw)
+    try:
+        now, c = time.monotonic(), _LIVE["c"]
+        host = url.split("/")[2]
+        old = c is not None and _LIVE["url"] == host and now - _LIVE["at"] < 20
+        if not old:
+            if c is not None:
+                c.close()
+            c = _LIVE["c"] = httpx.Client(limits=httpx.Limits(max_keepalive_connections=1, keepalive_expiry=20))
+            _LIVE["url"] = host
+        try:
+            return c.post(url, **kw)
+        except (httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError):
+            if not old:
+                raise
+            c.close()
+            _LIVE["c"] = None
+            return httpx.post(url, **kw)
+        finally:
+            _LIVE["at"] = time.monotonic()
+    finally:
+        _LIVE["lock"].release()
+
+
 class RemoteSTT:
     """OpenAI-совместимый сервер распознавания (Whisper, vLLM, шлюзы). base_url — с /v1, путь /audio/transcriptions
     дописывается сам. Ответ — JSON {"text"}; если сервер вернул не JSON — берём тело как текст."""
@@ -312,8 +343,8 @@ class RemoteSTT:
         data = {"model": self.cfg.get("model") or "whisper-1", "language": self.cfg.get("language") or "ru",
                 "response_format": "json"}
         from llm import api_base                       # №1325: «console.groq.com» — сайт, а не API: -> api.groq.com/openai/v1
-        r = httpx.post(api_base(self.cfg["base_url"]) + "/audio/transcriptions", headers=headers, data=data,
-                       files={"file": ("speech.wav", pcm_to_wav(pcm), "audio/wav")}, timeout=30)
+        r = _post(httpx, api_base(self.cfg["base_url"]) + "/audio/transcriptions", headers=headers, data=data,
+                  files={"file": ("speech.wav", pcm_to_wav(pcm), "audio/wav")}, timeout=30)
         r.raise_for_status()
         try:
             return r.json().get("text", "")
