@@ -30,7 +30,7 @@ from updater import Updater
 from version import VERSION
 from audio_io import AEC_SINK, AEC_SOURCE, AudioOutError, Capture, EchoCancel, FRAME, RATE, Player, ToneOut, list_devices, tone
 from listen import MEDIA_WORDS, RESUME_S, RESUME_WORDS, STOP_WORDS, SileroVAD, WakeSpotter, ensure_vosk, kaldi_path, missing_words
-from llm import (CodeFilter, LLMError, SentenceSplitter, discover_local, list_models, speakable, stream_chat, stream_events,
+from llm import (CodeFilter, LLMError, SentenceSplitter, discover_local, list_models, say_parts, speakable, stream_chat, stream_events,
                  test_profile, tool_turn_messages, user_message, probe_tools, drop_profile)
 from personas import PIPER_VOICES, pronounce
 from settings import DATA_DIR, LLM_PRESETS, MODELS_DIR, OS_NAME, STATE_DIR

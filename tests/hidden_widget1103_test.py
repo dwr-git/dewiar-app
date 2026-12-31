@@ -45,7 +45,7 @@ ok(json.loads((cfg / "settings.json").read_text(encoding="utf-8"))["ui"]["hud_x"
 src = (ROOT / "ui/app.py").read_text(encoding="utf-8")
 i = src.index("    def bring_back(self):")
 bb = src[i:i + 2400]
-ok("if WIN:\n            h = self._hwnd(self.mode)" in bb and "winshell.clamp(h, x, y, w, hh)" in bb and "winshell.raise_top(h)" in bb
+ok("if WIN:\n            h = self._hwnd(self.mode)" in bb and "winshell.clamp(h, x, y, w, hh)" in bb and "winshell.raise_top if ON_TOP[0]" in bb
    and "winshell.move(h, nx, ny)" in bb, "Windows: bring_back ставит виджет в рабочую область ближайшего монитора и поверх окон")
 w = src[src.index("def main_win"):]
 w = w[w.index("def watch():"):w.index("def remember_fail")]

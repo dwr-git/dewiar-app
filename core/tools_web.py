@@ -147,39 +147,74 @@ def _engines(q):
         r = httpx.get(os.environ.get("DEWIAR_MOJEEK") or "https://www.mojeek.com/search", params={"q": q}, headers=UA, timeout=10,
                       follow_redirects=True)
         return r, parse_mojeek
-    return [("DuckDuckGo", ddg), ("DuckDuckGo Lite", lite), ("Bing", bing), ("Mojeek", mojeek)]
+    return [("DuckDuckGo", ddg), ("Bing", bing), ("DuckDuckGo Lite", lite), ("Mojeek", mojeek)]     # второй — другой хозяин: он же и запасной внахлёст
+
+
+HEDGE_S = 1.8                        # поисковик молчит столько — спрашиваем следующий, первого не бросая
+SEARCH_S = 12                        # дольше не ждём никого
+_ENGINE_GOOD = {}                    # {"name", "t"}: кто нашёл последним — с него и начинаем (полчаса)
+
+
+def _engine_one(name, fn, rest):
+    """Один поисковик -> выдача ([] — пустая страница). Капча и отказ — httpx.HTTPError, и полчаса его не трогаем."""
+    import time as _t
+    try:
+        r, parse = fn()
+        if r.status_code == 202 or r.status_code >= 400:
+            raise httpx.HTTPError(f"{name}: ответ {r.status_code}" + (" — просит капчу" if r.status_code == 202 else ""))
+        res = parse(r.text)
+        if not res and CAPTCHA_RX.search(r.text[:20000]):
+            raise httpx.HTTPError(f"{name} просит капчу")
+        if not res:
+            log.info("Поиск: %s — пустая страница (%d знаков), пробую следующий", name, len(r.text))
+        return res
+    except httpx.HTTPError as e:
+        if any(x in str(e) for x in ("капч", "202", "429", "403")):
+            _ENGINE_REST[name] = _t.time() + rest                # полчаса не трогаем — не злим его дальше
+        log.info("Поиск: %s не ответил (%s) — пробую следующий", name, e)
+        raise
 
 
 def search_engines(q, rest=1800):
-    """Поиск по очереди поисковиков -> (выдача, кто нашёл). Ничего не вышло — httpx.HTTPError с причиной первого.
+    """Поиск по поисковикам внахлёст -> (выдача, кто нашёл). Ничего не вышло — httpx.HTTPError с причиной первого.
     №493 (02.12, «web_search на любой запрос — „Ничего не нашлось“»): пустая страница поисковика — не «честно пусто»
-    (поисковик сменил вёрстку или тихо не пускает программы, без слова «капча») — пробуем следующий; пусто у всех — пусто."""
+    (поисковик сменил вёрстку или тихо не пускает программы, без слова «капча») — пробуем следующий; пусто у всех — [].
+    1.5.1 (отчёт 1632: шесть секунд тишины): отказал или молчит HEDGE_S — сразу следующий, но разом не больше двух; берём первого, кто нашёл;
+    полчаса начинаем с того, кто нашёл, — потом снова с начала списка."""
+    import queue as _q
+    import threading
     import time as _t
-    first, empty = None, []
-    now = _t.time()
-    for name, fn in _engines(q):
-        if _ENGINE_REST.get(name, 0) > now:
-            continue
+    now, end = _t.time(), _t.monotonic() + SEARCH_S
+    todo = [(n, f) for n, f in _engines(q) if _ENGINE_REST.get(n, 0) <= now]
+    if _ENGINE_GOOD.get("t", 0) > now - 1800:
+        todo.sort(key=lambda x: x[0] != _ENGINE_GOOD.get("name"))
+    order, errs, empty, got, live = [n for n, _ in todo], {}, [], _q.Queue(), 0
+
+    def run(name, fn):
         try:
-            r, parse = fn()
-            if r.status_code == 202 or r.status_code >= 400:
-                raise httpx.HTTPError(f"{name}: ответ {r.status_code}" + (" — просит капчу" if r.status_code == 202 else ""))
-            res = parse(r.text)
-            if not res:
-                if CAPTCHA_RX.search(r.text[:20000]):
-                    raise httpx.HTTPError(f"{name} просит капчу")
-                log.info("Поиск: %s — пустая страница (%d знаков), пробую следующий", name, len(r.text))
-                empty.append(name)
-                continue
+            got.put((name, _engine_one(name, fn, rest), None))
+        except Exception as e:  # noqa: BLE001
+            got.put((name, None, e if isinstance(e, httpx.HTTPError) else httpx.HTTPError(f"{name}: {e}")))
+    while (todo or live) and _t.monotonic() < end:
+        if todo and live < 2:
+            threading.Thread(target=run, args=todo.pop(0), name="web-search", daemon=True).start()
+            live += 1
+        try:
+            name, res, e = got.get(timeout=max(0.05, min(HEDGE_S if todo and live < 2 else SEARCH_S, end - _t.monotonic())))
+        except _q.Empty:
+            continue
+        live -= 1
+        if res:
+            if _ENGINE_GOOD.get("name") != name or _ENGINE_GOOD.get("t", 0) <= now - 1800:      # срок не продлеваем: первый мог исправиться
+                _ENGINE_GOOD.update(name=name, t=now)
             return res, name
-        except httpx.HTTPError as e:
-            first = first or e
-            if "капч" in str(e) or "202" in str(e) or "429" in str(e) or "403" in str(e):
-                _ENGINE_REST[name] = now + rest                  # полчаса не трогаем — не злим его дальше
-            log.info("Поиск: %s не ответил (%s) — пробую следующий", name, e)
+        if e is None:
+            empty.append(name)
+        else:
+            errs[name] = e
     if empty:
-        return [], empty[0]
-    raise first or httpx.HTTPError("поисковики недоступны")
+        return [], next(n for n in order if n in empty)
+    raise next((errs[n] for n in order if n in errs), None) or httpx.HTTPError("поисковики недоступны")
 
 
 def searx_results(base, q):
@@ -211,7 +246,7 @@ def t_web_search(a, ctx):
             res = searx_results(searx, q)
         else:
             res, who = search_engines(q)                           # DuckDuckGo, запасные — по очереди (отчёт 839)
-            if who != "DuckDuckGo":
+            if res and who != "DuckDuckGo":
                 log.info("Поиск: нашёл %s", who)
             if not res and via:                                    # пусто у всех — ещё сервер Dewiar (№493)
                 try:

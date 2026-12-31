@@ -3372,12 +3372,19 @@ const ACT_CUE = { web_search: "Ищу в интернете…", read_webpage: "
   ask_knowledge: "Смотрю в знаниях…", find_notes: "Смотрю заметки…", recall: "Вспоминаю…", pc_documents: "Смотрю документы на компьютере…",
   weather: "Смотрю погоду…", calendar_list: "Смотрю календарь…", show_images: "Ищу картинки…", photo: "Рисую…", money_report: "Считаю…",
   month_summary: "Считаю…", client_list: "Смотрю клиентов…", route: "Строю маршрут…" };
-function actCueArm(name, ctl, sink) {
-  const p = ACT_CUE[name]; if (!p) return;
-  setTimeout(() => {
+/* 1.5.1: на 2,5-й секунде хода, а не действия — модель думала три секунды, и «Ищу…» звучало на шестой. Действие уже кончилось (ctl.acting) —
+   модель вот-вот ответит, своей фразой ответ не задерживаем: только с пятой секунды. */
+const ACT_LATE_MS = 5000;
+function actCueArm(name, ctl, sink, t0) {
+  const p = ACT_CUE[name]; if (!p) return false;
+  const fire = () => {
     if (ctl.signal.aborted || turnAbort !== ctl || !busy || sink.text().trim()) return;
-    plog("info", `🗣 «${name}» идёт дольше ${ACT_CUE_MS / 1000} с — «${p}»`); say(p);
-  }, ACT_CUE_MS);
+    const left = ACT_LATE_MS - (Date.now() - t0);
+    if (ctl.acting === false && left > 0) { setTimeout(fire, left); return; }
+    plog("info", `🗣 «${name}»: ${((Date.now() - t0) / 1000).toFixed(1)} с тишины — «${p}»`); say(p);
+  };
+  setTimeout(fire, Math.max(600, ACT_CUE_MS - (Date.now() - t0)));
+  return true;
 }
 function sentenceSink() {
   let pending = "", shown = "", first = true, raw = "", inCode = false;
@@ -3739,6 +3746,7 @@ async function ask(text, opts = {}) {
     const round1 = async (tools, extra) => {
       for (let tries = 0; ; tries++) {
         try {
+          ctl.acting = false;                      // действия круга кончились — думает модель (actCueArm)
           const r = await llmStream(msgs, tools, (p) => { if (turnAbort === ctl) sink.push(p); }, ctl.signal, Object.assign({ net: netOk, voice: !!opts.voice }, deep ? { think: true } : {}, longGen ? { idle: 300000 } : {}, extra || {}));
           if (S.llm.cloud && !String(r.text || "").trim() && !r.calls.length && !r.finish && !ctl.signal.aborted)
             throw Object.assign(new Error("связь оборвалась — ответ пришёл пустым"), { net: true });
@@ -3900,7 +3908,8 @@ async function ask(text, opts = {}) {
         if (once.has(key)) { msgs.push({ role: "tool", tool_call_id: c.id, name: c0.name, content: "(то же самое уже сделано этим ответом — не повторяй)" }); continue; }
         once.add(key);
         ranTools = true;
-        if (!cueArmed && !opts.hidden) { cueArmed = true; actCueArm(c.name, ctl, sink); }
+        ctl.acting = true;
+        if (!cueArmed && !opts.hidden) cueArmed = actCueArm(c.name, ctl, sink, t0);
         if (c.name === "more_tools") res = "Действия подключены — следующим шагом вызови нужное и только потом говори о сделанном.";
         else if (outsideCheck(c.name, safeJSON(c.args), text, seenOut, outRead)) {
           res = outsideCheck(c.name, safeJSON(c.args), text, seenOut, outRead); plog("info", `🛡 ${c.name}: outside_guard`);

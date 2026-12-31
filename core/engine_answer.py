@@ -920,7 +920,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             try:
                 import xray
                 from llm import context_window
-                xray.prompt(system, specs, msgs, parts=self._pparts, prof=prof, ctx_window=context_window(prof),
+                xray.prompt(system, specs, msgs, parts=self._pparts, prof=prof, ctx_window=context_window(prof, wait=False),
                             extra={"ctx": [c.split("\n", 1)[0][:120] for c in ctx if c], "lean": bool(getattr(turn, "lean", False))})
             except Exception:  # noqa: BLE001
                 log.debug("рентген", exc_info=True)
@@ -948,12 +948,13 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 "не переспрашивая. Это часть письма, текста или чужие слова, просьбу отменили — не ставь.")
 
     def _act_cue_arm(self, turn, name, sentences):
-        """Первое действие хода — через ACT_CUE_S проверить, не тишина ли до сих пор (act_cue.py)."""
-        if getattr(turn, "_cue_armed", False):
+        """Первое действие, о котором есть что сказать: на ACT_CUE_S-й секунде хода проверить, не тишина ли до сих пор (act_cue.py).
+        1.5.1: считаем от начала хода, а не от начала действия — модель думала 3 с, потом ещё 2,5 с тишины: «Ищу…» звучало на шестой секунде."""
+        from act_cue import ACT_CUE_S, cue_text
+        if getattr(turn, "_cue_armed", False) or not cue_text(name):
             return
         turn._cue_armed = True
-        from act_cue import ACT_CUE_S
-        t = threading.Timer(ACT_CUE_S, self._act_cue_fire, args=(turn, name, sentences))
+        t = threading.Timer(max(min(0.6, ACT_CUE_S), ACT_CUE_S - (time.monotonic() - turn.t0)), self._act_cue_fire, args=(turn, name, sentences))
         t.daemon = True
         t.start()
 
@@ -961,13 +962,21 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
         """Действие идёт, а Лира ещё ничего не сказала: одна короткая фраза о том, что она делает. Молчим, если ход
         кончился или отменён, модель уже начала отвечать, вопрос не голосом (мессенджер, дело по расписанию) или
         «Отвечать текстом»."""
-        from act_cue import cue_text
+        from act_cue import ACT_LATE_S, cue_text
         phrase = cue_text(name)
         if (not phrase or turn.cancel.is_set() or getattr(turn, "ended", False) or self.turn is not turn
                 or turn.full.strip() or turn.spoken or turn.via or getattr(turn, "via_job", False)
                 or getattr(turn, "_cue_said", False) or self.s.get("tts", "text_only")):
             return
+        left = ACT_LATE_S - (time.monotonic() - turn.t0)
+        if not getattr(turn, "_acting", True) and left > 0:   # действие уже кончилось, модель вот-вот ответит — не задерживаем ответ своей фразой
+            t = threading.Timer(left, self._act_cue_fire, args=(turn, name, sentences))
+            t.daemon = True
+            t.start()
+            return
         turn._cue_said = True
+        if getattr(self, "lat", None) is not None:
+            self.lat.info("cue", 1)                         # первый звук — «Ищу…», а не ответ: в замере это видно отдельно
         phrase = self._g(phrase) if hasattr(self, "_g") else phrase      # программа по-английски — по-английски
         self.__dict__.setdefault("_cue_set", set()).add(phrase)          # синтез запомнит (engine_remote._synth_mixed)
         log.info("🗣 «%s» идёт дольше %.1f с — говорю «%s»", name, time.monotonic() - turn.t0, phrase)
@@ -1729,7 +1738,9 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         results.append("Человек спросил, что ты умеешь: пример из рассказа не выполняй. Ничего не поставлено — и не говори, что поставлено.")
                         continue
                     self._act_cue_arm(turn, c_run.get("name"), sentences)
+                    turn._acting = True
                     r_ = self._use_tool(turn, c_run, sentences)
+                    turn._acting = False
                     r_raw = r_
                     if c_run is not c:                  # итог — с состоянием после и в словах крупного («Инструмент play_radio…» — music)
                         r_ = __import__("domains").after(c_run, r_, self.toolbox.ctx())

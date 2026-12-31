@@ -264,6 +264,7 @@ async function ask(text, opts = {}) {
     const round1 = async (tools, extra) => {
       for (let tries = 0; ; tries++) {
         try {
+          ctl.acting = false;                      // действия круга кончились — думает модель (actCueArm)
           const r = await llmStream(msgs, tools, (p) => { if (turnAbort === ctl) sink.push(p); }, ctl.signal, Object.assign({ net: netOk, voice: !!opts.voice }, deep ? { think: true } : {}, longGen ? { idle: 300000 } : {}, extra || {}));
           if (S.llm.cloud && !String(r.text || "").trim() && !r.calls.length && !r.finish && !ctl.signal.aborted)
             throw Object.assign(new Error("связь оборвалась — ответ пришёл пустым"), { net: true });
@@ -425,7 +426,8 @@ async function ask(text, opts = {}) {
         if (once.has(key)) { msgs.push({ role: "tool", tool_call_id: c.id, name: c0.name, content: "(то же самое уже сделано этим ответом — не повторяй)" }); continue; }
         once.add(key);
         ranTools = true;
-        if (!cueArmed && !opts.hidden) { cueArmed = true; actCueArm(c.name, ctl, sink); }
+        ctl.acting = true;
+        if (!cueArmed && !opts.hidden) cueArmed = actCueArm(c.name, ctl, sink, t0);
         if (c.name === "more_tools") res = "Действия подключены — следующим шагом вызови нужное и только потом говори о сделанном.";
         else if (outsideCheck(c.name, safeJSON(c.args), text, seenOut, outRead)) {
           res = outsideCheck(c.name, safeJSON(c.args), text, seenOut, outRead); plog("info", `🛡 ${c.name}: outside_guard`);

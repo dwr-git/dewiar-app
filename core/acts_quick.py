@@ -1242,7 +1242,8 @@ class QuickMixin:
         self.emit("answer", text=msg, done=True)
         xray.quick_said(self, msg)
         q = queue.Queue()
-        q.put(msg)
+        for part in say_parts(msg):                          # по предложениям: первое звучит, пока готовятся остальные
+            q.put(part)
         q.put(None)
         with self._turn_lock:
             self._cancel_locked()

@@ -44,6 +44,7 @@ user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize
 user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
 user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 user32.BringWindowToTop.argtypes = [wintypes.HWND]
+user32.GetForegroundWindow.restype = wintypes.HWND
 user32.SetForegroundWindow.argtypes = [wintypes.HWND]
 user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.SetWindowRgn.argtypes = [wintypes.HWND, wintypes.HRGN, wintypes.BOOL]
@@ -116,10 +117,21 @@ def raise_top(h):
     user32.SetWindowPos(h, wintypes.HWND(-1), 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE)    # HWND_TOPMOST
 
 
+def lift(h):
+    """Обычное окно — над остальными, но не «поверх всех» и без кражи фокуса: на миг наверх и сразу обычным (№1634). Windows не пускает вперёд окна
+    программы, с которой человек сейчас не работает, — SetForegroundWindow молча ничего не делает; порядок окон менять можно всегда.
+    ASYNC — не ждём чужой поток окна: занятое окно не повесит нас (уроки №438, №1059)."""
+    flags = SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | 0x4000                                 # SWP_ASYNCWINDOWPOS
+    user32.SetWindowPos(h, wintypes.HWND(-1), 0, 0, 0, 0, flags)
+    user32.SetWindowPos(h, wintypes.HWND(-2), 0, 0, 0, 0, flags)                             # HWND_NOTOPMOST
+
+
 def front(h):
     """Окно — вперёд, с фокусом, не трогая размер и место (№1472: прилепленная к краю студия не съезжает в центр)."""
     user32.BringWindowToTop(h)
     user32.SetForegroundWindow(h)
+    if user32.GetForegroundWindow() != h:                     # позвали голосом или из трея — Windows фокус не дал: хотя бы на виду
+        lift(h)
 
 
 def move(h, x, y):

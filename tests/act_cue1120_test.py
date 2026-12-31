@@ -81,7 +81,7 @@ import json, re  # noqa: E402
 en = json.loads((ROOT / "data/i18n/text/en.json").read_text(encoding="utf-8"))
 ok(all(v in en for v in act_cue.ACT_CUE.values()), "по-английски — свои фразы (словарь перевода)")
 app = (ROOT / "android/assets/www/app.js").read_text(encoding="utf-8")
-ok("function actCueArm(" in app and "actCueArm(c.name, ctl, sink)" in app and "sink.text().trim()" in app,
+ok("function actCueArm(" in app and "actCueArm(c.name, ctl, sink, t0)" in app and "sink.text().trim()" in app,
    "телефон: то же — один раз за ход, если ещё ничего не сказано")
 ph = dict(re.findall(r'(\w+): "([^"]+…)"', app[app.index("const ACT_CUE = {"):app.index("function actCueArm(")]))
 ok(ph and all(v in en for v in ph.values()) and "send_sms" not in ph and "call" not in ph, f"телефон: фраз {len(ph)}, все переведены, без звонков и SMS")

@@ -86,6 +86,8 @@ class Latency:
                 rec["kb"] = c["i_kb"]
             if "i_pre" in c:
                 rec["pre"] = c["i_pre"]
+            if "i_cue" in c:
+                rec["cue"] = 1
             if "i_php" in c:
                 rec["php"] = c["i_php"]
             for k in ("srd", "spr", "sup"):              # №512: шаги внутри сайта (X-Dewiar-Read / Pre / Up)
@@ -135,4 +137,7 @@ class Latency:
             out["model_plain"] = _pct(plain, .5)
         if acts:
             out["model_acts"], out["acts_n"] = _pct(acts, .5), len(acts)
+        cue = [x["total"] for x in xs if x.get("cue")]
+        if cue:
+            out["cue"], out["cue_n"] = _pct(cue, .5), len(cue)
         return out

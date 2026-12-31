@@ -1750,6 +1750,8 @@ class Api:
             h = self._hwnd(self.mode)
             try:
                 if h and winshell.visible(h):
+                    if not ON_TOP[0]:                 # №1634: обычное окно позвали по имени или из трея — оно под другими: поднять (без фокуса)
+                        self._lift(h)
                     return
             except Exception:  # noqa: BLE001
                 pass
@@ -1764,6 +1766,8 @@ class Api:
                 except Exception:  # noqa: BLE001
                     pass
             self._win_shape(self.mode)
+            if h and not ON_TOP[0]:
+                self._lift(h)
             return
         self._gtk(lambda: self._gw(self.mode).show_all())
 
@@ -1924,7 +1928,7 @@ class Api:
                     self._hid_at = (int(nx), int(ny))
                 if (nx, ny) != (x, y):
                     _ui_log(f"виджет: был за краем экрана ({x}, {y}) — вернула на ({nx}, {ny})")
-                winshell.raise_top(h)
+                (winshell.raise_top if ON_TOP[0] else winshell.lift)(h)      # выключено «поверх всех» — на виду, но обычным окном
                 self._win_shape(self.mode)
             except Exception as e:  # noqa: BLE001
                 print(f"Виджет не вернулся на экран: {e}", file=sys.stderr)
@@ -2168,6 +2172,21 @@ class Api:
         u.update(stage="restart", pct=100, line=u.get("note") or "перезапускаюсь новой версией…")
         import threading
         threading.Timer(1.5, self.restart).start()
+
+    def _lift(self, h):
+        """Windows, «поверх всех» выключено: виджет и блокнот рядом с ним — над другими окнами. Игра, фильм, презентация во весь экран — не лезем."""
+        try:
+            if self.busy_screen():
+                return
+            pad = getattr(self, "_pad", None)
+            try:
+                if pad is not None and getattr(self, "_pad_on", False):
+                    winshell.lift(int(pad.native.Handle.ToInt64()))
+            except Exception as e:  # noqa: BLE001 — блокнот уже закрыт: виджет всё равно поднимаем
+                _ui_log(f"блокнот вперёд: {e}")
+            winshell.lift(h)
+        except Exception as e:  # noqa: BLE001
+            _ui_log(f"виджет вперёд: {e}")
 
     def busy_screen(self):
         """№1342 (06.12, «второй раз за сутки уведомление о новой версии вылетает именно во время запущенной игры»):
@@ -2516,6 +2535,14 @@ class Api:
         for ev, m in (("minimized", True), ("restored", False), ("maximized", False), ("shown", False)):   # для toggle_settings
             if hasattr(win.events, ev):
                 getattr(win.events, ev).__iadd__(lambda *a, m=m: setattr(self, "_studio_minimized", m))
+        if WIN:                                             # №1634: новая студия открывалась под другими окнами
+            def fore():
+                time.sleep(0.15)                            # окно только что показано — дать ему встать на место
+                try:
+                    winshell.front(int(win.native.Handle.ToInt64()))
+                except Exception as e:  # noqa: BLE001
+                    _ui_log(f"студия вперёд: {e}")
+            win.events.shown += lambda *a: __import__("threading").Thread(target=fore, daemon=True).start()
         if not WIN:
             win.events.shown += lambda *a: __import__("threading").Thread(target=self._raise_studio, daemon=True).start()
             if not MAC:                                    # перетаскивание файла в «Мои файлы» (Linux, _drop_hook)

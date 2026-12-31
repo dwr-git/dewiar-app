@@ -69,7 +69,7 @@ from llm_net import (  # noqa: F401,E402 — прежние имена llm.* н�
     last_net, _net, _NET_ADDR_RX, net_args_bad, _NET_BRACKET_RX, net_calls_filter, net_enums, _NET_INSTR_RX,
     _NET_MARK_RX, _NET_MATH_RX, NET_SAFE_TOOLS, NET_SERVER_RX, net_suspect, NET_WRAP)
 from llm_speech import (  # noqa: F401,E402 — прежние имена llm.* на месте
-    CodeFilter, _FILE_EXT, _MD, _SENT_END, SentenceSplitter, _SPEAK, speakable)
+    CodeFilter, _FILE_EXT, _MD, _SENT_END, SentenceSplitter, _SPEAK, say_parts, speakable)
 from llm_sse import (  # noqa: F401,E402 — прежние имена llm.* на месте
     _Collector, _DONE_RX, _EOL_RX, _json_dict, _SSE_FIELD_RX, SSE_LINE_MAX, sse_lines, _stream_lines,
     turn_read_outside)
@@ -594,7 +594,39 @@ def _anth_root(base):
 _ctx_cache = {}
 
 
-def context_window(p, model=None, timeout=3):
+_ctx_asking = set()
+
+
+def context_window(p, model=None, timeout=3, wait=True):
+    """Окно модели с памятью: знаем — отвечаем сразу, а старше 10 минут переспрашиваем в фоне: перед ответом человеку ждать нечего.
+    wait=False — не ждать и в первый раз (None): «Рентгену» число нужно для картинки, а не для ответа. 31.12 (отчёты 1620, 1621, 1632): он
+    спрашивал окно и у облаков — три запроса по сети подряд, 2–3 секунды тишины в начале почти каждого разговора («подготовка»)."""
+    try:
+        key = (_base(p), model or p.get("model") or "")
+    except LLMError:
+        return None
+    hit = _ctx_cache.get(key)
+    if hit and time.monotonic() - hit[1] < 600:
+        return hit[0]
+    if not hit and wait:
+        return _context_ask(p, model, timeout)
+    if key not in _ctx_asking:
+        _ctx_asking.add(key)
+
+        def run():
+            try:
+                _context_ask(p, model, timeout)
+            finally:
+                _ctx_asking.discard(key)
+        t = threading.Thread(target=run, name="ctx-window", daemon=True)
+        t.start()
+        if wait:                                           # своя модель рядом отвечает за миллисекунды: могли загрузить с другим окном
+            t.join(0.4)
+    hit = _ctx_cache.get(key)
+    return hit[0] if hit else None
+
+
+def _context_ask(p, model=None, timeout=3):
     """Окно контекста загруженной модели своего сервера -> число токенов или None (не узнать: облако, старый сервер).
     LM Studio: /api/v0/models (loaded_context_length — как модель загружена сейчас); Ollama: /api/ps (context_length
     запущенной модели); vLLM: /models (max_model_len). Помним 10 минут на (адрес, модель): спрашиваем перед вопросом без задержки.
@@ -606,9 +638,6 @@ def context_window(p, model=None, timeout=3):
         return None
     model = model or p.get("model") or ""
     key = (base, model)
-    hit = _ctx_cache.get(key)
-    if hit and time.monotonic() - hit[1] < 600:
-        return hit[0]
     n = None
     root = _root(base)
     try:
@@ -638,6 +667,8 @@ def context_window(p, model=None, timeout=3):
         n = int(n) if n else None
     except (TypeError, ValueError):
         n = None
+    if n is None and _ctx_cache.get(key):                 # сервер занят ответом — прежнее число вернее, чем «не знаю»
+        n = _ctx_cache[key][0]
     _ctx_cache[key] = (n, time.monotonic())
     return n
 
