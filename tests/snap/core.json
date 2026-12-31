@@ -161,6 +161,7 @@
   "drive_remove",
   "drive_status",
   "drive_sync",
+  "exam_care",
   "exam_history",
   "exam_traces",
   "exam_traces_remove",

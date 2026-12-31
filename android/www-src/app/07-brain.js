@@ -355,7 +355,7 @@ function careNote(text) {
   const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, list = careList();
   if (list.some(x => x.day === day && x.what.toLowerCase() === t.toLowerCase())) return null;
   const it = { id: uid(""), what: t.slice(0, 160), day, asked: 0 };
-  prefSet("care", JSON.stringify(list.concat([it]).slice(-40))); plog("info", `💛 заботливая память: «${clip(t, 60)}» (${day})`);
+  prefSet("care", JSON.stringify(list.concat([it]).slice(-40))); plog("info", `💛 care: event ${day}`);
   return it;
 }
 function careDue() {
@@ -368,6 +368,29 @@ function careLine(x) {
   const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), ago = Math.round((today - new Date(x.day + "T00:00:00")) / 864e5);
   return `[Заботливая память] Пользователь заранее говорил: «${x.what}» — это было ${ago === 0 ? "сегодня" : ago === 1 ? "вчера" : ago === 2 ? "позавчера" : ago + " дня назад"}. Если к месту, в конце ответа одной тёплой фразой спроси, как прошло (без нравоучений). Если он сам уже рассказал — не спрашивай.`;
 }
+/* «Живее» (S.careLive, проба 1.5.0): о чём уместно спросить, в тишине решает модель; правила — care.js (как core/care_live.py) */
+const careLiveOn = () => S.careLive === true && S.care !== false && !S.llm.trial && !kidsOn() && !!window.DewiarCare;
+const careSt = () => { try { return JSON.parse(prefGet("careLive") || "{}") || {}; } catch (e) { return {}; } };
+const careRows = (all) => DewiarCare.clean(dayLog().filter(x => x.you && (all || !x.who || x.who === S.persona)).map(x => ({ at: new Date(x.ts), u: x.you, a: x.bot })), new Date());
+let careT = 0, careBusy = false, careCtl = null;
+function careSoon(ms) { if (!careLiveOn()) return; clearTimeout(careT); careT = setTimeout(() => careThink().catch(e => plog("info", "💛 care: later — " + clip(e.message, 80))), ms); }
+async function careThink() {
+  if (!careLiveOn() || careBusy) return;
+  if (busy) { careSoon(9e4); return; }
+  const C = DewiarCare, now = new Date(), rows = careRows(), every = careRows(true), st = careSt();
+  if (!S.llm.base_url || !rows.length || !C.due(st, every, now)) return;
+  careBusy = true; const ctl = careCtl = new AbortController();
+  try {
+    const next = Object.assign({}, st, { day: C.iso(now), n: (st.day === C.iso(now) ? st.n || 0 : 0) + 1, sig: "", ready: null });
+    prefSet("careLive", JSON.stringify(next));
+    const r = await C.decide(rows, now, async (system, user) => (await llmStream([{ role: "system", content: system }, { role: "user", content: user }], null, null, ctl.signal, { think: false, max: 220 })).text, st.asked, every);
+    prefSet("careLive", JSON.stringify(Object.assign(careSt(), { sig: C.sign(every), ready: r.got })));
+    plog("info", "💛 care: " + r.why);
+  } catch (e) { if (ctl.signal.aborted) prefSet("careLive", JSON.stringify(Object.assign(careSt(), { n: st.day === C.iso(now) ? st.n || 0 : 0 }))); throw e; }   // уступили живому ответу — не попытка
+  finally { careBusy = false; careCtl = null; }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) careSoon(4000); });
+setTimeout(() => careSoon(0), 8000);
 function careMark(id) { prefSet("care", JSON.stringify(careList().map(x => x.id === id ? Object.assign({}, x, { asked: Date.now() }) : x))); }
 let lastDocs = null;                               // текстовые вложения прошлого хода (№386): спросят о файле — приложим снова
 const DOC_REF_RX = /(прикреп|вложени|файл|документ|json|csv|таблиц|в нём|в нем|в ней|из него|прочита|разбер)/i;

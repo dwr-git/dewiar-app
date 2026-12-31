@@ -376,7 +376,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
             relay_to(self.history, handoff, prev)          # специалист слышал, о чём говорили до него (24.12)
             self.switch_persona(handoff)
         # содержимое файлов — не в журнал и не в отчёт: только вопрос и имена (22.12)
-        log.info("❓ %s", redact(text if "\n\nВложения:" not in text else text.split("\n\nВложения:")[0] + " [+ вложения: " + ", ".join(re.findall(r"^\[(?:Файл|Картинка|Скан) «([^»\n]{1,80})", text, re.M)[:10]) + "]"))
+        # и одной строкой: отчёт «без фраз разговора» убирает строки по значку — продолжение фразы уходило бы (1.5.0); raw — подсказка приветствия, не слова
+        log.info("❓ %s", redact("(сама) " + (shown or "") if raw else text if "\n\nВложения:" not in text else text.split("\n\nВложения:")[0] + " [+ вложения: " + ", ".join(re.findall(r"^\[(?:Файл|Картинка|Скан) «([^»\n]{1,80})", text, re.M)[:10]) + "]").replace("\n", " ⏎ "))
         if not quiet and not (via or {}).get("job"):   # дело по расписанию — показываем, только когда есть что сказать
             self.emit("heard", text=shown or (("✉ " + text.split("\n\nВложения:")[0]) if via else text))
         if handoff:
@@ -2200,9 +2201,11 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                               **({"net": True} if getattr(turn, "net", False) else {})}]
             self.last_turn_time = time.monotonic()
             self._last_answer = (turn.full.strip(), time.monotonic())   # «повтори» — сказать то же, без модели
+            if getattr(self, "_care_try", False):
+                self.care_after(turn.full)                 # «Заботливая память»: спросила ли, как прошло
             if not turn.via:
                 self.local_act = time.time()               # человек говорил с этим компьютером сам — бот Telegram отвечает отсюда
-            self._conv_after()
+            self._conv_after(own=not (getattr(turn, "raw", False) or getattr(turn, "via_job", False)))
             if not turn.via:
                 self._pause_ok()                           # голосом и без обрыва — добавка к паузе понемногу тает
         follow = 0.0 if turn.via or time.monotonic() < self._echo_until else float(self.s.get("audio", "follow_up_seconds") or 0)

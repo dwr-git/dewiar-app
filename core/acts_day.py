@@ -328,18 +328,72 @@ class DayMixin:
         kids = getattr(self, "kids", None)
         return (self.s.get("care") or {}).get("on", True) is not False and not (kids and kids.on())
 
+    def care_live(self):
+        """«Живее» (проба care.live): о чём спросить, решает модель в тишине (care_live.py)."""
+        return self.care_on() and (self.s.get("care") or {}).get("live") is True and getattr(self, "care2", None) is not None
+
+    def _care_rows(self):
+        """Реплики последних дней для care_live: [{at, u, a, mine}]; mine — разговор с нынешним персонажем."""
+        import datetime as dt
+
+        import care_live
+        out, me, today = [], self.persona_name(), dt.date.today()
+        key = lambda pid=None: tuple((self.persona_llm(pid) or {}).get(k) for k in ("base_url", "model"))      # noqa: E731
+        same, others = key(), {}                           # сказанное персонажу с другой моделью (своей, локальной) этой модели не отдаём
+        for p in self.personas.all() if len((self.s.get("llm", "persona") or {})) else ():
+            others[p.get("name")] = key(p.get("id")) != same
+        for i in range(care_live.DAYS, -1, -1):
+            d = today - dt.timedelta(days=i)
+            for r in self.diary.log.read(d):
+                if r.get("self"):
+                    continue                               # подсказка приветствия, дело по расписанию — не слова человека
+                try:
+                    at = dt.datetime.combine(d, dt.time.fromisoformat(r.get("t") or "00:00"))
+                except ValueError:
+                    continue
+                out.append({"at": at, "u": r.get("u"), "a": r.get("a"), "mine": not r.get("who") or r["who"] == me, "private": others.get(r.get("who"), False)})
+        return out
+
+    def care_think(self):
+        """В тишине: подумать, о чём уместно спросить (раз в день и после нового разговора). -> думали ли."""
+        if not self.care_live() or not self.care2.due():
+            return False
+        prof = self.persona_llm()                          # та же модель, с которой человек говорит, а не общая: его слова не уходят другой
+        if not prof:
+            return False
+        from llm import stream_chat
+        conf = dict(prof, max_tokens=220, temperature=0, think="off", disable_thinking=True, _bg=True)
+        self.care2.think(lambda system, user: "".join(stream_chat(conf, system, [{"role": "user", "content": user}])))
+        return True
+
+    def care_after(self, answer):
+        """Ответ готов: подсказку давали — спросила ли."""
+        if getattr(self, "_care_try", False):
+            self._care_try = False
+            log.info("💛 Заботливая память: %s", "спросила" if self.care2.after(answer) else "не спросила")
+
     def care_context(self, text, turn=None):
         """Сказанное — событие на будущее? Запомнить. Прошло важное — строка для модели «спроси, как прошло» (один раз)."""
         care = getattr(self, "care", None)
         if care is None or not self.care_on():
             return ""
+        if turn is not None and getattr(turn, "via_job", False):
+            self._care_try = False
+        if turn is not None and (getattr(turn, "via_job", False) or getattr(turn, "raw", False)):
+            return ""                                      # дело по расписанию и подсказка приветствия — не слова человека
         q = (text or "").split("\n\nВложения:")[0]
+        if self.care_live():
+            try:
+                care.note(q)                               # прежний список живёт: выключат «Живее» — события этих дней не потеряны
+            except Exception:  # noqa: BLE001
+                pass
+            line = "" if turn is None or getattr(turn, "via", None) else self.care2.offer(q)     # в Telegram сама не спрашивает
+            self._care_try = bool(line)
+            return line
         try:
             it = care.note(q)
             if it:
-                log.info("💛 Заботливая память: «%s» (%s) — спрошу потом, как прошло", it["what"][:60], it["day"])
-            if turn is not None and getattr(turn, "via_job", False):
-                return ""
+                log.info("💛 Заботливая память: событие (%s) — спрошу потом, как прошло", it["day"])
             line, ids = care.context()
             if line:
                 care.mark(ids)

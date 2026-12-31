@@ -811,6 +811,7 @@ PARSER_TOPICS = {
     "android/assets/www/moneyparse.js": r"moneyparse|DewiarMoney|corpus_money|трат|расход|потратил|чек\b|money",
     "android/assets/www/whenparse.js": r"whenparse|DewiarWhen|corpus_dela|напомн|будильник|таймер|перенес",
     "android/assets/www/remmove.js": r"remmove|DewiarRemMove|rem_move|rem_fix|перенес",
+    "android/assets/www/care.js": r"care\\.js|DewiarCare|care_live|Заботлив",
     "android/assets/www/noteparse.js": r"noteparse|DewiarNote|corpus_notes|заметк|список|списк",
     "android/assets/www/peopleparse.js": r"peopleparse|DewiarPeople|corpus_people|близк|clMatch",
     "android/assets/www/memask.js": r"memask|DewiarMemAsk|corpus_memory|забудь|запомни",

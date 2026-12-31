@@ -91,6 +91,17 @@ class AccountCommands:
             t0_ = time.monotonic()
             return {"who": v or self._turn_ask_model(heard, said, a.get("q"), bool(a.get("typed")), wait=15), "by": "words" if v else "model",
                     "ms": int((time.monotonic() - t0_) * 1000)}
+        if cmd == "exam_care" and os.environ.get("DEWIAR_EXAM_LAUNCH"):      # «Такт»: о чём спросить на «привет» — разговоры сценария, решает модель
+            import care_live
+            from datetime import datetime as D_
+            from llm import stream_chat
+            at = lambda x: D_.strptime(x, "%d.%m.%Y %H:%M")        # noqa: E731
+            now, t0_ = at(a["now"]), time.monotonic()
+            rows = [{"at": at(r[0][:5] + a["now"][5:10] + r[0][5:]), "u": r[1], "a": r[2] if len(r) > 2 else "", "mine": len(r) < 4} for r in a["rows"]]
+            conf = dict(self.persona_llm(), max_tokens=220, temperature=0, think="off", disable_thinking=True)
+            got, why = care_live.decide(care_live.clean([r for r in rows if r["mine"]], now), now, lambda sy, us: "".join(stream_chat(conf, sy, [{"role": "user", "content": us}])),
+                                        everyone=care_live.clean(rows, now))
+            return {"ask": (got or {}).get("ask", ""), "quote": (got or {}).get("quote", ""), "why": why, "ms": int((time.monotonic() - t0_) * 1000)}
         if cmd == "exam_history" and os.environ.get("DEWIAR_EXAM_LAUNCH"):
             # экзамен (№625–628): разговор до сценария — как его оставило прошлое (например, перебитый вопрос «Выполнить?»).
             # Только в ядре экзамена (DEWIAR_EXAM_LAUNCH ставит exam.py); строки — {role: user|assistant, content}

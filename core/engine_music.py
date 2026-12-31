@@ -1202,6 +1202,11 @@ class MusicMixin:
             except Exception as e:  # noqa: BLE001
                 failed = True
                 log.warning("🌙 дневник: ночная запись не получилась: %s", e)
+            try:                                         # «Заботливая память», живее: о чём уместно спросить (care_live.py)
+                if quiet:
+                    self.care_think()
+            except Exception as e:  # noqa: BLE001
+                log.info("💛 заботливая память: подумаю позже — %s", str(e)[:120])
             try:                                         # ночной обход — в то же тихое время (night.py)
                 hour = self.s.get("diary", "hour")
                 if quiet and self.night.due(hour=3 if hour in (None, "") else int(hour)):
@@ -1372,7 +1377,7 @@ class MusicMixin:
         care_line, care_ids = "", []
         try:                                             # «Заботливая память»: прошло важное событие — спросить, как прошло
             if getattr(self, "care", None) is not None and self.care_on():
-                care_line, care_ids = self.care.context()
+                care_line, care_ids = (self.care2.offer(), ["live"]) if self.care_live() else self.care.context()
         except Exception:  # noqa: BLE001
             care_line, care_ids = "", []
         # итог дня — один: впереди (или опоздал и вот-вот выполнится) «Итог дня» по расписанию — при возвращении его не
@@ -1386,8 +1391,11 @@ class MusicMixin:
             log.info("👋 вернулись через %s — сказать нечего, молчим", presence._hm(gone))
             return False
         self._welcome_at = datetime.now()
-        if care_ids and care_line in p["facts"]:
-            self.care.mark(care_ids)
+        if care_ids and care_line and care_line in p["facts"]:
+            if self.care_live():
+                self._care_try = True                     # спросила ли — решит готовый ответ (care_after)
+            else:
+                self.care.mark(care_ids)
         if news_fact and news_fact in p["facts"]:
             self.s.update({"ui": {"news_said": VERSION}})
         if p["kind"] == "eve":

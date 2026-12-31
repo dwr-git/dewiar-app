@@ -655,7 +655,9 @@ function renderSettings() {
       <label class="f"><span>Как вас зовут</span><input id="u-name" placeholder="необязательно" value="${esc(S.user_name)}"></label>
       <label class="f"><span>Слушать после ответа</span><select id="follow"><option value="ask">Только если ассистент спросил</option><option value="always">Всегда</option><option value="never">Нет</option></select></label>
       <div class="sw" style="margin-top:8px"><div>Сам замечает, что вы вернулись<small>Открыли приложение после перерыва — коротко скажет главное: что готово, что скоро; утром — сводка дня. Сказать нечего — промолчит.</small></div>
-      <label class="tg"><input type="checkbox" id="wl-on" ${(S.welcome || {}).on !== false ? "checked" : ""}><i></i></label></div></div>`);
+      <label class="tg"><input type="checkbox" id="wl-on" ${(S.welcome || {}).on !== false ? "checked" : ""}><i></i></label></div>
+      <div class="sw" style="margin-top:8px"><div>Спрашивать о важном к месту — проба<small>Рассказали между делом об экзамене, ремонте, поездке — потом может спросить, как прошло. Для этого до трёх раз в день ваши слова за десять дней перечитывает модель, с которой вы разговариваете.</small></div>
+      <label class="tg"><input type="checkbox" id="care-live" ${S.careLive === true ? "checked" : ""}><i></i></label></div></div>`);
   } else if (MORE_SECS.includes(setTab)) {
     const cab = [];                                   // «Этот телефон в кабинете» — в «О приложении», после версии
     const opt = (list, cur) => list.map(([v, n]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${n}</option>`).join("");
@@ -959,6 +961,7 @@ function wireSettings(info) {
     }
   } else if (setTab === "voice") {
     const sttDw = ((S.stt.engine === "server" && /cloud\.php/.test(S.stt.url || "")) || (S.stt.engine === "system" && !info.recognizer)) && cloudEars();
+    if (g("care-live")) g("care-live").addEventListener("change", () => { S.careLive = g("care-live").checked; saveS(); });
     if (g("wl-on")) g("wl-on").addEventListener("change", () => { S.welcome = Object.assign({}, S.welcome || {}, { on: g("wl-on").checked }); saveS(); });
     g("stt-eng").value = sttDw ? "dewiar" : S.stt.engine; g("tts-eng").value = S.tts.engine === "cloud" && !cloudVoice() ? "system" : S.tts.engine; g("follow").value = S.follow;
     const vis = () => { const te = g("tts-eng").value; g("stt-srv").style.display = g("stt-eng").value === "server" ? "" : "none";

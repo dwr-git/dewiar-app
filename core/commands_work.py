@@ -20,10 +20,11 @@ class WorkCommands:
             return dict(d, hidden=(self.s.get("ui") or {}).get("month_hide") == ym)
         if cmd in ("care_get", "care_remove", "care_set"):   # «Лира спросит потом» (care.py)
             if cmd == "care_remove":
-                self.care.remove(str(a.get("id") or ""))
+                self.care2.drop() if a.get("id") == "live" else self.care.remove(str(a.get("id") or ""))
             if cmd == "care_set":
-                self.s.update({"care": {"on": bool(a.get("on"))}})
-            return {"on": (self.s.get("care") or {}).get("on", True) is not False, "items": self.care.public()}
+                self.s.update({"care": {k: bool(a[k]) for k in ("on", "live") if k in a}})
+            live = self.care_live()
+            return {"on": (self.s.get("care") or {}).get("on", True) is not False, "live": live, "items": self.care2.public() if live else self.care.public()}
         if cmd.startswith("insight_"):           # «Радар» — аналитик ниши (engine_insight.py, docs/RADAR.md)
             import engine_insight
             return engine_insight.command(self, cmd, a)

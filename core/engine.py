@@ -302,6 +302,8 @@ class Engine(AudioMixin, AnswerMixin, ToolsMixin, MusicMixin, MyMusicMixin, Brai
         self.money.rates = Rates(_CFG / "rates.json")       # другие валюты — в итогах по курсу на день траты
         self.toolbox.hooks["money"] = self.money
         from care import Care
+        from care_live import CareLive
+        self.care2 = CareLive(STATE_DIR / "care_live.json", self._care_rows)      # живее (проба): решает модель (care_live.py)
         self.care = Care(STATE_DIR / "care.json")        # «Заботливая память»: прошло важное — спросить, как прошло (care.py)
         from sync import Sync
         self.sync = Sync(self)                         # телефон ↔ компьютер через облако Dewiar

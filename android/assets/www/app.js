@@ -2629,7 +2629,7 @@ function careNote(text) {
   const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, list = careList();
   if (list.some(x => x.day === day && x.what.toLowerCase() === t.toLowerCase())) return null;
   const it = { id: uid(""), what: t.slice(0, 160), day, asked: 0 };
-  prefSet("care", JSON.stringify(list.concat([it]).slice(-40))); plog("info", `💛 заботливая память: «${clip(t, 60)}» (${day})`);
+  prefSet("care", JSON.stringify(list.concat([it]).slice(-40))); plog("info", `💛 care: event ${day}`);
   return it;
 }
 function careDue() {
@@ -2642,6 +2642,29 @@ function careLine(x) {
   const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), ago = Math.round((today - new Date(x.day + "T00:00:00")) / 864e5);
   return `[Заботливая память] Пользователь заранее говорил: «${x.what}» — это было ${ago === 0 ? "сегодня" : ago === 1 ? "вчера" : ago === 2 ? "позавчера" : ago + " дня назад"}. Если к месту, в конце ответа одной тёплой фразой спроси, как прошло (без нравоучений). Если он сам уже рассказал — не спрашивай.`;
 }
+/* «Живее» (S.careLive, проба 1.5.0): о чём уместно спросить, в тишине решает модель; правила — care.js (как core/care_live.py) */
+const careLiveOn = () => S.careLive === true && S.care !== false && !S.llm.trial && !kidsOn() && !!window.DewiarCare;
+const careSt = () => { try { return JSON.parse(prefGet("careLive") || "{}") || {}; } catch (e) { return {}; } };
+const careRows = (all) => DewiarCare.clean(dayLog().filter(x => x.you && (all || !x.who || x.who === S.persona)).map(x => ({ at: new Date(x.ts), u: x.you, a: x.bot })), new Date());
+let careT = 0, careBusy = false, careCtl = null;
+function careSoon(ms) { if (!careLiveOn()) return; clearTimeout(careT); careT = setTimeout(() => careThink().catch(e => plog("info", "💛 care: later — " + clip(e.message, 80))), ms); }
+async function careThink() {
+  if (!careLiveOn() || careBusy) return;
+  if (busy) { careSoon(9e4); return; }
+  const C = DewiarCare, now = new Date(), rows = careRows(), every = careRows(true), st = careSt();
+  if (!S.llm.base_url || !rows.length || !C.due(st, every, now)) return;
+  careBusy = true; const ctl = careCtl = new AbortController();
+  try {
+    const next = Object.assign({}, st, { day: C.iso(now), n: (st.day === C.iso(now) ? st.n || 0 : 0) + 1, sig: "", ready: null });
+    prefSet("careLive", JSON.stringify(next));
+    const r = await C.decide(rows, now, async (system, user) => (await llmStream([{ role: "system", content: system }, { role: "user", content: user }], null, null, ctl.signal, { think: false, max: 220 })).text, st.asked, every);
+    prefSet("careLive", JSON.stringify(Object.assign(careSt(), { sig: C.sign(every), ready: r.got })));
+    plog("info", "💛 care: " + r.why);
+  } catch (e) { if (ctl.signal.aborted) prefSet("careLive", JSON.stringify(Object.assign(careSt(), { n: st.day === C.iso(now) ? st.n || 0 : 0 }))); throw e; }   // уступили живому ответу — не попытка
+  finally { careBusy = false; careCtl = null; }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) careSoon(4000); });
+setTimeout(() => careSoon(0), 8000);
 function careMark(id) { prefSet("care", JSON.stringify(careList().map(x => x.id === id ? Object.assign({}, x, { asked: Date.now() }) : x))); }
 let lastDocs = null;                               // текстовые вложения прошлого хода (№386): спросят о файле — приложим снова
 const DOC_REF_RX = /(прикреп|вложени|файл|документ|json|csv|таблиц|в нём|в нем|в ней|из него|прочита|разбер)/i;
@@ -3639,9 +3662,12 @@ async function ask(text, opts = {}) {
     plog("info", `📎 вложения: ${att.map(a => a.kind === "image" ? "фото" : a.name).join(", ")}`);
     if (docs.length) lastDocs = { docs, at: Date.now() };
   }
+  let careTry = false; if (careCtl) careCtl.abort();
   if (!opts.hidden) {                              // «Заботливая память»: сказанное — запомнить; прошло важное — спросить, как прошло
-    try { careNote(text); const cx = careDue(); if (cx) { const last = msgs[msgs.length - 1];
-      if (typeof last.content === "string") { last.content += "\n\n" + careLine(cx); careMark(cx.id); plog("info", "💛 спрошу, как прошло: " + clip(cx.what, 50)); } } } catch (e) { }
+    try { if (careLiveOn()) { careNote(text); const cx = DewiarCare.offer(careSt(), careRows(true), text, new Date()), last = msgs[msgs.length - 1];
+      if (cx && typeof last.content === "string") { last.content += "\n\n" + cx; careTry = true; } }
+    else { careNote(text); const cx = careDue(); if (cx) { const last = msgs[msgs.length - 1];
+      if (typeof last.content === "string") { last.content += "\n\n" + careLine(cx); careMark(cx.id); plog("info", "💛 care: offer"); } } } } catch (e) { }
   }
   if (att.length) { /* уже приложено выше */ } else if (!opts.hidden && lastDocs && Date.now() - lastDocs.at < PIC_KEEP_MS && DOC_REF_RX.test(text)) {
     // №386 (28.10): прислал JSON-файл, потом «а почему ты не можешь прочитать вложение?» — а в истории файла нет (только
@@ -4025,6 +4051,8 @@ async function ask(text, opts = {}) {
       ranTools ? { acts: [...called].filter(n => !TALK_LEAN_KEEP.has(n) && n !== "more_tools").slice(0, 8) } : {},
       photoTurn ? { note: "[снимок с камеры показан на экране; показать снова — show_photo, новый — take_photo]" } : {}, netTurn ? { net: true } : {},
       turnMedia && turnMedia.length ? { img: turnMedia.map(x => ({ src: x.src, full: x.own ? x.src : x.full, page: x.page, title: x.title, author: x.author, license: x.license })) } : {})); saveH(); convAfter();
+    if (careTry) { try { const r = DewiarCare.after(careSt(), sink.text() || final, new Date()); prefSet("careLive", JSON.stringify(r.st)); plog("info", "💛 care: asked=" + r.hit); } catch (x) { } }
+    if (!opts.hidden) careSoon(9e4);
     if (!opts.hidden) { dayTurn(text, (sink.text() || final).trim() || quiet); try { dayLogAdd(text, (sink.text() || final).trim() || quiet); } catch (x) { } }
     if (turnAbort === ctl) frameAnswer(sink.text() || final);
     if (turnAbort === ctl && !opts.hidden) { holoQ = text; holoAfter(text, (sink.text() || final).trim()); }   // «Лира показывает»
@@ -10664,7 +10692,9 @@ function renderSettings() {
       <label class="f"><span>Как вас зовут</span><input id="u-name" placeholder="необязательно" value="${esc(S.user_name)}"></label>
       <label class="f"><span>Слушать после ответа</span><select id="follow"><option value="ask">Только если ассистент спросил</option><option value="always">Всегда</option><option value="never">Нет</option></select></label>
       <div class="sw" style="margin-top:8px"><div>Сам замечает, что вы вернулись<small>Открыли приложение после перерыва — коротко скажет главное: что готово, что скоро; утром — сводка дня. Сказать нечего — промолчит.</small></div>
-      <label class="tg"><input type="checkbox" id="wl-on" ${(S.welcome || {}).on !== false ? "checked" : ""}><i></i></label></div></div>`);
+      <label class="tg"><input type="checkbox" id="wl-on" ${(S.welcome || {}).on !== false ? "checked" : ""}><i></i></label></div>
+      <div class="sw" style="margin-top:8px"><div>Спрашивать о важном к месту — проба<small>Рассказали между делом об экзамене, ремонте, поездке — потом может спросить, как прошло. Для этого до трёх раз в день ваши слова за десять дней перечитывает модель, с которой вы разговариваете.</small></div>
+      <label class="tg"><input type="checkbox" id="care-live" ${S.careLive === true ? "checked" : ""}><i></i></label></div></div>`);
   } else if (MORE_SECS.includes(setTab)) {
     const cab = [];                                   // «Этот телефон в кабинете» — в «О приложении», после версии
     const opt = (list, cur) => list.map(([v, n]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${n}</option>`).join("");
@@ -10968,6 +10998,7 @@ function wireSettings(info) {
     }
   } else if (setTab === "voice") {
     const sttDw = ((S.stt.engine === "server" && /cloud\.php/.test(S.stt.url || "")) || (S.stt.engine === "system" && !info.recognizer)) && cloudEars();
+    if (g("care-live")) g("care-live").addEventListener("change", () => { S.careLive = g("care-live").checked; saveS(); });
     if (g("wl-on")) g("wl-on").addEventListener("change", () => { S.welcome = Object.assign({}, S.welcome || {}, { on: g("wl-on").checked }); saveS(); });
     g("stt-eng").value = sttDw ? "dewiar" : S.stt.engine; g("tts-eng").value = S.tts.engine === "cloud" && !cloudVoice() ? "system" : S.tts.engine; g("follow").value = S.follow;
     const vis = () => { const te = g("tts-eng").value; g("stt-srv").style.display = g("stt-eng").value === "server" ? "" : "none";

@@ -187,9 +187,12 @@ async function ask(text, opts = {}) {
     plog("info", `📎 вложения: ${att.map(a => a.kind === "image" ? "фото" : a.name).join(", ")}`);
     if (docs.length) lastDocs = { docs, at: Date.now() };
   }
+  let careTry = false; if (careCtl) careCtl.abort();
   if (!opts.hidden) {                              // «Заботливая память»: сказанное — запомнить; прошло важное — спросить, как прошло
-    try { careNote(text); const cx = careDue(); if (cx) { const last = msgs[msgs.length - 1];
-      if (typeof last.content === "string") { last.content += "\n\n" + careLine(cx); careMark(cx.id); plog("info", "💛 спрошу, как прошло: " + clip(cx.what, 50)); } } } catch (e) { }
+    try { if (careLiveOn()) { careNote(text); const cx = DewiarCare.offer(careSt(), careRows(true), text, new Date()), last = msgs[msgs.length - 1];
+      if (cx && typeof last.content === "string") { last.content += "\n\n" + cx; careTry = true; } }
+    else { careNote(text); const cx = careDue(); if (cx) { const last = msgs[msgs.length - 1];
+      if (typeof last.content === "string") { last.content += "\n\n" + careLine(cx); careMark(cx.id); plog("info", "💛 care: offer"); } } } } catch (e) { }
   }
   if (att.length) { /* уже приложено выше */ } else if (!opts.hidden && lastDocs && Date.now() - lastDocs.at < PIC_KEEP_MS && DOC_REF_RX.test(text)) {
     // №386 (28.10): прислал JSON-файл, потом «а почему ты не можешь прочитать вложение?» — а в истории файла нет (только
@@ -573,6 +576,8 @@ async function ask(text, opts = {}) {
       ranTools ? { acts: [...called].filter(n => !TALK_LEAN_KEEP.has(n) && n !== "more_tools").slice(0, 8) } : {},
       photoTurn ? { note: "[снимок с камеры показан на экране; показать снова — show_photo, новый — take_photo]" } : {}, netTurn ? { net: true } : {},
       turnMedia && turnMedia.length ? { img: turnMedia.map(x => ({ src: x.src, full: x.own ? x.src : x.full, page: x.page, title: x.title, author: x.author, license: x.license })) } : {})); saveH(); convAfter();
+    if (careTry) { try { const r = DewiarCare.after(careSt(), sink.text() || final, new Date()); prefSet("careLive", JSON.stringify(r.st)); plog("info", "💛 care: asked=" + r.hit); } catch (x) { } }
+    if (!opts.hidden) careSoon(9e4);
     if (!opts.hidden) { dayTurn(text, (sink.text() || final).trim() || quiet); try { dayLogAdd(text, (sink.text() || final).trim() || quiet); } catch (x) { } }
     if (turnAbort === ctl) frameAnswer(sink.text() || final);
     if (turnAbort === ctl && !opts.hidden) { holoQ = text; holoAfter(text, (sink.text() || final).trim()); }   // «Лира показывает»

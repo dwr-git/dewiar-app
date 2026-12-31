@@ -63,7 +63,7 @@ class DayLog:
         self._lock = threading.Lock()
         self._last = None
 
-    def add(self, user, answer, who="", via="", when=None):
+    def add(self, user, answer, who="", via="", when=None, own=True):
         user, answer = (user or "").strip(), (answer or "").strip()
         if not user and not answer:
             return
@@ -78,6 +78,8 @@ class DayLog:
             rec["who"] = who
         if via:
             rec["via"] = via
+        if not own:
+            rec["self"] = 1                          # вопрос составила программа (приветствие, дело по расписанию), а не человек (1.5.0)
         with self._lock:
             try:
                 self.dir.mkdir(parents=True, exist_ok=True)

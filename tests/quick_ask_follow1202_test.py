@@ -28,7 +28,7 @@ def eng(**kw):
     e.radio = kw.get("radio")
     e._g = lambda m: m
     e.emit = lambda *a, **k: None
-    e._conv_after = lambda: None
+    e._conv_after = lambda **k: None
     e._cancel_locked = lambda: None
     e.set_state = lambda st: e.states.append(st)
     e._speak_worker = lambda turn, q: (time.sleep(0.05), setattr(e, "spoke", True))
@@ -80,7 +80,7 @@ class S2:
 
 def fin(full, sec, **tk):
     e = types.SimpleNamespace(s=S2(sec), history=[], _echo_until=0.0, follow_up_until=0.0, _turn_lock=threading.Lock(), states=[], ev=[])
-    e._conv_after = e._pause_ok = lambda: None
+    e._conv_after = e._pause_ok = lambda **k: None
     e.emit = lambda t, **k: e.ev.append(t)
     e.play_tone = lambda *a: None
     e.set_state = lambda st: e.states.append(st)

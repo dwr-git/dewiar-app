@@ -166,13 +166,13 @@ class PromptMixin:
             out.append(cur)
         return out
 
-    def _conv_after(self):
+    def _conv_after(self, own=True):
         """Реплика добавлена: записать пару «вопрос — ответ» в дневник дня, запомнить разговор (переживёт перезапуск)
         и, если он длинный, свернуть начало в содержание (поток conv-fold)."""
         try:
             u, a = (self.history[-2:] + [{}, {}])[:2] if len(self.history) >= 2 else ({}, {})
             if u.get("role") == "user" and a.get("role") == "assistant":
-                self.diary.log.add(str(u.get("content") or ""), str(a.get("content") or ""), self.persona_name())
+                self.diary.log.add(str(u.get("content") or ""), str(a.get("content") or ""), self.persona_name(), own=own)
         except Exception:  # noqa: BLE001
             log.debug("день: реплика не записалась", exc_info=True)
         try:
