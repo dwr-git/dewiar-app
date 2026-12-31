@@ -76,6 +76,9 @@ def page_json(obj):
         return json.dumps(clean(obj), ensure_ascii=False)
 
 
+MEND_AGAIN = 5                         # связь внутри компьютера не восстановилась — ещё раз через столько секунд
+
+
 class Bridge:
     def __init__(self, token, host="127.0.0.1", port=8765):
         self.token, self.host, self.port = token, host, port
@@ -84,6 +87,7 @@ class Bridge:
         self.loop = None
         self.handler = None           # fn(cmd, args) -> data (вызывается в пуле потоков)
         self.ready = threading.Event()
+        self._mended = -99.0          # когда чинили связь цикла (_loop_error)
         # Свой большой пул: в стандартном (ядер + 4) медленные команды (сеть, проверки) занимают все потоки,
         # и остальные кнопки интерфейса ждут.
         self.pool = ThreadPoolExecutor(max_workers=48, thread_name_prefix="cmd")
@@ -105,7 +109,38 @@ class Bridge:
     def _run(self):
         self.loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self.loop)
+        self.loop.set_exception_handler(self._loop_error)
         self.loop.run_until_complete(self._serve())
+
+    def _loop_error(self, loop, ctx):
+        """Windows после сна или смены сети рвёт и местные соединения (WinError 64, №1632). asyncio от этого не оправляется: перестаёт
+        слышать другие потоки (ответы и события не доходят до окна) или закрывает вход для окон — чиним сами."""
+        msg = str(ctx.get("message") or "")
+        broken = "self pipe" in msg and hasattr(loop, "_loop_self_reading")
+        if not broken and "Accept failed" not in msg:
+            loop.default_exception_handler(ctx)
+            return
+        now = time.monotonic()
+        pause, self._mended = (2.0 if now - self._mended < 5 else 0.0), now        # сеть ещё рвётся — не крутимся
+        log.warning("Связь внутри компьютера оборвалась (%s) — восстанавливаю", ctx.get("exception"))
+        loop.call_later(pause, self._mend_pipe if broken else self._mend_serve)
+
+    def _mend_pipe(self):
+        """Новая пара «разбудить цикл» вместо оборванной — и сразу снова слушаем."""
+        loop = self.loop
+        try:
+            if loop._ssock is not None:                      # noqa: SLF001 — прошлая попытка могла закрыть старую и не создать новую
+                loop._close_self_pipe()                      # noqa: SLF001 — другого способа asyncio не даёт
+            loop._make_self_pipe()                           # noqa: SLF001
+            loop._loop_self_reading()                        # noqa: SLF001
+        except Exception as e:  # noqa: BLE001
+            log.warning("Не восстановилось: %s — повторю", e)
+            loop.call_later(MEND_AGAIN, self._mend_pipe)
+
+    def _mend_serve(self):
+        redo = getattr(self, "_redo", None)
+        if redo is not None and not redo.done():
+            redo.set_result(None)
 
     async def _serve(self):
         try:
@@ -113,10 +148,22 @@ class Bridge:
         except ImportError:                                  # websockets < 13: нового модуля asyncio.server ещё нет
             from websockets import serve
         self._halt = asyncio.get_running_loop().create_future()
-        async with serve(self._client, self.host, self.port, max_size=MSG_HARD):
-            log.info("Интерфейс может подключаться: ws://%s:%d", self.host, self.port)
-            self.ready.set()
-            await self._halt
+        wait = 0
+        while not self._halt.done():
+            self._redo = asyncio.get_running_loop().create_future()
+            try:
+                async with serve(self._client, self.host, self.port, max_size=MSG_HARD, close_timeout=1):   # окно, мёртвое после сна, вход не держит
+                    log.info("Интерфейс может подключаться: ws://%s:%d", self.host, self.port)
+                    self.ready.set()
+                    wait = 0
+                    await asyncio.wait({self._halt, self._redo}, return_when=asyncio.FIRST_COMPLETED)
+            except OSError as e:
+                if not self.ready.is_set():
+                    raise                                     # порт занят при запуске — как раньше
+                if not wait:
+                    log.warning("Вход для окон пока не открылся: %s — повторяю", e)
+                wait = min(10, wait + 1)
+                await asyncio.wait({self._halt}, timeout=wait)
         # команды, что ещё выполнялись, — отменить и дождаться (проверяющий 1.1.57: иначе на выходе «Task was destroyed but it
         # is pending!» уровнем ERROR — шум в пульсе и отчётах); окно их ответы и так отклонит как потерянные
         rest = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
