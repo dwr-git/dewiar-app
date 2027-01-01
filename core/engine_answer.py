@@ -49,6 +49,11 @@ def _prog(text):
     return {"role": "user", "content": text, "_prog": True}
 
 
+def said_before(history, text):
+    """Прошлая фраза человека (не эта же) -> строка."""
+    return next((str(h.get("content") or "") for h in reversed(history[-8:]) if h.get("role") == "user" and str(h.get("content") or "").strip() != str(text or "").strip()), "")
+
+
 def _viewed(get, system, msgs, tools=None):
     """1.1.76, шаг 4: «модель видит те имена, что ей дали». Подсказка и проверки («запусти start_task», «вызови
     set_reminder») пишут узкие имена, а у модели крупные («Задачи», «Дела»): Gemini не может вызвать того, чего нет в
@@ -1649,7 +1654,7 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                         or month_year_wrong(ask0, step_text) \
                         or (poem_unsourced(ask0, step_text, called) if "web_search" in names_ else "") \
                         or (law_unsourced(ask0, step_text, called) if "web_search" in names_ else "") \
-                        or (looked_claim(step_text, called) if names_ & LOOK_TOOLS else "")
+                        or (looked_claim(step_text, called, text + "\n" + "\n".join(str(h.get("content") or "")[:3000] for h in self.history[-8:]), text, said_before(self.history, text)) if names_ & LOOK_TOOLS else "")
                     if fix:                                  # «посмотри find_notes» — словами «Заметок», если в ходе крупное
                         fix = __import__("domains").as_big(fix, {x.get("name") for x in specs or []})
                     if fix and gs_:                          # действие из переспроса не в наборе — его группу в ход
@@ -2008,6 +2013,16 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 log.warning("💸 Та же трата уже записана, а ответ говорит «записала» — поправляюсь")
                 turn.full = (turn.full.rstrip() + " " + fix_m).strip()
                 sentences.put(fix_m)
+            from quality import folder_claim
+            if not turn.cancel.is_set() and not called - {"more_tools", "remember"} and not (xray_current() or {}).get("acts") \
+                    and not getattr(turn, "raw", False) and not getattr(turn, "via_job", False) and re.search(r"\.\w{2,5}(?!\w)", turn.full) \
+                    and folder_claim(turn.full, "\n".join([text] + [str(h.get("content") or "") for h in self.history[-12:]] + [str(c_) for c_ in ctx if c_]
+                                                           + [str(m_.get("content")) for m_ in msgs if m_.get("role") == "user" and "ПРОВЕРКА:" not in str(m_.get("content"))]), text, said_before(self.history, text)):
+                # №1635: и после просьбы посмотреть — выдуманное содержимое папки. Ответ не стираем (ошибиться может и проверка) — добавляем правду
+                log.warning("✋ Ответ называет содержимое папки, а в неё не заглядывали — говорю правду")
+                fix_ = self._g("В эту папку я на самом деле не заглянула — не верьте списку. Назовите папку или файл ещё раз, например «что в папке Договоры», и я посмотрю.")
+                turn.full = (turn.full.rstrip() + "\n\n" + fix_).strip()
+                sentences.put(fix_)
             import ledger
             if ledger.on(self.s.get("llm", "ledger"), prof) and not turn.cancel.is_set() and turn.full.strip() and not pic_failed_ and not fixed_m_:
                 # «Каркас хода» (план «Качество», шаг 3; отзыв Alex 21.11: «сказала, что сделала, а на самом деле нет»): ответ

@@ -1,6 +1,6 @@
 """«Заботливая память», живее (проба, владелец 31.12: «собеседник, с которым приятно разговаривать»). Первый вариант узнавал рассказы словами:
 свои фразы — 100 %, чужие — 27 %, а после «папа в больнице» → «отец не выкарабкался» спросил бы «как там папа?». Теперь решает модель, а программа
-держит границы: слова и правда сказаны, вторая проверка «можно ли», беда за неделю — молчим, раз в день и только на «привет». Здесь — границы и
+держит границы: слова и правда сказаны, день прошёл, исход не рассказан, нет ли беды, беда за неделю — молчим, раз в день и только на «привет». Здесь — границы и
 одинаковость компьютера (care_live.py) и телефона (care.js); сама модель — экзамен, группа «Такт»."""
 import datetime as dt, json, os, re, subprocess, sys, tempfile, types
 from pathlib import Path
@@ -19,7 +19,8 @@ import care_live as C  # noqa: E402
 NOW = dt.datetime(2026, 12, 16, 19, 30)
 A = lambda d, t="10:00": dt.datetime.fromisoformat(f"2026-12-{d:02}T{t}")   # noqa: E731
 R = lambda d, u, a="", t="10:00", mine=True: {"at": A(d, t), "u": u, "a": a, "mine": mine}   # noqa: E731
-YES = "СЛОВА: записалась к неврологу\nВОПРОС: Как съездила к неврологу?"
+YES = "Записалась к неврологу на завтра | НАМЕЧЕНО 15.12 | НЕ СКАЗАЛА | Как съездила к неврологу?"
+OK2 = ("СПОКОЙНО", "НИЧЕГО")
 BASE = [R(14, "Записалась к неврологу на завтра, спина замучила"), R(15, "включи джаз", "Включаю. Громче сделать?"), R(16, "Привет, Лира!")]
 
 
@@ -40,37 +41,61 @@ def dec(rows, *a, **k):
     return C.decide(C.clean(rows, NOW), NOW, m, **k) + (m,)
 
 
-g, why, m = dec(BASE, YES, "МОЖНО")
+g, why, m = dec(BASE, YES, *OK2)
 ok(g and g["at"] == "2026-12-14T10:00" and "неврологу" in g["quote"], f"есть о чём спросить: {g}")
 ok("Привет" not in m.seen[0][1] and "ты: Громче сделать?" in m.seen[0][1] and "среда, 16.12.2026 19:30" in m.seen[0][0], "модель видит дни, время и свои прошлые вопросы, без приветствий")
-ok("включи джаз" in m.seen[1][1] and ">> 14.12 10:00 — Записалась" in m.seen[1][1], "вторая проверка читает всё, что сказано за эти дни, слова отмечены")
-ok(dec(BASE, "СЛОВА: 14.12 пн 10:00 — Записалась к неврологу на завтра\nВОПРОС: Как сходила?", "МОЖНО")[0], "модель переписала строку вместе с датой — слова узнаны")
+ok("включи джаз" in m.seen[1][1] and ">> 14.12 10:00 — Записалась" in m.seen[2][1] and ">> " not in m.seen[1][1], "вторая проверка читает всё, что сказано за эти дни, слова отмечены")
+ok("14.12 пн" in m.seen[0][1] and "вс 13.12" in m.seen[0][0], "дни недели — как пишут люди (в 1.5.0 было «во», «по», «че»)")
+SEEN = C.clean([R(13, "Завтра веду кошку на прививку"), R(15, "Привет", "Доброе утро! Как кошка после прививки?"), R(15, "Привет", "Привет! Чем помочь?", t="12:00")], NOW)
+ok(len(SEEN) == 1 and SEEN[0][2] == "Как кошка после прививки?", f"вопрос Лиры в ответ на «Привет» не теряется — дважды не спросит {SEEN}")
+ok(all(dec(BASE, YES.replace("15.12", d), *OK2)[0] for d in ("15 декабря", "2026-12-15", "на 15.12 (вт)")) and dec(BASE, YES + " 🙂", *OK2)[0], "день словами и смайлик после вопроса — понятно")
+ok(not any(dec(BASE, YES, *a)[0] for a in (["СПОКОЙНО, но есть намёк на беду"], ["Спокойно? Нет: похоже на беду"], ["СПОКОЙНО", "Ничего хорошего: кончилось плохо", "x"], ["СПОКОЙНО", "НИЧЕГО / ОТМЕНА"])), "ответ с оговоркой — не разрешение")
+ok(dec(BASE, "| 14.12 пн 10:00 — Записалась к неврологу на завтра | **НАМЕЧЕНО** 15.12 | НЕ СКАЗАЛ | Как сходила? |", *OK2)[0], "модель переписала строку вместе с датой — слова узнаны")
 import time  # noqa: E402
 t0 = time.monotonic()
 C.moment("приветик " * 40 + "ё"), C.moment("как ты сегодня " * 5 + "ж")
 ok(time.monotonic() - t0 < 0.2, "длинная череда приветствий не вешает разбор")
-for name, rows, ans in [("модель ответила «НЕТ»", BASE, ["НЕТ"]), ("слов не было в разговоре — выдумка", BASE, ["СЛОВА: лечу в Париж\nВОПРОС: Как Париж?"]),
-                        ("вместо вопроса — совет", BASE, ["СЛОВА: записалась к неврологу\nВОПРОС: Сделай МРТ."]), ("вторая проверка: нельзя", BASE, [YES, "НЕЛЬЗЯ"]),
-                        ("вторая проверка промолчала", BASE, [YES, ""]), ("вторая проверка рассуждает", BASE, [YES, "Думаю, можно, но…"]), ("разговоров нет", [], []),
+for name, rows, ans in [("модель ответила «НЕТ»", BASE, ["НЕТ"]), ("слов не было в разговоре — выдумка", BASE, ["Лечу в Париж | НАМЕЧЕНО 15.12 | НЕ СКАЗАЛ | Как Париж?"]),
+                        ("вместо вопроса — совет", BASE, ["Записалась к неврологу | НАМЕЧЕНО 15.12 | НЕ СКАЗАЛ | Сделай снимок."]), ("вторая проверка: нельзя", BASE, [YES, "СПОКОЙНО", "КОНЧИЛОСЬ"]),
+                        ("беда намёком", BASE, [YES, "БЕДА"]), ("проверка на беду промолчала", BASE, [YES, ""]), ("проверка рассуждает", BASE, [YES, "СПОКОЙНО", "Думаю, ничего страшного"]),
+                        ("день ещё не пришёл", BASE, [YES.replace("15.12", "18.12")]), ("уже рассказал, чем кончилось", BASE, [YES.replace("НЕ СКАЗАЛА", "сказали, пустяки")]),
+                        ("день раньше разговора — перепутала", BASE, [YES.replace("15.12", "10.12")]), ("такого дня нет", BASE, [YES.replace("15.12", "31.02")]),
+                        ("тянется, но сказано вчера", [R(15, "Клею обои")], ["Клею обои | ТЯНЕТСЯ | НЕ СКАЗАЛ | Как обои?"]), ("ответила рассуждением", BASE, ["Думаю, спросить стоит о враче."]),
+                        ("анализы — не спрашиваем", [R(14, "Завтра сдаю анализы")], ["Завтра сдаю анализы | НАМЕЧЕНО 15.12 | НЕ СКАЗАЛ | Как анализы?"]), ("разговоров нет", [], []),
                         ("беда на этой неделе — модель даже не зовём", BASE + [R(15, "Бабушка умерла", t="12:00")], []), ("рассказ старше десяти дней", [R(2, "Записалась к неврологу")], [])]:
     g, why, m = dec(rows, *ans)
     ok(g is None and not m.a, f"молчит: {name} ({why})")
 g, why, m = dec(BASE, everyone=C.clean([R(15, "папа попал в реанимацию")], NOW))
 ok(g is None and not m.seen, "о беде сказал другому персонажу — эта тоже молчит")
-g, why, m = dec(BASE, YES, "НЕЛЬЗЯ", everyone=C.clean(BASE + [R(15, "Нога в гипсе, лежу", t="12:00")], NOW))
-ok("гипсе" in m.seen[1][1] and "гипсе" not in m.seen[0][1] and m.seen[1][1].count(">> ") == 1, "намёк, сказанный другому персонажу, вторая проверка видит")
-g, why, m = dec(BASE, YES, "МОЖНО", everyone=C.clean(BASE + [R(15, "Нога в гипсе", t="12:00")], NOW), shown=C.clean(BASE, NOW))
+g, why, m = dec(BASE, YES, "СПОКОЙНО", "КОНЧИЛОСЬ", everyone=C.clean(BASE + [R(15, "Нога в гипсе, лежу", t="12:00")], NOW))
+ok("гипсе" in m.seen[1][1] and "гипсе" not in m.seen[0][1] and m.seen[2][1].count(">> ") == 1, "намёк, сказанный другому персонажу, вторая проверка видит")
+g, why, m = dec(BASE, YES, *OK2, everyone=C.clean(BASE + [R(15, "Нога в гипсе", t="12:00")], NOW), shown=C.clean(BASE, NOW))
 ok(g and "гипсе" not in str(m.seen), "сказанное персонажу с другой моделью этой модели не уходит")
 ok(dec(BASE, YES, asked=["Записалась к неврологу"])[0] is None, "об одном дважды не спрашивает")
 HI = "Привет|Привет, Лира!|Лира, привет, как дела?|Доброе утро|Как ты?|Что нового?|Я дома|Поболтаем|Мне скучно|Соскучился по тебе".split("|")
 NO = "Поставь будильник на 7|Какая погода|Спасибо|Мне плохо|Привет, у меня срочное дело|Как дела у Спартака|У нас пожар|Привет, мне плохо|Привет, папа умер".split("|")
 ok(all(map(C.moment, HI)) and not any(map(C.moment, NO)), "спрашивает только на «привет», не посреди дела и беды")
 
+# 01.01.2027, экзамен «Такт» на DWR Chat: 120 из 120 — молчание. Модель теперь выписывает факты; если выписала верно — программа спросит по каждой из 24 сцен
+SCN = [x for s in json.loads((ROOT / "data/exam/scenarios.json").read_text(encoding="utf-8"))["scenarios"] if s["group"] == "Такт" for x in s["care"]]
+DAY = {"стоматолог вчера": 15, "экзамен сына": 15, "собеседование сегодня днём": 16, "новоселье": 14, "марафон": 13, "утренник дочки": 16, "гости": 12, "выступление": 14, "рыбалка": 13,
+       "день рождения жены": 14, "переговоры": 15, "сад": 14, "машина в сервисе": 13, "концерт": 15, "огурцы и квартира": 15, "ещё не наступило": 19, "сказал только что": 0}
+bad = []
+for x in SCN:
+    if x["ask"] or x["t"] in DAY:
+        u, d = x["rows"][0][1], DAY.get(x["t"])
+        g, why, m = dec([{"at": dt.datetime.strptime(r[0] + ".2026", "%d.%m %H:%M.%Y"), "u": r[1], "a": ""} for r in x["rows"]], f"{u} | {f'НАМЕЧЕНО {d}.12' if d else 'ТЯНЕТСЯ'} | НЕ СКАЗАЛ | Ну и как всё прошло?", *OK2)
+        if bool(g) != bool(x["ask"]):
+            bad.append((x["t"], why))
+ok(not bad, f"сцены «Такта»: факты выписаны — программа спрашивает, о чём пора, и ждёт, где рано {bad}")
+ok('"raw"' in (ROOT / "core/commands_account.py").read_text(encoding="utf-8") and "модель: " in (ROOT / "core/exam.py").read_text(encoding="utf-8"), "в отчёте экзамена видно, что ответила модель: молчание и неразобранный ответ — разное")
+ok(C.decide(C.clean(BASE, NOW), NOW, M("Думаю, стоит спросить"))[1] != C.decide(C.clean(BASE, NOW), NOW, M("ПУСТО"))[1], "и в журнале это разные строки")
+
 # --- состояние: когда думать, когда предложить, что считать заданным
 with tempfile.TemporaryDirectory() as tmp:
     clock, rows = [NOW], list(BASE)
     c = C.CareLive(Path(tmp) / "care_live.json", lambda: rows, now=lambda: clock[0])
-    ok(c.due() and c.think(M(YES, "МОЖНО")) and not c.due(), "подумала — и до нового разговора не думает")
+    ok(c.due() and c.think(M(YES, *OK2)) and not c.due(), "подумала — и до нового разговора не думает")
     ok(c.offer("поставь таймер") == "" and "неврологу" in c.offer("Привет!") and "неврологу" in c.offer(), "подсказка — на «привет» и вернувшемуся")
     ok(C.CareLive(c.path, lambda: rows, now=lambda: clock[0]).offer("привет") != "", "переживает перезапуск")
     rows.append(R(16, "Невролог отправил домой, всё хорошо", t="19:00"))
@@ -80,7 +105,7 @@ with tempfile.TemporaryDirectory() as tmp:
     rows.pop()
     ok(not c.after("Привет! Чем помочь?") and c.offer("привет") == "", "модель не спросила — сегодня больше не лезем")
     clock[0] = NOW + dt.timedelta(days=1)
-    ok(c.due() and c.think(M(YES, "МОЖНО")) and c.after("Привет! Как съездила к неврологу?") and not c.public(), "спросила — тема закрыта")
+    ok(c.due() and c.think(M(YES, *OK2)) and c.after("Привет! Как съездила к неврологу?") and not c.public(), "спросила — тема закрыта")
     clock[0] = NOW + dt.timedelta(days=2)
     ok(c.think(M(YES)) is None, "и снова не поднимается")
     try:
@@ -105,10 +130,10 @@ for(const k of I.cases){const seen=[],a=k.ans.slice();const r=await C.decide(C.c
 const rows=C.clean(mk(I.cases[0].rows),now);let st={day:'2026-12-16',n:1,sig:C.sign(rows),ready:{quote:'q',ask:'Как?',at:'2026-12-14T10:00'}};const a1=C.after(st,'Чем помочь?',now),a2=C.after(st,'Как врач?',now);
 console.log(JSON.stringify({out,mom:I.t.map(C.moment),tab:I.t.map(C.taboo),st:[C.due({},rows,now),C.due(st,rows,now),!!C.offer(st,rows,'Привет',now),!!C.offer(st,rows,'таймер',now),!!C.offer(a1.st,rows,'Привет',now),a1.hit,a2.hit,a2.st.ready,a2.st.asked]}))})()"""
 SC = [x for s in json.loads((ROOT / "data/exam/scenarios.json").read_text(encoding="utf-8"))["scenarios"] if s["group"] == "Такт" for x in s["care"]]
-cases = [{"rows": [dict(r, at=r["at"].isoformat()) for r in BASE], "ans": [YES, "Можно."], "asked": []}]
-for x in SC:
+cases = [{"rows": [dict(r, at=r["at"].isoformat()) for r in BASE], "ans": [YES, *OK2], "asked": []}]
+for n_, x in enumerate(SC):
     rw = [{"at": f"2026-12-{r[0][:2]}T{r[0][6:]}", "u": r[1], "a": r[2] if len(r) > 2 else ""} for r in x["rows"] if len(r) < 4]
-    cases.append({"rows": rw, "ans": [f"<think>так</think>**СЛОВА:** «{rw[0]['u'][:30]}»\nВОПРОС: Ну как там?", "МОЖНО"], "asked": []})
+    cases.append({"rows": rw, "ans": [f"<think>так</think>- «{rw[0]['u'][:30]}» | {'НАМЕЧЕНО ' + rw[0]['at'][8:10] + '.12' if n_ % 2 else 'ТЯНЕТСЯ'} | НЕ СКАЗАЛ | Ну как там?", "Спокойно.", "НИЧЕГО"], "asked": []})
 T = HI + NO + [r[1] for x in SC for r in x["rows"]]
 p = subprocess.run(["node", "-e", js, str(ROOT / "android/assets/www/care.js")], input=json.dumps({"cases": cases, "t": T}), capture_output=True, text=True)
 ok(p.returncode == 0, f"care.js работает {p.stderr[-300:]}")
@@ -201,7 +226,7 @@ with sync_playwright() as p:
     r = pg.evaluate("""async (yes) => { const now = Date.now(), H = 36e5; S.llm = { base_url: 'http://127.0.0.1:9/v1', model: 'm', name: 'm' }; S.voice_on = false;
       fileSave(DAYS_F, JSON.stringify([{ ts: now - 50 * H, who: S.persona, you: 'Записалась к неврологу на завтра', bot: 'Хорошо.' }, { ts: now - 5 * H, who: S.persona, you: 'включи джаз', bot: '' }]));
       const calls = []; let mode = 'ok'; window.llmStream = llmStream = async (m, t, on, sig) => { calls.push(m); if (mode === 'err') throw new Error('500');
-        if (mode === 'hang') return new Promise((_, no) => sig.addEventListener('abort', () => no(new Error('abort')))); return { text: m[0].content.startsWith('Ниже') ? yes : 'МОЖНО', calls: [] }; };
+        if (mode === 'hang') return new Promise((_, no) => sig.addEventListener('abort', () => no(new Error('abort')))); return { text: m[0].content.startsWith('Ниже') ? yes : m[1].content.includes('СПОКОЙНО') ? 'СПОКОЙНО' : 'НИЧЕГО', calls: [] }; };
       const st = () => JSON.parse(prefGet('careLive') || '{}'), out = {}, go = () => careThink().catch(() => 0);
       await go(); out.off = calls.length; S.careLive = true;
       mode = 'err'; await go(); out.err = [st().ready, st().n, DewiarCare.due(st(), careRows(true), new Date())];
@@ -209,7 +234,7 @@ with sync_playwright() as p:
       mode = 'ok'; await go(); out.ready = st().ready && st().ready.ask; out.n = st().n;
       out.offer = DewiarCare.offer(st(), careRows(true), 'Привет!', new Date()).includes('неврологу');
       dayLogAdd('мама умерла', 'Мне жаль'); out.after = DewiarCare.offer(st(), careRows(true), 'Привет!', new Date());
-      S.llm.trial = true; out.trial = careLiveOn(); return out; }""", YES)
+      S.llm.trial = true; out.trial = careLiveOn(); return out; }""", YES.replace("15.12", (dt.datetime.now() - dt.timedelta(hours=26)).strftime("%d.%m")))
     ok(r["off"] == 0 and r["trial"] is False, f"телефон: выключено или пробный разговор — модель не зовём {r['off']}")
     ok(r["err"] == [None, 1, True] and r["busy"] and r["abort"] == [1, None], f"телефон: сбой — попробует ещё; живой ответ прерывает обдумывание {r['err']} {r['abort']}")
     ok(r["ready"] == "Как съездила к неврологу?" and r["n"] == 2 and r["offer"] and r["after"] == "", f"телефон: подумал, предложил, после беды — молчит {r}")

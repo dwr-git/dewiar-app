@@ -28,7 +28,7 @@ for a in ("Могу посмотреть в заметках, если хоче�
 ok(Q.hold_sentence("что я ел на завтрак?", "что я ел на завтрак?", "В заметках ничего не нашла.", set(), {"find_notes"}),
    "такая фраза не звучит, пока проверка не пройдена")
 src = (ROOT / "core/engine_answer.py").read_text(encoding="utf-8")
-ok("or (looked_claim(step_text, called) if names_ & LOOK_TOOLS else \"\")" in src, "ход: проверка в цепочке «сказала — сделай» (раз за ход)")
+ok("or (looked_claim(step_text, called, " in src and "if names_ & LOOK_TOOLS else \"\")" in src, "ход: проверка в цепочке «сказала — сделай» (раз за ход)")
 import shutil, subprocess, tempfile  # noqa: E402
 www = Path(tempfile.mkdtemp()) / "www"
 shutil.copytree(ROOT / "android/assets/www", www)

@@ -119,6 +119,13 @@ SHORT_GROUPS = {
             re.compile(r"громк|тише|громче|звук|обнов|верси|dewiar|девиар|настро|умеешь|умеет|виджет|справк|как\s+(тобой|тебя)\s+пользов", re.I),
             ("app_help", "app_update", "set_volume", "widget")),
 }
+# №1635 (31.12, «в поиск папок и файлов на компе она не умеет»): на «видишь папку ИП?», «там 2 файла docx» модель не видела «Файлов» вовсе — группы по
+# словам не берутся с 1.2.0, а попросить группу догадывалась не всегда: придумывала список программ. Речь о папках и файлах — «Файлы» в ходе (одно
+# действие) и ещё 20 минут разговора
+FILES_RX = re.compile(r"(?<![а-яёa-z])(?:под|суб)?пап(?:к|оч)|каталог(?!изир)|директори|(?<![а-яё])файл|(?<![а-яё])документ(?!альн|аци|алк)|(?<![a-z])(?:docx?|xlsx?|pptx?|odt|pdf|folders?|files?|directory)(?![a-z])"
+                      r"|(?<![а-яё])(?:пдф|ворд|эксел|архив)|рабоч\w+ стол|(?:на|с) диск[еау]?(?![а-яё])|флешк|распечата|чёрточк|черточк|подч[её]ркивани|(?<![а-яё])загрузк(?:и|ах)(?![а-яё])"
+                      r"|(?<![a-z])[a-z]:[\\/]|\\\\\w|~/|(?<![\w@/.])[\w-]+\.(?:txt|md|csv|json|log|ini|ya?ml|py|js|php|html?|zip|rar|7z|jpe?g|png|mp3|mp4)(?!\w)"
+                      r"|(?:най(?:ди|ти)|поищи|где|есть ли|посмотри)[^.!?]{0,60}(?<![а-яё])на (?:компьютер|комп|ноутбук|ноут|пк)", re.I)
 SHORT_OF = {n: g for g, (_t, _rx, names) in SHORT_GROUPS.items() for n in names}
 SHORT_RECENT = 20 * 60
 EXTRA_GROUPS = {}            # id -> название: «Мой день», «Программа» — для more_tools
@@ -838,6 +845,20 @@ SKILL_TOOLS = {
 }
 
 
+# список и поиск сервера файлов (server-filesystem) — то же, что «Файлы»; читает он и код с настройками — одно чтение оставляем
+MCP_FILE_TWINS = {"read_file", "read_media_file", "read_multiple_files", "list_directory", "list_directory_with_sizes", "directory_tree", "search_files", "get_file_info",
+                  "list_allowed_directories"}
+MCP_MANY = 20                # подключённых действий больше — большие серверы группами
+
+
+def mcp_named(server, text):
+    """Сервер назвали: «в Notion», «в ноушене», «мемори» -> bool. Имя — латиницей и на слух."""
+    import file_ask as FA
+    names = [w for w in re.findall(r"[a-zа-яё]{4,}", str(server or "").lower()) if w not in ("main", "server", "сервер")]
+    words = re.findall(r"[a-zа-яё]{4,}", str(text or "").lower().replace("ё", "е"))
+    return any(FA._same(w, n) or n[:5] == w[:5] or (n.startswith("notion") and re.match(r"ноу?ш[еи]н|нотион|ноти[оя]н", w)) for n in names for w in words)
+
+
 def mcp_outside_hint(text, server):
     """№1243, №1236 (01.12: «Чат не видит файлы в локальном каталоге, доступ есть 100%»): файловый плагин (MCP filesystem)
     отвечает «Access denied — path outside allowed directories: … not in C:\\Users\\…» — человеку это ничего не говорит,
@@ -933,6 +954,9 @@ class Toolbox:
             all_groups = {g: g_t for g, g_t in modules.slim(out, "", {x["id"] for x in modules.groups()})[1].items()}
             # модули (музыка, почта, дом, фото…) — по словам, пачки — нет (ревью 1.1.99)
             fresh |= modules.wanted(text) - {g["id"] for g in modules.PACKS}
+            if FILES_RX.search(text or ""):
+                self._files_at = now
+            files_on = now - getattr(self, "_files_at", 0) < SHORT_RECENT
             core, extra, _left = modules.slim(out, "", set(keep) | fresh)
             core, more = self._short_split(core, text, set(keep) | fresh)
             for g, xs in more.items():
@@ -942,12 +966,21 @@ class Toolbox:
             # открой эту папку» — открыла файловый менеджер (open_path в группе). Частые живые действия — всегда, без more_tools
             have = {x["name"] for x in core} | {x["name"] for xs in extra.values() for x in xs}
             core = core + [x for x in out if x["name"] in GS_ALWAYS and x["name"] not in have]
+            if files_on:
+                from domains import FILES_REPLACES
+                near = [x for x in out if x["name"] in FILES_REPLACES and x["name"] not in have]
+                if near:
+                    extra.setdefault("files_near", []).extend(near)
             first = self.__dict__.setdefault("_first", {})
             for g in extra:
                 if now - offered.get(g, 0) >= modules.SLIM_RECENT:
                     first[g] = now                      # снова появилась после перерыва — в конец
                 offered[g] = now
             out = core
+            mcp_specs = self._mcp_specs(text, keep) if self.mcp else None
+            if self.mcp:
+                all_groups.update({g: 1 for g in self._mcp_groups})
+                EXTRA_GROUPS.update(self._mcp_groups)
             if all_groups:
                 titles = {x["id"]: x["title"] for x in modules.groups()}
                 titles.update(EXTRA_GROUPS)
@@ -958,13 +991,13 @@ class Toolbox:
                     + "; ".join(f"{g} — {titles[g]}" for g in sorted(all_groups)) + ".")}]
             tail = [x for g in sorted(extra, key=lambda g: (first.get(g, now), g)) for x in extra[g]]
         else:
-            tail = []
+            tail, mcp_specs = [], None
         if kid_on:
             return out + tail                   # детский режим: ни навыков, ни подключённых MCP — только KIDS_TOOLS
         if self.skills and self.skills.enabled():
             out += [{"name": n, "description": d, "parameters": p} for n, (d, p) in SKILL_TOOLS.items()]
         if self.mcp:                                     # подключённые программы — целиком: в группах плагины терялись (№507)
-            out += self.mcp.specs()
+            out += self.mcp.specs() if mcp_specs is None else mcp_specs
         out = out + tail                        # подобранное к вопросу — в самом конце (кэш начала запроса)
         # одна функция — одно место (1.1.48): облако рисует — «Фото» ядра; «как фото» у «Художника» тогда не предлагаем
         if self.mcp and self.policy("photo")[0]:
@@ -973,6 +1006,36 @@ class Toolbox:
             vec = bool(VECTOR_RX.search(text or "")) if text is not None else True
             out = [x for x in out if not str(x.get("name", "")).endswith("_art_photo")
                    and (vec or not str(x.get("name", "")).endswith(("_art_draw", "_art_animate")))]
+        return out
+
+    def _mcp_specs(self, text, keep):
+        """Действия подключённых программ (MCP). №1635: 62 чужих действия в каждом ходе, и маленькая модель не находила своё.
+        1) Сервер файлов: список и поиск — двойники «Файлов» (а папку по словам «12 чёрточка снизу 2026» находят только «Файлы») — убираем в тех ходах, где
+           «Файлы» есть. Чтение текста (код, настройки — «Файлы» их не читают), запись, перенос и переименование остаются.
+        2) Подключено больше MCP_MANY действий — большие серверы (не плагины) ждут группой: назвали по имени, просит модель (more_tools) или
+           пользовались последние 20 минут. Мало подключено — всё на виду, как было (№507)."""
+        specs = self.mcp.specs()
+        self._mcp_groups = {}
+        if not hasattr(self.mcp, "servers_info"):
+            return specs
+        info = {x["name"]: x for x in self.mcp.servers_info()}
+        twin = {n for n, x in info.items() if x["files"]}
+        gone = MCP_FILE_TWINS if any(self.mcp.bare(x["name"]) == "read_text_file" for x in specs) else MCP_FILE_TWINS - {"read_file"}
+        if twin and self.policy("files_list")[0] and time.time() - getattr(self, "_files_at", 0) < SHORT_RECENT:
+            specs = [x for x in specs if not (self.mcp.server_of(x["name"]) in twin and self.mcp.bare(x["name"]) in gone)]
+        if len(specs) <= MCP_MANY:
+            return specs
+        now, used = time.time(), self.__dict__.setdefault("_used", {})
+        by = {}
+        for x in specs:
+            by.setdefault(self.mcp.server_of(x["name"]), []).append(x)
+        out = []
+        for n, xs in by.items():
+            g, see = "mcp_" + n, bool(info.get(n, {}).get("plugin")) or n in twin      # плагины и сервер файлов — всегда на виду
+            if not see and len(xs) >= 5:         # список групп — один и тот же в каждом ходе (кэш начала запроса)
+                self._mcp_groups[g] = f"подключённая программа «{n}»: " + ", ".join(str(self.mcp.bare(x["name"])) for x in xs[:6]) + (" и др." if len(xs) > 6 else "")
+            if see or len(xs) < 5 or g in set(keep) or now - used.get(g, 0) < SHORT_RECENT or mcp_named(n, text):
+                out += xs
         return out
 
     def _short_split(self, core, text, want):
@@ -1294,6 +1357,7 @@ class Toolbox:
                 if "outside allowed" in str(e):
                     raise ToolError(mcp_outside_hint(str(e), self.mcp.server_of(name))) from e
                 raise
+            self.__dict__.setdefault("_used", {})["mcp_" + self.mcp.server_of(name)] = time.time()
             return mcp_outside_hint(r, self.mcp.server_of(name)) if isinstance(r, str) else r
         # _truncated — служебная пометка llm.py об оборванном ответе, обработчикам не нужна
         args = {k: v for k, v in coerce_args(TOOLS[name][1], args).items() if not k.startswith("_trunc")}

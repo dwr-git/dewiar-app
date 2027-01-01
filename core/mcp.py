@@ -439,6 +439,17 @@ class MCPManager:
         it = self._index().get(name)
         return it[0].name if it else ""
 
+    def bare(self, name):
+        """Имя действия у самого сервера: mcp_files_read_file -> read_file."""
+        it = self._index().get(name)
+        return str(it[1].get("name") or "") if it else ""
+
+    def servers_info(self):
+        """[{name, plugin, files}] — files: сервер файлов из каталога (server-filesystem)."""
+        with self.lock:
+            return [{"name": s.name, "plugin": bool(s.cfg.get("plugin")), "files": any("server-filesystem" in str(x) for x in s.cfg.get("args") or [])}
+                    for s in self.servers.values()]
+
     def needs_confirm(self, name):
         """Спрашивать ли «Выполнить?»: нет — серверу доверяют (trust) или инструмент сам объявил, что только читает."""
         s, t = self._index()[name]

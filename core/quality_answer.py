@@ -846,11 +846,65 @@ LOOK_TOOLS = INFO_TOOLS_ALL | {"recall", "read_note", "notes_list", "find_files"
                                "diary_read", "radar_brief", "show_page"}
 
 
-def looked_claim(answer, called=()):
+# №1635 (31.12): «найди там приложения под папка 126» — «в папке «D:\\Документы\\ИП\\126» я нашла: Telegram.exe, Discord.exe, Steam.exe…» — без единого
+# действия. Содержимое папки или файла — только из «Файлов»
+_FILE_NAME = re.compile(r"(?<![\w/@.])[\w][\w ()+-]{0,60}?(?:\.\d+)*\.(?:exe|docx?|xlsx?|pptx?|pdf|txt|md|csv|jpe?g|png|zip|rar|7z|mp3|mp4|lnk|py|json|html?)(?![\w])", re.I)
+_IN_FOLDER = re.compile(r"(?<![а-яё])(?:нашл[аи]|наш[её]л|вижу|лежит|лежат|находятся|есть|содержит|содержатся|открыл[аи]?)(?![а-яё])[^.!?\n]{0,80}(?<![а-яё])(?:пап(?:к|оч)|каталог|директори)"
+                        r"|(?<![а-яё])(?:пап(?:к|оч)|каталог|директори)\w*[^.!?\n]{0,120}?(?<![а-яё])(?:нашл[аи]|наш[её]л|вижу|лежит|лежат|есть|пуст\w*|содержит|следующ\w+)(?![а-яё])", re.I)
+_FILE_TALK = re.compile(r"(?<![а-яё])(?:если|когда|можно|можешь|можете|нажмите|нажми|откройте|подключите|создай|создайте|обычно|например|хотите|нужно)(?![а-яё])", re.I)
+
+
+# спросили о СВОИХ папках и файлах — а не просят сочинить, перевести, написать код или объяснить (ревью 1.5.2: из 40 честных ответов под замену попал 31 —
+# сказка про старый договор в папке, структура проекта на питоне, перевод фразы)
+_MINE_ASK = re.compile(r"(?<![а-яё])(?:види(?:шь|те)|видно|наш[её]?л|най(?:ди|дёшь|дешь|ти)|поищи|посмотри|погляди|глянь|загляни|зайди|лежит|лежат|покажи|проверь|перечисли|открой|сколько|какие|есть\s+(?:ли|там|подпапк|ещё|еще)|"
+                       r"там\s+(?:есть|2|два|дв|внутри|ещё|еще))(?![а-яё])|(?<![а-яё])(?:что|чего)\s+(?:(?:у\s+меня|там|нового|внутри|сейчас|есть|лежит)\s+)*(?:в|на|внутри|там)(?![а-яё])|поправ[иь]|где(?![а-яё])|что\s*\?*$"
+                       r"|(?<![a-z])(?:what|which|find|show|list|look|open|do you see|where)(?![a-z])", re.I)
+_NOT_MINE = re.compile(r"(?<![а-яё])(?:придума|сочин|сказк|рассказ|стих|перев[ео]д|объясни|напиши|составь|предлож|пример(?![а-яё])|как\s+(?:сделать|создать|подключить|установить|скачать|называ|работа|открыть|найти|мне)|скача|установи|что\s+такое|"
+                       r"зачем|почему|приш[её]?л|пришли|прикреп|скрин|снимок|снимк|нуж(?:ен|н[аоы])\s+(?:для|чтобы)|файл\s+hosts|обычно)|(?<![а-яё])структур\w*\s+проект|(?<![a-z])(?:write|translate|explain|how to|story|example)(?![a-z])", re.I)
+_ABOUT_FILES = re.compile(r"пап(?:к|оч)|каталог|директори|файл|(?<![а-яё])документ(?!альн)|экс[еэ]л|(?<![а-яё])ворд|пдф|(?<![a-z])(?:docx?|xlsx?|pdf|folders?|files?|downloads|documents|desktop)(?![a-z])|рабоч\w+ стол|загрузках|(?<![а-яё])загрузки|на диск|[a-z]:\\"
+                          r"|найди\s+(?:мне\s+)?(?:договор|смет|акт|счёт|счет|отчёт|отчет|презентаци|таблиц|накладн)", re.I)
+_GO_ON = re.compile(r"(?<![а-яё])(?:там|туда|внутри|в\s+(?:ней|нём|нем|них|этой)|ещё|еще|какие|покажи|перечисли|посмотри|глянь|ну\s+и|а\s+(?:что|в|на)|подпапк)(?![а-яё])", re.I)
+
+
+def asks_folder(text, before=""):
+    """«Видишь папку ИП?», «что лежит в папке Договоры», «найди там приложения» -> спросили, что у человека на диске. before — его прошлая фраза: «видишь папку
+    ИП?» → «а что там?» — о том же."""
+    t = str(text or "")
+    if _NOT_MINE.search(t):
+        return False
+    if _ABOUT_FILES.search(t) and _MINE_ASK.search(t):
+        return True
+    return bool(before and len(t.split()) <= 8 and _GO_ON.search(t) and asks_folder(before))
+
+
+def folder_claim(answer, known="", ask=None, before=""):
+    """Ответ называет, что лежит в папке, а в папку не заглядывали (действий в ходе не было) -> цитата или "". known — слова человека и прошлый разговор:
+    имена оттуда — не выдумка. ask — вопрос человека: не о его папках — не судим."""
+    if ask is not None and not asks_folder(ask, before):
+        return ""
+    a = re.sub(r"```.*?(?:```|$)|`[^`\n]*`", " ", str(answer or ""), flags=re.S)
+    k = str(known or "").lower()
+    names = [x for x in dict.fromkeys(m.group(0).strip() for m in _FILE_NAME.finditer(a)) if x.lower() not in k]
+    m = next((m for m in _IN_FOLDER.finditer(a) if not _FILE_TALK.search(a[max(0, m.start() - 40):m.end()]) and "?" not in a[m.start():m.end() + 1]
+              and not re.search(r"(?<![а-яё])не\s*$", a[max(0, m.start() - 5):m.start()]) and not re.search(r"(?<![а-яё])(?:не|нет)(?![а-яё])", m.group(0))), None)
+    if m and names:
+        return m.group(0).strip()[:120]
+    if len(names) >= 2 and re.search(r"(?<![а-яё])(?:нашл[аи]|наш[её]л|вижу|вот\s+(?:файлы|список|что))(?![а-яё])", a, re.I):
+        return ", ".join(names[:3])
+    return m.group(0).strip()[:120] if m and re.search(r"(?<![а-яё])(?:нашл[аи]|наш[её]л|вижу|пуст\w*)(?![а-яё])", m.group(0), re.I) else ""
+
+
+def looked_claim(answer, called=(), known="", ask="", before=""):
     """Ответ говорит «посмотрела / проверила / в заметках нет / использовал калькулятор», а за ход не было ни одного
     действия (кроме more_tools и remember) -> подсказка модели или ""."""
     if set(called or ()) - {"more_tools", "remember"}:
         return ""                                     # хоть что-то делала за ход — могла и посмотреть: не спорим
+    mine = asks_folder(ask, before)
+    said = folder_claim(answer, known) if mine else ""
+    if said or mine and re.search(r"(?<![а-яё])не\s+вижу\s+(?:[а-яё]+\s+){0,2}(?:пап(?:к|оч)|файл)", str(answer or ""), re.I):
+        said = said or "не вижу такой папки"
+        return (f"ПРОВЕРКА: ты сказал(а) «{said}», но в этом ходе ни в одну папку не заглядывал(а) — это неправда. Посмотри сейчас: files_list "
+                "(path — папка, как её назвал человек: «12_2026», «ИП»; или text — имя файла) и ответь только по найденному. Не нашлось — так и скажи.")
     a = unquoted(answer or "")
     for m in _LOOKED.finditer(a):
         if m.group(0).lower().startswith("в ") or not _LOOK_NOT_ME.search(a[max(0, m.start() - 24):m.start()]):
@@ -1494,7 +1548,7 @@ def hold_sentence(ask, text, sentence, called=(), names=(), known="", agenda="",
         return True
     if "system_status" in names and system_invented(ask, s, c, prev):
         return True                                   # «свободно 210 ГБ» без проверки — не озвучивать до переделки
-    if names & LOOK_TOOLS and looked_claim(s, c):
+    if names & LOOK_TOOLS and looked_claim(s, c, text + "\n" + known, text):
         return True                                   # «в заметках ничего не нашла» без поиска — не озвучивать до переделки
     if agenda and agenda_invented(s, agenda):
         return True

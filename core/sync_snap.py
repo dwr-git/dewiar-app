@@ -294,7 +294,7 @@ class SnapMixin:
             except Exception:  # noqa: BLE001
                 hl = None
             if hl and (hl.get("headline") or hl.get("items")):
-                out["mind:radarhl"] = {"day": dt.date.today().isoformat(), "headline": str(hl.get("headline") or "")[:200],
+                out["mind:radarhl"] = {"day": dt.date.today().isoformat(), "headline": __import__("insight").whole(hl.get("headline"), 320),
                                        "items": [{"title": str(x.get("title") or "")[:140], "why": str(x.get("why") or "")[:160],
                                                   "url": str(x.get("url") or "")[:300]} for x in (hl.get("items") or [])[:4]]}
         if "diary" in ok:

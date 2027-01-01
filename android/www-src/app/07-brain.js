@@ -383,7 +383,7 @@ async function careThink() {
   try {
     const next = Object.assign({}, st, { day: C.iso(now), n: (st.day === C.iso(now) ? st.n || 0 : 0) + 1, sig: "", ready: null });
     prefSet("careLive", JSON.stringify(next));
-    const r = await C.decide(rows, now, async (system, user) => (await llmStream([{ role: "system", content: system }, { role: "user", content: user }], null, null, ctl.signal, { think: false, max: 220 })).text, st.asked, every);
+    const r = await C.decide(rows, now, async (system, user) => (await llmStream([{ role: "system", content: system }, { role: "user", content: user }], null, null, ctl.signal, { think: false, max: 400 })).text, st.asked, every);
     prefSet("careLive", JSON.stringify(Object.assign(careSt(), { sig: C.sign(every), ready: r.got })));
     plog("info", "💛 care: " + r.why);
   } catch (e) { if (ctl.signal.aborted) prefSet("careLive", JSON.stringify(Object.assign(careSt(), { n: st.day === C.iso(now) ? st.n || 0 : 0 }))); throw e; }   // уступили живому ответу — не попытка

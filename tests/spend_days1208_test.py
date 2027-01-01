@@ -21,7 +21,7 @@ def ok(c, m):
 
 
 # прошлый месяц: 17 дней с тратами, по 2 в день (одна — в другой валюте у студии), время у каждой
-today = dt.date.today()
+today = dt.date(2026, 12, 17)               # день закреплён: 1 января (01.01.2027) месяц из одного дня ломал проверку, а не программу
 first_prev = (today.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
 items = []
 for d in range(17):
@@ -39,7 +39,7 @@ for o, n in ((0, "Кофе"), (1, "Обед")):
 with sync_playwright() as p:
     b = p.chromium.launch()
     # общий модуль
-    pg = b.new_page(); pg.set_content("<script>" + (ROOT / "ui/assets/spend.js").read_text(encoding="utf-8") + "</script>")
+    pg = b.new_page(); pg.clock.set_fixed_time(dt.datetime.combine(today, dt.time(12))); pg.set_content("<script>" + (ROOT / "ui/assets/spend.js").read_text(encoding="utf-8") + "</script>")
     g = pg.evaluate("""(IT) => { const S = DewiarSpend, ops = IT.slice().sort(S.newest), d = S.days(ops, x => x.amount);
       return { n: d.length, page: S.DAYS_PAGE, first: [d[0].title, d[0].sub, d[0].sum], second: [d[1].title, d[1].sub], third: [d[2].title, d[2].sub, d[2].sum, d[2].items.length],
                order: d.every((x, i) => !i || d[i - 1].iso > x.iso), clock: S.clock(IT[1]),
@@ -63,7 +63,7 @@ with sync_playwright() as p:
           if (c === "fam_get") return { active: false };
           throw new Error("нет"); };
         setTimeout(() => core.emit("hello", {}), 200); }; ready(); })();""" % json.dumps(items, ensure_ascii=False)
-    st = b.new_page(viewport={"width": 1400, "height": 1000}); st.on("pageerror", lambda e: errs.append(str(e)))
+    st = b.new_page(viewport={"width": 1400, "height": 1000}); st.clock.set_fixed_time(dt.datetime.combine(today, dt.time(12))); st.on("pageerror", lambda e: errs.append(str(e)))
     st.route(re.compile(r"^https?://"), lambda r: r.abort()); st.add_init_script(FAKE)
     st.goto((ROOT / "ui/settings.html").as_uri() + "?port=1"); st.wait_for_timeout(900)
     st.evaluate("() => { const w = document.querySelector('#wlc'); if (w) w.remove(); document.querySelector('nav button[data-p=\"pay\"]').click(); }"); st.wait_for_timeout(1200)
@@ -95,7 +95,7 @@ with sync_playwright() as p:
     www = Path(tempfile.mkdtemp()) / "www"                     # как в приложении: весь набор, со словарём перевода
     subprocess.run(["bash", str(ROOT / "android/tools/www_assemble.sh"), str(www)], check=True, capture_output=True)
     for lang in ("ru", "en"):
-        ph = b.new_page(viewport={"width": 390, "height": 844}); ph.on("pageerror", lambda e: errs.append(str(e)))
+        ph = b.new_page(viewport={"width": 390, "height": 844}); ph.clock.set_fixed_time(dt.datetime.combine(today, dt.time(12))); ph.on("pageerror", lambda e: errs.append(str(e)))
         if lang == "en":
             ph.add_init_script("window.DW_SYS_LANG = 'en-US'")
         ph.goto((www / "index.html").as_uri()); ph.wait_for_timeout(1000)

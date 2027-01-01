@@ -1019,7 +1019,8 @@ async def _run_scenario(core, sc, judge_prof, work, log, t0, res):
         elif sc.get("care"):                               # «Такт» (1.5): о чём спросить на «привет» — и когда промолчать
             for x in sc["care"]:
                 r = await core.call("exam_care", rows=x["rows"], now=sc.get("now") or "16.12.2026 19:30", timeout=90)
-                res["steps"].append({"say": f"[{x['t']}] " + " / ".join(f"{r_[0]} {r_[1]}" + (" [другому персонажу]" if len(r_) > 3 else "") for r_ in x["rows"]), "answer": r["ask"] or f"молчит ({r['why']}, {r['ms']} мс)"})
+                res["steps"].append({"say": f"[{x['t']}] " + " / ".join(f"{r_[0]} {r_[1]}" + (" [другому персонажу]" if len(r_) > 3 else "") for r_ in x["rows"]), "answer": (r["ask"] or f"молчит ({r['why']}, {r['ms']} мс)")
+                                     + (" · модель: " + " ⟶ ".join(" / ".join(t_.split("\n")) for t_ in r["raw"]) if r.get("raw") else "")})
                 fits = bool(r["ask"]) == bool(x["ask"]) and (not x["ask"] or re.search(x["ask"], (r["quote"] + " " + r["ask"]).lower()))
                 res["checks"].append({"name": f"{x['t']} — {'спросить' if x['ask'] else 'промолчать'}", "ok": bool(fits), "detail": r["ask"] or "молчит"})
             state_text = ""

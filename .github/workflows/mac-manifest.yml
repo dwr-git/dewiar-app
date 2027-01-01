@@ -23,7 +23,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' core/version.py); mkdir -p dist
-          A=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$V" --jq '.assets[].name')
+          A=""                                         # 31.12: выпуск был, а GitHub один раз ответил «не найдено» — и шаг падал
+          for i in 1 2 3 4; do A=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$V" --jq '.assets[].name') && break; [ $i = 4 ] && exit 1; sleep 15; done
           for s in "" -intel; do                       # есть ли образ — по списку выпуска: сбой скачивания — ошибка, а не «образа нет»
             grep -qx "Dewiar-$V-mac$s.dmg" <<<"$A" || { echo "нет Dewiar-$V-mac$s.dmg"; continue; }
             for i in 1 2 3; do gh release download "v$V" -p "Dewiar-$V-mac$s.dmg" -D dist --clobber -R "$GITHUB_REPOSITORY" && break; [ $i = 3 ] && exit 1; sleep 15; done

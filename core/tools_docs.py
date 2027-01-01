@@ -240,7 +240,7 @@ def _outside_doc(raw, ctx):
     try:
         import file_ask as FA
         root = Path(_ws(ctx).ensure())
-        own = [str(x) for x in ((st.get("knowledge") or {}).get("folders") or [])]
+        own = FA.own_folders(st)
         spots = FA.places(root, own=own)
         bases = [Path.home().resolve()] + [Path(x[1]).resolve() for x in spots]
         if p.is_absolute():
@@ -263,7 +263,7 @@ def t_files_list(a, ctx):
     st = getattr(eng, "s", None) or {}
     lock = (st.get("privacy") or {}).get("files") == "folder"
     root = Path(_ws(ctx).ensure())
-    own = [str(x) for x in ((st.get("knowledge") or {}).get("folders") or [])]
+    own = FA.own_folders(st)
     private, inside = (root / "Память", root / "Дневник"), str(root) if lock else ""
     raw = str(a.get("path") or "").strip().strip("«»\"'")
     want = str(a.get("text") or "").strip()
@@ -273,10 +273,10 @@ def t_files_list(a, ctx):
                "подключит её: «Мои файлы» → «Подключить папку» — или скажет полный путь.")
     if p is not None and not p.is_absolute() and re.search(r"[\\/]", raw) and ".." not in raw:
         p = next((q for f in [str(root)] + own for q in (Path(f) / raw, Path(f).parent / raw) if q.is_dir()), p)
+    if p is not None and not p.is_dir() and re.search(r"[\\/]", raw) and ".." not in raw:
+        return _near_path(raw, want, spots, lock, root, private, inside, outside)
     if p is not None and p.is_absolute():
         real = p.resolve()
-        if not real.is_dir():
-            raise ToolError(f"папки «{raw}» нет. {outside}")
         if lock and real != root.resolve() and root.resolve() not in real.parents:
             raise ToolError("в «Безопасности» стоит замок «Файлы: только папка Dewiar» — другие папки не смотрю")
         if any(real == y.resolve() or y.resolve() in real.parents for y in private):
@@ -304,6 +304,25 @@ def t_files_list(a, ctx):
     if not hits and not fh:
         return f"«{name}» не нашлось{'' if full else ' (просмотрено не всё)'}. {outside}"
     return f"«{name}»:\n" + "\n".join([f"- папка {x[0]}" for x in hits[:12]] + [f"- {x[0]}" for x in fh[:20]])
+
+
+def _near_path(raw, want, spots, lock, root, private, inside, outside):
+    """Такого пути нет (модель собрала его на слух: «…\\Акт и Приложение\\12_2026») — ищем по частям среди подключённого; нашлась одна папка — её содержимое."""
+    import file_ask as FA
+    dirs, _f = FA.collect(spots, folder=True, private=private, inside=inside)
+    dirs = [(str(x[1]), Path(x[1]).name, 0, x[2]) for x in spots if x[0] == "own"] + dirs
+    files, _f = FA.collect(spots, private=private, inside=inside)
+    hits = FA.by_parts(raw, dirs, files)
+    if not lock:
+        bases = [Path.home().resolve(), root.resolve()] + [Path(x[1]).resolve() for x in spots]
+        hits = [x for x in hits if _inside(x[0], bases) is not None]
+    if not hits:
+        raise ToolError(f"папки «{raw}» нет. {outside}")
+    if os.path.normcase(hits[0][0]) == os.path.normcase(raw):      # это и есть путь — к файлу, а не к папке
+        return f"Это файл: {hits[0][0]}"
+    if len(hits) == 1 and Path(hits[0][0]).is_dir():
+        return f"Точно такого пути — «{raw}» — нет, нашла похожую папку. " + _folder_say(Path(hits[0][0]), want, FA, private, inside)
+    return f"Точно такого пути — «{raw}» — нет, похожее:\n" + "\n".join(f"- {'папка ' if Path(x[0]).is_dir() else ''}{x[0]}" for x in hits[:20])
 
 
 def _folder_say(d, want, FA, private, inside):

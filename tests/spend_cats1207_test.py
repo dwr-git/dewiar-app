@@ -24,14 +24,14 @@ CASES = [("Еда", "Столовая"), ("Еда", "Пирожное Карто
          ("кафе", ""), ("Такси", ""), ("", "что-то"), ("Работа", "сервер"), ("Продукты питания", ""), ("Рестораны", "")]
 py = [M.show_category(c, "expense", n) for c, n in CASES]
 ok(py[:3] == ["Кафе и рестораны", "Продукты", "Кафе и рестораны"] and py[6] == "Транспорт" and py[7] == "Другое" and py[8] == "Работа", f"ядро: «Еда» по записи, своя — внутри общей (1.1.54: «Такси» — «Транспорт»), неузнанная — как есть: {py}")
-now = dt.date.today()
+now = dt.date(2026, 12, 17)               # день закреплён: 1 января (01.01.2027) месяц из одного дня ломал проверку, а не программу
 items = [{"id": f"m{i}", "kind": "expense", "amount": a, "currency": "BYN", "category": c, "note": n, "date": (now - dt.timedelta(days=o)).isoformat(), "ts": i}
          for i, (a, c, n, o) in enumerate([(20, "Кофе", "кофе", 0), (7.8, "Еда", "Столовая", 0), (2.24, "Продукты", "Пирожное", 0), (48, "Такси", "Такси", 1),
                                             (100, "Работа", "Сервер", 3)])]
 with sync_playwright() as p:
     b = p.chromium.launch()
     # общий модуль — те же категории, что ядро
-    pg = b.new_page(); pg.set_content("<script>" + (ROOT / "android/assets/www/moneyparse.js").read_text(encoding="utf-8") + "</script><script>"
+    pg = b.new_page(); pg.clock.set_fixed_time(dt.datetime.combine(now, dt.time(12))); pg.set_content("<script>" + (ROOT / "android/assets/www/moneyparse.js").read_text(encoding="utf-8") + "</script><script>"
                    + (ROOT / "ui/assets/spend.js").read_text(encoding="utf-8") + "</script>")   # как на телефоне: с общим разбором (1.1.54)
     js = pg.evaluate("(cs) => cs.map(([c, n]) => DewiarSpend.show(c, n))", CASES)
     ok(js == py, f"телефон и студия считают категории как ядро: {[(c, a, b_) for (c, _), a, b_ in zip(CASES, py, js) if a != b_]}")
@@ -49,7 +49,7 @@ with sync_playwright() as p:
           if (c === "fam_get") return { active: false };
           throw new Error("нет"); };
         setTimeout(() => core.emit("hello", {}), 200); }; ready(); })();""" % json.dumps([dict(x, category={"Кофе": "Кафе и рестораны", "Еда": "Кафе и рестораны"}.get(x["category"], x["category"])) for x in items], ensure_ascii=False)
-    st = b.new_page(viewport={"width": 1300, "height": 1000}); st.on("pageerror", lambda e: errs.append(str(e)))
+    st = b.new_page(viewport={"width": 1300, "height": 1000}); st.clock.set_fixed_time(dt.datetime.combine(now, dt.time(12))); st.on("pageerror", lambda e: errs.append(str(e)))
     st.route(re.compile(r"^https?://"), lambda r: r.abort()); st.add_init_script(FAKE)
     st.goto((ROOT / "ui/settings.html").as_uri() + "?port=1"); st.wait_for_timeout(900)
     st.evaluate("() => { const w = document.querySelector('#wlc'); if (w) w.remove(); document.querySelector('nav button[data-p=\"pay\"]').click(); }"); st.wait_for_timeout(1200)
@@ -73,7 +73,7 @@ with sync_playwright() as p:
         shutil.copy(ROOT / "ui/assets" / x, www / x)
     shutil.copytree(ROOT / "ui/assets/live", www / "live", dirs_exist_ok=True)
     (www / "personas.js").write_text(subprocess.run([sys.executable, str(ROOT / "android/tools/personas_json.py"), str(ROOT)], capture_output=True, text=True, check=True).stdout, encoding="utf-8")
-    ph = b.new_page(viewport={"width": 390, "height": 844}); ph.on("pageerror", lambda e: errs.append(str(e)))
+    ph = b.new_page(viewport={"width": 390, "height": 844}); ph.clock.set_fixed_time(dt.datetime.combine(now, dt.time(12))); ph.on("pageerror", lambda e: errs.append(str(e)))
     ph.goto((www / "index.html").as_uri()); ph.wait_for_timeout(1000)
     ph.evaluate("(m) => { fileSave('money.json', JSON.stringify(m)); }", items)
     ph.evaluate("() => { openDone(); document.querySelector('#day-tabs button[data-t=\"money\"]').click(); }"); ph.wait_for_timeout(700)

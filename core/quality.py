@@ -26,7 +26,7 @@ from quality_answer import (  # noqa: F401,E402 — прежние имена qu
     PLUGIN_NOTE, plugin_skipped, PLUGIN_TOOLS, poem_check, POEM_LINES, poem_lines, _POEM_MANY, _POEM_SING,
     _POEM_TITLE, PROMISE, PROMISE_GIVEUP, PROMISE_NOW, promise_nudge, _RATE, RATE_ASK, _READ_ASK, REFUSAL,
     REFUSAL_NUDGE, REMIND_CLAIM, remind_claim, _REMIND_DID, REMIND_NOT_SET, REMIND_TOOLS, remind_placed, reminder_missing, stalled, money_unwritten, task_unstarted, _rhymes,
-    search_place_fix, self_fact, remember_asked, MEMORY_TOOLS, link_fix, links_in, looked_claim, LOOK_TOOLS, _SET_ASK, SHORT_DOING, SHOW_EMPTY, SITE_ASK, SITE_EDIT_ASK,
+    search_place_fix, self_fact, remember_asked, MEMORY_TOOLS, link_fix, links_in, looked_claim, folder_claim, asks_folder, LOOK_TOOLS, _SET_ASK, SHORT_DOING, SHOW_EMPTY, SITE_ASK, SITE_EDIT_ASK,
     SITE_NOTE, SITE_TOOLS, _SONG_LINE, SONGS_ASK, songs_count, _SOUND, strip_confirm_echo, _STYLE_DO,
     STYLE_PREFIX, style_rule, style_rules_line, _STYLE_WHAT, _TEACH, _TEACH_CMD, _TEACH_NOT,
     URL_RX, url_unread, _VOW, _WAIT, WATCH_ASK_RX, WATCH_NUDGE, WEATHER_ASK, weather_invented, _WEATHER_SAID, _WHERE,

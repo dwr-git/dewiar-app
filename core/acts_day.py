@@ -362,7 +362,7 @@ class DayMixin:
         if not prof:
             return False
         from llm import stream_chat
-        conf = dict(prof, max_tokens=220, temperature=0, think="off", disable_thinking=True, _bg=True)
+        conf = dict(prof, max_tokens=400, temperature=0, think="off", disable_thinking=True, _bg=True)
         self.care2.think(lambda system, user: "".join(stream_chat(conf, system, [{"role": "user", "content": user}])))
         return True
 

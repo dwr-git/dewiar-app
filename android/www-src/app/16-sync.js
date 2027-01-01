@@ -371,7 +371,7 @@ function syncApply(it) {
     if (it.kind === "soul") { const t = mindText(d); if (!t) return false; m.souls[it.id] = { text: t, u: it.updated }; }
     else if (it.kind === "mind" && it.id === "constitution") { const t = mindText(d); if (!t) return false; m.constitution = t; }
     else if (it.kind === "mind" && it.id === "radarhl") {          // №1299: бриф Радара компьютера — Лире в подсказку (mindPrompt)
-      m.radarhl = { day: String(d.day || ""), headline: String(d.headline || "").slice(0, 200),
+      m.radarhl = { day: String(d.day || ""), headline: String(d.headline || "").slice(0, 340),
         items: (Array.isArray(d.items) ? d.items : []).slice(0, 4).map(x => ({ title: String(x.title || "").slice(0, 140), why: String(x.why || "").slice(0, 160) })) };
       saveMind(m); return false; }
     else if (it.kind === "mind" && it.id === "insights") { m.insights = { day: d.day || "", title: d.title || "", lines: d.lines || [] }; saveMind(m); return false; }

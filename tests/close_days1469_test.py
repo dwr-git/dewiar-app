@@ -30,7 +30,7 @@ with sync_playwright() as p:
     pg2.goto((ROOT / "ui/settings.html").as_uri() + "?port=1"); pg2.wait_for_timeout(800)
     pc = pg2.evaluate(JS, HIST)
     b.close()
-ok(len(ph) == 4 and ph[-2:] == ["Вчера", "Сегодня"] and re.search(r"\d{4}", ph[0]) and not re.search(r"\d{4}", ph[1]),
+ok(len(ph) == 4 and ph[-2:] == ["Вчера", "Сегодня"] and re.search(r"\d{4}", ph[0]) and bool(re.search(r"\d{4}", ph[1])) == (time.localtime(HIST[1]["ts"] / 1000).tm_year != time.localtime().tm_year),   # в январе декабрь — с годом
    f"телефон: плашка у первого сообщения каждого дня, давнее — с годом: {ph}")
 ok(len(pc) == 4 and pc[-2:] == ["Вчера", "Сегодня"] and re.search(r"\d{4}", pc[0]), f"компьютер: то же: {pc}")
 ok(ph[1].split()[0] == pc[1].split()[0], f"телефон и компьютер называют день одинаково: {ph[1]} / {pc[1]}")

@@ -26,9 +26,9 @@ def run(*extra):
 
 new = run()                                    # с 1.2.0 — у всех (стенд 18.12)
 s = new.get("scenarios") or {}
-ok(s and s["mean"] <= 9 and s["max"] <= 22 and s["tokens_mean"] <= 1900,
+ok(s and s["mean"] <= 9 and s["max"] <= 22 and s["tokens_mean"] <= 1950,
    f"по умолчанию (1.2.0), по сценариям: в среднем {s.get('mean')} действий (≤ 9), максимум {s.get('max')} (≤ 22), "
-   f"токенов {s.get('tokens_mean')} (≤ 1900)")
+   f"токенов {s.get('tokens_mean')} (≤ 1950: с 1.5.2 «Файлы» — в каждом ходе о папках, №1635)")
 old = run("--set", "tools.slim=false")
 o = old.get("scenarios") or {}
 ok(o and o["mean"] > 2 * s.get("mean", 99), f"весь набор (tools.slim=false) — {o.get('mean')} в среднем: лёгкий легче больше чем вдвое")

@@ -98,10 +98,13 @@ class AccountCommands:
             at = lambda x: D_.strptime(x, "%d.%m.%Y %H:%M")        # noqa: E731
             now, t0_ = at(a["now"]), time.monotonic()
             rows = [{"at": at(r[0][:5] + a["now"][5:10] + r[0][5:]), "u": r[1], "a": r[2] if len(r) > 2 else "", "mine": len(r) < 4} for r in a["rows"]]
-            conf = dict(self.persona_llm(), max_tokens=220, temperature=0, think="off", disable_thinking=True)
-            got, why = care_live.decide(care_live.clean([r for r in rows if r["mine"]], now), now, lambda sy, us: "".join(stream_chat(conf, sy, [{"role": "user", "content": us}])),
-                                        everyone=care_live.clean(rows, now))
-            return {"ask": (got or {}).get("ask", ""), "quote": (got or {}).get("quote", ""), "why": why, "ms": int((time.monotonic() - t0_) * 1000)}
+            raw, conf = [], dict(self.persona_llm(), max_tokens=400, temperature=0, think="off", disable_thinking=True)
+
+            def ask_(sy, us):                          # что ответила модель — в отчёт: молчание «не о чем» и «ответ не разобран» — разные беды (01.01)
+                raw.append("".join(stream_chat(conf, sy, [{"role": "user", "content": us}])))
+                return raw[-1]
+            got, why = care_live.decide(care_live.clean([r for r in rows if r["mine"]], now), now, ask_, everyone=care_live.clean(rows, now))
+            return {"ask": (got or {}).get("ask", ""), "quote": (got or {}).get("quote", ""), "why": why, "raw": [x[:400] for x in raw], "ms": int((time.monotonic() - t0_) * 1000)}
         if cmd == "exam_history" and os.environ.get("DEWIAR_EXAM_LAUNCH"):
             # экзамен (№625–628): разговор до сценария — как его оставило прошлое (например, перебитый вопрос «Выполнить?»).
             # Только в ядре экзамена (DEWIAR_EXAM_LAUNCH ставит exam.py); строки — {role: user|assistant, content}

@@ -367,6 +367,44 @@ RUN = {".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".ps1", ".vbs", ".js", ".
 SERVICE = {"о папке.md", "readme.md", "напоминания.md"}      # служебное в папке ассистента — не в списках
 
 
+def own_folders(st):
+    """Папки, которые человек подключил сам: «Мои файлы» и папки сервера файлов из каталога (№1635: «D:\\Документы\\ИП» была разрешена там, а
+    «Файлы» её не видели бы). st — настройки (словарь). -> [путь]"""
+    out = [str(x) for x in ((st.get("knowledge") or {}).get("folders") or [])]
+    for c in ((st.get("mcp") or {}).get("servers") or {}).values():
+        args = [str(x) for x in (c or {}).get("args") or []]
+        at = next((i for i, x in enumerate(args) if "server-filesystem" in x), None)
+        if at is not None and (c or {}).get("enabled", True):
+            out += [x for x in args[at + 1:] if not x.startswith("-") and x not in ("~", "~/", "~\\") and Path(x).expanduser() != Path.home()]
+    return list(dict.fromkeys(out))
+
+
+def by_parts(raw, dirs, files):
+    """Путь не сошёлся («D:\\Документы\\ИП\\Акт и Приложение\\12_2026» — модель собрала его на слух) -> [подходящие папки и файлы] по последней части
+    пути, ближе — те, у кого и родители похожи на остальные части."""
+    parts = [x for x in re.split(r"[\\/]+", str(raw)) if x and not re.fullmatch(r"[A-Za-z]:|~|\.", x)]
+    if not parts:
+        return []
+    last, up = parts[-1], parts[:-1]
+    hits = choose(last, "", dirs) or choose(last, "", files) or choose(last, "", dirs, near=True) or choose(last, "", files, near=True)
+
+    like, near = {}, {}
+
+    def kin(x):                                            # файлов тысячи, папок — сотни: родителей одной папки сверяем один раз (ревью: было до 23 с)
+        d = os.path.dirname(x[0])
+        if d not in near:
+            n = 0
+            for u in up:
+                for w in re.split(r"[\\/]+", d):
+                    if w and (u, w) not in like:
+                        like[u, w] = bool(rank(u, [(0, w)]) or rank(u, [(0, w)], near=True))
+                n += any(like.get((u, w)) for w in re.split(r"[\\/]+", d))
+            near[d] = n
+        return near[d]
+    best = max((kin(x) for x in hits), default=0)
+    return [x for x in hits if kin(x) == best]
+
+
 def places(root, only_root=False, own=()):
     """Где искать: [(вид, папка, «в …»)]. only_root — замок «Файлы: только папка Dewiar». own — подключённые папки («Мои файлы» →
     «Подключить папку»): №1629, 30.12 — Лира читала их для ответов, а файл по имени в них не искала: папка на диске D для неё не существовала."""
@@ -378,8 +416,8 @@ def places(root, only_root=False, own=()):
             out.append((k, Path(d), where))
     for f in () if only_root else own or ():
         p = Path(os.path.expanduser(str(f)))
-        if p.name and p.is_dir():
-            out.append(("own", p, f"в папке «{p.name}»"))
+        if p.is_dir():                                     # «D:\\» целиком — имени у него нет
+            out.append(("own", p, f"в папке «{p.name}»" if p.name else f"на диске {p}"))
     return out
 
 

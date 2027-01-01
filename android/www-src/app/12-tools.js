@@ -32,20 +32,18 @@ function handsOff() {
 }
 /* при запуске и возвращении в приложение: руки работают — запоминаем; работали, а теперь нет — в журнал и карточкой */
 let handsLogged = false, handsCardShown = false;
+function handsWanted() { return !!(S.handsWant || S.handsOk); }
 function handsWatch(boot) {
   if (D.web || typeof D.handsState !== "function") return;
   let st = ""; try { st = D.handsState(); } catch (e) { return; }
   if (boot) plog("info", "🖐 управлять приложениями: " + ({ on: "включено", pending: "включено в Android, служба не запущена", none: "нет в этой сборке" }[st] || "выключено"));
   if (st === "on") { if (!S.handsOk) { S.handsOk = true; saveS(); } handsLogged = handsCardShown = false; return; }
   // №1501 (16.12, Honor): сразу после обновления Android ещё отвечал «службы нет» («нет в этой сборке») — и мы забывали, что
-  // руки работали: следующее обновление ставило обычную сборку, а карточки «включите снова» не было. Не забываем сразу:
-  // «службы нет» три запуска подряд — значит, человек сам поставил обычную сборку (ревью 1.1.91), тогда забываем
-  if (st === "none") {
-    if (S.handsOk && boot) { S.handsNone = (S.handsNone || 0) + 1; if (S.handsNone >= 3) { delete S.handsOk; delete S.handsNone; } saveS(); }
-    if (S.handsOk) handsBack();
-    return;
-  }
-  if (S.handsNone) { delete S.handsNone; saveS(); }
+  // руки работали: следующее обновление ставило обычную сборку, а карточки «включите снова» не было.
+  // №1638 (31.12): обычная сборка попала на телефон мимо приложения, через три запуска мы сами забыли про «руки» — и дальше обновляли на обычную.
+  // Теперь сами не забываем никогда: «с руками» — выбор человека (S.handsWant), отменяет его только «Не нужно» на карточке «Вернуть»
+  if (st === "none") { if (handsWanted()) handsBack(); return; }
+  if (!S.handsWant) { S.handsWant = true; saveS(); }
   if (!S.handsOk) return;
   if (!handsLogged) { handsLogged = true; plog("warn", "🖐 «Управлять приложениями» работало, а теперь " + (st === "pending" ? "служба не запущена" : "выключено") + " — похоже, после обновления; прошу включить снова"); }
   if (handsCardShown || busy || $("#card").innerHTML || $(".sheet.on")) return;      // карточку — на свободный экран (или при следующем возвращении)
@@ -57,13 +55,14 @@ function handsWatch(boot) {
    откуда бы обычная ни взялась, предлагаем вернуть «руки» сразу — одной кнопкой, внутри приложения, без браузера */
 function handsBack() {
   if (handsCardShown || busy || $("#card").innerHTML || $(".sheet.on") || typeof D.updateGet !== "function" || (typeof kidsOn === "function" && kidsOn())) return;
-  try { if (JSON.parse(D.info() || "{}").store) return; } catch (e) { }
-  handsCardShown = true;
+  let ver = ""; try { const i = JSON.parse(D.info() || "{}"); if (i.store) return; ver = String(i.version || ""); } catch (e) { }
+  if (S.handsCard === ver) return;                    // раз на версию: не напоминаем при каждом открытии
+  S.handsCard = ver; saveS(); handsCardShown = true;
   plog("warn", "🖐 hands worked before, plain build now — offering the hands build");
   showCard(`<div class="card hands-lost"><p><b>Стоит версия без «рук».</b> Раньше я умела нажимать в других приложениях — верну одной кнопкой, всё ваше сохранится.</p><div class="row2"><button class="btn p" id="hands-back" style="flex:1">Вернуть</button><button class="btn" id="hands-no">Не нужно</button></div></div>`);
   const b = $("#hands-back"), n = $("#hands-no");
   if (b) b.onclick = () => { showCard(""); handsInstall(); };
-  if (n) n.onclick = () => { delete S.handsOk; delete S.handsNone; saveS(); showCard(""); };
+  if (n) n.onclick = () => { delete S.handsOk; delete S.handsWant; saveS(); showCard(""); };
 }
 /* сборка «с руками» — тем же обновлением внутри приложения (sha256, установщик Android), а не файлом в «Загрузках» браузера */
 async function handsInstall() {

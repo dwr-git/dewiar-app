@@ -553,7 +553,7 @@ def brief_prompt(mission, items, tr, lang="ru"):
     tl = ", ".join(f"{t['name']} ({t['status']}, {t['day']} за сутки)" for t in tr[:10])
     system = (("You are the analyst of this niche. Write the morning brief as JSON only: " if en else
                "Ты — аналитик этой ниши. Составь утренний бриф — ТОЛЬКО JSON: ")
-              + '{"headline": "one strong sentence — the main shift of the day", "points": ["up to 5 points, one line each, with numbers"], '
+              + '{"headline": "one strong sentence, up to 25 words — the main shift of the day", "points": ["up to 5 points, one line each, with numbers"], '
               '"main": [{"id": "material id", "why": "2–3 sentences: what it means and what to do"}] (3 items)}. '
               + (f"Language: {lang_name(lang)}. Only facts from the materials; no generic phrases. One fact — one point: the same news "
                  "from several sources is a single point." if en else f"Язык: {lang_name(lang)}. Только факты из материалов; без общих слов. "
@@ -653,6 +653,18 @@ def same_events(items):
     return [dict(x, also=head[x["id"]]) if head[x["id"]] else x for x in items if x["id"] in head]
 
 
+def whole(text, n):
+    """Не длиннее n знаков и не на полуслове: целыми предложениями, иначе — до слова и «…» (№1637: «…переходят в ре»)."""
+    t = " ".join(str(text or "").split())
+    if len(t) <= n:
+        return t
+    ends = [m.end() for m in re.finditer(r"[.!?…](?=\s)", t[:n + 1])]
+    if ends and ends[-1] >= n * 0.4:
+        return t[:ends[-1]]
+    cut = t[:n].rsplit(" ", 1)[0] if " " in t[:n] else t[:n - 1]
+    return cut.rstrip(" ,;:—–-(«") + "…"
+
+
 def _dedup(points, thr=0.6):
     """№1207 (30.11): одна новость из двух каналов — два пункта брифа («ПВО уничтожила 1017 беспилотников…» дважды под
     разными метками). Пункт, чьи слова почти целиком (≥ 60 % меньшего) есть в уже взятом, — повтор, не берём."""
@@ -672,9 +684,9 @@ def parse_brief(raw, items):
     if not head:
         return None
     pts = _dedup([no_fake_src(str(p).strip(), items) for p in (d.get("points") or []) if str(p).strip()])[:5]
-    main = [{"id": str(m.get("id")), "why": no_fake_src(str(m.get("why") or "").strip(), items)[:600]}
+    main = [{"id": str(m.get("id")), "why": whole(no_fake_src(str(m.get("why") or "").strip(), items), 600)}
             for m in (d.get("main") or []) if isinstance(m, dict) and str(m.get("id")) in ids][:3]
-    return {"headline": head[:200], "points": pts, "main": main, "at": int(time.time()), "n": len(items)}
+    return {"headline": whole(head, 320), "points": pts, "main": main, "at": int(time.time()), "n": len(items)}
 
 
 def evolve_prompt(mission, mind, items, lang="ru"):
@@ -729,7 +741,7 @@ def apply_evolve(mind, raw, items):
         return None
     ids = {x["id"] for x in items}
     m = dict(mind)
-    th = [{"text": no_fake_src(str(t.get("text")).strip(), items)[:300], "refs": [r for r in (t.get("refs") or []) if r in ids][:5]}
+    th = [{"text": whole(no_fake_src(str(t.get("text")).strip(), items), 300), "refs": [r for r in (t.get("refs") or []) if r in ids][:5]}
           for t in (d.get("theses") or []) if isinstance(t, dict) and str(t.get("text") or "").strip()]
     th = [t for t in th if t["refs"]][:8]
     hyps = list(m.get("hyps") or [])
@@ -750,7 +762,7 @@ def apply_evolve(mind, raw, items):
                 continue
             hid = hashlib.md5(str(n["text"]).encode()).hexdigest()[:8]
             if hid not in by:
-                hyps.append({"id": hid, "text": str(n["text"]).strip()[:300], "due": str(n.get("due") or "")[:10], "state": "open",
+                hyps.append({"id": hid, "text": whole(n["text"], 300), "due": str(n.get("due") or "")[:10], "state": "open",
                              "at": int(time.time())})
     v = int(m.get("v") or 0) + 1
     if th:

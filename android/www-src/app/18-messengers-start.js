@@ -283,7 +283,7 @@ async function checkUpdate(manual) {
     }
     // стоит версия с «руками» (или руки у человека уже работали — №1501: сразу после обновления Android мог ответить «службы
     // нет») — и обновляем её
-    const hands = typeof D.handsState === "function" && (D.handsState() !== "none" || !!S.handsOk);
+    const hands = typeof D.handsState === "function" && (D.handsState() !== "none" || handsWanted());
     if (newer && hands && !a.hands_apk) {
       // отчёт 835 (17.11): «скачиваю версию с руками, приходит обновление — и руки слетают; после каждого обновления
       // скачивать заново» — в выпуске не было сборки с «руками», и ставилась обычная. Теперь ждём её, обычной не заменяем
@@ -296,14 +296,18 @@ async function checkUpdate(manual) {
       // №1404 («версия с руками при обновлении скачивает обычную»): какую сборку берём и почему — видно в отчёте
       plog("info", `⬆ обновление ${a.version}: ${hands && a.hands_apk ? "с «руками»" : "обычная"} (руки: ${D.handsState ? D.handsState() || "выкл." : "—"}) → ${url.split("/").pop()}`);
       if (r) {
-        if (D.updateGet) updRender(`Есть Dewiar ${esc(a.version)}.<button class="btn w p" id="upd-go" style="margin-top:8px">Обновить</button>`);
+        if (D.updateGet) {
+          const back = hands && D.handsState() === "none" && a.apk;        // стоит обычная, а «руки» были: берём «с руками», но обычную можно оставить
+          updRender(`Есть Dewiar ${esc(a.version)}${back ? " с «руками»" : ""}.<button class="btn w p" id="upd-go" style="margin-top:8px">Обновить</button>${back ? `<button class="btn w" id="upd-plain" style="margin-top:8px">Оставить обычную версию</button>` : ""}`);
+          const pl = back && $("#upd-plain"); if (pl) pl.onclick = () => { delete S.handsOk; delete S.handsWant; saveS(); checkUpdate(true); };
+        }
         else { r.className = "res ok"; r.innerHTML = `Есть Dewiar ${esc(a.version)}. <a href="${esc(url)}">Скачать</a> — откройте файл и нажмите «Обновить».`; }
       } else {
         D.notify("Новая версия Dewiar " + a.version, "Ещё → О приложении → Обновить");
         // 29.10 (255 телефонов на 0.7.1: уведомление без разрешения пропадает молча) — и карточкой на главном экране, одной кнопкой
         if (!busy && state === "idle" && !($("#card") && $("#card").textContent.trim()) && S.updCardFor !== a.version) {
           S.updCardFor = a.version; saveS();
-          showCard(`<div class="card upd"><b>Есть новая версия Dewiar ${esc(a.version)}</b><p class="hint" style="margin:4px 0 10px">Быстрее, с исправлениями. Всё ваше сохранится.</p>
+          showCard(`<div class="card upd"><b>Есть новая версия Dewiar ${esc(a.version)}${hands && D.handsState() === "none" ? " с «руками»" : ""}</b><p class="hint" style="margin:4px 0 10px">Быстрее, с исправлениями. Всё ваше сохранится.</p>
             <div class="row2"><button class="btn p" id="updc-go" style="flex:1">Обновить</button><button class="btn" id="updc-x">Позже</button></div></div>`);
           $("#updc-go").onclick = () => { showCard(""); openSettings("about"); setTimeout(() => { checkUpdate(true).then(() => { const g = $("#upd-go"); if (g) g.click(); }); }, 400); };
           $("#updc-x").onclick = () => showCard("");

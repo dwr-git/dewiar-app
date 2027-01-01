@@ -74,7 +74,7 @@ class FilesQuickMixin:
 
     def _own_folders(self):
         """Подключённые папки: «Мои файлы» → «Подключить папку»."""
-        return [str(x) for x in (self.s.get("knowledge", "folders") or [])]
+        return __import__("file_ask").own_folders({"knowledge": {"folders": self.s.get("knowledge", "folders") or []}, "mcp": {"servers": self.s.get("mcp", "servers") or {}}})
 
     @staticmethod
     def _drive_root(letter):

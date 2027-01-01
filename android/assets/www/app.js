@@ -2657,7 +2657,7 @@ async function careThink() {
   try {
     const next = Object.assign({}, st, { day: C.iso(now), n: (st.day === C.iso(now) ? st.n || 0 : 0) + 1, sig: "", ready: null });
     prefSet("careLive", JSON.stringify(next));
-    const r = await C.decide(rows, now, async (system, user) => (await llmStream([{ role: "system", content: system }, { role: "user", content: user }], null, null, ctl.signal, { think: false, max: 220 })).text, st.asked, every);
+    const r = await C.decide(rows, now, async (system, user) => (await llmStream([{ role: "system", content: system }, { role: "user", content: user }], null, null, ctl.signal, { think: false, max: 400 })).text, st.asked, every);
     prefSet("careLive", JSON.stringify(Object.assign(careSt(), { sig: C.sign(every), ready: r.got })));
     plog("info", "💛 care: " + r.why);
   } catch (e) { if (ctl.signal.aborted) prefSet("careLive", JSON.stringify(Object.assign(careSt(), { n: st.day === C.iso(now) ? st.n || 0 : 0 }))); throw e; }   // уступили живому ответу — не попытка
@@ -6109,20 +6109,18 @@ function handsOff() {
 }
 /* при запуске и возвращении в приложение: руки работают — запоминаем; работали, а теперь нет — в журнал и карточкой */
 let handsLogged = false, handsCardShown = false;
+function handsWanted() { return !!(S.handsWant || S.handsOk); }
 function handsWatch(boot) {
   if (D.web || typeof D.handsState !== "function") return;
   let st = ""; try { st = D.handsState(); } catch (e) { return; }
   if (boot) plog("info", "🖐 управлять приложениями: " + ({ on: "включено", pending: "включено в Android, служба не запущена", none: "нет в этой сборке" }[st] || "выключено"));
   if (st === "on") { if (!S.handsOk) { S.handsOk = true; saveS(); } handsLogged = handsCardShown = false; return; }
   // №1501 (16.12, Honor): сразу после обновления Android ещё отвечал «службы нет» («нет в этой сборке») — и мы забывали, что
-  // руки работали: следующее обновление ставило обычную сборку, а карточки «включите снова» не было. Не забываем сразу:
-  // «службы нет» три запуска подряд — значит, человек сам поставил обычную сборку (ревью 1.1.91), тогда забываем
-  if (st === "none") {
-    if (S.handsOk && boot) { S.handsNone = (S.handsNone || 0) + 1; if (S.handsNone >= 3) { delete S.handsOk; delete S.handsNone; } saveS(); }
-    if (S.handsOk) handsBack();
-    return;
-  }
-  if (S.handsNone) { delete S.handsNone; saveS(); }
+  // руки работали: следующее обновление ставило обычную сборку, а карточки «включите снова» не было.
+  // №1638 (31.12): обычная сборка попала на телефон мимо приложения, через три запуска мы сами забыли про «руки» — и дальше обновляли на обычную.
+  // Теперь сами не забываем никогда: «с руками» — выбор человека (S.handsWant), отменяет его только «Не нужно» на карточке «Вернуть»
+  if (st === "none") { if (handsWanted()) handsBack(); return; }
+  if (!S.handsWant) { S.handsWant = true; saveS(); }
   if (!S.handsOk) return;
   if (!handsLogged) { handsLogged = true; plog("warn", "🖐 «Управлять приложениями» работало, а теперь " + (st === "pending" ? "служба не запущена" : "выключено") + " — похоже, после обновления; прошу включить снова"); }
   if (handsCardShown || busy || $("#card").innerHTML || $(".sheet.on")) return;      // карточку — на свободный экран (или при следующем возвращении)
@@ -6134,13 +6132,14 @@ function handsWatch(boot) {
    откуда бы обычная ни взялась, предлагаем вернуть «руки» сразу — одной кнопкой, внутри приложения, без браузера */
 function handsBack() {
   if (handsCardShown || busy || $("#card").innerHTML || $(".sheet.on") || typeof D.updateGet !== "function" || (typeof kidsOn === "function" && kidsOn())) return;
-  try { if (JSON.parse(D.info() || "{}").store) return; } catch (e) { }
-  handsCardShown = true;
+  let ver = ""; try { const i = JSON.parse(D.info() || "{}"); if (i.store) return; ver = String(i.version || ""); } catch (e) { }
+  if (S.handsCard === ver) return;                    // раз на версию: не напоминаем при каждом открытии
+  S.handsCard = ver; saveS(); handsCardShown = true;
   plog("warn", "🖐 hands worked before, plain build now — offering the hands build");
   showCard(`<div class="card hands-lost"><p><b>Стоит версия без «рук».</b> Раньше я умела нажимать в других приложениях — верну одной кнопкой, всё ваше сохранится.</p><div class="row2"><button class="btn p" id="hands-back" style="flex:1">Вернуть</button><button class="btn" id="hands-no">Не нужно</button></div></div>`);
   const b = $("#hands-back"), n = $("#hands-no");
   if (b) b.onclick = () => { showCard(""); handsInstall(); };
-  if (n) n.onclick = () => { delete S.handsOk; delete S.handsNone; saveS(); showCard(""); };
+  if (n) n.onclick = () => { delete S.handsOk; delete S.handsWant; saveS(); showCard(""); };
 }
 /* сборка «с руками» — тем же обновлением внутри приложения (sha256, установщик Android), а не файлом в «Загрузках» браузера */
 async function handsInstall() {
@@ -11509,7 +11508,7 @@ function syncApply(it) {
     if (it.kind === "soul") { const t = mindText(d); if (!t) return false; m.souls[it.id] = { text: t, u: it.updated }; }
     else if (it.kind === "mind" && it.id === "constitution") { const t = mindText(d); if (!t) return false; m.constitution = t; }
     else if (it.kind === "mind" && it.id === "radarhl") {          // №1299: бриф Радара компьютера — Лире в подсказку (mindPrompt)
-      m.radarhl = { day: String(d.day || ""), headline: String(d.headline || "").slice(0, 200),
+      m.radarhl = { day: String(d.day || ""), headline: String(d.headline || "").slice(0, 340),
         items: (Array.isArray(d.items) ? d.items : []).slice(0, 4).map(x => ({ title: String(x.title || "").slice(0, 140), why: String(x.why || "").slice(0, 160) })) };
       saveMind(m); return false; }
     else if (it.kind === "mind" && it.id === "insights") { m.insights = { day: d.day || "", title: d.title || "", lines: d.lines || [] }; saveMind(m); return false; }
@@ -13181,7 +13180,7 @@ async function checkUpdate(manual) {
     }
     // стоит версия с «руками» (или руки у человека уже работали — №1501: сразу после обновления Android мог ответить «службы
     // нет») — и обновляем её
-    const hands = typeof D.handsState === "function" && (D.handsState() !== "none" || !!S.handsOk);
+    const hands = typeof D.handsState === "function" && (D.handsState() !== "none" || handsWanted());
     if (newer && hands && !a.hands_apk) {
       // отчёт 835 (17.11): «скачиваю версию с руками, приходит обновление — и руки слетают; после каждого обновления
       // скачивать заново» — в выпуске не было сборки с «руками», и ставилась обычная. Теперь ждём её, обычной не заменяем
@@ -13194,14 +13193,18 @@ async function checkUpdate(manual) {
       // №1404 («версия с руками при обновлении скачивает обычную»): какую сборку берём и почему — видно в отчёте
       plog("info", `⬆ обновление ${a.version}: ${hands && a.hands_apk ? "с «руками»" : "обычная"} (руки: ${D.handsState ? D.handsState() || "выкл." : "—"}) → ${url.split("/").pop()}`);
       if (r) {
-        if (D.updateGet) updRender(`Есть Dewiar ${esc(a.version)}.<button class="btn w p" id="upd-go" style="margin-top:8px">Обновить</button>`);
+        if (D.updateGet) {
+          const back = hands && D.handsState() === "none" && a.apk;        // стоит обычная, а «руки» были: берём «с руками», но обычную можно оставить
+          updRender(`Есть Dewiar ${esc(a.version)}${back ? " с «руками»" : ""}.<button class="btn w p" id="upd-go" style="margin-top:8px">Обновить</button>${back ? `<button class="btn w" id="upd-plain" style="margin-top:8px">Оставить обычную версию</button>` : ""}`);
+          const pl = back && $("#upd-plain"); if (pl) pl.onclick = () => { delete S.handsOk; delete S.handsWant; saveS(); checkUpdate(true); };
+        }
         else { r.className = "res ok"; r.innerHTML = `Есть Dewiar ${esc(a.version)}. <a href="${esc(url)}">Скачать</a> — откройте файл и нажмите «Обновить».`; }
       } else {
         D.notify("Новая версия Dewiar " + a.version, "Ещё → О приложении → Обновить");
         // 29.10 (255 телефонов на 0.7.1: уведомление без разрешения пропадает молча) — и карточкой на главном экране, одной кнопкой
         if (!busy && state === "idle" && !($("#card") && $("#card").textContent.trim()) && S.updCardFor !== a.version) {
           S.updCardFor = a.version; saveS();
-          showCard(`<div class="card upd"><b>Есть новая версия Dewiar ${esc(a.version)}</b><p class="hint" style="margin:4px 0 10px">Быстрее, с исправлениями. Всё ваше сохранится.</p>
+          showCard(`<div class="card upd"><b>Есть новая версия Dewiar ${esc(a.version)}${hands && D.handsState() === "none" ? " с «руками»" : ""}</b><p class="hint" style="margin:4px 0 10px">Быстрее, с исправлениями. Всё ваше сохранится.</p>
             <div class="row2"><button class="btn p" id="updc-go" style="flex:1">Обновить</button><button class="btn" id="updc-x">Позже</button></div></div>`);
           $("#updc-go").onclick = () => { showCard(""); openSettings("about"); setTimeout(() => { checkUpdate(true).then(() => { const g = $("#upd-go"); if (g) g.click(); }); }, 400); };
           $("#updc-x").onclick = () => showCard("");

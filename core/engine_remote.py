@@ -450,6 +450,10 @@ class RemoteMixin:
         if not chain and getattr(self.piper, "falls", 0) > 1 and not getattr(self, "_piper_note", False):
             self._piper_note = True
             self.note("Голос Piper на этом компьютере даёт сбой — отвечаю текстом. Выберите другой голос: студия → «Голос».")
+        if remote is not None and chain[:1] == [remote]:
+            remote.alone = len(chain) == 1               # запасного нет — ждём дольше, фразу не теряем
+            if len(chain) > 1 and time.monotonic() < getattr(self, "_remote_quiet", 0.0):
+                chain = chain[1:] + [remote]             # только что молчал — минуту говорит запасной, а не ждём заново в каждом ответе
         return chain
 
     def _listen_remote(self, eng):
@@ -694,6 +698,10 @@ class RemoteMixin:
                         except Exception as e:  # noqa: BLE001
                             if isinstance(e, VoiceDown) and not sent:      # №1570: голос упал — эту же фразу скажет следующий
                                 locked = None
+                                log.warning("Синтез %s не удался: %s — пробую следующий", getattr(eng, "name", eng), e)
+                                self._remote_voice_down(eng, e)
+                                if eng is getattr(self, "tts_remote", None):
+                                    self._remote_quiet = time.monotonic() + 60
                                 line += [x for x in self._engines_for_speech(voice, force) if x not in line]
                                 continue
                             if locked is not None or sent:      # посреди ответа голос не меняем: пробуем упростить фразу

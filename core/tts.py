@@ -194,6 +194,9 @@ class PiperError(RuntimeError):
     """Piper на этом компьютере не запустится (eSpeak не откроет словари) — взять другой голос."""
 
 
+CLOUD_WAIT_S = 15            # №1635 (31.12): «Готово» из 21 буквы голос сервера отдал через 58,3 с. Обычная фраза — 1–5 с, длинная до 12: дольше — говорит запасной
+
+
 class VoiceDown(RuntimeError):
     """Голос упал целиком (его процесса больше нет): эту же фразу говорит следующий голос, а не «пропускаем фразу»."""
 
@@ -921,9 +924,17 @@ class RemoteTTS:
     def _own_server(self):
         """Свой сервер человека (не служба голосов Dewiar) и частота в настройке не менялась — её стоит проверить."""
         c = self.cfg
-        if c.get("cloud") or c.get("from_account") or "dewiar.pro" in str(c.get("base_url") or ""):
+        if self._cloud():
             return False
         return int(c.get("sample_rate") or 24000) == 24000 and "response_format" not in (c.get("extra") or {})
+
+    def _cloud(self):
+        c = self.cfg
+        return bool(c.get("cloud") or c.get("from_account") or "dewiar.pro" in str(c.get("base_url") or ""))
+
+    def _wait(self, body):
+        """Сколько ждать голос сервера: фраза — 15 с, длинный текст (голосовое в Telegram одним куском) — дольше; запасного голоса нет (alone) — минуту."""
+        return 60 if getattr(self, "alone", False) else min(60, CLOUD_WAIT_S + len(str(body.get("input") or "")) / 25)
 
     def _post(self, body):
         import httpx
@@ -933,7 +944,7 @@ class RemoteTTS:
             headers["Authorization"] = f"Bearer {c['api_key']}"
         from llm import api_base                       # №1325: адрес сайта сервиса -> его API (как в «Слухе» и «Мозге»)
         return httpx.stream("POST", api_base(c["base_url"]) + "/audio/speech", json=body, headers=headers,
-                            timeout=httpx.Timeout(30, read=60))
+                            timeout=httpx.Timeout(10, read=self._wait(body)) if self._cloud() else httpx.Timeout(30, read=60))
 
     def _learn_rate(self, body, key):
         """Один раз на сервер и голос: тот же текст в WAV — частота из его заголовка (0 — не узнали)."""
@@ -977,7 +988,7 @@ class RemoteTTS:
         if voice_cfg.get("_pid"):                         # служба голосов Dewiar даёт персонажу его собственный голос
             body["persona"] = voice_cfg["_pid"]
         tn = voice_cfg.get("_tone")
-        if tn and (c.get("cloud") or c.get("from_account") or "dewiar.pro" in str(c.get("base_url") or "")):
+        if tn and self._cloud():
             from tone import INSTRUCT                     # эмоции (19.11): манера на эту фразу — только службе голосов Dewiar
             if tn in INSTRUCT:
                 body["instruct"] = INSTRUCT[tn]
@@ -991,8 +1002,13 @@ class RemoteTTS:
         key = f"{c.get('base_url')}|{body.get('model')}|{body.get('voice')}"
         if _RATE_SEEN.get(key) == -1:                      # этот сервер PCM не умеет — сразу WAV
             body["response_format"] = "wav"
+        import httpx
         try:
             yield from self._stream(body, key, retry=body["response_format"] == "pcm")
+        except httpx.TimeoutException as e:
+            if not self._cloud():
+                raise
+            raise VoiceDown(f"голос сервера молчит дольше {self._wait(body):.0f} с") from e
         except _NeedWav:
             _RATE_SEEN[key] = -1
             log.info("🗣 Сервер голоса не отдаёт PCM — прошу WAV")
