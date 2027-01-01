@@ -304,10 +304,12 @@ class ModelsMixin:
         gm = self._asr_name()
         g = self.gigaam if self.gigaam is not None and self.gigaam.model_name == gm else GigaAMSTT(gm)
         gok = g.cached()
+        import asr_choice
+        new = asr_choice.about(st.get("gigaam_model") or "", self._mirror("gigaam4"), gm) if gok and st.get("engine") == "gigaam" else ""
         items.append({"key": "gigaam", "group": "ears",
                       "title": "Parakeet v3 — точное распознавание речи" if g.title == "Parakeet" else "GigaAM v4 — точное распознавание речи" if "-v4-" in gm else "GigaAM v3 — точное распознавание речи",
                       "about": "Английский и ещё 24 европейских языка, на процессоре, без интернета." if g.title == "Parakeet"
-                      else "Лучшее качество для русского, на процессоре, без интернета.", "installed": gok,
+                      else new or "Лучшее качество для русского, на процессоре, без интернета.", "installed": gok,
                       "mb": self._dir_mb(g.local_dir, *(MODELS_DIR / "hf" / "hub").glob(f"models--*{g.hub_key}*")) if gok else g.mb, "used": st.get("engine") == "gigaam"})
         eng = getattr(self, "english", None)
         if eng is not None and (st.get("english") or eng.installed()):

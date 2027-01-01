@@ -235,13 +235,13 @@ if (window.core) core.on("rec", (e) => {
 });
 
 /* ---------- выжимка записи — одно окно для «Диктофона» и «Облака Лиры» (карточка — assets/recbrief.js, как в виджете) ---------- */
-const RB = { item: null, msg: "", retry: null };
+const RB = { item: null, msg: "", retry: null, segs: null };      // segs — открыт «Весь текст» (№1643)
 async function trBrief(id) {
   try { const x = await core.call("transcribe_get", { id }); rbOpen(x); } catch (e) { toast(e.message); }
 }
 function rbOpen(item, o = {}) {
   if (!item || !window.DewiarBrief) return;
-  RB.item = item; RB.msg = ""; RB.retry = o.retry || null;
+  RB.item = item; RB.msg = ""; RB.segs = null; RB.retry = o.retry || null;
   let back = document.getElementById("ldb");
   if (!back) {
     back = document.createElement("div"); back.id = "ldb"; back.className = "ldb-back";
@@ -255,7 +255,14 @@ function rbOpen(item, o = {}) {
       note: () => act("transcribe_note", r => { RB.item.note = r.note; RB.msg = `Заметка «${r.title}» — в «Заметках», папка «Записи».`; }),
       open_note: () => { const n = RB.item.note; rbClose(); if (window.ntGoto) ntGoto(n); },
       remind: () => act("transcribe_remind", r => { const n = (r.set || []).length; RB.msg = n ? `Поставила напоминаний: ${n}.` : "Сроки не разобрала — задачи остались галочками в заметке."; }),
-      text: () => { const f = (RB.item.files || [])[0]; if (f) core.call("ws_open", { path: f }).catch(er => toast(er.message)); },
+      // №1643: текст — из самой записи и в этом же окне. Был файл из «Моих файлов» чужой программой: нет файла — кнопка молчала, ошибка пряталась под окном
+      text: () => { const it = RB.item; if (!it) return;
+        core.call("transcribe_get", { id: it.id }).then(x => { if (!RB.item || RB.item.id !== it.id) return;
+          RB.segs = (x.segs || []).length ? x.segs : null; RB.msg = RB.segs ? "" : "Текст ещё не готов."; rbRender(); })
+          .catch(er => { if (RB.item && RB.item.id === it.id) { RB.msg = er.message; rbRender(); } }); },
+      sum: () => { RB.segs = null; RB.msg = ""; rbRender(); },
+      copy: () => { const it = RB.item; return core.call("transcribe_text", { id: it.id }).then(r => chatCopy(r.text))
+        .then(ok => ok ? "Текст скопирован — с метками времени" : "Не скопировалось — выделите текст мышью.", er => er.message).then(m => { if (RB.item && RB.item.id === it.id) { RB.msg = m; rbRender(); } }); },
       retry: () => { if (RB.retry) return RB.retry();          // расшифровка не вышла — заново с того же файла
         const old = RB.item;                                     // упавшую запись — заменить новой, а не плодить
         core.call("transcribe_start", { path: old.src || "", name: old.name || "", brief: true })
@@ -267,7 +274,20 @@ function rbOpen(item, o = {}) {
   rbRender(); back.classList.add("on");
   setTimeout(() => { const b = back.querySelector(".ldb-x"); if (b) b.focus({ preventScroll: true }); }, 30);
 }
-function rbRender() { const b = document.querySelector("#ldb .ldb-b"); if (b && RB.item) b.innerHTML = DewiarBrief.html(RB.item, RB.msg); }
-function rbClose() { const b = document.getElementById("ldb"); if (b) b.classList.remove("on"); RB.item = null; }
+function rbRender() {
+  const b = document.querySelector("#ldb .ldb-b"); if (!b || !RB.item) return;
+  const old = b.querySelector(".tr-segs"), top = old ? old.scrollTop : 0;
+  b.innerHTML = RB.segs ? rbText() : DewiarBrief.html(RB.item, RB.msg);
+  if (old && RB.segs) b.querySelector(".tr-segs").scrollTop = top;
+}
+function rbText() {
+  const t = (s) => { s = Math.floor(Math.max(0, +s || 0)); const p = (n) => String(n).padStart(2, "0"), h = Math.floor(s / 3600);
+    return (h ? h + ":" : "") + p(Math.floor(s % 3600 / 60)) + ":" + p(s % 60); };
+  return `<div class="dwb"><div class="dwb-head"><b>${trEsc(RB.item.name)}</b></div>
+    <ol class="tr-segs">${RB.segs.map(([a, , x]) => `<li><time>${t(a)}</time><p>${trEsc(x)}</p></li>`).join("")}</ol>
+    <div class="dwb-acts"><button type="button" class="main" data-act="sum">Выжимка</button><button type="button" data-act="copy">Скопировать текст</button></div>
+    ${RB.msg ? `<div class="dwb-msg">${trEsc(RB.msg)}</div>` : ""}</div>`;
+}
+function rbClose() { const b = document.getElementById("ldb"); if (b) b.classList.remove("on"); RB.item = RB.segs = null; }
 if (window.core) core.on("transcribe", (e) => { if (e.item && RB.item && e.item.id === RB.item.id) { RB.item = e.item; rbRender(); } });
 window.rbOpen = rbOpen;

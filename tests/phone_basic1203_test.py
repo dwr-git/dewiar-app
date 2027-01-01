@@ -27,9 +27,7 @@ def ok(c, m):
 import re  # noqa: E402
 bad = []
 for f in list((ROOT / "android/www-src/app").glob("*.js")) + list((ROOT / "ui/assets").rglob("*.js")) + list((ROOT / "ui/studio").glob("*.js")) + [ROOT / "ui/hud.html", ROOT / "ui/settings.html"]:
-    # holo.js — эталон «Образов» (holo_lock: без просьбы владельца не трогаем); там тоже \\b у «ии», «цб», «банк», «лес»,
-    # «море» — темы не узнаются; исправить, когда владелец разрешит
-    if f.name.endswith(".min.js") or "vendor" in f.parts or not f.exists() or f.name == "holo.js":
+    if f.name.endswith(".min.js") or "vendor" in f.parts or not f.exists():
         continue
     for i, ln in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         if re.search(r"\\b[а-яёА-ЯЁ]|[а-яёА-ЯЁ]\\b", ln):

@@ -245,14 +245,14 @@
   // без «весёлых» образов рядом с бедой. [правило, образ] — первое совпадение; курсы и рынки — по направлению.
   const TRAGIC = /погиб|жертв|умер|смерт|теракт|войн|обстрел|катастроф|авари|убит|ранен|взрыв|крушени|пострадав|напад|казн|killed|dead|war|attack|crash/i;
   const NEWS = [
-    [/нефт|баррел|brent|opec|опек/i, "oil_barrel"], [/ключев\S* ставк|центробанк|\bцб\b|ставк\S* рефинан|\bбанк/i, "bank"],
+    [/нефт|баррел|brent|opec|опек/i, "oil_barrel"], [/ключев\S* ставк|центробанк|(?:^|[^а-яё])цб(?![а-яё])|ставк\S* рефинан|(?:^|[^а-яё])банк(?:а|у|ом|е|и|ов|ам|ами|ах|овск\S*)?(?![а-яё])/i, "bank"],
     [/сделк|соглашени|договор|переговор|подписал|deal|agreement/i, "handshake"], [/фильм|кино|премьер|сериал|оскар|movie|film/i, "movie_camera"],
     [/театр|спектакл|выставк|музей|культур|theater|museum/i, "theater_masks"], [/завод|производств|промышлен|factory|industry/i, "industry"],
-    [/экспорт|импорт|пошлин|торгов|порт|контейнер|trade|tariff/i, "container_ship"], [/электромоб|электрокар|зарядн\S* станц|tesla|\bev\b/i, "ev_charging"],
+    [/экспорт|импорт|пошлин|торгов|(?:^|[^а-яё])порт(?:а|у|ом|е|ы|ов|ам|ами|ах|ов\S+)?(?![а-яё])|контейнер|trade|tariff/i, "container_ship"], [/электромоб|электрокар|зарядн\S* станц|tesla|\bev\b/i, "ev_charging"],
     [/матч|чемпионат|турнир|сборн|футбол|хоккей|олимпи|стадион|match|championship|olympic/i, "stadium"],
     [/сердц|кардио|heart/i, "cardiogram"], [/здоров|медицин|больниц|врач|вакцин|лекарств|health|hospital|vaccine/i, "medical_cross"],
     [/космо|ракет|спутник|орбит|nasa|роскосмос|space|rocket|satellite/i, "rocket"], [/учён|ученые|исследован|открыти|наук|science|research/i, "atom"],
-    [/искусственн\S* интеллект|нейросет|\bии\b|\bai\b|чип|процессор|смартфон|технолог|apple|google|chip|tech/i, "chip"],
+    [/искусственн\S* интеллект|нейросет|(?:^|[^а-яё])ии(?![а-яё])|\bai\b|чип|процессор|смартфон|технолог|apple|google|chip|tech/i, "chip"],
     [/землетрясен|earthquake/i, "earthquake"], [/цунами|tsunami/i, "tsunami"], [/пожар|wildfire|fire/i, "fire"], [/наводнен|паводок|flood/i, "downpour"]];
   const MARKET = /курс|доллар|евро|рубл|юан|бирж|акци|индекс|котировк|bitcoin|биткоин|крипт|stock|market|shares|dollar|euro/i;
   const UP = /вырос|растёт|растет|рост|подорож|укрепил|поднял|прибав|максимум|rose|rise|gain|up\b/i, DOWN = /упал|снизил|сниж|подешев|ослаб|потерял|минимум|обвал|fell|drop|down\b|loss/i;
@@ -270,7 +270,9 @@
     }
     return out;
   }
-  const ENV = [[/\bлес|лесу|лесн|чащ|forest|wood/i, "forest", false], [/\bмор[еяю]|океан|\bsea\b|ocean/i, "sea", true], [/рек[аиуе]\b|river/i, "river", true],
+  const ENV = [[/(?:^|[^а-яё])лес(?:а|у|ом|е|ов|ам|ами|ах|н\S+)?(?![а-яё])|чащ(?!е(?![а-яё]))|forest|wood/i, "forest", false], [/океан|\bsea\b|ocean/i, "sea", true], [/river/i, "river", true],
+    // «море» и «река» (с 1.5.7 узнаются) — только для той фразы, где названы: рыба из реки не делает речным весь рассказ
+    [/(?:^|[^а-яё])мор(?:е|я|ю|ем|ей|ям|ями|ях)(?![а-яё])/i, "sea", true, 1], [/(?:^|[^а-яё])рек(?:а|и|у|е|ой|ам|ами|ах)(?![а-яё])/i, "river", true, 1],
     [/пустын|desert/i, "desert", true], [/ночь|ночью|ночн|звёзд|звезд|космос|night|space|stars/i, "stars", true],
     [/зим[аыуе]|сугроб|снежн|winter/i, "snowfield", true]];
 
@@ -317,9 +319,10 @@
     } else if (RX.story.test(qs)) {
       kind = lastEligible = "story"; let env = "";
       for (const s of sentences(a).slice(0, 40)) {
-        const e = ENV.find(([rx]) => rx.test(s.s)); if (e) env = e[1];
-        const f = find(s.s).filter(o => o.a.id !== env);
-        if (f.length) { const sc = scene(f, env, s.at, s.s); if (sc) scenes.push(sc); }
+        const e = ENV.find(([rx]) => rx.test(s.s)), here = e ? e[1] : env; if (e && !e[3]) env = here;
+        const all = find(s.s), f = all.filter(o => o.a.id !== here);
+        if (f.length) { const sc = scene(f, here, s.at, s.s); if (sc) { if (e && e[3]) sc.pass = here; scenes.push(sc); } }
+        else if (all.length && e) { const sc = scene(all, "", s.at, s.s); if (sc) scenes.push(sc); }      // «пришёл он к реке» — сама река
         if (scenes.length >= 10) break;
       }
     } else {
@@ -434,7 +437,7 @@
     const ids = pl.scenes.flatMap(s => s.one ? [s.one] : s.els.map(e => e.id)), a = BYID[ids.find(id => BYID[id] && !BYID[id].env) || ids[0]] || {};
     if (pl.kind === "weather") return "sky";
     if (pl.kind === "news") return "night";
-    if (ids.some(id => SEA.test(id))) return "ocean";
+    if (pl.scenes.some(s => s.one ? SEA.test(s.one) : s.els.some(e => e.id !== s.pass && SEA.test(e.id)))) return "ocean";      // вода фоном одной фразы небо не меняет
     if (pl.kind === "story") return "dusk";
     if (a.cat === "космос" || a.cat === "наука" || ids.includes("stars")) return "cosmos";
     if (a.cat === "природа" || ids.includes("forest")) return "forest";

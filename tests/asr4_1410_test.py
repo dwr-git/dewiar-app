@@ -42,10 +42,14 @@ updater.download = lambda url, dst, sha, prog=None: (got.append(url), Path(dst).
 offer = {"url": "http://site/models/x.zip", "sha256": "0" * 64, "name": V4}
 ok(A.upgrade(V3, None) == "no" and A.upgrade("v3", offer) == "no" and not got, "сайт ещё не раздаёт v4 или человек закрепил v3 — ничего не качаем")
 now = time.time()
+ok("сама" in A.about(V3, offer, V3) and A.about(V3, None, V3) == "" and "перезапустите" in A.about(V4, offer, V3), "№1644: «сама выберет», а слушаем v3 — видно, что будет с v4 и как включить сейчас")
+A.save(bad=A.VERSION); ok("не подошла" in A.about(V4, offer, V3) and "не подошла" in A.about(V3, offer, V3), "№1644: не загрузилась здесь — не просим перезапускать по кругу"); A.save(bad=None)
+import egress as E_; was_ = E_.local_only; E_.local_only = lambda: True; ok(A.about(V3, offer, V3) == "", "стоп-кран — не обещаем, что скачается сама"); E_.local_only = was_
 r = A.upgrade(V3, offer, now=now); at = A.load()["at"]
 ok(r == "wait" and now <= at <= now + A.SPREAD_S and not got, "качаем не сразу, а в случайное время в течение трёх суток — сайт не забиваем")
 ok(A.upgrade(V3, offer, now=at + 1) == "ready" and got == [offer["url"]] and S.GigaAMSTT(V4).cached(), "время пришло — скачана со своего сайта")
 ok(A.name(V3) == V4 and A.name("v3") == V3, "со следующего запуска слышим новой")
+ok("перезапуска" in A.about(V3, offer, V3) and A.about("v3", offer, V3) == "" and A.about(V3, offer, V4) == "", "№1644: скачана, но ждёт перезапуска — так и сказано")
 ver[0] = (0, 12, 0)
 ok(A.name(V3) == V3, "библиотека старая (новую не поставили) — прежняя, без сбоя")
 runs, BAD = [], [0]
