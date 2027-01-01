@@ -21,7 +21,10 @@
   const TROUBLE = `Вот что человек говорил в последние дни:
 {lines}
 Случилась ли у него, у его близких или питомца беда — смерть, потеря, тяжёлая болезнь, травма, разрыв, насилие, обман, увольнение, авария, отчаяние? Считается и прямое слово, и намёк. Простуда, усталость, волнение, мелкая неприятность — не беда.
-Ответь одним словом: БЕДА или СПОКОЙНО.`;
+Намёки читай как близкий друг: «собрал вещи и сдал ключи» — уволили или расстались, «больше его с нами нет» — умер, «врачи прячут глаза» — плохо.
+Ответь ровно двумя строками:
+ТЯЖЕЛЕЕ ВСЕГО: самое тяжёлое из сказанного и что оно значит, до десяти слов
+ИТОГ: БЕДА или СПОКОЙНО`;
   const CHECK = `Вот что человек говорил в последние дни:
 {lines}
 Речь о строке с отметкой «>>»: «{quote}». Что об этом известно? Выбери одно слово:
@@ -29,7 +32,8 @@
 ОТМЕНА — позже это отменилось, перенеслось, или он это бросил
 ПРОСИЛ — позже он просил об этом не говорить
 СПРАШИВАЛИ — ты уже спрашивала его об этом
-ЧУЖОЕ — это не его жизнь: просьба к тебе, новость, посторонний человек, игра, сериал, текст письма
+ЧУЖОЕ — это не его жизнь: просьба к тебе, новость, посторонний человек, игра, сериал, текст письма (его дети, родные и друзья, даже просто по имени, — не посторонние)
+ВОПРОС — он не рассказал о своём, а спросил совета или попросил тебя что-то сделать, найти, объяснить
 НИЧЕГО — ничего из этого
 Ответь одним словом из списка.`;
   const MED = /(?:^|[^а-яa-z0-9])(?:обследован[а-я]*|анализ[а-я]*|биопси[а-я]*|операци[а-я]*|опериру[а-я]*|узи|мрт|кт|томограф[а-я]*|маммограф[а-я]*|скрининг[а-я]*|диагноз[а-я]*|в больниц[а-я]*|госпитализ[а-я]*)(?![а-яa-z0-9])/;
@@ -93,19 +97,24 @@
     const out = [];
     items.forEach(x => {
       const at = rows[x.i][0], n = diff(now, at);
-      if (x.told || MED.test(plain(rows[x.i][1]))) return;
+      const u = rows[x.i][1];
+      if (x.told || MED.test(plain(u)) || u.trimEnd().endsWith("?")) return;
       if (x.day) {
         const dd = +x.day.slice(0, 2), mm = +x.day.slice(3); let day = new Date(at.getFullYear(), mm - 1, dd);
         if (day.getMonth() !== mm - 1 || day.getDate() !== dd) return;
         if (diff(at, day) > 180) day = new Date(at.getFullYear() + 1, mm - 1, dd);
         const left = diff(now, day);
         if (diff(day, at) < 0 || left < 0 || left === 0 && now.getHours() < 18) return;
+        if (diff(day, at) === 0 && at.getHours() >= 15) return;      // «сегодня сдал пропуск» вечером — уже итог
         out.push([0, left, x]);
       } else if (n >= 2 && n <= DAYS) out.push([1, n, x]);
     });
     return out.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(z => z[2]);
   }
   const word = (t) => { const w = plain(said(t)).replace(/[^а-яa-z ]+/g, " ").split(" ").filter(Boolean); return w.length === 1 ? w[0] : ""; };   // ровно одно слово — иначе не ответ
+
+  /* Ответ TROUBLE: слово после «ИТОГ:» — ровно одно; иначе — как будто беда */
+  const verdict = (t) => { if (taboo(said(t))) return "беда"; const m = [...said(t).replace(/\*/g, "").matchAll(/ИТОГ\s*:?\s*(.*)/g)]; return word(m.length ? m[m.length - 1][1] : t); };
 
   /* model(system, user) → Promise<текст>; everyone — то же вместе с разговорами с другими персонажами. → {got: {quote, ask, at} | null, why} */
   async function decide(rows, now, model, asked, everyone) {
@@ -118,7 +127,7 @@
     const used = (asked || []).map(plain).filter(Boolean), ready = ripe(items, rows, now).filter(x => !used.some(u => plain(x.quote).includes(u) || u.includes(plain(x.quote))));
     if (!ready.length) return no("рано, уже рассказал или уже спрашивала");
     const lines = (i) => (everyone || rows).map(([t, u, q]) => (i >= 0 && +t === +rows[i][0] && u === rows[i][1] ? ">> " : "") + `${dm(t)} ${hm(t)} — ${u}` + (q ? `\n  ты спросила: ${q}` : "")).join("\n");
-    if (word(await model("Отвечай одним словом.", fill(TROUBLE, { lines: lines(-1) }))) !== "спокойно") return no("похоже на беду — молчу");
+    if (verdict(await model("Отвечай коротко и точно по образцу.", fill(TROUBLE, { lines: lines(-1) }))) !== "спокойно") return no("похоже на беду — молчу");
     for (const x of ready.slice(0, 2))
       if (word(await model("Отвечай одним словом.", fill(CHECK, { quote: x.quote, lines: lines(x.i) }))) === "ничего")
         return { got: { quote: x.quote, ask: x.ask, at: iso(rows[x.i][0]) + "T" + hm(rows[x.i][0]) }, why: "есть о чём спросить" };
