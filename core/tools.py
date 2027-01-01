@@ -287,7 +287,9 @@ TOOLS = {
                                                                                                "replace": {"type": "string"}}}},
                  "save_as": {"type": "string"}, "pages": {"type": "string"}, "install": {"type": "boolean"},
                  "copies": {"type": "number"}, "paths": {"type": "array", "items": {"type": "string"}}, "part": {"type": "integer"}}, ["op"]),
-              "safe", lambda a, ctx: "Ошибка: op — что сделать: list, read, find, replace, unzip, ocr, print, delete. Ничего не сделано.",
+              "safe", lambda a, ctx: "Ошибка: op — что сделать: list, read, find, replace, unzip, ocr, print, delete. Ничего не сделано."
+              + (" Копию отдельно делать не нужно: replace сам кладёт исправленный документ рядом, оригинал остаётся как был."
+                 if str((a or {}).get("op") or "").lower() in ("copy", "edit", "write") else ""),
               "Файлы"),
     # «Близкие» одним действием (вычитание, 1.1.83) — вид для модели: исполняют узкие (domains.LOWER) с их охранами
     "close": ("см. data/skills.json",

@@ -1886,11 +1886,13 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                                  + ", но ответ не сложился. Спросите точнее — например, какой раздел разобрать или что именно собрать.")
                     turn.full = self._g(turn.full) if hasattr(self, "_g") else turn.full
                     sentences.put(turn.full)
+            gave_up = False
             if nudged and not called and not turn.cancel.is_set() and (looks_like_promise(step_text or turn.full, text)
                                                                        or fake_call(step_text or turn.full, names0)):
                 # №463 (ПК 0.76): «Лира говорит, что сейчас всё сделает, и больше ничего не происходит. Ни статуса, ни ответа» —
                 # просили сделать, а она так и не взялась: человек не должен ждать впустую — говорим прямо
                 from quality import FAKE_GIVEUP, PROMISE_GIVEUP
+                gave_up = True
                 log.warning("✋ Модель так и не взялась за дело после просьб — говорю об этом прямо")
                 faked = fake_call(step_text or turn.full, names0)
                 if faked:                                # №522: выдуманный вызов («жду вывод») не показываем; честно — почему не сделано
@@ -1903,7 +1905,8 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 turn.full = giveup_answer(text, turn.full, giveup)
                 sentences.put(giveup)
             # заменять ответ отказом — только если дело просили прямо: «Простите…» вместо верного ответа хуже лишнего слова (рецензия 1.2.27)
-            if saved_checked and not called and not turn.cancel.is_set() and not nudged \
+            # №1645: «пообещала» → попросили → «заменила» → попросили → снова «заменила»: вторая просьба не отменяет правды (было: and not nudged)
+            if saved_checked and not called and not turn.cancel.is_set() and not gave_up \
                     and __import__("ledger").deed_asked(user_words(text, getattr(turn, "raw", False))) and __import__("ledger").unbacked_done(user_words(text, getattr(turn, "raw", False)), turn.full, []):
                 # №573: «открой эту папку» — «открыла», проверка попросила сделать, а модель снова «открыла» без действия
                 from quality import PROMISE_GIVEUP, self_fact
@@ -1932,6 +1935,14 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                     # остались полезные сведения (≥ 60 % и 120 знаков) — с ними; почти всё было «сделала» — только честная фраза
                     turn.full = giveup_answer(text, turn.full, PROMISE_GIVEUP)
                     sentences.put(PROMISE_GIVEUP)
+            if saved_checked and called and not turn.cancel.is_set():
+                got_ = __import__("ledger").part_done(user_words(text, getattr(turn, "raw", False)), turn.full, done_calls,
+                                                                [e for e in __import__("xray").earlier() if e.get("ts") != (xray_current() or {}).get("ts")])
+                if got_:                                 # и после просьбы сделан один документ из двух — говорит программа, по журналу
+                    note_ = __import__("ledger").part_note(got_)
+                    log.warning("✋ Изменён один документ, а ответ говорит «в обоих» — дописываю правду")
+                    turn.full = (turn.full.rstrip() + " " + note_).strip()
+                    sentences.put(note_)
             if getattr(turn, "no_tools", "") and not called and not turn.cancel.is_set():
                 # №944 (21.11, своя модель, окно контекста мало): действия отключены, а модель переписала из разговора
                 # «Включила радио «Groove Salad»» — тишина, человек трижды просил и не понимал почему. Без действий ничего
