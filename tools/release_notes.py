@@ -18,16 +18,17 @@ def versions():
 
 def notes(pc, ph):
     """Пункты «- **Заголовок** (версии): текст», где среди версий есть pc или ph -> «- Заголовок: текст»."""
-    out = []
+    mine, phone = [], []
     for ln in (ROOT / "RELEASE_NOTES.md").read_text(encoding="utf-8").splitlines():
         m = re.match(r"^- \*\*(.+?)\*\*\s*\(([^)]*)\)\s*:?\s*(.*)$", ln)
         if not m:
             continue
-        tags = [t.strip() for t in re.split(r"[/,]", m.group(2))]
+        # 01.01.2027: запись «(1.5.2 · телефон 1.0.95)» не узнавалась — «Что нового» в окне обновления было пустым
+        tags = [re.sub(r"^(?:телефон|компьютер)\s+", "", t.strip()) for t in re.split(r"[/,·]", m.group(2))]
         if pc in tags or ph in tags:
             text = re.sub(r"`([^`]*)`", r"\1", m.group(3)).replace("**", "").strip()
-            out.append(f"- {m.group(1)}: {text}" if text else f"- {m.group(1)}")
-    return out
+            (mine if pc in tags else phone).append(f"- {m.group(1)}: {text}" if text else f"- {m.group(1)}")
+    return mine or phone                      # телефон той же версии бывает в нескольких выпусках — его строки только без своих
 
 
 if __name__ == "__main__":
