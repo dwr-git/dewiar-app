@@ -16,7 +16,7 @@ const BX = LAND ? 110 : 90, BY = LAND ? 60 : 360, CELL = LAND ? 200 : 180;
 const COL = 770, COL_W = 420;                 // правая колонка широкой раскладки (до красной черты полей)
 const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
 const rnd = (a, b) => a + Math.random() * (b - a);
-let S = null, T = { you: 0, lira: 0, draw: 0, streak: 0, sym: '', round: 0 };
+let S = null, T = { you: 0, lira: 0, draw: 0, streak: 0, sym: '', round: 0, skill: .3 };
 let MINI = null;                              // наброски для памятки (только широкая раскладка — не трогаем случайность книжной)
 
 /* ---------------- рисованные штрихи ---------------- */
@@ -106,9 +106,9 @@ function put(g, i, who, strokes, sym) {
 }
 function result(g, w) {
   if (S.mode !== 'play') return;
-  if (w.who === 'p') { T.you++; T.streak++; g.submit(T.streak); S.msg = T.streak > 1 ? 'Вы выиграли! Подряд: ' + T.streak : 'Вы выиграли!'; g.sfx('win'); }
-  else if (w.who === 'l') { T.lira++; T.streak = 0; S.msg = 'Лира выиграла'; g.sfx('hurt', { vol: .35, pitch: .8 }); }
-  else { T.draw++; S.msg = 'Ничья — как и положено мастерам'; g.sfx('pling'); }
+  if (w.who === 'p') { T.you++; T.streak++; T.skill = Math.min(.95, T.skill + .2); g.submit(T.streak); S.msg = T.streak > 1 ? 'Вы выиграли! Подряд: ' + T.streak : 'Вы выиграли!'; g.sfx('win'); }
+  else if (w.who === 'l') { T.lira++; T.streak = 0; T.skill = Math.max(0, T.skill - .25); S.msg = 'Лира выиграла'; g.sfx('hurt', { vol: .35, pitch: .8 }); }
+  else { T.draw++; T.skill = Math.max(0, T.skill - .05); S.msg = 'Ничья — как и положено мастерам'; g.sfx('pling'); }
 }
 function commitPlayer(g) {
   const p = S.pend; S.pend = null; if (!p || S.cells[p.i]) return;
@@ -127,9 +127,11 @@ function commitPlayer(g) {
 function liraMove() {
   const c = S.cells, free = c.map((v, i) => (v ? -1 : i)).filter((i) => i >= 0);
   const wins = (who) => free.find((i) => LINES.some((l) => l.includes(i) && l.filter((k) => k !== i).every((k) => c[k] && c[k].who === who)));
-  let m = wins('l');
-  if (m == null && Math.random() < .86) m = wins('p');
-  if (m == null && !c[4] && Math.random() < .75) m = 4;
+  // 02.01 (владелец: «всё время проигрываем, не интересно»): Лира подстраивается — начинает легко, с каждой вашей победой
+  // играет внимательнее, проиграли — снова проще. T.skill 0…0,95
+  const k = T.skill; let m = Math.random() < .3 + .65 * k ? wins('l') : null;
+  if (m == null && Math.random() < .2 + .75 * k) m = wins('p');
+  if (m == null && !c[4] && Math.random() < .25 + .6 * k) m = 4;
   if (m == null) { const cor = [0, 2, 6, 8].filter((i) => !c[i]); if (cor.length && Math.random() < .6) m = A.pick(cor); }
   if (m == null) m = A.pick(free);
   return m;
@@ -141,7 +143,7 @@ function titleScreen(g) {
   g.screen({
     kicker: A.framed ? 'Досуг' : 'Аркада', title: 'Крестики-нолики',
     html: '<p>Рисуйте крестики или нолики прямо пальцем или мышью — Лира отвечает карандашом. Первый знак решает, кем вы играете. Можно и просто коснуться клетки.</p>' + (g.best ? '<p class="record">Побед подряд: ' + g.best + '</p>' : ''),
-    button: 'Играть', onGo: () => { T = { you: 0, lira: 0, draw: 0, streak: 0, sym: '', round: 0 }; fresh('play'); g.setPlaying(true); g.playMusic(); }
+    button: 'Играть', onGo: () => { T = { you: 0, lira: 0, draw: 0, streak: 0, sym: '', round: 0, skill: T.skill }; fresh('play'); g.setPlaying(true); g.playMusic(); }
   });
 }
 

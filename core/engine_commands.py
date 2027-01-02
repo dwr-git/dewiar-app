@@ -258,11 +258,13 @@ class CommandsMixin(WorkCommands, SyncCommands, ServicesCommands, AccountCommand
                 self._say_quick("Игры открываются в окне Dewiar, а его сейчас нет на экране. Скажите «покажись» — и снова «давай поиграем».", text)
             else:
                 game = play_game(text)
-                names = {"snake": "Змейку", "racer": "Гонку", "bricks": "Кирпичики", "plane": "Небесного пилота", "bip": "Бипа",
+                names = {"racer": "Гонку", "bricks": "Кирпичики", "plane": "Небесного пилота", "bip": "Бипа",
                          "blocks": "Тетрис", "candy": "Конфетки", "merge": "Слияние", "sudoku": "Судоку", "fifteen": "Пятнашки", "reversi": "Реверси", "sea": "«Морской бой»",
-                         "tictac": "Крестики-нолики", "crossword": "Кроссворд", "words": "«Пять букв»", "glow": "«Огонька»", "five": "«Пять в ряд»", "pairs": "«Найди пару»",
-                         "farm": "«Хутор Одуванчик»", "dark": "«Кто боится темноты»", "post": "«Колючую почту»", "pinball": "«Звёздный пинбол»", "doodle": "«Каляку»", "hop": "«Выше облаков»", "basket": "«Лукошко»"}
-                say = f"Открываю {names[game]}." if game else "Давайте! Выбирайте игру."
+                         "tictac": "Крестики-нолики", "crossword": "Кроссворд", "words": "«Пять букв»", "five": "«Пять в ряд»", "pairs": "«Найди пару»",
+                         "farm": "«Хутор Одуванчик»", "post": "«Колючую почту»", "pinball": "«Звёздный пинбол»", "doodle": "«Каляку»", "basket": "«Лукошко»"}
+                gone = game == "gone"
+                game = "" if gone else game
+                say = f"Открываю {names[game]}." if game else "Этой игры больше нет. Выбирайте другую." if gone else "Давайте! Выбирайте игру."
                 self.emit("window", do="play", game=game)  # сразу: игра — это и есть ответ (экзамен 25.10 не видел, что она открылась)
                 self._say_quick(say, text)
         elif kind == "snip":                             # «вырежи кусок экрана» (идея №83) — окно выделения у интерфейса

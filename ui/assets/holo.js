@@ -51,7 +51,8 @@
   }
   function ready() {
     if (!readyP) readyP = (root.Morph && root.Morph.Stage ? Promise.resolve() : script(BASE + "holo/morph-core.js"))
-      .then(() => root.HOLO_LIB ? 0 : script(BASE + "holo/lib.js")).then(index)
+      .then(() => root.HOLO_LIB ? 0 : script(BASE + "holo/lib.js"))
+      .then(() => root.HOLO_FIGS ? 0 : script(BASE + "holo/figs.js").catch(() => 0)).then(index)   // фигуры ручной работы; нет файла — прежние
       .catch(e => { readyP = null; throw e; });
     return readyP;
   }
@@ -243,7 +244,8 @@
   }
   // Новости и Радар (1.0.96): к каждой фразе сводки — значок темы. Тяжёлое (погибли, авария, война) — нейтральная газета,
   // без «весёлых» образов рядом с бедой. [правило, образ] — первое совпадение; курсы и рынки — по направлению.
-  const TRAGIC = /погиб|жертв|умер|смерт|теракт|войн|обстрел|катастроф|авари|убит|ранен|взрыв|крушени|пострадав|напад|казн|killed|dead|war|attack|crash/i;
+  // 02.01: только с начала слова — «software», «двойной», «сохранение», «умеренный», «казначейство» бедой не считаются
+  const TRAGIC = /(?:^|[^а-яё])(?:погиб|жертв|умер(?!ен)|смерт|теракт|войн|обстрел|катастроф|убит|ранен|взрыв|крушени|пострадав|напад(?!ающ)|казн(?!ач))|авари|\b(?:killed|dead|war|wars|attack|attacks|attacked|crash|crashed)\b/i;
   const NEWS = [
     [/нефт|баррел|brent|opec|опек/i, "oil_barrel"], [/ключев\S* ставк|центробанк|(?:^|[^а-яё])цб(?![а-яё])|ставк\S* рефинан|(?:^|[^а-яё])банк(?:а|у|ом|е|и|ов|ам|ами|ах|овск\S*)?(?![а-яё])/i, "bank"],
     [/сделк|соглашени|договор|переговор|подписал|deal|agreement/i, "handshake"], [/фильм|кино|премьер|сериал|оскар|movie|film/i, "movie_camera"],
@@ -252,19 +254,58 @@
     [/матч|чемпионат|турнир|сборн|футбол|хоккей|олимпи|стадион|match|championship|olympic/i, "stadium"],
     [/сердц|кардио|heart/i, "cardiogram"], [/здоров|медицин|больниц|врач|вакцин|лекарств|health|hospital|vaccine/i, "medical_cross"],
     [/космо|ракет|спутник|орбит|nasa|роскосмос|space|rocket|satellite/i, "rocket"], [/учён|ученые|исследован|открыти|наук|science|research/i, "atom"],
-    [/искусственн\S* интеллект|нейросет|(?:^|[^а-яё])ии(?![а-яё])|\bai\b|чип|процессор|смартфон|технолог|apple|google|chip|tech/i, "chip"],
     [/землетрясен|earthquake/i, "earthquake"], [/цунами|tsunami/i, "tsunami"], [/пожар|wildfire|fire/i, "fire"], [/наводнен|паводок|flood/i, "downpour"]];
+  // Технологии (02.01, владелец: «почти для всех технологичных новостей одна и та же иконка»): сначала — о чём новость (данные,
+  // робот, картинки, голос, код…), и у каждой темы несколько образов; показанные только что не повторяем (avoid)
+  const TECH = /искусственн\S* интеллект|нейросет|нейрон|(?:^|[^а-яё])ии(?![а-яё])|\b(?:ai|agi|llm|vla|gpt\S*|api|gpu|ios|apple|google|microsoft|meta|nvidia|amd|intel|openai|anthropic|claude|gemini|gemma|deepseek|qwen\S*|llama|mistral|grok|xai|alibaba|huawei|xiaomi|samsung|github|gitlab|hugging ?face|linux|windows|android|telegram|chatgpt|copilot|cursor|tech|chips?)\b|чип|процессор|смартфон|технолог|языков\S* модел|гаджет|приложени|робот|гуманоид|программист|разработчик|кибер|хакер|сбер(?![а-яё])|яндекс/i;
+  const TOPICS = [
+    [/персональн\S* данн|сбор\S* (?:\S+ )?данн|собира\S* (?:\S+ )?данн|утечк|приватн|конфиденц|слежк|следит за|шпион|privacy|leak|tracking/i, ["padlock", "eye", "key"]],
+    [/уязвим|взлом|хакер|кибер|вредонос|мошенн|безопасност|vulnerab|hack|malware|security|safety/i, ["padlock", "virus", "key"]],
+    [/робот|гуманоид|манипулятор|физическ\S* ии|\bvla\b|\S*vla\b|robot|humanoid|embodied/i, ["robot", "hand", "gear"]],
+    [/беспилот\S* (?:авто|такси|машин)|автопилот|роботакси|self-driving|robotaxi/i, ["taxi", "car"]],
+    [/видео|ролик|кинематограф|\bvideo\b|\bsora\b|\bveo\b/i, ["movie_camera"]],
+    [/изображени|картин|фотограф|(?:^|[^а-яё])фото|рисова|рисует|дизайн|\bimages?\b|-image|photo|diffusion|design/i, ["easel", "camera", "paintbrush"]],
+    [/голос|(?:^|[^а-яё])реч(?:ь|и|ев)|озвуч|аудио|музык|voice|speech|audio|music|\btts\b|\basr\b/i, ["microphone", "headphones", "signal_wave", "speaker"]],
+    [/чип|процессор|видеокарт|полупровод|nvidia|\bgpu\b|\btpu\b|\bchips?\b|semiconductor/i, ["chip", "server"]],
+    [/дата-?\s?центр|сервер|(?:^|[^а-яё])облак|вычислен|кластер|суперкомпьютер|data ?cent|cloud|compute/i, ["server", "data_stream", "internet"]],
+    [/смартфон|айфон|iphone|мобильн|phone|\bios\b|android/i, ["phone", "wifi", "satellite"]],
+    [/(?:^|[^а-яё])код(?:а|у|ом|е|ы|инг\S*)?(?![а-яё])|программист|программирован|разработчик|репозитор|github|open.?source|открыт\S* (?:исходн|код)|\bapi\b|\bsdk\b|\bcod(?:e|ing|er)\b|developer/i, ["laptop", "gear", "wrench"]],
+    [/инвестици|инвестор|привлек|млрд|миллиард|стартап|оцен\S* в \$?\d|раунд|funding|billion|\bipo\b|startup/i, ["coin_stack", "rocket"]],
+    [/закон|(?:^|[^а-яё])суд(?:а|е|у|ом|ебн\S*)?(?![а-яё])|(?:^|[^а-яё])иск(?:а|и|у|ом)?(?![а-яё])|регулир|запрет|запрещ|обяза(?:ть|ли)|санкц|lawsuit|court|\bban\b|regulat/i, ["scroll", "bank", "compass"]],
+    [/бенчмарк|рейтинг|обогнал|обош[её]л|превзош|лучш\S* модел|benchmark|leaderboard|outperform|state.of.the.art/i, ["trophy", "target", "medal"]],
+    [/браузер|поисков|(?:^|[^а-яё])поиск|интернет|browser|search/i, ["magnifier", "internet", "compass"]],
+    [/агент|agent/i, ["constellation", "compass", "robot"]],
+    [/памят|рассужд|мышлен|разум|reasoning|memory|thinking/i, ["brain", "bulb", "crystalball"]],
+    [/учён|учен(?:ые|ых)|исследова|стать[яюи]|математик|физик|paper|research|arxiv|science/i, ["book", "telescope", "atom", "flask"]],
+    [/очки|очков|\bvr\b|\bar\b|glasses|headset/i, ["glasses"]], [/квант|quantum/i, ["atom"]], [/(?:^|[^а-яё])игр(?:а|ы|у|е|ов\S*)(?![а-яё])|\bgam(?:e|es|ing)\b/i, ["chess"]]];
+  const TECH_ANY = ["neuron", "brain", "galaxy", "chip", "data_stream", "bulb", "neuron_dish", "constellation", "gear", "brain_gyri"];
+  const WORLD_ANY = ["globe", "earth", "world_map", "satellite"];
+  // из подходящих — тот, которого давно не было. У темы первым идёт самый точный образ; у общих (any) начало — по самому тексту,
+  // поэтому у одной новости образ один и тот же
+  function pickIcon(ids, text, avoid, any) {
+    const ok = ids.filter(id => BYID[id]); if (!ok.length) return "";
+    let h = 0; if (any) for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+    const from = ok.map((_, i) => ok[(h + i) % ok.length]);
+    return from.find(id => !avoid.includes(id)) || from.slice().sort((a, b) => avoid.lastIndexOf(a) - avoid.lastIndexOf(b))[0];
+  }
+  function techIcon(t, avoid) {
+    if (!TECH.test(t)) return "";
+    const own = TOPICS.filter(([rx]) => rx.test(t)).map(x => x[1]);
+    for (const ids of own) { const id = pickIcon(ids, t, avoid); if (id && !avoid.includes(id)) return id; }   // тема занята — следующая тема этой же новости
+    return own.length ? pickIcon(own[0].concat(TECH_ANY), t, avoid) : pickIcon(TECH_ANY, t, avoid, true);
+  }
   const MARKET = /курс|доллар|евро|рубл|юан|бирж|акци|индекс|котировк|bitcoin|биткоин|крипт|stock|market|shares|dollar|euro/i;
   const UP = /вырос|растёт|растет|рост|подорож|укрепил|поднял|прибав|максимум|rose|rise|gain|up\b/i, DOWN = /упал|снизил|сниж|подешев|ослаб|потерял|минимум|обвал|fell|drop|down\b|loss/i;
-  function newsScenes(a) {
-    const out = [];
+  function newsScenes(a, avoid) {
+    const out = [], seen = (avoid || []).slice();
     for (const s of sentences(a).slice(0, 30)) {
       let id = "";
       if (TRAGIC.test(s.s)) id = "newspaper";
       else if (MARKET.test(s.s)) id = DOWN.test(s.s) ? "chart_down" : UP.test(s.s) ? "chart_up" : "candlesticks";
-      else { const n = NEWS.find(([rx]) => rx.test(s.s)); if (n) id = n[1]; }
+      else { id = techIcon(s.s, seen); if (!id) { const n = NEWS.find(([rx]) => rx.test(s.s)); if (n) id = n[1]; } }
       if (!id) { const f = find(s.s); if (f.length) id = f[0].a.id; }
       if (!id || !BYID[id] || (out.length && out[out.length - 1].icon === id)) continue;
+      seen.push(id);
       out.push({ at: out.length ? s.at : 0, one: "", icon: id, els: [{ id, x: 0, y: 0, size: 1 }], text: s.s, title: "", sky: true, flat: true });
       if (out.length >= 10) break;
     }
@@ -361,7 +402,7 @@
 
   /* ---------- сцена → описание для движка (как films в Morph, morph-client.js sceneSpec) ---------- */
   function spec(sc) {
-    if (sc.one) return BYID[sc.one] ? BYID[sc.one].shape : null;
+    if (sc.one) return !BYID[sc.one] ? null : (root.Morph && root.Morph.figs && root.HOLO_FIGS && root.HOLO_FIGS[sc.one]) || BYID[sc.one].shape;
     const groups = [];
     for (const el of sc.els) {
       if (el.text) {                                       // температура «+3°» — надпись из частиц рядом со значком
@@ -568,5 +609,5 @@
     };
   }
 
-  root.Holo = { ok, ready, plan, play, SKIES, MOODS, eligible: () => lastEligible, _index: index, _find: (t, o) => (IDX ? find(t, o) : []), _news: (t) => (IDX ? newsScenes(String(t || "")) : []), _weather: (t) => (IDX ? weatherScenes(String(t || "")) : []), _stem: stem };
+  root.Holo = { ok, ready, plan, play, SKIES, MOODS, eligible: () => lastEligible, _index: index, _find: (t, o) => (IDX ? find(t, o) : []), _news: (t, avoid) => (IDX ? newsScenes(String(t || ""), avoid) : []), _world: (t, avoid) => (IDX ? pickIcon(WORLD_ANY, String(t || ""), avoid || [], true) : "globe"), _weather: (t) => (IDX ? weatherScenes(String(t || "")) : []), _stem: stem };
 })(window);

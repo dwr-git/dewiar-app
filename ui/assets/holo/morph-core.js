@@ -203,7 +203,14 @@ function gmoveAt(out,o,ty,amp,speed,phase,dx,dy,dz,time){
    группа = {shape, pos:[x,y,z], size, rot, color, anchor:'bottom'|'center', env, move, weight}.
    Каждый образ группы приводится к единичному размеру, умножается на size и ставится в pos;
    затем вся сцена вписывается в кадр. env — окружение (море, небо): не влияет на кадрирование. */
+// Готовая фигура (holo/figs.js): точки считает сама; движется целиком — figAt здесь и fig() в шейдере одинаковы
+function figAt(out,o,fig,t){ let x=out[o], y=out[o+1], z=out[o+2]; const ss=(a,b,v)=>{ v=Math.max(0,Math.min(1,(v-a)/(b-a))); return v*v*(3-2*v); };
+  if(fig===1){ const k=ss(.55,-1,x); y+=.1*k*k*Math.sin(t*1.5-x*2.2)+.02*Math.sin(t*.75); }
+  else if(fig===2){ const q=Math.sin(t*1.7), k=1+.075*q*ss(.95,.3,y), d=Math.max(0,.35-y); x*=k; z*=k; x+=.07*d*Math.sin(t*1.6+y*3+z*2); z+=.07*d*Math.sin(t*1.3+y*2.6+out[o]*2); y+=.035*Math.sin(t*1.7-.9); }
+  else if(fig===3){ const a=.42*Math.sin(t*4.2)+.12, w=Math.abs(x); x*=Math.cos(a); z+=w*Math.sin(a); y+=.02*Math.sin(t*4.2+2.6); }
+  out[o]=x; out[o+1]=y; out[o+2]=z; }
 function buildShape(spec, N, seed){
+  if(spec&&typeof spec.make==='function') return spec.make(N);
   const rnd=mulberry(seed||1);
   const groups=(spec&&Array.isArray(spec.groups)&&spec.groups.length)?spec.groups.filter(g=>g&&g.shape&&Array.isArray(g.shape.parts)).slice(0,14):null;
   let tmp=[], fine=false, sceneCol=hexCol(spec&&spec.color,[.53,.62,1]), labelsOut=[];
@@ -800,6 +807,13 @@ vec3 motion(vec3 p){
   if(aMot.w>.5) return p+aAxis*(amp*b);
   return p+aAxis*(dot(r,aAxis)*(.08+amp*b-1.));
 }
+uniform float uFig;                                             // готовая фигура: 1 — кит, 2 — медуза, 3 — бабочка (то же — figAt)
+vec3 fig(vec3 p,float t){
+  if(uFig<.5) return p; vec3 o=p;
+  if(uFig<1.5){ float k=1.-smoothstep(-1.,.55,p.x); p.y+=.1*k*k*sin(t*1.5-p.x*2.2)+.02*sin(t*.75); }
+  else if(uFig<2.5){ float k=1.+.075*sin(t*1.7)*(1.-smoothstep(.3,.95,p.y)), d=max(0.,.35-p.y); p.xz*=k; p.x+=.07*d*sin(t*1.6+o.y*3.+p.z*2.); p.z+=.07*d*sin(t*1.3+o.y*2.6+o.x*2.); p.y+=.035*sin(t*1.7-.9); }
+  else { float a=.42*sin(t*4.2)+.12; p.x*=cos(a); p.z+=abs(o.x)*sin(a); p.y+=.02*sin(t*4.2+2.6); }
+  return p; }
 #ifdef GROUPS
 vec3 gmove(vec3 p,out float fade){   // элемент сцены движется целиком: покачивание, облёт, парение, проход
   fade=1.; float ty=aGrp.x; if(ty<.5) return p; float amp=aGrp.y, ph=uTime*aGrp.z+aGrp.w;
@@ -810,7 +824,7 @@ vec3 gmove(vec3 p,out float fade){   // элемент сцены движетс
 }
 #endif
 void main(){
-  vec3 to=motion(aTo); float gfade=1.;
+  vec3 to=fig(motion(aTo),uTime); float gfade=1.;
 #ifdef GROUPS
   to=gmove(to,gfade);
 #endif
@@ -850,7 +864,7 @@ void main(){
   float c=cos(uYaw), s=sin(uYaw); p.xz=mat2(c,-s,s,c)*p.xz; vec3 nr=aAxis; nr.xz=mat2(c,-s,s,c)*nr.xz;
   c=cos(uPitch); s=sin(uPitch); p.yz=mat2(c,-s,s,c)*p.yz; nr.yz=mat2(c,-s,s,c)*nr.yz;
   // у моделей и фигур с объёмом видна только сторона, обращённая к зрителю: образ выглядит плотным телом, а не прозрачной оболочкой
-  float face=aMot.x>8.5?mix(1.,smoothstep(-.1,.4,nr.z),e):1.;
+  float face=aMot.x>9.5?mix(1.,smoothstep(-.12,.12,nr.z)*(aMot.y+2.6*pow(1.-abs(nr.z),2.2)*aMot.z),e):aMot.x>8.5?mix(1.,smoothstep(-.1,.4,nr.z),e):1.;
   float w=uDist-p.z;
   vec2 m=uMouse*w*vec2(uAspect,1.)/(2.75*uZoom), dd=p.xy-m;
   float rr=dot(dd,dd)*uZoom*uZoom;
@@ -945,7 +959,7 @@ class Stage {
     const prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,(this.groupsOn?'#define GROUPS\n':'')+VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS)); gl.linkProgram(prog);
     if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
     gl.useProgram(prog); this.prog=prog; this.loc={}; this.buf={};
-    for(const n of ['uT','uTime','uAgit','uYaw','uPitch','uDist','uAspect','uPx','uZoom','uSwirl','uLevel','uTouch','uFine','uTrans','uHolo','uMouse','uTint','uAcc']) this.loc[n]=gl.getUniformLocation(prog,n);
+    for(const n of ['uT','uTime','uAgit','uYaw','uPitch','uDist','uAspect','uPx','uZoom','uSwirl','uLevel','uTouch','uFine','uTrans','uHolo','uMouse','uTint','uAcc','uFig']) this.loc[n]=gl.getUniformLocation(prog,n);
     this.loc.uBand=gl.getUniformLocation(prog,'uBand'); this.bandT=new Float32Array(8);
     for(const [n,size] of ATTRS){ const l=gl.getAttribLocation(prog,n); this.buf[n]={b:gl.createBuffer(),l,size};
       gl.bindBuffer(gl.ARRAY_BUFFER,this.buf[n].b); if(l>=0){ gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l,size,gl.FLOAT,false,0,0); } }
@@ -973,10 +987,17 @@ class Stage {
     if(this.rt) for(const k of ['scene','a','b']){ gl.deleteTexture(this.rt[k].tex); gl.deleteFramebuffer(this.rt[k].fb); }
     const w2=Math.max(2,W>>1), h2=Math.max(2,H>>1); return this.rt={W,H,scene:this._target(W,H),a:this._target(w2,h2),b:this._target(w2,h2)}; }
   _put(n,arr){ const gl=this.gl; this.keep[n]=arr; if(this.buf[n].l<0) return; gl.bindBuffer(gl.ARRAY_BUFFER,this.buf[n].b); gl.bufferData(gl.ARRAY_BUFFER,arr,gl.DYNAMIC_DRAW); }
+  _leaving(shape){ // цвета уходящей фигуры: обратная сторона уже приглушена — иначе в первый миг ухода тело вспыхивает
+    if(!shape.fig) return shape.col; const out=new Float32Array(shape.col), {axs,mot}=shape, cy=Math.cos(this.yaw), sy=Math.sin(this.yaw), cp=Math.cos(this.pitch), sp=Math.sin(this.pitch);
+    for(let i=0,j=0;i<out.length;i+=3,j+=4){ if(mot[j]<9.5) continue;
+      const z=-sy*axs[i]+cy*axs[i+2], nz=-sp*axs[i+1]+cp*z; let s=Math.max(0,Math.min(1,(nz+.12)/.24)); s=s*s*(3-2*s);
+      const k=s*(mot[j+1]+2.6*Math.pow(Math.max(0,1-Math.abs(nz)),2.2)*mot[j+2]); out[i]*=k; out[i+1]*=k; out[i+2]*=k; }
+    return out; }
   _settled(shape,time){ // где частицы сейчас (с учётом движения деталей) — отсюда начнётся следующее перетекание
     const out=new Float32Array(shape.to), {to,piv,axs,mot,grp,gdir}=shape, g=this.groupsOn;
     for(let i=0,j=0;i<out.length;i+=3,j+=4){
       if(mot[j]>=.5) motionAt(out,i,to[i],to[i+1],to[i+2],piv[i],piv[i+1],piv[i+2],axs[i],axs[i+1],axs[i+2],mot[j],mot[j+1],mot[j+2],mot[j+3],time);
+      if(shape.fig) figAt(out,i,shape.fig,time);
       if(g&&grp[j]>=.5) gmoveAt(out,i,grp[j],grp[j+1],grp[j+2],grp[j+3],gdir[i],gdir[i+1],gdir[i+2],time); }
     return out;
   }
@@ -998,7 +1019,7 @@ class Stage {
     const t=this.now(), tr=(opts&&TR[opts.transition])||0, soft=!!(opts&&opts.soft)||tr===1;
     if(this.cur && t-this.morphStart<this.curSec*.9){ this.queued=[spec,opts]; return; }
     const next=buildShape(spec,this.count,this.seed++);
-    if(this.cur){ this._put('aFrom',this._settled(this.cur,t)); this._put('aFromCol',this.cur.col); }
+    if(this.cur){ this._put('aFrom',this._settled(this.cur,t)); this._put('aFromCol',this._leaving(this.cur)); }
     else { const st=buildShape({parts:[{type:'cloud',r:1.4}],color:'#3b3a78'},this.count,99); this._put('aFrom',st.to); this._put('aFromCol',st.col); }
     this._put('aTo',next.to); this._put('aToCol',next.col); this._put('aPivot',next.piv); this._put('aAxis',next.axs); this._put('aMot',next.mot); this._put('aGrp',next.grp); this._put('aGdir',next.gdir);
     this.cur=next; this.current=spec; this.morphStart=t; this.trans=tr>1?tr:0;
@@ -1077,7 +1098,7 @@ class Stage {
     gl.uniform1f(L.uAcc,this.acc*Math.pow(150000/this.count,.75));     // больше частиц — каждая чуть тусклее: яркость образа не зависит от их числа
     gl.uniform1f(L.uT,still?1:Math.min(1,(t-this.morphStart)/this.curSec)); gl.uniform1f(L.uTime,t); gl.uniform1f(L.uAgit,this.agit);
     gl.uniform1f(L.uYaw,this.yaw); gl.uniform1f(L.uPitch,this.pitch); gl.uniform1f(L.uDist,3.35*Math.max(1,.8/aspect));
-    gl.uniform1f(L.uAspect,aspect); gl.uniform1f(L.uPx,H*.0125); gl.uniform1f(L.uZoom,this.zoom);
+    gl.uniform1f(L.uFig,this.cur&&this.cur.fig||0); gl.uniform1f(L.uAspect,aspect); gl.uniform1f(L.uPx,H*.0125); gl.uniform1f(L.uZoom,this.zoom);
     if(L.uBand) gl.uniform1fv(L.uBand,BANDS); gl.uniform1f(L.uSwirl,this.swirl); gl.uniform1f(L.uLevel,this.level); gl.uniform1f(L.uTouch,this.touch); gl.uniform1f(L.uFine,this.fine); gl.uniform1f(L.uTrans,this.trans||0); gl.uniform1f(L.uHolo,this.holo); gl.uniform3f(L.uTint,this.tintNow[0],this.tintNow[1],this.tintNow[2]); gl.uniform2f(L.uMouse,this.mouse[0],this.mouse[1]);
     gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.POINTS,0,this.count);
     // свечение: уменьшаем кадр и размываем в два захода (узко и широко)
@@ -1094,6 +1115,6 @@ class Stage {
   }
 }
 
-const api={ Stage, buildShape, fromImage, fromModel, Voice, PRESETS, PRIMS, version:'5.7' };
+const api={ Stage, buildShape, fromImage, fromModel, Voice, PRESETS, PRIMS, figs:1, version:'5.7' };
 if(typeof module!=='undefined'&&module.exports) module.exports=api; else root.Morph=api;
 })(typeof window!=='undefined'?window:globalThis);

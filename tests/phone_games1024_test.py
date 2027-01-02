@@ -17,7 +17,7 @@ def ok(c, m):
 
 tmp = Path(tempfile.mkdtemp()); www = tmp / "www"
 subprocess.run(["bash", str(ROOT / "android/tools/www_assemble.sh"), str(www)], check=True, capture_output=True)
-ok((www / "arcade/shelf.js").is_file() and (www / "arcade/snake/index.html").is_file(), "игры попадают в приложение (www_assemble)")
+ok((www / "arcade/shelf.js").is_file() and (www / "arcade/racer/index.html").is_file(), "игры попадают в приложение (www_assemble)")
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(); errs = []
@@ -38,7 +38,7 @@ try:
         ok(pg.is_visible("[data-app=play]"), "«Всё» → плитка «Досуг»")
         pg.click("[data-app=play]"); pg.wait_for_timeout(600)
         names = pg.evaluate("[...document.querySelectorAll('#play-body .ag b')].map(b => b.textContent)")
-        ok(pg.is_visible("#sh-play") and names == ["Огонёк", "Хутор Одуванчик", "Кто боится темноты", "Тетрис", "Конфетки", "Слияние", "Колючая почта", "Пятнашки", "Судоку", "Найди пару", "Кроссворд", "Пять букв", "Пять в ряд", "Крестики-нолики", "Реверси", "Морской бой", "Звёздный пинбол", "Лукошко", "Выше облаков", "Бип", "Гонка", "Небесный пилот", "Кирпичики", "Змейка"], f"лист «Досуг» — все игры по порядку (кроме «Каляки» — с 0.45.1 только на компьютере): {names}")
+        ok(pg.is_visible("#sh-play") and names == ["Хутор Одуванчик", "Тетрис", "Конфетки", "Слияние", "Колючая почта", "Пятнашки", "Судоку", "Найди пару", "Кроссворд", "Пять букв", "Пять в ряд", "Крестики-нолики", "Реверси", "Морской бой", "Звёздный пинбол", "Лукошко", "Бип", "Гонка", "Небесный пилот", "Кирпичики"], f"лист «Досуг» — все игры по порядку (кроме «Каляки» — с 0.45.1 только на компьютере): {names}")
         pg.screenshot(path="/tmp/claude-0/phone_shelf.png")
         pg.click("#play-body .ag[data-game='bricks']"); pg.wait_for_timeout(1500)
         st = pg.evaluate("() => ({ ov: !$('#gameov').hidden, src: $('#gamef').getAttribute('src'), sheet: $('#sh-play').classList.contains('on'), z: getComputedStyle($('#gameov')).zIndex })")
@@ -46,19 +46,22 @@ try:
         pg.screenshot(path="/tmp/claude-0/phone_game.png")
         ok(pg.evaluate("N.back()") is True and not pg.is_visible("#gameov") and pg.is_visible("#sh-play")
            and pg.evaluate("$('#gamef').getAttribute('src')") == "about:blank", "«Назад» телефона — из игры на полку, игра выгружена")
-        pg.click("#play-body .ag[data-game='snake']"); pg.wait_for_timeout(1500)
-        next(fr for fr in pg.frames if "snake" in fr.url).locator("#aBack").click(); pg.wait_for_timeout(400)
+        pg.click("#play-body .ag[data-game='racer']"); pg.wait_for_timeout(1500)
+        next(fr for fr in pg.frames if "racer" in fr.url).locator("#aBack").click(); pg.wait_for_timeout(400)
         ok(not pg.is_visible("#gameov") and pg.is_visible("#sh-play"), "«Игры» в самой игре — снова полка")
         pg.evaluate("closeSheets()")
         r = pg.evaluate("async () => { const r = await quick('Лира, давай поиграем'); await new Promise(z => setTimeout(z, 600)); return r && r.say; }")
         ok(r and "игру" in r and pg.is_visible("#sh-play"), f"«Лира, давай поиграем» — без модели, полка: {r}")
         pg.evaluate("closeSheets()")
-        r = pg.evaluate("async () => { const r = await quick('поиграем в змейку'); await new Promise(z => setTimeout(z, 900)); return r && r.say; }")
-        ok(r == "Открываю Змейку." and pg.evaluate("$('#gamef').getAttribute('src')").startswith("arcade/snake/"), f"«поиграем в змейку» — сразу игра: {r}")
+        r = pg.evaluate("async () => { const r = await quick('поиграем в гонки'); await new Promise(z => setTimeout(z, 900)); return r && r.say; }")
+        ok(r == "Открываю Гонку." and pg.evaluate("$('#gamef').getAttribute('src')").startswith("arcade/racer/"), f"«поиграем в гонки» — сразу игра: {r}")
         pg.evaluate("gameClose(false)")
         r = pg.evaluate("async () => { const r = await quick('давай поиграем в крестики нолики'); await new Promise(z => setTimeout(z, 900)); return r && r.say; }")
         ok(r == "Открываю Крестики-нолики." and pg.evaluate("$('#gamef').getAttribute('src')").startswith("arcade/tictac/"), f"«поиграем в крестики нолики» — сразу игра: {r}")
         pg.evaluate("gameClose(false)"); pg.wait_for_timeout(200)
+        r = pg.evaluate("async () => { const r = await quick('поиграем в змейку'); await new Promise(z => setTimeout(z, 600)); return r && r.say; }")
+        ok(r == "Этой игры больше нет. Выбирайте другую." and pg.is_visible("#sh-play"), f"убранная игра — честно и полка: {r}")
+        pg.evaluate("closeSheets()")
         for ph, gid, say in (("давай поиграем в пять в ряд", "five", "Открываю «Пять в ряд»."), ("открой найди пару", "pairs", "Открываю «Найди пару»."), ("поиграем в пары", "pairs", "Открываю «Найди пару».")):
             r = pg.evaluate(f"async () => {{ const r = await quick('{ph}'); await new Promise(z => setTimeout(z, 900)); return r && r.say; }}")
             ok(r == say and pg.evaluate("$('#gamef').getAttribute('src')").startswith(f"arcade/{gid}/"), f"«{ph}» — сразу игра: {r}")

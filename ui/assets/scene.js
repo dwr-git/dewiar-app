@@ -513,11 +513,11 @@
       const now = Date.now() / 1000, out = [];
       for (const x of feed) {
         if (!x.url || x.fb === -1 || now - (x.ts || 0) > 5 * 86400) continue;
-        const sc = (root.Holo._news ? root.Holo._news(x.title + ". " + (x.summary || "")) : [])[0];
+        const sc = (root.Holo._news ? root.Holo._news(x.title + ". " + (x.summary || ""), out.slice(-8).map(o => o.id)) : [])[0];
         if (sc && sc.icon === "newspaper") continue;          // тяжёлые новости в картину не превращаем
         let id = sc && sc.icon;
         if (!id) { const f = root.Holo._find ? root.Holo._find(x.title + " " + (x.tags || []).join(" "), { tags: true, concepts: true }) : []; id = f.length ? f[0].a.id : ""; }
-        out.push({ id: id && byId(id) ? id : "globe", title: x.title, src: x.src || "", url: x.url, signal: x.signal });
+        out.push({ id: id && byId(id) ? id : root.Holo._world ? root.Holo._world(x.title, out.slice(-3).map(o => o.id)) : "globe", title: x.title, src: x.src || "", url: x.url, signal: x.signal });
         if (out.length >= 14) break;
       }
       const up = trends.filter(t => t.status === "up" || t.status === "new").slice(0, 4), wx = await weather();

@@ -3875,7 +3875,7 @@ class Api:
 
     def play_open(self, game=""):
         """«Досуг»: «Лира, давай поиграем» (ядро — событие window: play) — лист у виджета с полкой игр;
-        game — сразу эта игра («поиграем в змейку» -> "snake")."""
+        game — сразу эта игра («поиграем в гонки» -> "racer")."""
         game = game if re.fullmatch(r"[a-z]{2,12}", str(game or "")) else ""
         if getattr(self, "_pad_on", False):
             self._pad_mode = "play"

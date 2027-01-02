@@ -84,7 +84,7 @@ key = hashlib.sha1(("\n".join(shell) + web).encode()).hexdigest()[:10]
 (out / "sw.js").write_text(f"""/* Dewiar в браузере: оболочка работает и без связи (страница, стили, код); разговор и облако — только по сети.
    Перехватываем только свои файлы (папка web/) — cloud.php, вход и голоса идут мимо кэша. Новый выпуск — новый кэш. */
 const CACHE = "dewiar-web-{key}", SHELL = {json.dumps(shell, ensure_ascii=False)};
-self.addEventListener("install", e => {{ e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); }});
+self.addEventListener("install", e => {{ e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, {{ cache: "reload" }})))).then(() => self.skipWaiting())); }});
 self.addEventListener("activate", e => {{ e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("dewiar-web-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); }});
 self.addEventListener("fetch", e => {{
   const r = e.request, u = new URL(r.url);

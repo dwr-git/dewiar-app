@@ -23,11 +23,17 @@ def ok(c, m):
 ARC = ROOT / "ui/assets/arcade"
 web = [f for f in ARC.rglob("*") if f.suffix in (".html", ".js", ".css") and re.search(r"https?://", f.read_text(encoding="utf-8"))]
 ok(not web, f"игры не ходят в интернет (шрифты свои): {web}")
-ok(all((ARC / g / "index.html").is_file() and (ARC / g / "cover.jpg").is_file() for g in ("plane", "bip", "bricks", "snake", "racer", "blocks", "candy", "merge", "sudoku", "fifteen", "reversi", "tictac", "crossword", "words", "glow", "five", "pairs"))
-   and (ARC / "shared/fonts/OFL-Rubik.txt").is_file(), "семнадцать игр с обложками, лицензия шрифта рядом")
+ok(all((ARC / g / "index.html").is_file() and (ARC / g / "cover.jpg").is_file() for g in ("plane", "bip", "bricks", "racer", "blocks", "candy", "merge", "sudoku", "fifteen", "reversi", "tictac", "crossword", "words", "five", "pairs"))
+   and (ARC / "shared/fonts/OFL-Rubik.txt").is_file(), "игры с обложками, лицензия шрифта рядом")
+
+ok(not any((ARC / g).exists() for g in ("glow", "dark", "hop", "snake")), "02.01: четырёх игр «на один раз» больше нет")
+tt = (ARC / "tictac/game.js").read_text(encoding="utf-8")
+ok("T.skill" in tt and "skill: T.skill }" in tt and "T.skill - .25" in tt, "крестики-нолики: Лира подстраивается под игрока, и новая партия это помнит")
+ok('self.health_use("sh:game_" + gm)' in (ROOT / "core/commands_talk.py").read_text(encoding="utf-8") and 'hUse("sh:game_" + id)' in (ROOT / "android/www-src/app/15-leisure-settings.js").read_text(encoding="utf-8"),
+   "во что играют — счёт по названию, на компьютере и телефоне")
 
 import engine_base as EB  # noqa: E402
-for t, k, g in (("Лира, давай поиграем", "play", ""), ("хочу поиграть", "play", ""), ("поиграем в змейку", "play", "snake"),
+for t, k, g in (("Лира, давай поиграем", "play", ""), ("хочу поиграть", "play", ""), ("поиграем в гонки", "play", "racer"), ("поиграем в змейку", "play", "gone"), ("открой змейку", "play", "gone"), ("запусти игру огонёк", "play", "gone"), ("включи огоньки", None, ""), ("покажи огонёк", None, ""), ("включи прыгалку", None, ""), ("включи сказку", None, ""), ("открой темноту", None, ""),
                 ("открой гонку", "play", "racer"), ("поиграем в судоку", "play", "sudoku"), ("давай в тетрис поиграем", None, ""), ("открой блокнот", None, ""), ("давай сыграем в города", None, ""), ("спрячься", "tray", ""),
                 ("давай поиграем в крестики нолики", "play", "tictac"), ("лира, сыграем в кроссворд", "play", "crossword"), ("хочу поиграть в пять букв", "play", "words"),
                 ("давай поиграем в пять в ряд", "play", "five"), ("сыграем в гомоку", "play", "five"), ("открой найди пару", "play", "pairs"), ("поиграем в пары", "play", "pairs"),
@@ -64,19 +70,19 @@ with sync_playwright() as p:
     ok(pg.is_visible("#b-play"), "в блокноте — кнопка «Досуг»")
     pg.click("#b-play"); pg.wait_for_timeout(500)
     names = pg.evaluate("[...document.querySelectorAll('#shelf .ag b')].map(b => b.textContent)")
-    ok(names == ["Огонёк", "Хутор Одуванчик", "Кто боится темноты", "Тетрис", "Конфетки", "Слияние", "Каляка", "Колючая почта", "Пятнашки", "Судоку", "Найди пару", "Кроссворд", "Пять букв", "Пять в ряд", "Крестики-нолики", "Реверси", "Морской бой", "Звёздный пинбол", "Лукошко", "Выше облаков", "Бип", "Гонка", "Небесный пилот", "Кирпичики", "Змейка"] and not pg.is_visible("#tabs") and not pg.is_visible("#ed") and pg.is_visible("#b-notes"),
+    ok(names == ["Хутор Одуванчик", "Тетрис", "Конфетки", "Слияние", "Каляка", "Колючая почта", "Пятнашки", "Судоку", "Найди пару", "Кроссворд", "Пять букв", "Пять в ряд", "Крестики-нолики", "Реверси", "Морской бой", "Звёздный пинбол", "Лукошко", "Бип", "Гонка", "Небесный пилот", "Кирпичики"] and not pg.is_visible("#tabs") and not pg.is_visible("#ed") and pg.is_visible("#b-notes"),
        f"«Досуг»: полка игр вместо вкладок и листа: {names}")
     ok(["pad_mode_mark", "play"] in pg.evaluate("apiCalls"), "виджет узнаёт, что открыт «Досуг» (подсветка кнопки)")
     pg.screenshot(path="/tmp/claude-0/games_shelf.png")
-    pg.click("#shelf .ag[data-game='snake']"); pg.wait_for_timeout(2200)
+    pg.click("#shelf .ag[data-game='racer']"); pg.wait_for_timeout(2200)
     src = pg.evaluate("document.querySelector('#game').getAttribute('src')")
-    ok(src.endswith("snake/index.html?light=1") and pg.is_visible("#game") and not pg.is_visible("#shelf") and pg.inner_text("#play-t") == "Досуг",
+    ok(src.endswith("racer/index.html?light=1") and pg.is_visible("#game") and not pg.is_visible("#shelf") and pg.inner_text("#play-t") == "Досуг",
        f"игра во фрейме, в светлой теме: {src}")
     fr = pg.frame_locator("#game")
     ok(fr.locator("#aBack .lbl").inner_text() == "Игры" and fr.locator("#aFs").is_visible() and
-       next(f for f in pg.frames if "snake" in f.url).evaluate("document.documentElement.classList.contains('light')"),
+       next(f for f in pg.frames if "racer" in f.url).evaluate("document.documentElement.classList.contains('light')"),
        "внутри: «Игры» вместо «Аркада», «во весь экран» — лист на весь экран (24.10), светлая оболочка")
-    pg.screenshot(path="/tmp/claude-0/games_snake.png")
+    pg.screenshot(path="/tmp/claude-0/games_racer.png")
     fr.locator("#aBack").click(); pg.wait_for_timeout(400)
     ok(pg.is_visible("#shelf") and pg.evaluate("document.querySelector('#game').getAttribute('src')") == "about:blank", "«Игры» в игре — снова полка, игра остановлена")
     pg.click("#shelf .ag[data-game='plane']"); pg.wait_for_timeout(1200)
@@ -86,7 +92,7 @@ with sync_playwright() as p:
     pg.evaluate("padGame('racer')"); pg.wait_for_timeout(800)
     ok(pg.evaluate("document.querySelector('#game').getAttribute('src')").startswith("assets/arcade/racer/"), "«поиграем в гонку» — сразу игра")
     # каждая игра запускается и играет без ошибок (светлая и тёмная оболочка); «Играть» — первая кнопка на заставке
-    for gid in ("glow", "pairs", "five", "blocks", "candy", "merge", "tictac", "crossword", "words", "sudoku", "fifteen", "reversi", "sea", "plane", "bip", "bricks", "snake", "racer", "farm", "dark", "post", "doodle", "hop"):
+    for gid in ("pairs", "five", "blocks", "candy", "merge", "tictac", "crossword", "words", "sudoku", "fifteen", "reversi", "sea", "plane", "bip", "bricks", "racer", "farm", "post", "doodle"):
         gp = b.new_page(viewport={"width": 420, "height": 860}); ge = []; gp.on("pageerror", lambda e, ge=ge: ge.append(str(e)))
         gp.route(re.compile(r"^https?://"), lambda r: r.abort())
         gp.goto((ARC / gid / "index.html").as_uri() + ("?light=1" if gid in ("sudoku", "fifteen") else "")); gp.wait_for_timeout(700)
@@ -96,21 +102,9 @@ with sync_playwright() as p:
         gp.mouse.click(210, 430); gp.wait_for_timeout(300)
         ok(not ge and gp.evaluate("window.__game && window.__game.playing !== undefined"), f"«{gid}»: запускается и играет без ошибок {ge[:1]}")
         gp.close()
-    # 24.10, владелец: «змейка — сложно играть, есть задержка между нажатием на телефоне» — поворот, пока палец ещё ведёт
-    gp = b.new_page(viewport={"width": 420, "height": 860}); ge = []; gp.on("pageerror", lambda e, ge=ge: ge.append(str(e)))
-    gp.goto((ARC / "snake/index.html").as_uri()); gp.wait_for_timeout(600); gp.click("#aGo"); gp.wait_for_timeout(400)
-    d0 = gp.evaluate("__snake().snake.dir"); bx = gp.query_selector("canvas").bounding_box()
-    cx, cy = bx["x"] + bx["width"] / 2, bx["y"] + bx["height"] / 2
-    turn = "right" if d0 in ("up", "down") else "down"
-    gp.mouse.move(cx, cy); gp.mouse.down()
-    gp.mouse.move(cx + (60 if turn == "right" else 0), cy + (60 if turn == "down" else 0), steps=6); gp.wait_for_timeout(400)
-    st = gp.evaluate("(() => { const s = __snake().snake; return [s.dir, s.queue.slice()]; })()")
-    gp.mouse.up()
-    ok(st[0] == turn or turn in st[1], f"змейка поворачивает, пока палец ведёт (не дожидаясь отпускания): {d0} → {st}")
-    ok(not ge, f"без ошибок {ge[:1]}"); gp.close()
     # 24.10, владелец: «Блоки выглядят странновато» → «нравится, как сделал для тетриса, и для других так же» — в широком
     # окне (лист «Досуг» на компьютере) у каждой игры своя раскладка 1280×720; на телефоне (книжное окно) — прежняя 720×1280
-    for gid in ("blocks", "candy", "merge", "fifteen", "sudoku", "reversi", "sea", "tictac", "crossword", "words", "snake", "plane", "bricks", "racer", "glow", "five", "pairs", "farm", "dark", "post", "doodle", "hop"):
+    for gid in ("blocks", "candy", "merge", "fifteen", "sudoku", "reversi", "sea", "tictac", "crossword", "words", "plane", "bricks", "racer", "five", "pairs", "farm", "post", "doodle"):
         gp = b.new_page(viewport={"width": 772, "height": 560}); ge = []; gp.on("pageerror", lambda e, ge=ge: ge.append(str(e)))
         gp.route(re.compile(r"^https?://"), lambda r: r.abort())
         gp.goto((ARC / gid / "index.html").as_uri() + "?light=1"); gp.wait_for_timeout(600)

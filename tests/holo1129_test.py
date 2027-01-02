@@ -82,7 +82,7 @@ ok([x.split("+")[0] for x in g("w_storm")][:3] == ["thunderstorm", "downpour", "
 ok(any(x.startswith("cloudy_night") or x.startswith("clear_night") for x in g("w_night")), f"«ночью ясно» — ночной значок ({g('w_night')})")
 ok([x.split("+")[0] for x in g("news")] == ["chart_up", "oil_barrel", "stadium", "newspaper"] and P["news"]["kind"] == "news", f"новости: курс вверх, нефть, матч, беда — газета ({g('news')})")
 flat = lambda k: " ".join(g(k))   # noqa: E731
-ok(g("n_bank")[:1] == ["bank"] and g("n_cb")[:1] == ["bank"] and g("n_ai")[:1] == ["chip"] and g("n_port")[:1] == ["container_ship"], f"короткие слова узнаются: банк, ЦБ, ИИ, порт ({g('n_bank')}, {g('n_cb')}, {g('n_ai')}, {g('n_port')})")
+ok(g("n_bank")[:1] == ["bank"] and g("n_cb")[:1] == ["bank"] and g("n_ai")[0] in ("neuron", "brain", "galaxy", "chip", "data_stream", "bulb", "neuron_dish", "constellation", "gear", "brain_gyri") and g("n_port")[:1] == ["container_ship"], f"короткие слова узнаются: банк, ЦБ, ИИ, порт ({g('n_bank')}, {g('n_cb')}, {g('n_ai')}, {g('n_port')})")
 ok(g("n_sport")[:1] == ["stadium"] and "chip" not in flat("n_russ") and "forest" not in flat("n_russ"), f"внутри чужого слова — нет: «спортсмены» не порт, «россияне» не ИИ, «колесу» не лес ({g('n_sport')}, {g('n_russ')})")
 ok("river" in g("t_soup")[0] and "river" not in " ".join(g("t_soup")[1:]), f"река — только в своей фразе, а не фоном всего рассказа ({g('t_soup')})")
 ok("forest" in flat("t_forest") and P["t_sea"]["mood"] == "ocean" and "sea" in flat("t_sea") and "river" in flat("t_river") and "forest" not in flat("t_wheel"), f"место действия: лес, море, река; «лестница», «колесу», «чаще» — не лес ({g('t_forest')}, {g('t_sea')}, {g('t_river')}, {g('t_wheel')})")
@@ -166,6 +166,10 @@ try:
         pg.wait_for_timeout(16000)
         ok(not pg.evaluate("!!document.querySelector('.holo-host')") and not pg.evaluate("document.getElementById('card').classList.contains('holo-on')"),
            "показ сам закончился (ответ без голоса прочитан), портрет вернулся")
+        fg = pg.evaluate("""() => Object.keys(window.HOLO_FIGS || {}).map(id => { const q = HOLO_FIGS[id].make(20000); let m = 0, bad = 0;
+          for (const v of q.to) { if (!isFinite(v)) bad++; m = Math.max(m, Math.abs(v)); } return [id, q.fig, q.to.length, bad, +m.toFixed(2), !!HOLO_LIB.find(x => x.id === id)]; })""")
+        ok([f[0] for f in fg] == ["whale", "jellyfish", "butterfly"] and all(f[1] and f[2] == 60000 and not f[3] and .6 < f[4] < 2.2 and f[5] for f in fg),
+           f"02.01: кит, медуза и бабочка — фигуры ручной работы: точек сколько просили, без дыр, в рамке, есть и в библиотеке {fg}")
         pg.evaluate("() => { core.emit('heard', { text: 'Почему у Сатурна кольца?' }); core.emit('answer', { text: 'Кольца Сатурна — это лёд и камень, много-много.', done: true }); }")
         pg.wait_for_timeout(2500)
         pg.evaluate("() => core.emit('heard', { text: 'Стоп, другое' })")

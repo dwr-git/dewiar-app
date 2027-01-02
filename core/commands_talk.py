@@ -76,6 +76,8 @@ class TalkCommands:
         if cmd == "game_mark":                          # «Досуг» открыл игру (pad.js gameOpen) или закрыл её (game: "")
             gm = str(a.get("game") or "")[:20]
             self._game_on = (gm, time.monotonic()) if gm else None
+            if re.fullmatch(r"[a-z]{2,12}", gm):        # «чем пользуются»: во что играют — только название игры и счёт (02.01)
+                self.health_use("sh:game_" + gm)
             return {"game": gm}
         if cmd == "game_say":                           # игра сказала итог хода («Бэ пять — мимо. Стреляю: …») — вслух, без модели
             said = getattr(self, "_game_said", "") or "«Морской бой»"
