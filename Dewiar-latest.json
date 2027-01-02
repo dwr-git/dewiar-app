@@ -1,0 +1,16 @@
+{
+ "name": "Dewiar",
+ "version": "1.5.13",
+ "source": "github",
+ "deb": "https://github.com/dwr-git/dewiar-app/releases/download/v1.5.13/dewiar-assistant_1.5.13_all.deb",
+ "url": "https://github.com/dwr-git/dewiar-app/releases/download/v1.5.13/dewiar-assistant_1.5.13_all.deb",
+ "sha256": "3430faf921cb0103d52c0289e6d9a913a84ab59987e3f01d0455c73f28ebc8b5",
+ "size": 17315824,
+ "windows": {
+  "version": "1.5.13",
+  "exe": "https://github.com/dwr-git/dewiar-app/releases/download/v1.5.13/Dewiar-Setup-1.5.13-online.exe",
+  "url": "https://github.com/dwr-git/dewiar-app/releases/download/v1.5.13/Dewiar-Setup-1.5.13-online.exe",
+  "sha256": "10011cc8ad4594f9fa3842214ece2357a32047f16bbd12894e0ca60101becce9",
+  "size": 28752557
+ }
+}
