@@ -1067,6 +1067,15 @@ def _win_clip_get():
         u32.CloseClipboard()
 
 
+ROOT_TOOL, CODEC_TOOL = "/opt/dewiar/dewiar-update", "/opt/dewiar/dewiar-codec"
+ROOT_RULE = "/usr/share/polkit-1/actions/pro.dewiar.update.policy"
+
+
+def root_tool(path=ROOT_TOOL):
+    """Linux: есть и наша программа установки, и слова к ней для окна пароля? Нет — зовём apt-get напрямую, как раньше."""
+    return os.access(path, os.X_OK) and os.path.isfile(ROOT_RULE)
+
+
 def _topmost_ui(w, on):
     """Windows: TopMost формы — только из её потока (Invoke). -> True, если сделано так; False — пусть делает pywebview."""
     try:
@@ -1972,7 +1981,7 @@ class Api:
         if cmd:
             cmd = cmd.split()
         elif shutil.which("apt-get") and shutil.which("pkexec"):
-            cmd = ["pkexec", "apt-get", "install", "-y", "gstreamer1.0-libav"]
+            cmd = ["pkexec", CODEC_TOOL] if root_tool(CODEC_TOOL) else ["pkexec", "apt-get", "install", "-y", "gstreamer1.0-libav"]
         else:
             return {"ok": False, "error": "поставьте пакет сами: gstreamer1.0-libav (или gst-libav) через менеджер пакетов"}
         try:
@@ -2088,6 +2097,8 @@ class Api:
         # APT::Status-Fd=1 — apt пишет в вывод строки «pmstatus:…:процент:…», по ним _run_update считает ход
         if cmd:
             cmd = cmd.split() + [str(p)]
+        elif root_tool():                                         # своя программа — в окне пароля понятные слова (02.01)
+            cmd = ["pkexec", ROOT_TOOL, str(p)]
         elif not shutil.which("dpkg") and Path("/opt/dewiar/install.sh").is_file():
             # не Debian/Ubuntu (Arch, Fedora, openSUSE…): поставили install.sh — им же и обновляемся (файлы пакета без dpkg)
             cmd = ["pkexec", "bash", "/opt/dewiar/install.sh", "--yes", "--no-deps", "--deb", str(p)]

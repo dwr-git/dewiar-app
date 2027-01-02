@@ -109,6 +109,29 @@
   }
   window.core = new Core();
   window.api = () => (window.pywebview && window.pywebview.api) || null;
+  /* Linux, одна русская раскладка (02.01; проверено в настоящем WebKitGTK): Ctrl+М, Ctrl+С, Ctrl+Ч, Ctrl+Ф движок окна за вставку, копирование,
+     вырезание и «выделить всё» не считает — клавиша приходит, а события нет. Одно место на все окна: событие не пришло — делаем сами; вставка —
+     тем же событием paste, поэтому картинки, код и ссылки поле разбирает как обычно. */
+  const EDIT = { KeyV: "paste", KeyC: "copy", KeyX: "cut", KeyA: "selectAll" }, came = {};
+  ["paste", "copy", "cut"].forEach(n => document.addEventListener(n, (e) => { if (e.isTrusted) came[n] = Date.now(); }, true));      // своё событие — не в счёт
+  const canType = (n) => !!n && (n.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(n.tagName) && !n.readOnly && !n.disabled));
+  if (/Linux|X11/.test(navigator.userAgent) && !/Android|Chrome/.test(navigator.userAgent)) window.addEventListener("keydown", (e) => {
+    const what = EDIT[e.code];
+    if (!what || !e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented || !/^[а-яёіїўґ]$/i.test(e.key)) return;
+    if (what === "selectAll") { const a = document.activeElement; if (a && a.select) a.select(); else if (canType(a)) document.execCommand("selectAll"); return; }
+    const t0 = Date.now(), plain = e.shiftKey;
+    setTimeout(async () => {
+      if ((came[what] || 0) >= t0) return;             // движок справился сам
+      if (what !== "paste") { document.execCommand(what); return; }
+      const el = document.activeElement || document.body, a = window.api();
+      let t = ""; if (a && a.clip_read) try { t = await a.clip_read() || ""; } catch (er) { }
+      if ((document.activeElement || document.body) !== el) return;      // пока читали буфер, ушли в другое поле
+      const dt = new DataTransfer(); if (t) dt.setData("text/plain", t);
+      const ev = new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true });
+      if ((!plain || !canType(el)) && !el.dispatchEvent(ev) || !t || !canType(el)) return;
+      document.execCommand("insertText", false, t);
+    }, 60);
+  });
   // №566: файл, брошенный мимо поля приёма, окно открывало вместо себя (Linux — «кракозябры» во всё окно). Последний рубеж
   // для всех окон: никто не принял — не открываем (поля приёма и страницы сами решают раньше, на document)
   const files = (e) => !!(e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files"));

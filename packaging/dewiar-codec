@@ -1,0 +1,6 @@
+#!/bin/bash
+# Видеокодек с правами администратора — один пакет из хранилища системы. Отдельная программа: слова в окне пароля система выбирает по ней
+# (packaging/polkit/pro.dewiar.update.policy, ui/app.py install_codec).
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[ $# = 0 ] || exit 2
+exec apt-get install -y gstreamer1.0-libav

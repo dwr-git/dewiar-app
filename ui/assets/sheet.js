@@ -170,7 +170,27 @@ async function clipImage() {
   host.files([new File([blob], "image.png", { type: blob.type || "image/png" })], at);
   return true;
 }
-ED.addEventListener("paste", (e) => {
+/* 02.01, владелец (Ubuntu): «перестал вставляться текст сочетанием Ctrl+V… а сейчас вот сработало». Проверено в настоящем WebKitGTK: курсор
+   не в листе (нажали кнопку, вернулись из другого окна) — вставка приходила в пустоту и молчала. Теперь она идёт в лист, туда, где курсор
+   был в последний раз (pasteOuter; зовёт хозяин листа). */
+let lastAt = null;
+document.addEventListener("selectionchange", () => { const r = curRange(); if (r) lastAt = r; });
+function toLast() {
+  ED.focus({ preventScroll: true });
+  const s = getSelection();
+  // лист перечитан (правка с другого устройства) — прежнее место съезжает на сам лист: тогда — в конец
+  if (lastAt && lastAt.startContainer !== ED && lastAt.startContainer.isConnected && ED.contains(lastAt.startContainer)) { s.removeAllRanges(); s.addRange(lastAt); }
+  else { tail(); s.selectAllChildren(ED.lastElementChild || ED); s.collapseToEnd(); }
+}
+function pasteOuter(e) {
+  if (e.defaultPrevented || !ED.isContentEditable || !ED.getClientRects().length) return;
+  if (document.querySelector(".dwq, #ask.on, dialog[open]")) return;      // открыт вопрос («Удалить вкладку?») — под ним ничего не меняем
+  const t = e.target, a = document.activeElement, field = (n) => !!n && n.nodeType === 1 && (n.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName));
+  if (field(t) || field(a)) return;
+  toLast(); onPaste(e);
+}
+ED.addEventListener("paste", onPaste);
+function onPaste(e) {
   const dt = e.clipboardData; if (!dt) return;
   const imgs = [...dt.files].filter(f => /^image\//.test(f.type))
     .concat([...(dt.items || [])].filter(x => x.kind === "file" && /^image\//.test(x.type)).map(x => x.getAsFile()).filter(Boolean));
@@ -178,20 +198,22 @@ ED.addEventListener("paste", (e) => {
   if (dt.files.length) { e.preventDefault(); host.files([...dt.files], curRange()); return; }       // скопированный в файловом менеджере файл (1.1.92)
   const html = dt.getData("text/html"), text = dt.getData("text/plain");
   e.preventDefault();
-  if (!text && (!(html && html.trim()) || /^\s*(?:<meta[^>]*>\s*)?<img[^>]*>\s*$/i.test(html))) { clipImage(); return; }   // ни текста — значит, картинка
+  if (!text && (!(html && html.trim()) || /^\s*(?:<meta[^>]*>\s*)?<img[^>]*>\s*$/i.test(html))) { pasteClip(); return; }   // текста нет: спросим буфер у окна ещё раз, нет и там — значит, картинка
   pasteText(html, text);
-});
+}
 /* «Вставить» в меню правой кнопки (12.12, владелец на Mac: «скопировал текст, хотел вставить — в правой клавише нет
    вставки, там только ИИ-функции»): буфер читает окно (Api.clip_read — Windows, Linux, Mac), без окна — браузер;
    дальше — тот же путь, что у Ctrl+V: Markdown и ссылки — в наш вид, нет текста — картинка из буфера. */
 async function pasteClip() {
   const a = window.pywebview && window.pywebview.api;
   let t = null;
+  const was = key();
   if (a && a.clip_read) { try { t = await a.clip_read(); } catch (e) { t = null; } }
   // окно читает буфер само — к navigator не идём (WebView2 спросил бы разрешение, №1363): нет текста — картинка из буфера
   else { try { t = await navigator.clipboard.readText(); } catch (e) { t = null; } }
+  if (key() !== was) return false;                    // пока окно читало буфер, открыли другую вкладку — не туда
   ED.focus({ preventScroll: true });
-  if (t) { pasteText("", t); return true; }
+  if (typeof t === "string" && t) { pasteText("", t); return true; }
   return clipImage();
 }
 /* 15.12, владелец (Ubuntu): «вставляю фрагмент туда, где был заголовок, — и оно гигантского размера, уменьшить не получается».
@@ -524,7 +546,7 @@ function tidy() {
   const at = (n) => { while (to.has(n)) n = to.get(n); return n; }, A = at(a[0]), F = at(a[2]), lim = (n, o) => Math.min(o, n.nodeType === 3 ? n.nodeValue.length : n.childNodes.length);
   if (ED.contains(A) && ED.contains(F)) try { s.setBaseAndExtent(A, lim(A, a[1]), F, lim(F, a[3])); } catch (e) { }
 }
-return { H, hist, histGo, histReset, histPush, histBtns, changed, ensureP, tail, blank, paint, caretIn, curRange, block, insertHtml, clipImage, pasteClip,
+return { H, hist, histGo, histReset, histPush, histBtns, changed, ensureP, tail, blank, paint, caretIn, curRange, block, insertHtml, clipImage, pasteClip, pasteOuter,
   pasteText, preUnwrap, makeTasks, heading, clearStyle, markText, cmd, tidy };
 }
 })();

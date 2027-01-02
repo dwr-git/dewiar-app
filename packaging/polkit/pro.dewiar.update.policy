@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Слова в системном окне пароля (владелец 02.01: «появилась странная запись… что за фигня!» — система писала по-английски
+     «Authentication is needed to run `/usr/bin/apt-get install…»). Пароль спрашиваем, как и раньше: права те же.
+     У каждого окна — своя программа: pkexec 0.105 (Ubuntu 20.04 и 22.04) различает их только по пути. -->
+<policyconfig>
+  <vendor>Dewiar</vendor>
+  <vendor_url>https://dewiar.pro</vendor_url>
+  <icon_name>dewiar</icon_name>
+  <action id="pro.dewiar.update">
+    <description>Update Dewiar</description>
+    <description xml:lang="ru">Обновление Dewiar</description>
+    <message>Dewiar is installing its new version. Enter your computer password to continue.</message>
+    <message xml:lang="ru">Dewiar ставит свою новую версию. Чтобы продолжить, введите пароль от компьютера.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/opt/dewiar/dewiar-update</annotate>
+  </action>
+  <action id="pro.dewiar.codec">
+    <description>Install the video codec for Dewiar</description>
+    <description xml:lang="ru">Видеокодек для Dewiar</description>
+    <message>Dewiar is installing a video codec from your system's repository. Enter your computer password to continue.</message>
+    <message xml:lang="ru">Dewiar ставит видеокодек из хранилища вашей системы. Чтобы продолжить, введите пароль от компьютера.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/opt/dewiar/dewiar-codec</annotate>
+  </action>
+</policyconfig>

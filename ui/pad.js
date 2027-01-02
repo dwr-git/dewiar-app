@@ -411,6 +411,7 @@ async function addImages(files) {
 $("#file").onchange = (e) => { addFiles([...e.target.files]); e.target.value = ""; };
 
 window.PadClip = { paste: SHEET.pasteClip };
+document.addEventListener("paste", (e) => { if (!P.locked) SHEET.pasteOuter(e); });      // курсор не в листе — вставка всё равно в лист (02.01)
 /* брошенное (1.1.92–1.1.93): сами файлы — как есть; на Ubuntu файловый менеджер отдаёт только адреса file:// (владелец 16.12:
    «перетягиваю изображения, выделил, тяну — вставляется ссылка только на первое») — пути берёт ядро (pad_attach_path); ни
    того ни другого — следом пути отдаст само окно (ui/app.py _drop_hook → dwNativeDrop → PadFiles.native) */

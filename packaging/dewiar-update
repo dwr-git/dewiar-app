@@ -1,0 +1,36 @@
+#!/bin/bash
+# Обновление с правами администратора — только оно и ничего больше: сюда ведёт окно пароля (packaging/polkit/pro.dewiar.update.policy,
+# ui/app.py install_update). Своя программа, а не apt-get, — чтобы система написала в окне, что именно ставится.
+#   dewiar-update /путь/к/dewiar-assistant_X.Y.Z_all.deb
+# Всё — в функции: при установке этот файл заменяется, а bash читает его по ходу.
+main() {
+  set -euo pipefail
+  export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+  local f="${1:-}" name rc=0
+  case "$f" in /*.deb) ;; *) echo "нужен путь к пакету .deb"; return 2 ;; esac
+  [ $# = 1 ] && [ -f "$f" ] || { echo "нет такого файла: $f"; return 2; }
+  # проверяем и ставим свою копию: пока идёт установка, файл в папке человека мог бы подменить кто-то другой
+  D="$(mktemp -d)"; trap 'rm -rf "$D"' EXIT; chmod 755 "$D"
+  cp -- "$f" "$D/$(basename -- "$f")"; f="$D/$(basename -- "$f")"; chmod 644 "$f"
+  name="$(python3 -I - "$f" <<'PY' 2>/dev/null || true
+import io, re, sys, tarfile
+d = open(sys.argv[1], "rb").read(); i = 8
+while d[:8] == b"!<arch>\n" and i + 60 <= len(d):
+    n, size = d[i:i + 16].decode().strip().rstrip("/"), int(d[i + 48:i + 58])
+    if n.startswith("control.tar"):
+        t = tarfile.open(fileobj=io.BytesIO(d[i + 60:i + 60 + size]), mode="r:*")
+        m = next(x for x in t.getmembers() if x.name.lstrip("./") == "control")
+        print(re.search(r"^Package: *(\S+)", t.extractfile(m).read().decode(), re.M)[1])
+        break
+    i += 60 + size + (size & 1)
+PY
+)"
+  [ "$name" = dewiar-assistant ] || { echo "это не пакет Dewiar: $1"; return 2; }
+  if command -v dpkg >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+    apt-get install -y --allow-downgrades -o APT::Status-Fd=1 "$f" || rc=$?
+  else                                                        # не Debian/Ubuntu: поставили install.sh — им же и обновляемся
+    cp /opt/dewiar/install.sh "$D/install.sh"; bash "$D/install.sh" --yes --no-deps --deb "$f" || rc=$?
+  fi
+  return $rc
+}
+main "$@"; exit $?
