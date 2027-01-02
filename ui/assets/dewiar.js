@@ -85,19 +85,14 @@
     /* Нет связи — подождать её до 6 с, а не отказать сразу (владелец 27.10 и №308: «с виджета в заметки — первый раз
        пустая страница и „нет связи с ядром“, второй раз всё открывается»: студия звала ядро раньше, чем успела
        подключиться). Ядро так и не ответило — тогда «нет связи с ядром». */
-    /* Снимок экрана для жалобы (bug_shot) — без виджета (№559, 05.11: «чтобы скриншот делался без окна персонажа»):
-       окно виджета прячется на время снимка (ui/app.py shot_hide) и возвращается в любом случае — и при ошибке. */
+    /* Снимок экрана для жалобы (bug_shot) — как есть, вместе с виджетом. Прятали его на время снимка (№559) — владелец, 01.12 и
+       02.01: «виджет исчезает», а ошибка чаще всего в нём самом. Экран снимаем таким, каким его видит человек. */
     async shot(args = {}) {
       const a = window.api && window.api();
-      let hid = false;
-      try { hid = !!(a && a.shot_hide && await a.shot_hide(true)); } catch (e) { hid = false; }
-      try {
-        // №1454 (Mac): снимок — из процесса окон (у него разрешение «Запись экрана»), ядру — готовая картинка
-        let img = "";
-        if (!args.image && a && a.screen_png) { try { img = await a.screen_png(); } catch (e) { img = ""; } }
-        return await this.call("bug_shot", img ? Object.assign({}, args, { image: img }) : args);
-      }
-      finally { if (hid) { try { await a.shot_hide(false); } catch (e) { /* вернётся сам через 15 с */ } } }
+      // №1454 (Mac): снимок — из процесса окон (у него разрешение «Запись экрана»), ядру — готовая картинка
+      let img = "";
+      if (!args.image && a && a.screen_png) { try { img = await a.screen_png(); } catch (e) { img = ""; } }
+      return this.call("bug_shot", img ? Object.assign({}, args, { image: img }) : args);
     }
     call(cmd, args = {}) {
       if (!this.connected) return new Promise((resolve, reject) => {

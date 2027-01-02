@@ -42,6 +42,9 @@ class ExecMixin:
         if name in ("file_read", "read_file", "file_edit", "file_grep", "file_glob", "file_dupes"):
             return self._file_tools(t, name, args)
         if name == "write_file":
+            if args.get("content") is None:                # №1380: ответ оборвался до текста — писали файл на 0 байт, и так по кругу
+                return ("Ошибка: файл не записан — не пришёл текст (content). Как исправить: пиши частями не больше ~120 строк — первая "
+                        "часть write_file с content, дальше write_file с append=true.")
             p, f = self._area(t, args.get("path"), write=True)
             blind = self._blind_overwrite(t, p, args)
             if blind:

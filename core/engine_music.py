@@ -1396,8 +1396,6 @@ class MusicMixin:
                 self._care_try = True                     # спросила ли — решит готовый ответ (care_after)
             else:
                 self.care.mark(care_ids)
-        if news_fact and news_fact in p["facts"]:
-            self.s.update({"ui": {"news_said": VERSION}})
         if p["kind"] == "eve":
             self._eve_said = self._welcome_at.date()
         ctx = ""
@@ -1414,7 +1412,9 @@ class MusicMixin:
                 log.debug("курс: предложение", exc_info=True)
         log.info("👋 вернулись через %s — %s", p["gone"], "сводка дня" if p["kind"] == "day" else "итог дня" if p["kind"] == "eve" else "; ".join(p["facts"]))
         self._greeted_at = time.time()                 # №1354: ответ «я тебя не звал» сразу после — выключить приветствие
-        self.ask(presence.prompt(p, ctx), raw=True, shown="👋 С возвращением")
+        ask_ = presence.prompt(p, ctx)
+        self._greet_tail = (ask_.strip(), p["tail"]) if p.get("tail") else None    # №1647: строку об обновлении добавит программа, дословно
+        self.ask(ask_, raw=True, shown="👋 С возвращением")
         return True
 
     def _radio_check_loop(self):

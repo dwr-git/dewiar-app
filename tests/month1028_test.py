@@ -34,7 +34,7 @@ for amt, cat in ((120, "продукты"), (80, "продукты"), (60, "тр
     money.add("expense", amt, "BYN", cat, date="2026-10-10")
 money.add("income", 1500, "BYN", "зарплата", date="2026-10-05")
 money.add("expense", 999, "BYN", "продукты", date="2026-11-02")
-log = [{"at": "2026-10-07T09:00:00", "kind": "reminder"}, {"at": "2026-10-08T09:00:00", "kind": "reminder"}, {"at": "2026-10-09T09:00:00", "kind": "job"},
+log = [{"at": "2026-10-07T09:00:00", "kind": "reminder"}, {"at": "2026-10-08T09:00:00", "kind": "reminder"}, {"at": "2026-10-09T09:00:00", "kind": "job", "title": "Итог дня"},
        {"at": "2026-10-09T10:00:00", "kind": "reminder", "skipped": True}, {"at": "2026-11-01T09:00:00", "kind": "reminder"}]
 ws = tmp / "ws"; (ws / "Дневник").mkdir(parents=True); (ws / "Заметки").mkdir()
 for d in ("2026-10-02", "2026-10-15", "2026-11-01"):
@@ -51,6 +51,30 @@ ok(d["money"]["expense"] == 560 and d["money"]["income"] == 1500 and d["money"][
 ok(d["notes"]["n"] == 1 and d["diary"]["days"] == 2 and not d["empty"], "заметки и дни дневника — за этот месяц")
 c = M.context(d)
 ok("Мой месяц с Лирой — октябрь 2026" in c and "Сделано дел: 6" in c and "«починил кран»" in c and "дом 300" in c, "строки для модели")
+# 02.01, владелец: «Чем можно гордиться» — «Пора выключать компьютер», «Не забудь взять карту», «Сделать доступ к ИИ…»; «реальная цифра
+# напоминаний значительно больше»
+dec = lambda d, h=12: int(dt.datetime(2026, 12, d, h).timestamp() * 1000)   # noqa: E731
+D = [{"id": f"k{i}", "title": "Пора выключать компьютер", "at": dec(i, 18), "rid": "pc"} for i in range(1, 27)]
+D += [{"id": "c1", "title": "Не забудь взять карту на обед", "at": dec(30), "rid": "card"}]                      # отмечена один раз, но привычка
+D += [{"id": "a1", "title": "Сделать доступ к ИИ для Оксаны Петровны", "at": dec(30, 15)}]
+D += [{"id": f"r{i}", "title": x, "at": dec(22, 9 + i)} for i, x in enumerate(("Сдать отчёт", "Отвезти машину", "Позвонить в банк", "Оплатить страховку"))]
+D += [{"id": "n1", "title": "Ноябрьское дело", "at": int(dt.datetime(2026, 11, 20, 12).timestamp() * 1000)}]
+(tmp / "dec.json").write_text(json.dumps(D), encoding="utf-8")
+md = Money(tmp / "dec_money.json", None, lambda: "BYN"); md.add("expense", 4285, "BYN", "продукты", date="2026-12-10"); md.add("income", 7040, "BYN", "зарплата", date="2026-12-05")
+RL = [{"at": f"2026-12-{i:02d}T18:00:00", "kind": "reminder", "id": "pc"} for i in range(1, 22)]
+RL += [{"at": f"2026-12-{i:02d}T12:28:00", "kind": "job", "id": "card", "title": "Обед, не забудь взять карту"} for i in range(1, 24)]
+RL += [{"at": f"2026-12-{i:02d}T21:00:00", "kind": "job", "id": "ev", "title": "Итог дня"} for i in range(1, 31)]
+RL += [{"at": f"2026-12-05T{h:02d}:{m}0:00", "kind": "job", "id": "chk", "title": "Проверь почту"} for h in range(8, 20) for m in range(0, 6)]
+de = M.gather(SimpleNamespace(done=Done(tmp / "dec.json"), money=md, _reminder_log=lambda: RL, workspace=None, watches=None, care=None,
+                              _habits=lambda weekly=False: ({"card"}, {"Обед, не забудь взять карту"})), "2026-12")
+w = " | ".join(de["wins"])
+ok(w and not any(x in w for x in ("компьютер", "карту", "доступ", "Сдать отчёт")), f"гордость — итоги, а не названия дел и не привычки: {w}")
+ok("успели 22 декабря: дел — 4" in w and "2\u00a0755 BYN" in w, "лучший день без повседневных и остаток месяца")
+ok(de["done"]["n"] == 32 and de["done"]["real"] == 5 and de["done"]["top"] == [], f"разовых — 5 из 32: {de['done']['real']}")
+ok(de["rem"]["n"] == 44, f"прозвенело: 21 напоминание и 23 «карты» (дело по расписанию), без «Итога дня» и проверок каждые 10 минут: {de['rem']}")
+c = M.context(de); ok("Пора выключать" not in c and "не достижения" in c and "о гордости не говори" in M.PROMPT, "и голосом — так же")
+q = M.gather(SimpleNamespace(done=Done(tmp / "one.json"), money=Money(tmp / "m3.json", None), _reminder_log=lambda: [], workspace=None, watches=None, care=None), "2026-12")
+ok(q["wins"] == [] and "Чем можно гордиться" not in M.context(q), "гордиться нечем — раздела нет")
 e = M.gather(SimpleNamespace(done=Done(tmp / "none.json"), money=Money(tmp / "m2.json", None), _reminder_log=lambda: [], workspace=None, watches=None, care=None), "2026-10")
 ok(e["empty"] and "почти нет" in M.context(e), "пустой месяц — честно: записей нет")
 import tools  # noqa: E402
@@ -61,6 +85,10 @@ try:
     tools.TOOLS["month_summary"][3]({"month": "октябрь"}, {"engine": eng}); ok(False, "неверный месяц — ошибка")
 except tools.ToolError:
     ok(True, "неверный месяц — понятная ошибка")
+
+
+cur = M.gather(SimpleNamespace(done=Done(tmp / "dec.json"), money=md, _reminder_log=lambda: RL + [{"at": "", "kind": "reminder"}], workspace=None, watches=None, care=None), "2026-12", today=dt.date(2026, 12, 20))
+ok(not any("отрачено" in x for x in cur["wins"]) and cur["rem"]["n"] == 44, f"месяц ещё идёт — о деньгах не судим; битая запись журнала счёт не обнуляет: {cur['wins']}, {cur['rem']}")
 
 
 # студия на живом ядре
@@ -107,7 +135,7 @@ try:
         ok(any(s.startswith("5 дел сделано") for s in sts) and any(s.startswith("3 напоминания") for s in sts) and any(s.startswith("420 ") for s in sts), f"числа: дела, напоминания, траты: {sts}")
         ok(pg.evaluate("document.querySelectorAll('#hm-month .mo-rib i').length") == (M.bounds(pm)[1] - M.bounds(pm)[0]).days
            and pg.evaluate("document.querySelectorAll('#hm-month .mo-rib .lv4').length") == 1, "лента дней: квадрат на каждый день, самый густой — лучший день")
-        ok("починил кран" in pg.inner_text("#hm-month .mo-top") and "дом" in pg.inner_text("#hm-month .mo-cats"), "«Чем можно гордиться» и «Куда ушли деньги»")
+        ok("Пришло больше" in pg.inner_text("#hm-month .mo-top") and "починил кран" not in pg.inner_text("#hm-month") and "дом" in pg.inner_text("#hm-month .mo-cats"), "«Чем можно гордиться» и «Куда ушли деньги»")
         if SHOTS:
             pg.locator("#hm-month").screenshot(path=f"{SHOTS}/month-card.png")
             pg.evaluate("studioSkin('graphite')"); time.sleep(0.3); pg.locator("#hm-month").screenshot(path=f"{SHOTS}/month-card-dark.png")
@@ -135,10 +163,16 @@ with sync_playwright() as p:
     ok("почти нет" in r[1] and r[2].startswith("Ошибка") and r[3], "телефон: пустой месяц — честно; неверный месяц — ошибка; инструмент есть у модели")
     # карточкой: «Всё» → «Мой месяц» (листаем на октябрь 2026)
     pg.evaluate("() => { MON_AT = [2026, 9]; openMonth(); }"); pg.wait_for_timeout(300)
-    c = pg.evaluate("() => [$('#sh-month .mon-nav b').textContent, $$('#sh-month .mon-sts b').map(e => e.textContent), $$('#sh-month .mon-cal i').length, $$('#sh-month .mon-cal .lv4').length, $('#sh-month .mon-top').textContent, $('#sh-month .mon-cats').textContent]")
-    ok(c[0] == "Октябрь 2026" and c[1] == ["3", "350"] and c[2] == 31 and c[3] == 1 and "починил кран" in c[4] and "дом" in c[5], f"телефон: «Мой месяц» карточкой — числа, календарь, гордость, деньги: {c[:4]}")
+    c = pg.evaluate("() => [$('#sh-month .mon-nav b').textContent, $$('#sh-month .mon-sts b').map(e => e.textContent), $$('#sh-month .mon-cal i').length, $$('#sh-month .mon-cal .lv4').length, ($('#sh-month .mon-top') || {}).textContent || '', $('#sh-month .mon-cats').textContent]")
+    ok(c[0] == "Октябрь 2026" and c[1] == ["3", "350"] and c[2] == 31 and c[3] == 1 and "починил кран" not in c[4] and "дом" in c[5], f"телефон: «Мой месяц» карточкой — числа, календарь, гордость, деньги: {c[:4]}")
     if SHOTS:
         pg.screenshot(path=f"{SHOTS}/month-phone.png")
+    g = pg.evaluate("""() => { const t = (d, h) => new Date(2026, 11, d, h || 12).getTime(), L = [];
+      for (let i = 1; i < 27; i++) L.push({ id: 'k' + i, title: 'Пора выключать компьютер', at: t(i, 18), rid: 'pc' });
+      ['Сдать отчёт', 'Отвезти машину', 'Позвонить в банк'].forEach((x, i) => L.push({ id: 'r' + i, title: x, at: t(22, 9 + i) })); L.push({ id: 'a', title: 'Сделать доступ', at: t(30) });
+      ['Не забудь взять карту', 'Ещё дело', 'И ещё'].forEach((x, i) => L.push({ id: 'h' + i, title: x, at: t(30, 14 + i) })); const wasA = D.alarms; D.alarms = () => JSON.stringify([{ id: 'z', title: 'Не забудь взять карту', repeat: 'daily', at: 1 }]);
+      const was = fileGet('done.json'); saveDone(L); const d = monthData(2026, 11); D.alarms = wasA; return [d.wins, d.done.n, d.done.real, monthHtml(d)]; }""".replace("const was = fileGet('done.json'); ", ""))
+    ok(g[1] == 33 and g[2] == 6 and g[0] == ["Больше всего успели 22 декабря: дел — 3, не считая повседневных"] and "выключать" not in g[3] and "доступ" not in g[3], f"телефон: гордость — так же, без привычек и названий: {g[:3]}")
     pg.click("#mon-prev"); pg.wait_for_timeout(200)
     ok(pg.inner_text("#sh-month .mon-nav b") == "Сентябрь 2026", "телефон: листается на прошлый месяц")
     ok("Мой месяц" in pg.evaluate("appsHtml()"), "телефон: плитка «Мой месяц» во «Всё»")

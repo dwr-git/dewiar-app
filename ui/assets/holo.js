@@ -19,6 +19,11 @@
 (function (root) {
   "use strict";
   const ME = (document.currentScript && document.currentScript.src) || "";
+  // прорисовка: линии по форме, чешуя, шерсть, перо — точек в полтора раза больше, сборка вдвое дольше; поэтому компьютер от 6 ядер
+  // и запоминаем, если видеокарта не успевала (stage.onSlow)
+  const SLOW = "dw.holo.slow";
+  const fine = () => { try { if (Date.now() - (+localStorage.getItem(SLOW) || 0) < 30 * 864e5) return false; } catch (e) { } return (root.navigator || {}).hardwareConcurrency >= 6; };
+  const slow = () => { try { localStorage.setItem(SLOW, String(Date.now())); } catch (e) { } };
   const BASE = ME.replace(/[^/]*(\?.*)?$/, "");            // …/assets/ (компьютер) или …/www/ (телефон)
 
   /* ---------- можно ли ---------- */
@@ -547,9 +552,11 @@
     const small = Math.min(host.clientWidth, host.clientHeight) < 180, phone = /Android|iPhone|iPad/i.test(navigator.userAgent || "");
     let stage;
     try {
-      stage = new M.Stage(cv, { count: small ? 26000 : phone ? 48000 : 80000, fps: phone ? 30 : 45, glow: LOOKS[look], autoRotate: 0.55,
+      stage = new M.Stage(cv, { count: small ? 26000 : phone ? 48000 : fine() ? 64000 : 80000, hq: !small && !phone && fine(),   // «тонкая прорисовка» (02.01, движок владельца 6.5)
+        fps: phone ? 30 : 45, glow: LOOKS[look], autoRotate: 0.55,
         interactive: false, touch: false, zoom: false, bg: [0, 0, 0] });
     } catch (e) { cv.remove(); if (opt.onEnd) opt.onEnd(); return null; }
+    stage.onSlow = slow;
     let cur = null, faceSpec = null, i = -1, last = 0, t0 = performance.now(), spoke = 0, endAt = 0, dead = false, backAt = 0, timer = 0;
     const voice = !!opt.voice;         // ответ будет озвучен: фразы ведём по голосу, а не по часам (голос начинается чуть позже текста)
     const now = () => performance.now() / 1000;
@@ -609,5 +616,5 @@
     };
   }
 
-  root.Holo = { ok, ready, plan, play, SKIES, MOODS, eligible: () => lastEligible, _index: index, _find: (t, o) => (IDX ? find(t, o) : []), _news: (t, avoid) => (IDX ? newsScenes(String(t || ""), avoid) : []), _world: (t, avoid) => (IDX ? pickIcon(WORLD_ANY, String(t || ""), avoid || [], true) : "globe"), _weather: (t) => (IDX ? weatherScenes(String(t || "")) : []), _stem: stem };
+  root.Holo = { ok, ready, _fine: fine, _slow: slow, plan, play, SKIES, MOODS, eligible: () => lastEligible, _index: index, _find: (t, o) => (IDX ? find(t, o) : []), _news: (t, avoid) => (IDX ? newsScenes(String(t || ""), avoid) : []), _world: (t, avoid) => (IDX ? pickIcon(WORLD_ANY, String(t || ""), avoid || [], true) : "globe"), _weather: (t) => (IDX ? weatherScenes(String(t || "")) : []), _stem: stem };
 })(window);

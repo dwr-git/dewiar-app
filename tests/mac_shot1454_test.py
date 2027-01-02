@@ -69,9 +69,9 @@ with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page()
     pg.route(re.compile(r"^(https?|wss?)://"), lambda r: r.abort())
     pg.set_content("<p>x</p>")
-    for api, want in (("{ screen_png: async () => 'data:image/jpeg;base64,AAA', shot_hide: async () => true }", "data:image/jpeg;base64,AAA"),
-                      ("{ screen_png: async () => '', shot_hide: async () => true }", None),
-                      ("{ shot_hide: async () => true }", None)):
+    for api, want in (("{ screen_png: async () => 'data:image/jpeg;base64,AAA' }", "data:image/jpeg;base64,AAA"),
+                      ("{ screen_png: async () => '' }", None),
+                      ("{ }", None)):
         pg.evaluate(f"window.pywebview = {{ api: {api} }}")
         pg.add_script_tag(path=str(ROOT / "ui/assets/dewiar.js"))
         got = pg.evaluate("""async () => { core.connected = true; let a = null; core.call = async (c, x) => { a = [c, x]; return { ok: true }; };

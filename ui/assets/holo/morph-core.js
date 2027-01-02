@@ -1,4 +1,6 @@
-/* Движок Morph (dewiar.pro/morph, версия 5.7) без изменений — для «Лира показывает» (ui/assets/holo.js). */
+/* Движок Morph владельца (dewiar.pro/morph, версия 6.5, 02.01.2027) — для «Лира показывает» (ui/assets/holo.js) и «Образов». Добавлено у нас:
+   поле field (sceneviz), движение eq под музыку (setBands), готовые фигуры holo/figs.js (figAt / fig(), тип точки 12), «жилки» — только крыльям,
+   плавникам и листьям. «Тонкая прорисовка» — opts.hq. Убрано: файлы «Витрины» (.art) — их фигуры не наши. */
 /* ════════════════════════════════════════════════════════════════════════
    morph-core.js — движок «образы из частиц». Без зависимостей.
 
@@ -99,6 +101,9 @@ const PRIMS = {
       return [pts[0][0],pts[0][1],z]; } }; },
 };
 PRIMS.ellipsoid=PRIMS.sphere; PRIMS.ring=PRIMS.torus;
+
+/* Движение детали. Типы: spin — вращение, pulse — дыхание, beat — сердцебиение, wave — волна от точки опоры,
+   flap — взмах (чем дальше от оси, тем сильнее), bob — покачивание целиком, swing — маятник. */
 /* field — точки, которые выдаёт функция gen(i,n,rnd) -> [x,y,z, r,g,b] (цвета 0…1): природные формы «Космоса» (ui/assets/sceneviz.js) */
 PRIMS.field=function(p){ const g=typeof p.gen==='function'?p.gen:null; if(!g) return null; return { area:num(p.area,4,.01,100), gu:0, gv:0, at:(i,n,rnd)=>g(i,n,rnd) }; };
 
@@ -132,11 +137,30 @@ function motionAt(out,o,x,y,z,px,py,pz,ax,ay,az,ty,amp,speed,phase,time){
   else { const i=Math.min(6,Math.floor(speed)), f=Math.min(1,speed-i), b=BANDS[i]+(BANDS[i+1]-BANDS[i])*f;
     if(phase>.5) push(amp*b); else { const dp=ax*rx+ay*ry+az*rz, k=dp*(.08+amp*b-1); out[o]=x+ax*k; out[o+1]=y+ay*k; out[o+2]=z+az*k; } }
 }
-const BANDS=new Float32Array(8);     // текущие полосы (сглаженные), общие для шейдера и для motionAt
 
 /* Собирает N точек по описанию формы. Возвращает массивы для шейдера. */
 /* Точки одного образа в его собственных координатах. share — доля от N частиц. */
-function sampleLocal(spec, N, share, rnd, tint){
+const BANDS=new Float32Array(8);     // текущие полосы (сглаженные), общие для шейдера и для motionAt
+/* «Тонкая прорисовка»: что нарисовать на поверхности, если автор образа узора не задал. Решает название: рыбы и змеи — в чешуе, звери — в шерсти, птицы — в пере */
+const COAT=[['scales',/рыб|карп|змея|дракон|ящер|крокодил|черепах|динозавр|русал|хамелеон|игуан|fish|snake|dragon|turtle|lizard/i],
+  ['plume',/птиц|ор[её]л|чайк|лебед|утк|сов[аы]|пингвин|попуга|ворон|голуб|ласточк|гус[ья]|колибри|куриц|петух|цыпл|индюк|фламинго|страус|цапл|павлин|bird|eagle|owl/i],
+  ['fur',/кошк|кот[её]?н?о?к?$|^кот|собак|щен|лошад|конь|коров|свинь|овц|лев$|львица|медвед|заяц|зайч|мыш|лис[аы]|олень|волк|обезьян|единорог|тигр|зебр|леопард|верблюд|ос[её]л|коз[аё]|бык|панд|белк|[её]ж$|енот|кенгуру|хомяк|cat|dog|horse|wolf|bear|lion|fox/i]];
+function coatOf(t){ t=String(t||'').trim(); if(!t||t.length>60||/клетк|летучая/i.test(t)) return null; for(const [k,re] of COAT) if(re.test(t)) return k; return null; }
+/* Цвет, плавно меняющийся по детали: низ глубже и теплее, верх светлее и холоднее. 17 ступеней. */
+function ramp(c){ const mx=Math.max(c[0],c[1],c[2]), mn=Math.min(c[0],c[1],c[2]), d=mx-mn, l=(mx+mn)/2; let h=0, sat=0; if(d>1e-4){ sat=l>.5?d/(2-mx-mn):d/(mx+mn); h=mx===c[0]?((c[1]-c[2])/d+6)%6:mx===c[1]?(c[2]-c[0])/d+2:(c[0]-c[1])/d+4; h/=6; }
+  const warm=h<.18||h>.9, out=[]; for(let i=0;i<=16;i++){ const k=i/16-.5, H=((h+k*(warm?.075:-.11))%1+1)%1, L=Math.min(.94,l*(.86+.3*(k+.5))+.02), S=Math.min(1,sat*(1.18-.3*(k+.5))), q=L<.5?L*(1+S):L+S-L*S, p=2*L-q, f=t=>{ t=(t+1)%1; return t<1/6?p+(q-p)*6*t:t<.5?q:t<2/3?p+(q-p)*(2/3-t)*6:p; }; out.push([f(H+1/3),f(H),f(H-1/3)]); } return out; }
+/* Жилки плоской детали (крыло, лист, плавник): лучи от основания к краю и контуры, повторяющие край */
+function polyRibs(p,f,rnd){ const O=p.prim.outline, R=[]; for(let i=0;i<160;i++){ const q=f(O*.5,(i+.5)/160,.5,HALF); if(q) R.push([q[0],q[1],q[2]||0]); } if(R.length<20) return null;
+  const pv=p.src&&p.src.motion&&Array.isArray(p.src.motion.pivot)?p.src.motion.pivot:null; let cx=0,cy=0; R.forEach(q=>{ cx+=q[0]/R.length; cy+=q[1]/R.length; });
+  const inside=(x,y)=>{ let c=false; for(let i=0,j=R.length-1;i<R.length;j=i++){ if((R[i][1]>y)!==(R[j][1]>y)&&x<(R[j][0]-R[i][0])*(y-R[i][1])/(R[j][1]-R[i][1]+1e-12)+R[i][0]) c=!c; } return c; };
+  let ax=cx, ay=cy, root=false; if(pv&&p.src.motion.type==='flap'){ let b=1e9; for(const q of R){ const d=Math.hypot(q[0]-pv[0],q[1]-pv[1]); if(d<b){ b=d; ax=q[0]; ay=q[1]; } } root=true; }      // крыло: жилки расходятся от места крепления
+  if(!root&&!inside(cx,cy)) return null; const K=root?15:20;
+  return rnd=>{ const t=rnd(), ray=rnd()<.6; let q, s, k; if(ray){ const j=Math.floor(rnd()*K); q=R[Math.floor((j+.5)/K*R.length)]; s=root?t:.12+.88*t; k=.95-.45*t; } else { q=R[Math.floor(t*R.length)]; s=[.38,.62,.8,.91][Math.floor(rnd()*4)]; k=.6; }
+    const x=ax+(q[0]-ax)*s, y=ay+(q[1]-ay)*s; return inside(x,y)?[[x,y,q[2]*0],k]:null; }; }
+const VEIN=/роза|тюльпан|цвет|подсолн|ромашк|дерев|растен|клевер|клён|папорот|бабочк|стрекоз|п?чел|рыб|дельфин|кит|акул|птиц|ор[её]л|дракон|веер|парус|rose|flower|butterfl|fish/i;
+const ROUND={sphere:1,loft:1,tube:1,cylinder:1,cone:1,lathe:1};
+function sampleLocal(spec, N, share, rnd, tint, hq){
+  const coat=hq?coatOf(spec&&spec.title):null;
   const sceneRot=vec3(spec&&spec.rot,[0,0,0]), sceneCol=tint||hexCol(spec&&spec.color,[.53,.62,1]);
   const parts=[]; let total=0;
   for(const p of (Array.isArray(spec&&spec.parts)?spec.parts:[]).slice(0,96)){
@@ -153,22 +177,33 @@ function sampleLocal(spec, N, share, rnd, tint){
     const mot=parseMotion(p,home);
     const wgt=Math.max(prim.area*sm,1e-4)*rep.n*num(p.density,1,.05,20);
     if(p.plain){ prim.gu=0; prim.gv=0; }                // plain — без «линий сетки», ровная россыпь
-    parts.push({prim,sc,rot:prot,pos,rep,mot,col:hexCol(p.color,sceneCol),wgt}); total+=wgt;
+    if(['polygon','plane','disk','ring','text','image','cloud','points','mesh','helix'].includes(p.type)) prim.shade=false;      // плоским деталям и облакам свет по краю не нужен
+    let pat=parsePattern(p); const area=Math.max(prim.area*sm,1e-4)*rep.n;
+    if(hq&&!pat&&coat&&!p.plain&&(p.type==='sphere'||p.type==='loft'||p.type==='lathe'||(p.type==='tube'&&coat!=='plume'&&num(p.r,.03)>.07))){ const big=Math.sqrt(Math.max(prim.area*sm,1e-4)); if(big>.3) pat=parsePattern(Object.assign({},p,{pattern:coat,patternRows:Math.round((coat==='fur'?34:coat==='plume'?13:16)*Math.max(.6,Math.min(1.7,big/1.4))),patternCols:Math.round((coat==='fur'?46:coat==='plume'?13:15)*Math.max(.6,Math.min(1.5,big/1.4)))})); }
+    parts.push({prim,sc,rot:prot,pos,rep,mot,col:hexCol(p.color,sceneCol),wgt,pat,type:p.type,src:p,area,half:p.type==='box'?vec3(p.size,[1,1,1]).map(x=>Math.abs(x)/2||.5):null}); total+=wgt;
   }
   if(!parts.length){ parts.push({prim:PRIMS.cloud({r:1}),sc:[1,1,1],rot:[0,0,0],pos:[0,0,0],rep:{n:1,axis:'y',ang:360},mot:null,col:sceneCol,wgt:1}); total=1; }
   // мелким деталям — гарантированный минимум частиц, чтобы они были видны
   const floor=total*.006; let t2=0; parts.forEach(p=>{p.wgt=Math.max(p.wgt,floor*p.rep.n*.5); t2+=p.wgt;});
+  const areaAll=parts.reduce((a,p)=>a+(p.area||1),0);
   const fine=parts.some(p=>p.prim.fine);              // фото: почти все частицы идут в изображение, без дымки вокруг
-  const NS=Math.floor(N*(fine?.975:.9)*share), tmp=[];
+  if(fine) hq=false;
+  const NS=Math.floor(N*(fine?.975:hq?.96:.9)*share), tmp=[];
   const lo=[1e9,1e9,1e9], hi=[-1e9,-1e9,-1e9];
   for(const p of parts){
     const n=Math.max(8,Math.round(NS*p.wgt/t2)), {gu,gv,f,at}=p.prim;
+    const rmp=hq?ramp(p.col):null, even=hq?Math.max(.3,Math.min(1.5,Math.pow((NS/areaAll)/(n/(p.area||areaAll)),.55))):1, gv2=hq&&gv?Math.min(90,Math.round(gv*1.9)):0, ribs=hq&&p.type==='polygon'&&p.prim.outline&&((p.src&&p.src.motion&&p.src.motion.type==='flap')||VEIN.test(String(spec&&spec.title||'')))?polyRibs(p,f,rnd):null;      // even — мелкие детали, где точек много, не выгорают в белое
     for(let i=0;i<n;i++){
       let u=rnd(),v=rnd(); const w=rnd(), m=rnd();
-      let line=false; if(gu&&m<.24){ u=Math.round(u*gu)/gu; line=true; } else if(gv&&m<.48){ v=Math.round(v*gv)/gv; line=true; }
+      let line=false, bk=1; if(p.pat&&!at){ if(m<p.pat.share){ const r=patternUV(p.pat,rnd); u=r[0]; v=r[1]; bk=r[2]; line=true; } }     // узор вместо сетки: чешуя, бородки пера, лучи плавника
+      else if(hq&&p.type==='tube'&&gu&&m<.5){ const nt=Math.max(5,Math.min(16,Math.round(4+70*num(p.src&&p.src.r,.03)))), r=Math.floor(u*nt); u=(r+.12*v)/nt; line=true; bk=.6+.5*frac(Math.sin(r*7.1+n)*437.58); }      // тонкие трубки — продольными нитями
+      else if(hq&&p.type!=='tube'&&gv2&&m<.58){ const r=Math.round(v*gv2); v=r/gv2; line=true; bk=.55+.75*frac(Math.sin(r*12.99+n)*437.58); }      // тонкая прорисовка: частые параллели, как штрихи гравюры, и редкие меридианы
+      else if(hq&&gu&&m<.70){ u=Math.round(u*gu)/gu; line=true; bk=.7; }
+      else if(hq){}
+      else if(gu&&m<.24){ u=Math.round(u*gu)/gu; line=true; } else if(gv&&m<.48){ v=Math.round(v*gv)/gv; line=true; }
       else if(p.prim.outline&&u<p.prim.outline) line=true;
       if(p.type==='surface'&&w<.14) line=true;
-      const raw=at?at(i,n,rnd):f(u,v,w,rnd); let q=[raw[0]*p.sc[0],raw[1]*p.sc[1],(raw[2]||0)*p.sc[2]];
+      let raw=at?at(i,n,rnd):f(u,v,w,rnd); if(ribs&&!line&&rnd()<.66){ const r=ribs(rnd); if(r){ raw=r[0]; bk=r[1]; line=true; } } let q=[raw[0]*p.sc[0],raw[1]*p.sc[1],(raw[2]||0)*p.sc[2]];
       q=rotE(q,p.rot); q=[q[0]+p.pos[0],q[1]+p.pos[1],q[2]+p.pos[2]];
       const M=p.mot; let pv=M?M.pivot:[0,0,0], ax=M?M.ax:[0,1,0], ph=M?M.phase:0;
       if(p.rep.n>1){ const ci=i%p.rep.n, d=ci*p.rep.ang/p.rep.n; q=rotAxisName(q,p.rep.axis,d);
@@ -177,7 +212,14 @@ function sampleLocal(spec, N, share, rnd, tint){
       if(!(Number.isFinite(q[0])&&Number.isFinite(q[1])&&Number.isFinite(q[2]))) continue;
       for(let k=0;k<3;k++){ if(q[k]<lo[k])lo[k]=q[k]; if(q[k]>hi[k])hi[k]=q[k]; }
       const N=raw.length>=9?rotE(rotE([raw[6],raw[7],raw[8]],p.rot),sceneRot):null;       // направление поверхности (у моделей и фигур с объёмом)
-      tmp.push({q,pv,ax,ph,M,N,G:null,ak:1,line,own:raw.length>=6,c:raw.length>=6?[raw[3],raw[4],raw[5]]:p.col,key:0});
+      // куда «смотрит» поверхность в этой точке: по двум соседним точкам. Нужно для света по краю силуэта — форма читается как тело, а не как сетка
+      let Nr=N; if(hq&&p.half){ let b=0, bv=-1; for(let k=0;k<3;k++){ const t=Math.abs(raw[k])/p.half[k]; if(t>bv){ bv=t; b=k; } } let n=[0,0,0]; n[b]=raw[b]<0?-.9:.9; n=rotE(n,p.rot); if(p.rep.n>1) n=rotAxisName(n,p.rep.axis,(i%p.rep.n)*p.rep.ang/p.rep.n); Nr=rotE(n,sceneRot); }
+      else if(!Nr&&!at&&hq&&p.prim.shade!==false){ const e=.012, du=u>.5?-e:e, dv=v>.5?-e:e, A=f.length<=2?raw:f(u,v,.5,HALF), B=f(u+du,v,.5,HALF), C=f(u,v+dv,.5,HALF);      // считаем у каждой второй точки — этого хватает, а образ строится почти так же быстро
+        if(A&&B&&C){ const a=[(B[0]-A[0])*p.sc[0],(B[1]-A[1])*p.sc[1],((B[2]||0)-(A[2]||0))*p.sc[2]], b=[(C[0]-A[0])*p.sc[0],(C[1]-A[1])*p.sc[1],((C[2]||0)-(A[2]||0))*p.sc[2]];
+          let n=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]; const l=Math.hypot(n[0],n[1],n[2]), la=Math.hypot(a[0],a[1],a[2]), lb=Math.hypot(b[0],b[1],b[2]);
+          if(l>1e-9&&l>la*lb*.05){ let g=1/l; if(hq){ g=.3/l; if(ROUND[p.type]){ const D=f((u+.5)%1,v,.5,HALF), o=[(A[0]-D[0])*p.sc[0],(A[1]-D[1])*p.sc[1],((A[2]||0)-(D[2]||0))*p.sc[2]]; g=(n[0]*o[0]+n[1]*o[1]+n[2]*o[2]<0?-.92:.92)/l; } }      // у замкнутых тел знаем, где «наружу»: их обратная сторона уходит в тень
+            n=rotE([n[0]*g,n[1]*g,n[2]*g],p.rot); if(p.rep.n>1) n=rotAxisName(n,p.rep.axis,(i%p.rep.n)*p.rep.ang/p.rep.n); Nr=rotE(n,sceneRot); } } }
+      tmp.push({q,pv,ax,ph,M,N,Nr,bk:bk*even,G:null,ak:1,line,own:raw.length>=6,c:raw.length>=6?[raw[3],raw[4],raw[5]]:p.col,rmp,pat:!!p.pat,key:0});
     }
   }
   return {tmp,lo,hi,fine,flat:parts.some(p=>p.prim.flat),sceneCol};
@@ -209,13 +251,13 @@ function figAt(out,o,fig,t){ let x=out[o], y=out[o+1], z=out[o+2]; const ss=(a,b
   else if(fig===2){ const q=Math.sin(t*1.7), k=1+.075*q*ss(.95,.3,y), d=Math.max(0,.35-y); x*=k; z*=k; x+=.07*d*Math.sin(t*1.6+y*3+z*2); z+=.07*d*Math.sin(t*1.3+y*2.6+out[o]*2); y+=.035*Math.sin(t*1.7-.9); }
   else if(fig===3){ const a=.42*Math.sin(t*4.2)+.12, w=Math.abs(x); x*=Math.cos(a); z+=w*Math.sin(a); y+=.02*Math.sin(t*4.2+2.6); }
   out[o]=x; out[o+1]=y; out[o+2]=z; }
-function buildShape(spec, N, seed){
+function buildShape(spec, N, seed, hq){
   if(spec&&typeof spec.make==='function') return spec.make(N);
   const rnd=mulberry(seed||1);
   const groups=(spec&&Array.isArray(spec.groups)&&spec.groups.length)?spec.groups.filter(g=>g&&g.shape&&Array.isArray(g.shape.parts)).slice(0,14):null;
   let tmp=[], fine=false, sceneCol=hexCol(spec&&spec.color,[.53,.62,1]), labelsOut=[];
   if(!groups||!groups.length){
-    const r=sampleLocal(spec,N,1,rnd,null); tmp=r.tmp; fine=r.fine; sceneCol=r.sceneCol;
+    const r=sampleLocal(spec,N,1,rnd,null,hq); tmp=r.tmp; fine=r.fine; sceneCol=r.sceneCol;
     // центрирование и масштаб: любая форма вписывается в сферу радиуса ~1
     const c=[(r.lo[0]+r.hi[0])/2,(r.lo[1]+r.hi[1])/2,(r.lo[2]+r.hi[2])/2];
     const ext=r.flat?Math.max(r.hi[0]-r.lo[0],r.hi[1]-r.lo[1],1e-3)/2*1.3:Math.max(Math.hypot(r.hi[0]-r.lo[0],r.hi[1]-r.lo[1],r.hi[2]-r.lo[2])/2,1e-3), k=1.05/ext;
@@ -223,12 +265,12 @@ function buildShape(spec, N, seed){
   } else {
     const info=groups.map(g=>({g, size:num(g.size,1,.05,8), w:num(g.weight,1,.05,10)*Math.pow(num(g.size,1,.05,8),1.3)*(g.env?.3:1)}));
     const wsum=info.reduce((a,x)=>a+x.w,0)||1, lo=[1e9,1e9,1e9], hi=[-1e9,-1e9,-1e9], sets=[], marks=[];
-    for(const it of info){ const g=it.g, r=sampleLocal(g.shape,N,it.w/wsum,rnd,g.color?hexCol(g.color,null):null);
+    for(const it of info){ const g=it.g, r=sampleLocal(g.shape,N,it.w/wsum,rnd,g.color?hexCol(g.color,null):null,hq);
       const c1=[(r.lo[0]+r.hi[0])/2,(r.lo[1]+r.hi[1])/2,(r.lo[2]+r.hi[2])/2], k1=1/Math.max(Math.hypot(r.hi[0]-r.lo[0],r.hi[1]-r.lo[1],r.hi[2]-r.lo[2])/2,1e-3);
       const lift=g.anchor==='center'?0:(c1[1]-r.lo[1])*k1, pos=vec3(g.pos,[0,0,0]), rot=vec3(g.rot,[0,0,0]), s=it.size, G=parseMove(g.move);
       const place=v=>{ let q=[(v[0]-c1[0])*k1*s,((v[1]-c1[1])*k1+lift)*s,(v[2]-c1[2])*k1*s]; q=rotE(q,rot); return [q[0]+pos[0],q[1]+pos[1],q[2]+pos[2]]; };
       const local=v=>{ let q=[(v[0]-c1[0])*k1*s,((v[1]-c1[1])*k1+lift)*s,(v[2]-c1[2])*k1*s]; return rotE(q,rot); };
-      for(const t of r.tmp){ t.lq=local(t.q); t.q=place(t.q); if(t.M){ t.lpv=local(t.pv); t.pv=place(t.pv); t.ax=rotE(t.ax,rot); } if(t.N) t.N=rotE(t.N,rot); t.ak=k1*s; t.G=G; t.env=!!g.env; t.gpos=pos;
+      for(const t of r.tmp){ t.lq=local(t.q); t.q=place(t.q); if(t.M){ t.lpv=local(t.pv); t.pv=place(t.pv); t.ax=rotE(t.ax,rot); } if(t.N) t.N=rotE(t.N,rot); if(t.Nr&&t.Nr!==t.N) t.Nr=rotE(t.Nr,rot); t.ak=k1*s; t.G=G; t.env=!!g.env; t.gpos=pos;
         if(!g.env) for(let j=0;j<3;j++){ if(t.q[j]<lo[j])lo[j]=t.q[j]; if(t.q[j]>hi[j])hi[j]=t.q[j]; } }
       if(g.label&&r.tmp.length){ let bx0=1e9,bx1=-1e9,by=1e9,bz=0; for(const t of r.tmp){ if(t.q[0]<bx0)bx0=t.q[0]; if(t.q[0]>bx1)bx1=t.q[0]; if(t.q[1]<by)by=t.q[1]; bz+=t.q[2]; }
         marks.push({text:String(g.label).slice(0,60),p:[(bx0+bx1)/2,by,bz/r.tmp.length]}); }                       // подпись — под объектом, по центру
@@ -242,33 +284,41 @@ function buildShape(spec, N, seed){
       tmp.push(t); }
     labelsOut=marks.map(m=>({text:m.text,x:(m.p[0]-c[0])*k,y:(m.p[1]-c[1])*k,z:(m.p[2]-c[2])*k}));
   }
-  if(!tmp.length) return buildShape({parts:[{type:'cloud',r:1}]},N,seed);
+  if(!tmp.length) return buildShape({parts:[{type:'cloud',r:1}]},N,seed); if(fine) hq=false;
   for(const t of tmp) t.key=t.q[0]*.8+t.q[1]*.5+t.q[2]*.3+(rnd()-.5)*.12;
   // сортировка: соседние частицы летят в соседние места — получаются «ленты», а не каша
-  tmp.sort((a,b)=>a.key-b.key);
-  const NS=Math.floor(N*(fine?.975:.9));
-  const to=new Float32Array(N*3), col=new Float32Array(N*3), piv=new Float32Array(N*3), axs=new Float32Array(N*3), mot=new Float32Array(N*4), grp=new Float32Array(N*4), gdir=new Float32Array(N*3);
+  if(!(spec&&spec.ordered)) tmp.sort((a,b)=>a.key-b.key);      // ordered — порядок точек задан снаружи: одна и та же частица остаётся на своей линии от кадра к кадру (карандашный режим)
+  const NS=Math.floor(N*(fine?.975:hq?.96:.9)), asz=hq?new Float32Array(N):null, kN=170000/N; let y0=1e9, y1=-1e9; if(hq) for(let i=0;i<tmp.length;i+=17){ const y=tmp[i].q[1]; if(y<y0) y0=y; if(y>y1) y1=y; }
+  const to=new Float32Array(N*3), col=new Float32Array(N*3), piv=new Float32Array(N*3), axs=new Float32Array(N*3), nrm=new Float32Array(N*3), mot=new Float32Array(N*4), grp=new Float32Array(N*4), gdir=new Float32Array(N*3);
   const gauss=()=>(rnd()+rnd()+rnd()+rnd()-2)*.87;
   for(let i=0;i<N;i++){
     let q,cc,dim=1,src=null,own=false;
     if(i<NS){ const t=tmp[Math.min(tmp.length-1,Math.floor(i*tmp.length/NS))]; const j=t.own?.0009:t.line?.0011:(rnd()<.08?.018:.003);
-      q=[t.q[0]+gauss()*j,t.q[1]+gauss()*j,t.q[2]+gauss()*j]; cc=t.c; src=t; own=t.own; if(!own) dim=t.line?1.9:.8; }
+      q=[t.q[0]+gauss()*j,t.q[1]+gauss()*j,t.q[2]+gauss()*j]; cc=t.c; src=t; own=t.own; if(!own) dim=(t.line?1.9:.8)*(t.bk||1); if(t.Nr){ nrm[i*3]=t.Nr[0]; nrm[i*3+1]=t.Nr[1]; nrm[i*3+2]=t.Nr[2]; } }
     else { // пыль вокруг формы: почти вся — рядом с образом, редкие искры — дальше
       const t=tmp[Math.floor(rnd()*tmp.length)];
       if(!fine&&rnd()<.78){ const u=rnd(), j=.03+.3*u*u; q=[t.q[0]+gauss()*j,t.q[1]+gauss()*j,t.q[2]+gauss()*j]; }
       else { const y=1-2*rnd(), s=Math.sqrt(1-y*y), a=rnd()*TAU, r=1.7*Math.cbrt(rnd()); q=[r*s*Math.cos(a),r*y*.8,r*s*Math.sin(a)]; }
       cc=fine?sceneCol:t.c; dim=fine?.3:.6; }
+    if(hq&&!own){ // тонкая прорисовка: размер и яркость каждой точки заданы точно, цвет плавно меняется по высоте
+      const near=i<NS, r=rnd(), sp=near&&rnd()<.0025, t=src, yk=(q[1]-y0)/Math.max(1e-3,y1-y0); let c=cc; if(t&&t.rmp) c=t.rmp[Math.max(0,Math.min(16,Math.round(yk*12+r*4)))];
+      if(near){ q[0]=t.q[0]+gauss()*.0005; q[1]=t.q[1]+gauss()*.0005; q[2]=t.q[2]+gauss()*.0005; }
+      asz[i]=sp?.006+.003*r:near?(t.line?.0027+.0011*r:.0028+.0012*r):.0022+.004*r*r*r; const br=kN*(sp?1.5:near?(t.line?.62:.17)*(t.bk||1)*(.75+.5*rnd()):.16);
+      to[i*3]=q[0]; to[i*3+1]=q[1]; to[i*3+2]=q[2]; for(let j=0;j<3;j++) col[i*3+j]=(c[j]+(1-c[j])*(sp?.5:0))*br*HQ_GAIN; }
+    else {
     const b=own?dim*(.9+.3*rnd()):dim*(.75+.5*rnd()), isLine=!own&&src&&src.line, white=isLine?.12:0;
     to[i*3]=q[0]; to[i*3+1]=q[1]; to[i*3+2]=q[2];
     // заливка — гуще по цвету, линии — светлее: рисунок образа читается, а цвет не выцветает
     const lum=own?0:(cc[0]*.3+cc[1]*.5+cc[2]*.2), sat=own?1:isLine?1.1:1.45;
     for(let j=0;j<3;j++){ const v=own?cc[j]:Math.max(0,lum+(cc[j]-lum)*sat); col[i*3+j]=(v+(1-v)*white)*b; }
+    }
     if(src&&src.M){ const M=src.M; for(let j=0;j<3;j++){ piv[i*3+j]=src.pv[j]; axs[i*3+j]=src.ax[j]; }
       mot[i*4]=M.t; mot[i*4+1]=M.world?M.amp*src.ak:M.amp; mot[i*4+2]=M.speed; mot[i*4+3]=src.ph; }
     else if(src&&src.N){ for(let j=0;j<3;j++) axs[i*3+j]=src.N[j]; mot[i*4]=9; }       // 9 — «поверхность с направлением»: обратная сторона гаснет
     if(src&&src.G){ const G=src.G; grp[i*4]=G.t; grp[i*4+1]=G.t===2?0:G.amp*(src.gk||1); grp[i*4+2]=G.speed; grp[i*4+3]=G.phase; for(let j=0;j<3;j++) gdir[i*3+j]=G.dir[j]; }
   }
-  return {to,col,piv,axs,mot,grp,gdir,fine,labels:labelsOut};
+  const ys=[]; for(let i=0;i<NS;i+=23) if(col[i*3]+col[i*3+1]+col[i*3+2]>.02) ys.push(to[i*3+1]); ys.sort((a,b)=>a-b); const floorY=ys.length?ys[Math.floor(ys.length*.006)]:-1;      // низ образа (без одиночных выбросов): здесь проходит вода
+  return {to,col,piv,axs,nrm,mot,grp,gdir,asz,fine,labels:labelsOut,floor:floorY};
 }
 
 /* ============ ВСТРОЕННЫЕ ОБРАЗЫ (на том же языке, что получает модель) ============ */
@@ -342,6 +392,24 @@ const PRESETS = (()=>{
       {type:'loft',path:[[0,-.75,0],[0,0,0],[0,.55,0]],sections:[[.06,.06],[.17,.17],[.12,.12]],color:'#fff3df',density:2},
       {type:'tube',path:[[.03,.55,0],[.18,.95,.05],[.38,1.15,.1]],r:.012,color:'#fff3df',density:2},
       {type:'tube',path:[[-.03,.55,0],[-.18,.95,.05],[-.38,1.15,.1]],r:.012,color:'#fff3df',density:2},
+    ]},
+  { title:'Рыба', keys:['рыба','рыбка','карп','fish'], caption:'Чешуйка к чешуйке — и каждая блестит по-своему.', color:'#ffb45e', rot:[-6,-32,0],
+    parts:[
+      {type:'loft',path:[[-1,0,0],[-.6,.02,0],[-.05,.04,0],[.5,.02,0],[.88,-.01,0],[1.02,-.03,0]],sections:[[.05,.12],[.22,.44],[.32,.66],[.28,.54],[.15,.28],[.03,.05]],pattern:'scales',patternRows:26,patternCols:16,density:1.5,motion:{type:'wave',axis:[0,0,1],amp:.035,speed:2.2,pivot:[.9,0,0]}},
+      {type:'surface',rows:[[[-.98,.07,0],[-.98,-.07,0]],[[-1.3,.42,.04],[-1.24,0,0],[-1.3,-.42,-.04]],[[-1.62,.66,.07],[-1.42,0,0],[-1.62,-.66,-.07]]],pattern:'rays',color:'#ff7a4a',density:1.3,motion:{type:'swing',axis:[0,1,0],amp:16,speed:2.2,pivot:[-1,0,0]}},
+      {type:'surface',rows:[[[-.45,.3,0],[.32,.3,0]],[[-.62,.52,0],[.12,.6,0]],[[-.7,.66,0],[-.12,.74,0]]],pattern:'rays',color:'#ff7a4a',density:1.1,motion:{type:'wave',axis:[0,0,1],amp:.03,speed:2.2,pivot:[.3,.3,0]}},
+      {type:'surface',rows:[[[.42,-.12,.15],[.3,-.16,.14]],[[.3,-.34,.36],[.08,-.3,.3]],[[.16,-.5,.5],[-.1,-.4,.42]]],pattern:'rays',color:'#ff7a4a',motion:{type:'flap',axis:[1,0,0],amp:.3,speed:2.6,pivot:[.36,-.14,.15]}},
+      {type:'surface',rows:[[[.42,-.12,-.15],[.3,-.16,-.14]],[[.3,-.34,-.36],[.08,-.3,-.3]],[[.16,-.5,-.5],[-.1,-.4,-.42]]],pattern:'rays',color:'#ff7a4a',motion:{type:'flap',axis:[1,0,0],amp:.3,speed:2.6,pivot:[.36,-.14,-.15]}},
+      {type:'surface',rows:[[[-.52,-.22,0],[-.24,-.29,0]],[[-.66,-.4,0],[-.44,-.47,0]],[[-.74,-.52,0],[-.62,-.56,0]]],pattern:'rays',color:'#ff7a4a',density:.8},
+      {type:'sphere',r:.03,pos:[.8,.07,.12],color:'#ffffff',density:2.2,plain:true},{type:'sphere',r:.03,pos:[.8,.07,-.12],color:'#ffffff',density:2.2,plain:true},
+      {type:'tube',path:[[.98,-.06,.05],[1.12,-.16,.12],[1.16,-.3,.16]],r:.004,color:'#fff0d8',density:.8},{type:'tube',path:[[.98,-.06,-.05],[1.12,-.16,-.12],[1.16,-.3,-.16]],r:.004,color:'#fff0d8',density:.8},
+    ]},
+  { title:'Перо', keys:['перо','пёрышко','feather'], caption:'Стержень, сотня бородок — и ни одной одинаковой.', color:'#8fe0ff', rot:[8,-24,-14],
+    parts:[
+      {type:'surface',rows:[[[0,-1,0],[-.26,-.55,.05],[-.36,.1,.08],[-.25,.72,.05],[0,1.15,0]],[[0,-1,0],[.015,-.5,-.03],[.03,.1,-.04],[.02,.72,-.03],[0,1.15,0]],[[0,-1,0],[.3,-.5,.05],[.4,.15,.08],[.28,.74,.05],[0,1.15,0]]],pattern:'feather',patternRows:64,slant:.07,density:1.6,motion:{type:'wave',axis:[0,0,1],amp:.03,speed:1.1,pivot:[0,-1.1,0]}},
+      {type:'tube',path:[[-.02,-1.62,0],[0,-1.25,0],[0,-1,0]],r:.014,color:'#f4fbff',density:2.5},
+      {type:'surface',rows:[[[-.02,-1.05,0],[-.02,-.8,0]],[[-.2,-1.12,.05],[-.24,-.82,.06]]],pattern:'rays',patternRows:9,color:'#d8f4ff',density:.5},
+      {type:'surface',rows:[[[.02,-1.05,0],[.02,-.8,0]],[[.2,-1.14,.05],[.26,-.84,.06]]],pattern:'rays',patternRows:9,color:'#d8f4ff',density:.5},
     ]},
   { title:'Ракета', keys:['ракета','космос','полёт','rocket'], caption:'Три, два, один — и только пламя внизу.', color:'#bcd0ff', rot:[0,0,-16],
     parts:[
@@ -747,6 +815,34 @@ async function fromModel(source, opts){
   return {title:opts.title||'Модель', caption:opts.caption||'', parts:[part], holo:opts.holo?1:0, model:true};
 }
 
+/* Готовое облако точек: data:{pos:Float32Array [x,y,z…], col:Float32Array [r,g,b…]} — частицы встают ровно на эти точки.
+   share — доля частиц среди других деталей; flat:true — картинка плоская (вписывается по большей стороне). */
+PRIMS.points = function(p){
+  const d=p.data; if(!d||!d.pos||d.pos.length<3) return null; const n=Math.floor(d.pos.length/3), P=d.pos, C=d.col&&d.col.length>=n*3?d.col:null;
+  const one=k=>{ const i=Math.min(n-1,Math.max(0,k))*3; return C?[P[i],P[i+1],P[i+2],C[i],C[i+1],C[i+2]]:[P[i],P[i+1],P[i+2]]; };
+  return { area:num(p.share,1,.0001,1000), gu:0, gv:0, fine:true, flat:!!p.flat, f(u,v,w,rnd){ return one(Math.floor(u*n)); }, at(i,cnt,rnd){ return one(Math.floor((i+rnd())/cnt*n)); } };
+};
+
+/* Узор на поверхности детали (поле pattern): частицы ложатся не сеткой, а рисунком.
+     'scales'  — чешуя: ряды дужек, сдвинутые через один (рыба, змея, дракон, шишка, черепица);
+     'feather' — стержень и бородки (перо, лист, крыло);   'rays' — лучи от основания к краю (плавник, веер, ракушка);
+     'spots'   — кольца-пятна (бабочка, божья коровка).    patternRows, patternCols — густота узора; patternSwap:true — повернуть узор на четверть. */
+const HALF=()=>.5, HQ_GAIN=3, frac=x=>x-Math.floor(x);
+function parsePattern(p){ const k=String(p.pattern||''); if(!['scales','feather','rays','spots','fur','plume'].includes(k)) return null;
+  const rows=Math.round(num(p.patternRows,k==='scales'?18:k==='feather'?40:k==='rays'?16:7,2,120)), cols=Math.round(num(p.patternCols,k==='scales'?12:6,1,80)), g=mulberry(rows*131+cols*17+k.length);
+  const spots=k==='spots'?Array.from({length:rows},()=>[.12+.76*g(),.12+.76*g(),.03+.07*g()]):null;
+  return {kind:k,rows,cols,swap:!!p.patternSwap,slant:num(p.slant,.06,-.5,.5),share:num(p.patternShare,k==='spots'?.4:.62,.1,.95),spots}; }
+function patternUV(pt,rnd){ let a,b,k=1; const h=(x,y)=>{ const t=Math.sin(x*127.1+y*311.7)*43758.5453; return t-Math.floor(t); };
+  if(pt.kind==='scales'){ const r=Math.floor(rnd()*pt.rows), c=Math.floor(rnd()*pt.cols), ph=-1.8+3.6*rnd();
+    a=(c+.5+(r&1)*.5+.5*Math.sin(ph))/pt.cols; a-=Math.floor(a); b=(r+.45+.6*Math.cos(ph))/pt.rows; k=(.5+.55*Math.cos(ph))*(.55+.9*Math.pow(h(r,c),2)); }     // у каждой чешуйки свой блеск
+  else if(pt.kind==='fur'){ const r=Math.floor(rnd()*pt.rows), c=Math.floor(rnd()*pt.cols), t=rnd(), q=h(r,c), d=h(c+7,r); a=(c+q+(d-.5)*.9*t*t)/pt.cols; b=(r+q*.8+t*1.5)/pt.rows; k=(1.15-.75*t)*(.45+1.1*h(c,r+3)*h(c,r+3)); a-=Math.floor(a); if(b>1) b=1-(b-1); }                  // короткие волоски, каждый чуть в свою сторону
+  else if(pt.kind==='plume'){ const r=Math.floor(rnd()*pt.rows), c=Math.floor(rnd()*pt.cols), t=rnd(), x0=c+.5+(r&1)*.5, g=.5+.7*h(r,c); if(rnd()<.24){ a=x0/pt.cols; b=(r+.1+1.15*t)/pt.rows; k=g*.9; } else { const ph=-1+2*t, wd=.5*Math.sqrt(Math.max(0,1-ph*ph*ph*ph)); a=(x0+(rnd()<.5?-1:1)*wd*Math.pow(1-Math.abs(ph),.45))/pt.cols; b=(r+.1+1.25*(.5+.5*ph))/pt.rows; k=g*(.7+.5*(.5+.5*ph)); } a-=Math.floor(a); if(b>1) b=1-(b-1); }      // пёрышки внахлёст: контур и стержень
+  else if(pt.kind==='feather'){ if(rnd()<.13){ a=.5+(rnd()-.5)*.012; b=rnd(); k=1.5; }
+    else { const j=Math.floor(rnd()*pt.rows), side=rnd()<.5?-1:1, t=Math.pow(rnd(),.85); a=.5+side*.5*t; b=(j+.5+(side>0?.5:0))/pt.rows+pt.slant*t; k=(1.15-.65*t)*(.7+.5*h(j,side)); } }
+  else if(pt.kind==='rays'){ const j=Math.floor(rnd()*pt.rows), t=rnd(); a=t; b=(j+.5)/pt.rows+(rnd()-.5)*.004; k=(1.2-.6*t)*(.75+.4*h(j,3)); }
+  else { const sp=pt.spots[Math.floor(rnd()*pt.spots.length)], an=rnd()*TAU, rr=sp[2]*(rnd()<.75?1:Math.sqrt(rnd())); a=sp[0]+Math.cos(an)*rr; b=sp[1]+Math.sin(an)*rr; k=1.15; }
+  a=Math.min(1,Math.max(0,a)); b=Math.min(1,Math.max(0,b)); return pt.swap?[b,a,k]:[a,b,k]; }
+
 /* Громкость звука → пульс облака. mic — микрофон, play — проиграть аудио (например, озвучку ответа). */
 const Voice={
   _ctx:null,
@@ -768,14 +864,14 @@ const Voice={
 
 /* ================= СЦЕНА: чистый WebGL, без библиотек ================= */
 const VS=`
-attribute vec3 aFrom,aTo,aFromCol,aToCol,aPivot,aAxis; attribute vec4 aMot,aRnd;
+attribute vec3 aFrom,aTo,aFromCol,aToCol,aPivot,aAxis,aNrm; attribute vec4 aMot,aRnd; attribute float aSzF,aSzT;
 #ifdef GROUPS
 attribute vec4 aGrp; attribute vec3 aGdir;
 #endif
 uniform float uBand[8];
-uniform float uT,uTime,uAgit,uYaw,uPitch,uDist,uAspect,uPx,uZoom,uSwirl,uLevel,uTouch,uFine,uTrans,uHolo;
+uniform float uT,uTime,uAgit,uYaw,uPitch,uDist,uAspect,uPx,uZoom,uSwirl,uLevel,uTouch,uFine,uTrans,uHolo,uBoil,uFx,uLift;
 uniform vec2 uMouse; uniform vec3 uTint;
-varying vec3 vCol; varying float vA;
+varying vec3 vCol; varying float vA; varying float vBk;
 // «Мысль»: пока модель думает, часть частиц покидает образ и течёт по фигурам, которые сменяют друг друга —
 // волновое кольцо, вращающаяся сфера, двойная спираль. Образ при этом остаётся угадываться.
 vec3 thought(float t){
@@ -829,7 +925,7 @@ void main(){
   to=gmove(to,gfade);
 #endif
   float e, mid=0., scan=0., arrived=1.; vec3 p;
-  if(uTrans>4.5){
+  if(uTrans>4.5&&uTrans<5.5){
     // scan: частицы стекают в «проектор» у основания, затем луч развёртки поднимается снизу вверх и ставит каждую на место
     float yn=clamp(to.y*.46+.5,0.,1.), g=smoothstep(0.,.2,uT), a=.2+.66*yn+aRnd.w*.025;
     vec3 base=vec3(to.x*.1+(aRnd.x-.5)*.5*aRnd.z, -1.06+aRnd.y*.03, to.z*.1+(aRnd.w-.5)*.5*aRnd.z);
@@ -839,8 +935,12 @@ void main(){
   } else {
   float delay=clamp(aRnd.x*.45+(aFrom.y*.5+.5)*.55,0.,1.);
   if(uTrans>2.5&&uTrans<3.5) delay=clamp(aRnd.x*.25+(to.y*.45+.5)*.75,0.,1.);   // rise: образ вырастает снизу вверх
-  if(uTrans>3.5) delay=clamp(aRnd.x*.2+(to.x*.4+.5)*.8,0.,1.);                  // sweep: проявляется слева направо
+  if(uTrans>3.5&&uTrans<4.5) delay=clamp(aRnd.x*.2+(to.x*.4+.5)*.8,0.,1.);       // sweep: проявляется слева направо
+  if(uTrans>5.5&&uTrans<6.5) delay=clamp(aRnd.x*.1+(to.z*2.6+.5)*.9,0.,1.);       // layers: слой за слоем, от дальнего к ближнему
+  if(uTrans>6.5) delay=clamp(to.z*50.+.5,0.,1.);                                  // draw: по ходу линии, как под пером; pose: все разом
   float t=clamp(uT*1.7-delay*.7,0.,1.);
+  if(uTrans>6.5) t=clamp((uT*1.04-delay*.9)/.1,0.,1.);
+  if(uTrans>7.5) t=clamp(uT*1.03,0.,1.);                                          // pose: фигура плавно переходит из позы в позу, без завихрений
   e=t*t*t*(t*(6.*t-15.)+10.);
   p=mix(aFrom,to,e);
   mid=sin(3.14159*e)*uSwirl;
@@ -851,35 +951,49 @@ void main(){
   float m2=sin(3.14159*e);
   if(uTrans>1.5&&uTrans<2.5) p+=normalize(p+vec3(.001))*m2*(.3+.9*aRnd.y);       // burst: разлёт и сбор
   if(uTrans>2.5&&uTrans<3.5) p.y-=m2*.28*(.4+aRnd.z);
-  if(uTrans>3.5) p.z+=m2*.45*sin(aRnd.z*6.283);
+  if(uTrans>3.5&&uTrans<4.5) p.z+=m2*.45*sin(aRnd.z*6.283);
+  if(uTrans>5.5&&uTrans<6.5) p.z-=m2*.5*(.5+aRnd.y);                                          // частицы подлетают к своему слою из глубины
   }
   // голограмма: бегущие строки, редкая яркая полоса снизу вверх, лёгкое мерцание
   float band=exp(-pow((p.y-(fract(uTime*.16)*3.2-1.6))*11.,2.));
   float holo=1.+uHolo*(.2*sin(p.y*150.-uTime*3.)+.9*band-.06*step(.9,fract(sin(floor(uTime*20.))*43758.5)));
-  p+=flow(p*3.+aRnd.w*.5,uTime*.45)*(.008*(1.-.8*uFine)+uAgit*.03);        // образ «дышит» целыми участками: линии остаются линиями
-  p+=flow(p*3.+aRnd.w*6.283,uTime*.45)*(.0015*(1.-.8*uFine));
+  p+=flow(p*16.,floor(uTime*6.)*2.1)*(uBoil*.0009);                         // «живая линия»: рисунок чуть подрагивает целыми штрихами, 6 раз в секунду, как в рисованном мультфильме
+  float crisp=1.-.85*min(uBoil*8.,1.);                                      // рисунок линиями: без размытия, штрих должен быть тонким
+  p+=flow(p*3.+aRnd.w*.5,uTime*.45)*(.008*(1.-.8*uFine)*crisp+uAgit*.03);  // образ «дышит» целыми участками: линии остаются линиями
+  p+=flow(p*3.+aRnd.w*6.283,uTime*.45)*(.0015*(1.-.8*uFine)*crisp);
   float kThink=uAgit*step(aRnd.w,.6)*(.72+.28*sin(uTime*.8+aRnd.x*6.2832));   // 60% частиц уходят «думать», волнами
   p=mix(p,thought(uTime),kThink);
   p*=1.+uLevel*(.05+.16*aRnd.x*aRnd.z);                       // голос: облако «дышит» наружу
-  float c=cos(uYaw), s=sin(uYaw); p.xz=mat2(c,-s,s,c)*p.xz; vec3 nr=aAxis; nr.xz=mat2(c,-s,s,c)*nr.xz;
-  c=cos(uPitch); s=sin(uPitch); p.yz=mat2(c,-s,s,c)*p.yz; nr.yz=mat2(c,-s,s,c)*nr.yz;
+  float c=cos(uYaw), s=sin(uYaw); p.xz=mat2(c,-s,s,c)*p.xz; vec3 nr=aAxis; nr.xz=mat2(c,-s,s,c)*nr.xz; vec3 n2=aNrm; { float an0=uTime*aMot.z+aMot.w; if(aMot.x>.5&&aMot.x<1.5) n2=rotAx(n2,aAxis,an0*e); else if(aMot.x>6.5&&aMot.x<7.5) n2=rotAx(n2,aAxis,aMot.y*sin(an0)*e); }      // деталь крутится — её «лицо» крутится вместе с ней
+#ifdef GROUPS
+  if(aGrp.x>1.5&&aGrp.x<2.5) n2=rotAx(n2,aGdir,(uTime*aGrp.z+aGrp.w)*e);
+#endif
+  n2.xz=mat2(c,-s,s,c)*n2.xz;
+  c=cos(uPitch); s=sin(uPitch); p.yz=mat2(c,-s,s,c)*p.yz; nr.yz=mat2(c,-s,s,c)*nr.yz; n2.yz=mat2(c,-s,s,c)*n2.yz;
   // у моделей и фигур с объёмом видна только сторона, обращённая к зрителю: образ выглядит плотным телом, а не прозрачной оболочкой
-  float face=aMot.x>9.5?mix(1.,smoothstep(-.12,.12,nr.z)*(aMot.y+2.6*pow(1.-abs(nr.z),2.2)*aMot.z),e):aMot.x>8.5?mix(1.,smoothstep(-.1,.4,nr.z),e):1.;
+  float face=aMot.x>11.5?mix(1.,smoothstep(-.12,.12,nr.z)*(aMot.y+2.6*pow(1.-abs(nr.z),2.2)*aMot.z),e):aMot.x>8.5?mix(1.,smoothstep(-.1,.4,nr.z),e):1.;
   float w=uDist-p.z;
-  vec2 m=uMouse*w*vec2(uAspect,1.)/(2.75*uZoom), dd=p.xy-m;
+  vec2 m=(uMouse-vec2(0.,uLift))*w*vec2(uAspect,1.)/(2.75*uZoom), dd=p.xy-m;
   float rr=dot(dd,dd)*uZoom*uZoom;
   // указатель: рядом с ним часть частиц (примерно каждая третья) чуть расходится в случайные стороны; образ при этом цел
   float pick=step(.66,fract(aRnd.y*13.7+aRnd.x*5.1));
   float blow=uTouch*exp(-rr/.011)*pick;
   vec3 rdir=normalize(vec3(aRnd.x-.5,aRnd.z-.5,aRnd.w-.5)+1e-4);
   p+=rdir*(.012+.06*aRnd.y*aRnd.y)*blow/uZoom;
-  gl_Position=vec4(p.x*2.75*uZoom/uAspect,p.y*2.75*uZoom,0.,w);
+  gl_Position=vec4(p.x*2.75*uZoom/uAspect,p.y*2.75*uZoom+uLift*w,0.,w);
   // Яркость частиц неравная: большинство — тихая «ткань» образа, каждая пятая — заметная точка, редкие — белые искры.
   // Именно эта разница (а не размытие) даёт ощущение детальности.
   float h=fract(aRnd.x*7.13+aRnd.z*3.71+aRnd.w*5.37), hot=h*h*h*h*h*h*(1.-uFine);
   float spark=step(.988,aRnd.w)*(1.-uFine);
   float size=uPx*sqrt(uZoom)*(mix(.25+.28*aRnd.y*aRnd.y+.3*hot,.36+.14*aRnd.y,uFine)+spark*.75)*(1.+uLevel*.35)/w;
-  gl_PointSize=max(size,1.5);
+  // атмосфера: редкие крупные тусклые частицы дают образу «дымку» и объём, а точки вне плоскости резкости расплываются в мягкие диски — как в объективе
+  float atm=uFx*(1.-uFine)*(1.-min(uBoil*8.,1.));
+  float hz=step(.93,fract(aRnd.y*11.3+aRnd.w*7.7))*(1.-spark)*atm;
+  size*=1.+2.4*hz;
+  float coc=atm*4.*uPx*uZoom*max(0.,abs(1./uDist-1./w)-.035);
+  float pc=min(sqrt(size*size+coc*coc),28.);
+  vBk=smoothstep(1.2,3.5,coc/max(size,.75));
+  gl_PointSize=max(pc,1.5);
   float tw=mix(.8+.2*sin(uTime*(1.5+aRnd.x*3.)+aRnd.z*40.),1.,uFine*.75);
   tw*=1.+spark*(.6+.9*sin(uTime*(2.+aRnd.x*4.)+aRnd.z*50.));
   float depth=smoothstep(uDist+1.5,uDist-1.3,w);
@@ -887,10 +1001,24 @@ void main(){
   col=mix(col,vec3(cl)*vec3(.92,.97,1.08),min(.7,hot*.3+spark*.6));
   col=mix(col,vec3(cl)*vec3(.6,.88,1.12),uHolo*.16)+vec3(.35,.75,1.)*scan*1.2;
   vCol=mix(col,vec3(.62,.68,1.),kThink*.45)*(1.+mid*.5+uLevel*.7+kThink*.35)*uTint*holo*mix(.3,1.,arrived);
-  vA=tw*mix(.3,1.,depth)*min(1.,size*size/2.25)*mix(.36+5.*hot+spark*4.,1.,uFine)*mix(1.,gfade,e)*face;
+  vA=tw*mix(.3,1.,depth)*min(1.,size*size/2.25)*mix(.36+5.*hot+spark*4.,1.,uFine)*mix(1.,gfade,e)*face*(size*size/(pc*pc))*mix(1.,.13,hz)
+     *mix(1.,.3+2.6*pow(1.-min(1.,abs(n2.z)),2.),step(.25,dot(aNrm,aNrm))*atm*e);      // свет по краю: там, где поверхность уходит от зрителя, она ярче — виден объём
+  // ── фигуры «Витрины»: размер и яркость у каждой точки свои; сторона, отвёрнутая от зрителя, уходит в тень, край светится
+  float aF=step(1e-6,aSzF), aT=step(1e-6,aSzT);
+  if(aF+aT>.5){
+    float k=uPx*110.*uZoom/w, sA=max(mix(aSzF,aSzT,e),1e-5)*k; if(aF<.5) sA=aSzT*k; if(aT<.5) sA=aSzF*k;
+    float pA=max(sA,1.35), an=length(aNrm), nz=an>.02?dot(n2/an,normalize(vec3(-p.xy,w))):1., g=aT*an*e;
+    float solid=step(.35,an), shade=mix(1.,mix(1.-.96*an*solid,1.,smoothstep(-.3,.25,nz))+mix(3.2,1.1,solid)*an*pow(1.-abs(nz),3.),step(.02,an)*aT*e);
+    float twA=.84+.16*sin(uTime*(1.7+4.*aRnd.x)+aRnd.y*47.), vF=aF*twA*min(sA*sA/(pA*pA),1.), vT=aT*twA*shade*min(sA*sA/(pA*pA),1.);
+    float lit=mix(aF>.5?vF:vA,aT>.5?vT:vA,e), isA=mix(aF,aT,e);
+    vA=lit*mix(1.,mix(.62,1.,depth),isA); gl_PointSize=mix(max(pc,1.5),pA*1.35,isA); vBk*=1.-isA;
+    vCol=mix(vCol,mix(aFromCol,aToCol,e)*(1.+mid*.5+uLevel*.7)*uTint,isA);
+  }
 }`;
-const FS=`precision mediump float; varying vec3 vCol; varying float vA; uniform float uAcc;
-void main(){ vec2 d=gl_PointCoord-.5; float r=dot(d,d)*4.; float k=max(0.,1.-r); float a=k*k*vA; gl_FragColor=vec4(vCol*a*uAcc,1.); }`;
+const FS=`precision mediump float; varying vec3 vCol; varying float vA; varying float vBk; uniform float uAcc;
+void main(){ vec2 d=gl_PointCoord-.5; float r=dot(d,d)*4.; float k=max(0.,1.-r);
+  float disc=smoothstep(1.,.74,r)*.37*(1.+.3*smoothstep(.45,.95,r));      // точка не в фокусе — ровный диск с чуть более светлым краем; света в нём столько же
+  float a=mix(k*k,disc,vBk)*vA; gl_FragColor=vec4(vCol*a*uAcc,1.); }`;
 /* Обработка кадра: свет копится в отдельном буфере, размывается в мягкое свечение и сводится к экрану так,
    чтобы плотные места не выгорали в белое, а оставались цветными. */
 const VSQ=`attribute vec2 aP; varying vec2 vUv; void main(){ vUv=aP*.5+.5; gl_Position=vec4(aP,0.,1.); }`;
@@ -898,12 +1026,33 @@ const FSBLUR=`precision mediump float; varying vec2 vUv; uniform sampler2D uTex;
 void main(){ vec3 c=texture2D(uTex,vUv).rgb*.227;
   c+=(texture2D(uTex,vUv+uDir*1.385).rgb+texture2D(uTex,vUv-uDir*1.385).rgb)*.316;
   c+=(texture2D(uTex,vUv+uDir*3.231).rgb+texture2D(uTex,vUv-uDir*3.231).rgb)*.07; gl_FragColor=vec4(c,1.); }`;
-const FSMIX=`precision mediump float; varying vec2 vUv; uniform sampler2D uScene,uBloom; uniform float uGain,uBloomK,uExpo;
-void main(){ vec3 c=(texture2D(uScene,vUv).rgb+texture2D(uBloom,vUv).rgb*uBloomK)*uGain*uExpo;
+const FSMIX=`
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+ varying vec2 vUv; uniform sampler2D uScene,uBloom,uHaze; uniform float uGain,uBloomK,uExpo,uHazeK,uFx,uFlash,uTime,uAspect,uWater,uHor;
+float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+void main(){ vec2 cc=vUv-.5; float r2=dot(cc,cc)*2.; vec2 off=cc*r2*.004*uFx;
+  vec3 sc=vec3(texture2D(uScene,vUv+off).r,texture2D(uScene,vUv).g,texture2D(uScene,vUv-off).b);                     // у краёв кадра цвета чуть расходятся, как в настоящей оптике
+  vec3 c=(sc+texture2D(uBloom,vUv).rgb*uBloomK+texture2D(uHaze,vUv).rgb*uHazeK)*uGain*uExpo;                          // uHaze — очень широкий ореол: свет образа ложится на фон вокруг
+  // вода: всё, что выше линии воды, отражается под ней — вытянуто, с рябью, тем бледнее, чем ближе к зрителю
+  if(uWater>.003&&vUv.y<uHor+.002){ float d=max(uHor-vUv.y,0.), z=1./(d*3.2+.05), x=(vUv.x-.5)*uAspect*z, T=uTime;
+    float n1=sin(z*9.+T*1.1+x*1.3)+.7*sin(z*17.-T*1.7-x*2.9)+.5*sin(z*31.+T*2.3+x*5.1), n2=sin(x*3.1+z*5.-T*.9)+.6*sin(x*7.3-z*11.+T*1.4);
+    float am=.0016+.016*smoothstep(0.,.34,d); vec2 q=vec2(vUv.x+n1*am*.55,uHor+d*.92+n2*am*.9); vec3 r=vec3(0.);
+    for(int i=0;i<4;i++){ float f=float(i)-1.5; vec2 u=q+vec2(f*am*.35,f*am*.9); if(u.y<1.) r+=texture2D(uScene,u).rgb*.2+texture2D(uBloom,u).rgb*(.16+uBloomK*.25); }
+    vec3 hz=texture2D(uHaze,vec2(vUv.x,min(.96,uHor+d*.92))).rgb;                                     // общий свет образа на воде
+    float gl=pow(max(0.,.5+.27*(n1*.6+n2*.5)),5.), edge=exp(-d*d*9000.);
+    r=r*(.72*exp(-d*2.6))*(.72+.5*gl)+hz*(.9*gl+.5*edge)*exp(-d*2.);
+    c=c*(1.-.55*uWater*smoothstep(0.,.012,d))+r*uWater*uGain*uExpo+vec3(.035,.055,.095)*uWater*(.45*gl+.5*edge)*exp(-d*3.); }
+  vec2 fd=cc*vec2(uAspect,1.); c+=vec3(.75,.85,1.)*uFlash*(.004+.42*exp(-dot(fd,fd)*42.));                            // короткая вспышка в середине превращения
+  c*=1.-.34*uFx*pow(r2,1.25);                                                                                          // края кадра чуть темнее — взгляд держится в центре
   float l=max(c.r,max(c.g,c.b)); vec3 t=1.-exp(-c);                      // плавное насыщение вместо обрезки
   if(l>1e-4){ vec3 hue=c/l; t=mix(t,hue*(1.-exp(-l)),.8); }            // держим цвет: яркое остаётся цветным, а не белым
-  gl_FragColor=vec4(t,1.); }`;
-const ATTRS=[['aFrom',3],['aTo',3],['aFromCol',3],['aToCol',3],['aPivot',3],['aAxis',3],['aMot',4],['aRnd',4],['aGrp',4],['aGdir',3]];
+  float n=hash(gl_FragCoord.xy+fract(uTime)*61.); t+=(n-.5)*(1.6/255.+.03*uFx*min(1.,l*3.)*(1.-.6*min(1.,l)));       // зерно убирает «ступеньки» в плавном свечении
+  gl_FragColor=vec4(max(t,0.),1.); }`;
+const ATTRS=[['aFrom',3],['aTo',3],['aFromCol',3],['aToCol',3],['aPivot',3],['aAxis',3],['aMot',4],['aRnd',4],['aGrp',4],['aGdir',3],['aNrm',3],['aSzF',1],['aSzT',1]];
 
 function autoCount(){
   if(typeof matchMedia==='undefined') return 100000;
@@ -917,9 +1066,9 @@ class Stage {
     opts=opts||{};
     this.canvas=canvas; this.count=Math.max(2000,Math.min(400000,opts.count|0||autoCount()));
     this.morphSec=opts.morphSec||2.8; this.autoRotate=opts.autoRotate==null?1:+opts.autoRotate;
-    this.bg=opts.bg||[0,0,0]; this.onShow=opts.onShow||null; this.post=opts.post||'auto'; this.glow=opts.glow==null?1:+opts.glow; this.fps=+opts.fps||0; this.paused=false; this._seen=true;
+    this.bg=opts.bg||[0,0,0]; this.onShow=opts.onShow||null; this.post=opts.post||'auto'; this.hq=!!opts.hq; if(this.hq){ this.baseCount=this.count; this.count=Math.min(320000,Math.round(this.count*1.5)); } this.glow=opts.glow==null?1:+opts.glow; this.fx=opts.fx==null?0:Math.max(0,Math.min(1,+opts.fx)); this.fxNow=this.fx; this.reflect=opts.reflect?1:0; this.water=this.reflect; this.floor=-1; this.floorTarget=-1; this.fps=+opts.fps||0; this.paused=false; this._seen=true;
     this.yaw=.5; this.pitch=.3; this.cur=null; this.current=null; this.queued=null; this.morphStart=-1e9;
-    this.zoom=1; this.zoomTarget=1; this.level=0; this.levelTarget=0; this.touch=0; this.touchTarget=0; this.mouse=[0,0]; this.curSec=this.morphSec; this.swirl=1; this.fine=0; this.fineTarget=0; this.holo=0; this.holoTarget=0; this.tintNow=[1,1,1]; this.tintTarget=[1,1,1]; this.agit=0; this.agitTarget=0; this.seed=1; this.keep={}; this.dead=false; this._idle=null; this._drag=false;
+    this.zoom=1; this.zoomTarget=1; this.level=0; this.levelTarget=0; this.touch=0; this.touchTarget=0; this.mouse=[0,0]; this.curSec=this.morphSec; this.swirl=1; this.fine=0; this.fineTarget=0; this.holo=0; this.holoTarget=0; this.boil=0; this.boilTarget=0; this.tintNow=[1,1,1]; this.tintTarget=[1,1,1]; this.agit=0; this.agitTarget=0; this.seed=1; this.keep={}; this.dead=false; this._idle=null; this._drag=false;
     this.t0=performance.now();
     this.gl=canvas.getContext('webgl',{antialias:false,alpha:false,powerPreference:'high-performance'});
     if(!this.gl) throw new Error('Браузер не поддерживает WebGL');
@@ -955,11 +1104,12 @@ class Stage {
   _init(){
     const gl=this.gl, sh=(type,src)=>{ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
       if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-    this.groupsOn=gl.getParameter(gl.MAX_VERTEX_ATTRIBS)>=10;      // движение элементов сцены требует 10 атрибутов (есть почти везде)
-    const prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,(this.groupsOn?'#define GROUPS\n':'')+VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS)); gl.linkProgram(prog);
+    const nA=gl.getParameter(gl.MAX_VERTEX_ATTRIBS); this.groupsOn=nA>=13; this.hqCan=nA>=11;      // всего атрибутов 13, без движения групп — 11; почти везде их 16. Меньше 11 — без прорисовки
+    if(!this.hqCan) this.hq=false;
+    const prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,(this.groupsOn?'#define GROUPS\n':'')+(this.hqCan?VS:VS.replace(',aNrm;',';').replace(' attribute float aSzF,aSzT;','\nconst vec3 aNrm=vec3(0.); const float aSzF=0.,aSzT=0.;')))); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS)); gl.linkProgram(prog);
     if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
     gl.useProgram(prog); this.prog=prog; this.loc={}; this.buf={};
-    for(const n of ['uT','uTime','uAgit','uYaw','uPitch','uDist','uAspect','uPx','uZoom','uSwirl','uLevel','uTouch','uFine','uTrans','uHolo','uMouse','uTint','uAcc','uFig']) this.loc[n]=gl.getUniformLocation(prog,n);
+    for(const n of ['uT','uTime','uAgit','uYaw','uPitch','uDist','uAspect','uPx','uZoom','uSwirl','uLevel','uTouch','uFine','uTrans','uHolo','uBoil','uFx','uLift','uMouse','uTint','uAcc','uFig']) this.loc[n]=gl.getUniformLocation(prog,n);
     this.loc.uBand=gl.getUniformLocation(prog,'uBand'); this.bandT=new Float32Array(8);
     for(const [n,size] of ATTRS){ const l=gl.getAttribLocation(prog,n); this.buf[n]={b:gl.createBuffer(),l,size};
       gl.bindBuffer(gl.ARRAY_BUFFER,this.buf[n].b); if(l>=0){ gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l,size,gl.FLOAT,false,0,0); } }
@@ -970,7 +1120,7 @@ class Stage {
       if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return p; };
     this.pBlur=mk(FSBLUR); this.pMix=mk(FSMIX); this.quad=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,this.quad); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
     this.uB={tex:gl.getUniformLocation(this.pBlur,'uTex'),dir:gl.getUniformLocation(this.pBlur,'uDir')};
-    this.uM={}; for(const n of ['uScene','uBloom','uGain','uBloomK','uExpo']) this.uM[n]=gl.getUniformLocation(this.pMix,n);
+    this.uM={}; for(const n of ['uScene','uBloom','uHaze','uGain','uBloomK','uExpo','uHazeK','uFx','uFlash','uTime','uAspect','uWater','uHor']) this.uM[n]=gl.getUniformLocation(this.pMix,n);
     // свет копим в «широком» буфере (half-float), если видеокарта умеет; иначе — в обычном, с запасом по яркости
     const hf=gl.getExtension('OES_texture_half_float'), hfl=gl.getExtension('OES_texture_half_float_linear'); gl.getExtension('EXT_color_buffer_half_float');
     this.texType=(hf&&hfl&&this.post!=='rgba8')?hf.HALF_FLOAT_OES:gl.UNSIGNED_BYTE; this.rt=null;
@@ -984,14 +1134,18 @@ class Stage {
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
     const fb=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,fb); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0); return {tex,fb,w,h}; }
   _targets(W,H){ const gl=this.gl; if(this.rt&&this.rt.W===W&&this.rt.H===H) return this.rt;
-    if(this.rt) for(const k of ['scene','a','b']){ gl.deleteTexture(this.rt[k].tex); gl.deleteFramebuffer(this.rt[k].fb); }
-    const w2=Math.max(2,W>>1), h2=Math.max(2,H>>1); return this.rt={W,H,scene:this._target(W,H),a:this._target(w2,h2),b:this._target(w2,h2)}; }
+    if(this.rt) for(const k of ['scene','a','b','c','d']){ gl.deleteTexture(this.rt[k].tex); gl.deleteFramebuffer(this.rt[k].fb); }
+    const w2=Math.max(2,W>>1), h2=Math.max(2,H>>1), w8=Math.max(2,W>>3), h8=Math.max(2,H>>3); return this.rt={W,H,scene:this._target(W,H),a:this._target(w2,h2),b:this._target(w2,h2),c:this._target(w8,h8),d:this._target(w8,h8)}; }
   _put(n,arr){ const gl=this.gl; this.keep[n]=arr; if(this.buf[n].l<0) return; gl.bindBuffer(gl.ARRAY_BUFFER,this.buf[n].b); gl.bufferData(gl.ARRAY_BUFFER,arr,gl.DYNAMIC_DRAW); }
-  _leaving(shape){ // цвета уходящей фигуры: обратная сторона уже приглушена — иначе в первый миг ухода тело вспыхивает
-    if(!shape.fig) return shape.col; const out=new Float32Array(shape.col), {axs,mot}=shape, cy=Math.cos(this.yaw), sy=Math.sin(this.yaw), cp=Math.cos(this.pitch), sp=Math.sin(this.pitch);
-    for(let i=0,j=0;i<out.length;i+=3,j+=4){ if(mot[j]<9.5) continue;
-      const z=-sy*axs[i]+cy*axs[i+2], nz=-sp*axs[i+1]+cp*z; let s=Math.max(0,Math.min(1,(nz+.12)/.24)); s=s*s*(3-2*s);
-      const k=s*(mot[j+1]+2.6*Math.pow(Math.max(0,1-Math.abs(nz)),2.2)*mot[j+2]); out[i]*=k; out[i+1]*=k; out[i+2]*=k; }
+  _leaving(shape){ // цвета уходящего образа: обратная сторона уже приглушена — иначе в первый миг ухода тело вспыхивает
+    if(!shape.fig&&!shape.asz) return shape.col; const out=new Float32Array(shape.col), {axs,mot,nrm,asz}=shape, cy=Math.cos(this.yaw), sy=Math.sin(this.yaw), cp=Math.cos(this.pitch), sp=Math.sin(this.pitch);
+    const ss=(a,b,v)=>{ v=Math.max(0,Math.min(1,(v-a)/(b-a))); return v*v*(3-2*v); }, mixf=(a,b,k)=>a+(b-a)*k;
+    for(let i=0,j=0;i<out.length;i+=3,j+=4){ let k=1;
+      if(mot[j]>11.5){ const nz=-sp*axs[i+1]+cp*(-sy*axs[i]+cy*axs[i+2]); k=ss(-.12,.12,nz)*(mot[j+1]+2.6*Math.pow(Math.max(0,1-Math.abs(nz)),2.2)*mot[j+2]); }
+      else if(asz&&asz[i/3]>1e-6){ const an=Math.hypot(nrm[i],nrm[i+1],nrm[i+2]); if(an<.02) continue;      // «прорисовка»: тот же свет по краю, что в шейдере (shade)
+        const nz=(-sp*nrm[i+1]+cp*(-sy*nrm[i]+cy*nrm[i+2]))/an, solid=an>=.35?1:0; k=mixf(1-.96*an*solid,1,ss(-.3,.25,nz))+mixf(3.2,1.1,solid)*an*Math.pow(Math.max(0,1-Math.abs(nz)),3); }
+      else continue;
+      out[i]*=k; out[i+1]*=k; out[i+2]*=k; }
     return out; }
   _settled(shape,time){ // где частицы сейчас (с учётом движения деталей) — отсюда начнётся следующее перетекание
     const out=new Float32Array(shape.to), {to,piv,axs,mot,grp,gdir}=shape, g=this.groupsOn;
@@ -1007,32 +1161,43 @@ class Stage {
     const W=this.canvas.clientWidth||1, H=this.canvas.clientHeight||1, aspect=W/H, dist=3.35*Math.max(1,.8/aspect), cy=Math.cos(this.yaw), sy=Math.sin(this.yaw), cp=Math.cos(this.pitch), sp=Math.sin(this.pitch);
     const show=Math.max(0,Math.min(1,(this.now()-this.labelsAt-this.curSec*.75)/.8));
     return this.labels.map(l=>{ let x=cy*l.x+sy*l.z, z=-sy*l.x+cy*l.z, y=cp*l.y+sp*z; z=-sp*l.y+cp*z; const w=dist-z;
-      return {text:l.text, x:(x*2.75*this.zoom/aspect/w*.5+.5)*W, y:(1-(y*2.75*this.zoom/w*.5+.5))*H, show:w>.3?show:0}; });
+      return {text:l.text, x:(x*2.75*this.zoom*(1-.2*this.water)/aspect/w*.5+.5)*W, y:(1-(y*2.75*this.zoom*(1-.2*this.water)/w*.5+.5+.15*this.water))*H, show:w>.3?show:0}; });
   }
+  /* Атмосфера (отражение, глубина резкости, дымка, ореол, виньетка, зерно): 1 — включена, 0 — выключена, можно промежуточное. */
+  setFx(v){ this.fx=Math.max(0,Math.min(1,+v||0)); }
+  /* Тонкая прорисовка: true — образы собираются мельче и чётче (линии по форме, шерсть, перо, чешуя, тень с обратной стороны), но строятся дольше. */
+  setQuality(on){ on=!!on; if(this.hq===on) return; this.hq=on; const base=this.baseCount||(this.baseCount=this.count), n=on?Math.min(320000,Math.round(base*1.5)):base, sp=this.current;
+    if(n!==this.count){ this.count=n; const r=new Float32Array(n*4), g=mulberry(7); for(let i=0;i<r.length;i++) r[i]=g(); this._put('aRnd',r); this.cur=null; }
+    this.queued=null; if(sp){ this.morphStart=-1e9; this.show(sp,{silent:true,transition:'soft'}); this.morphStart=this.now()-this.curSec; } }
+  /* Вода под образом: он отражается в ней с рябью. Работает с любым образом — фигурой, фото, карандашом. true — включить. */
+  setReflect(on){ this.reflect=on?1:0; }
   /* Показать форму: частицы перетекут из текущего образа в новый.
      opts.soft — короткий спокойный переход без вихря (для образа, который достраивается по деталям);
      opts.transition — 'swirl' (вихрь, по умолчанию) | 'soft' | 'burst' (разлёт) | 'rise' (снизу вверх) | 'sweep' (слева направо) |
      'scan' (луч развёртки собирает образ снизу вверх, как голограмму). Поле spec.holo: 1 — вид голограммы (бегущие строки, мерцание). */
   show(spec,opts){
     if(this.dead||!spec) return;
-    const TR={swirl:0,soft:1,burst:2,rise:3,sweep:4,scan:5};
+    const TR={swirl:0,soft:1,burst:2,rise:3,sweep:4,scan:5,layers:6,draw:7,pose:8};
     const t=this.now(), tr=(opts&&TR[opts.transition])||0, soft=!!(opts&&opts.soft)||tr===1;
     if(this.cur && t-this.morphStart<this.curSec*.9){ this.queued=[spec,opts]; return; }
-    const next=buildShape(spec,this.count,this.seed++);
-    if(this.cur){ this._put('aFrom',this._settled(this.cur,t)); this._put('aFromCol',this._leaving(this.cur)); }
-    else { const st=buildShape({parts:[{type:'cloud',r:1.4}],color:'#3b3a78'},this.count,99); this._put('aFrom',st.to); this._put('aFromCol',st.col); }
-    this._put('aTo',next.to); this._put('aToCol',next.col); this._put('aPivot',next.piv); this._put('aAxis',next.axs); this._put('aMot',next.mot); this._put('aGrp',next.grp); this._put('aGdir',next.gdir);
+    if(this.slow) this.hq=false;
+    const next=buildShape(spec,this.count,this.seed++,this.hq);
+    if(this.cur){ this._put('aFrom',this._settled(this.cur,t)); this._put('aFromCol',this._leaving(this.cur)); this._put('aSzF',this.cur.asz||new Float32Array(this.count)); }
+    else { const st=buildShape({parts:[{type:'cloud',r:1.4}],color:'#3b3a78'},this.count,99); this._put('aFrom',st.to); this._put('aFromCol',st.col); this._put('aSzF',new Float32Array(this.count)); }
+    this._put('aSzT',next.asz||new Float32Array(this.count)); this._put('aTo',next.to); this._put('aToCol',next.col); this._put('aPivot',next.piv); this._put('aAxis',next.axs); this._put('aNrm',next.nrm||new Float32Array(this.count*3)); this._put('aMot',next.mot); this._put('aGrp',next.grp); this._put('aGdir',next.gdir);
     this.cur=next; this.current=spec; this.morphStart=t; this.trans=tr>1?tr:0;
-    this.curSec=(opts&&opts.sec)||(soft?1.3:tr===5?4.2:tr===3||tr===4?this.morphSec*1.15:this.morphSec); this.swirl=soft?.18:tr>1?.12:1; this.fineTarget=next.fine?1:0;
-    this.holoTarget=Math.max(0,Math.min(1,+spec.holo||0));
+    this.curSec=(opts&&opts.sec)||(soft?1.3:tr===5?4.2:tr===6?3.8:tr===7?6:tr===8?.6:tr===3||tr===4?this.morphSec*1.15:this.morphSec); this.swirl=soft?.18:tr>=7?0:tr>1?.12:1; this.fineTarget=next.fine?1:0;
+    this.holoTarget=Math.max(0,Math.min(1,+spec.holo||0)); this.boilTarget=Math.max(0,Math.min(3,+spec.boil||0));
+    { const z=Math.max(.35,Math.min(3,+spec.zoom||1)); if(z!==(this.specZoom||1)||z!==1) this.zoomTarget=z; this.specZoom=z; }     // zoom — образ сам просит показать себя крупнее (карандашные кадры)   // boil — «живая линия» рисунка от руки
     this.labels=next.labels||[]; this.labelsAt=this.now();          // подписи под объектами сцены (их рисует страница, см. Morph.Labels)
-    this.sway=Array.isArray(spec.parts)&&spec.parts.some(p=>p&&(p.type==='text'||p.type==='image')); // надпись и фото не крутим, а покачиваем
-    this.swayAmp=spec.cut?.8:next.fine?.24:.4;
-    this._pitchGoal=this.sway&&next.fine?.08:null;                // снимок и фигуру ставим прямо перед зрителем (пока человек сам не повернёт)                    // фигуру с объёмом можно поворачивать сильнее, плоский снимок — чуть-чуть
+    this.sway=!!spec.flat||(Array.isArray(spec.parts)&&spec.parts.some(p=>p&&(p.type==='text'||p.type==='image'))); // надпись, фото и векторную картинку не крутим, а покачиваем
+    this.swayAmp=+spec.swayAmp||(spec.cut?.8:next.fine?.24:.4);
+    this.floorTarget=Number.isFinite(next.floor)?Math.max(-1.25,Math.min(.2,next.floor)):-1;
+    this._yawGoal=Number.isFinite(spec.yaw)?spec.yaw:null; this._pitchGoal=this.sway&&next.fine?.08:null;                // снимок и фигуру ставим прямо перед зрителем (пока человек сам не повернёт)                    // фигуру с объёмом можно поворачивать сильнее, плоский снимок — чуть-чуть
     if(this.onShow&&!(opts&&opts.silent)) try{ this.onShow(spec); }catch(e){}
   }
   /* Камера для фильма: {yaw, pitch, zoom, spin (рад/с), push (доля зума в секунду)}. null — вернуть обычное вращение. */
-  camera(c){ if(!c){ this.camT=null; this.zoomTarget=1; return; }
+  camera(c){ if(!c){ this.camT=null; this.zoomTarget=this.specZoom||1; return; }
     this.yaw=((this.yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;       // чтобы не «разматывать» накопленные обороты
     this.camT={yaw:num(c.yaw,.3,-3.2,3.2),pitch:num(c.pitch,.22,-1.2,1.2),zoom:num(c.zoom,1,.4,4),spin:num(c.spin,0,-1,1),push:num(c.push,0,-.2,.2)}; }
   /* Настроение сцены: общий оттенок света [r,g,b] (1,1,1 — без оттенка). Меняется плавно. */
@@ -1072,18 +1237,21 @@ class Stage {
   _frame(){
     if(this.dead) return; this._raf=requestAnimationFrame(this._loop); if(this.lost||this.paused||!this._seen) return;
     const t=this.now();
+    if(this.hq&&!this.slow){ const r=performance.now(), q=r-(this._pr||r); this._pr=r; if(q>0&&q<400){ (this._ft=this._ft||[]).push(q); if(this._ft.length>=40){ const m=this._ft.sort((x,y)=>x-y)[20]; this._ft=[];      // видеокарта не тянет — дальше без прорисовки
+      if(m>42){ this.slow=true; if(this.onSlow) try{ this.onSlow(); }catch(e){} } } } }
     if(this.fps>0){ if(t-(this._ld||0)<1/this.fps-.004) return; this._ld=t; }      // ограничение частоты кадров: меньше нагрев и расход батареи
     if(this.queued && t-this.morphStart>=this.curSec*.9){ const q=this.queued; this.queued=null; this.show(q[0],q[1]); }
     this.agit+=(this.agitTarget-this.agit)*(this.agitTarget>this.agit?.025:.06);   // «мысль» нарастает плавно, отпускает быстрее
     this.level+=(this.levelTarget-this.level)*(this.levelTarget>this.level?.5:.12);   // быстро вверх, плавно вниз
-    for(let k=0;k<8;k++){ const d=this.bandT[k]-BANDS[k]; BANDS[k]+=d*(d>0?.55:.14); }   // полосы: удар — сразу, спад — плавно
     if(this._drag) this.touchTarget=0; else this.touchTarget*=.95;                 // разлёт сам гаснет меньше чем за секунду
+    for(let k=0;k<8;k++){ const d=this.bandT[k]-BANDS[k]; BANDS[k]+=d*(d>0?.55:.14); }   // полосы: удар — сразу, спад — плавно
     this.touch+=(this.touchTarget-this.touch)*(this.touchTarget>this.touch?.3:.07);  // разлетаются быстро, собираются плавно
-    this.zoom+=(this.zoomTarget-this.zoom)*.18; this.fine+=(this.fineTarget-this.fine)*.04; this.holo+=(this.holoTarget-this.holo)*.05; for(let k=0;k<3;k++) this.tintNow[k]+=(this.tintTarget[k]-this.tintNow[k])*.03;
+    this.zoom+=(this.zoomTarget-this.zoom)*.18; this.fine+=(this.fineTarget-this.fine)*.04; this.holo+=(this.holoTarget-this.holo)*.05; this.boil+=(this.boilTarget-this.boil)*.05; this.fxNow+=(this.fx-this.fxNow)*.08; this.water+=(this.reflect-this.water)*.06; this.floor+=(this.floorTarget-this.floor)*.06; for(let k=0;k<3;k++) this.tintNow[k]+=(this.tintTarget[k]-this.tintNow[k])*.03;
     const dt=Math.min(.1,Math.max(0,t-(this._lt||t))); this._lt=t;
     if(this.camT&&!this._drag){ const c=this.camT; c.yaw+=c.spin*dt; c.zoom=Math.max(.4,Math.min(4,c.zoom*(1+c.push*dt)));
       this.yaw+=(c.yaw-this.yaw)*.03; this.pitch+=(c.pitch-this.pitch)*.03; this.zoomTarget=c.zoom; }
     else if(this.camT){ this.camT.yaw=this.yaw; this.camT.pitch=this.pitch; }      // человек вертит сам — камера запоминает, где он остановился
+    if(this._yawGoal!=null){ if(this._drag||this.camT) this._yawGoal=null; else { const tau=2*Math.PI; let d=(this._yawGoal-this.yaw)%tau; if(d>Math.PI) d-=tau; if(d<-Math.PI) d+=tau; this.yaw+=d*.05; this.pitch+=(.1-this.pitch)*.05; if(Math.abs(d)<.02) this._yawGoal=null; } }      // фигура сама просит, с какой стороны на неё сначала посмотреть
     if(this._pitchGoal!=null&&!this._drag&&!this.camT) this.pitch+=(this._pitchGoal-this.pitch)*.04;
     if(this.camT){} else if(!this._drag){ if(this.sway&&this.autoRotate){ const y=((this.yaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI; this.yaw=y+(Math.sin(t*.45)*(this.swayAmp||.4)-y)*.03; } else this.yaw+=.0022*this.autoRotate; }
     this._draw(false);
@@ -1098,23 +1266,30 @@ class Stage {
     gl.uniform1f(L.uAcc,this.acc*Math.pow(150000/this.count,.75));     // больше частиц — каждая чуть тусклее: яркость образа не зависит от их числа
     gl.uniform1f(L.uT,still?1:Math.min(1,(t-this.morphStart)/this.curSec)); gl.uniform1f(L.uTime,t); gl.uniform1f(L.uAgit,this.agit);
     gl.uniform1f(L.uYaw,this.yaw); gl.uniform1f(L.uPitch,this.pitch); gl.uniform1f(L.uDist,3.35*Math.max(1,.8/aspect));
-    gl.uniform1f(L.uFig,this.cur&&this.cur.fig||0); gl.uniform1f(L.uAspect,aspect); gl.uniform1f(L.uPx,H*.0125); gl.uniform1f(L.uZoom,this.zoom);
-    if(L.uBand) gl.uniform1fv(L.uBand,BANDS); gl.uniform1f(L.uSwirl,this.swirl); gl.uniform1f(L.uLevel,this.level); gl.uniform1f(L.uTouch,this.touch); gl.uniform1f(L.uFine,this.fine); gl.uniform1f(L.uTrans,this.trans||0); gl.uniform1f(L.uHolo,this.holo); gl.uniform3f(L.uTint,this.tintNow[0],this.tintNow[1],this.tintNow[2]); gl.uniform2f(L.uMouse,this.mouse[0],this.mouse[1]);
+    gl.uniform1f(L.uFig,this.cur&&this.cur.fig||0); if(L.uBand) gl.uniform1fv(L.uBand,BANDS);
+    gl.uniform1f(L.uAspect,aspect); gl.uniform1f(L.uPx,H*.0125); gl.uniform1f(L.uZoom,this.zoom*(1-.2*this.water));
+    gl.uniform1f(L.uSwirl,this.swirl); gl.uniform1f(L.uLevel,this.level); gl.uniform1f(L.uTouch,this.touch); gl.uniform1f(L.uFine,this.fine); gl.uniform1f(L.uTrans,this.trans||0); gl.uniform1f(L.uHolo,this.holo); gl.uniform1f(L.uBoil,this.boil); gl.uniform3f(L.uTint,this.tintNow[0],this.tintNow[1],this.tintNow[2]); gl.uniform2f(L.uMouse,this.mouse[0],this.mouse[1]);
+    const Z=this.zoom*(1-.2*this.water), lift=.3*this.water; gl.uniform1f(L.uFx,this.fxNow); gl.uniform1f(L.uLift,lift);       // с водой образ чуть меньше и выше: отражению нужно место над кнопками
     gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.POINTS,0,this.count);
     // свечение: уменьшаем кадр и размываем в два захода (узко и широко)
     gl.disable(gl.BLEND); gl.bindBuffer(gl.ARRAY_BUFFER,this.quad); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
     gl.useProgram(this.pBlur); gl.uniform1i(this.uB.tex,0); gl.activeTexture(gl.TEXTURE0); gl.viewport(0,0,rt.a.w,rt.a.h);
     const pass=(src,dst,dx,dy)=>{ gl.bindFramebuffer(gl.FRAMEBUFFER,dst.fb); gl.bindTexture(gl.TEXTURE_2D,src.tex); gl.uniform2f(this.uB.dir,dx,dy); gl.drawArrays(gl.TRIANGLE_STRIP,0,4); };
     pass(rt.scene,rt.a,1/rt.a.w,0); pass(rt.a,rt.b,0,1/rt.a.h); pass(rt.b,rt.a,2.6/rt.a.w,0); pass(rt.a,rt.b,0,2.6/rt.a.h);
+    if(this.fxNow>.003||this.water>.003){ gl.viewport(0,0,rt.c.w,rt.c.h); pass(rt.b,rt.c,1.2/rt.c.w,0); pass(rt.c,rt.d,0,1.2/rt.c.h); pass(rt.d,rt.c,3/rt.c.w,0); pass(rt.c,rt.d,0,3/rt.c.h); }      // широкий ореол: тот же свет, размытый на пол-экрана
     // сведение на экран
     gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.viewport(0,0,W,H); gl.useProgram(this.pMix);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,rt.b.tex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,rt.scene.tex);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,rt.d.tex); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,rt.b.tex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,rt.scene.tex);
+    { const u=Math.max(0,Math.min(1,(t-this.morphStart)/this.curSec)), tr=this.trans||0;
+      gl.uniform1f(this.uM.uFlash,still||this.fine>.3||(tr!==0&&tr!==2)?0:Math.pow(Math.sin(Math.PI*u),6)*.2*this.fxNow); }
+    { const dist=3.35*Math.max(1,.8/aspect), y=this.floor-.035; gl.uniform1f(this.uM.uWater,this.water); gl.uniform1f(this.uM.uHor,.5+.5*(y*Math.cos(this.pitch)*2.75*Z/dist+lift)); }
+    gl.uniform1i(this.uM.uHaze,2); gl.uniform1f(this.uM.uHazeK,this.glow*.3*this.fxNow*(1-.75*this.fine)); gl.uniform1f(this.uM.uFx,this.fxNow); gl.uniform1f(this.uM.uTime,t); gl.uniform1f(this.uM.uAspect,aspect);
     gl.uniform1i(this.uM.uScene,0); gl.uniform1i(this.uM.uBloom,1); gl.uniform1f(this.uM.uGain,1/this.acc);
     gl.uniform1f(this.uM.uBloomK,this.glow*(.26-.12*this.fine)); gl.uniform1f(this.uM.uExpo,.95*(1+2.3*this.fine));       // фото состоит из мелких редких точек — ему нужно больше света
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   }
 }
 
-const api={ Stage, buildShape, fromImage, fromModel, Voice, PRESETS, PRIMS, figs:1, version:'5.7' };
+const api={ Stage, buildShape, fromImage, fromModel, Voice, PRESETS, PRIMS, figs:2, version:'6.5' };
 if(typeof module!=='undefined'&&module.exports) module.exports=api; else root.Morph=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -11,7 +11,7 @@ function bag(){const a=[];return{a,
  surf(p,n,c,base,rim){a.push({p,n,c,base,rim})}, pt(p,c){a.push({p,c})}}}
 function pack(B,N,gain,size){ { const A=B.a,lo=[9,9,9],hi=[-9,-9,-9]; const Q=[0,1,2].map(j=>{const v=[];for(let i=0;i<A.length;i+=23)v.push(A[i].p[j]);v.sort((a,b)=>a-b);return[v[Math.floor(v.length*.004)],v[Math.floor(v.length*.996)]]}); const c=Q.map(q=>(q[0]+q[1])/2), e=Math.hypot(...Q.slice(0,2).map(q=>(q[1]-q[0])/2)), k=(size||1)*1.08/e; for(const q of A){ for(let j=0;j<3;j++) q.p[j]=(q.p[j]-c[j])*k; q.c=q.c.map(x=>x*(gain||2.2)); } } const to=new Float32Array(N*3),col=new Float32Array(N*3),piv=new Float32Array(N*3),axs=new Float32Array(N*3),mot=new Float32Array(N*4),grp=new Float32Array(N*4),gdir=new Float32Array(N*3);
  const A=B.a; for(let i=A.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[A[i],A[j]]=[A[j],A[i]]} A.length=Math.min(A.length,N); A.sort((a,b)=>(a.p[0]*.8+a.p[1]*.5)-(b.p[0]*.8+b.p[1]*.5));
- for(let i=0;i<N;i++){const q=A[i%A.length], dup=i>=A.length; for(let j=0;j<3;j++){to[i*3+j]=q.p[j];col[i*3+j]=dup?0:q.c[j]; if(q.n)axs[i*3+j]=q.n[j]} if(q.n){mot[i*4]=10;mot[i*4+1]=q.base;mot[i*4+2]=q.rim} else axs[i*3+1]=1; }
+ for(let i=0;i<N;i++){const q=A[i%A.length], dup=i>=A.length; for(let j=0;j<3;j++){to[i*3+j]=q.p[j];col[i*3+j]=dup?0:q.c[j]; if(q.n)axs[i*3+j]=q.n[j]} if(q.n){mot[i*4]=12;mot[i*4+1]=q.base;mot[i*4+2]=q.rim} else axs[i*3+1]=1; }
  return {to,col,piv,axs,mot,grp,gdir,labels:[],fine:false}; }
 const line=(B,P,n,c,j)=>{for(let i=0;i<n;i++){const t=R(),p=cr(P,t);B.pt([p[0]+g()*j,p[1]+g()*j,p[2]+g()*j],typeof c==='function'?c(t):c)}};
 const mul=(c,k)=>c.map(x=>x*k);

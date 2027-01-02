@@ -516,6 +516,13 @@ class VerifyMixin:
         (t.data["unfinished"]), а не «готово». force_finish (завершаем сами из-за повтора) — тоже «не выполнено».
         -> текст для модели (итог не принят) или None (принимаем — или останавливаем, если стоит unfinished)."""
         q = self._q(t)
+        done, total = (t.data.get("progress") or [0, 0])[:2]
+        if t.data.get("force_finish") and t.data.get("force_why") == "loop" and not t.data.get("loop_stopped") and "loop_at" in t.data \
+                and total and done >= total and done > int(t.data["loop_at"] or 0):
+            # №1380: зациклилась на записи файла, сменила подход и доделала план — а итог всё равно был «не выполнено».
+            # Выбралась сама — итог идёт через обычные проверки
+            t.data.update(force_finish=False, force_why="")
+            t.journal("↻ Из повтора выбралась и план доделала — проверяю итог как обычно.")
         if t.data.get("force_finish"):
             t.data["unfinished"] = t.data.get("unfinished") or self._stop_why(t)
             return None

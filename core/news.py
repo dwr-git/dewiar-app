@@ -64,11 +64,11 @@ def releases(frm, to, where="pc", limit=3):
 
 
 def say_fact(rels):
-    """Одной строкой для приветствия: «Dewiar обновился до 0.38.23. Новое: …»."""
+    """Строка программы после приветствия: «Dewiar обновился до 1.5.11. Новое: …». Модели её не даём: №1647 (02.01) —
+    пересказывая, она вписала перед названием программы чужое слово."""
     if not rels:
         return ""
-    titles = [i["title"] for r in rels for i in r["items"] if "Что нового" not in i["title"]][:4]   # о самом окне — не вслух
+    titles = [i["title"] for r in rels for i in r["items"] if "Что нового" not in i["title"]][:3]   # о самом окне — не вслух
     if not titles:
         return ""
-    return (f"Dewiar обновился до {rels[0]['version']}. Новое: " + "; ".join(titles)
-            + ". Скажи об этом одной-двумя фразами, своими словами; подробнее — в студии («Что нового»).")
+    return f"Dewiar обновился до {rels[0]['version']}. Новое: " + "; ".join(t.rstrip(".") for t in titles) + "."

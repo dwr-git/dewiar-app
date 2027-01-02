@@ -41,7 +41,10 @@ ok(news.releases(VERSION, VERSION) == [], "всё увидено — пусто"
 f = news.say_fact(news.releases("0.38.20", VERSION, "pc", 3))
 p = presence.plan(3600, __import__("datetime").datetime.now().replace(hour=12) - __import__("datetime").timedelta(hours=1), [], [], None,
                   now=__import__("datetime").datetime.now().replace(hour=12), news=f)
-ok(p and f in p["facts"] and f.startswith(f"Dewiar обновился до {PC_RELS[0]}") and "Что нового" not in f.split("Скажи")[0], f"приветствие: скажет, что нового: {f[:80]}")
+ok(p and p["tail"] == f and f not in presence.prompt(p) and f.startswith(f"Dewiar обновился до {PC_RELS[0]}. Новое: ") and "Скажи" not in f and "Что нового" not in f, f"№1647: об обновлении говорит программа, модели строка не отдаётся: {f[:80]}")
+ok("Ничего больше не сообщай" in presence.prompt(p), "других новостей нет — модель только здоровается")
+p2 = presence.plan(3600, __import__("datetime").datetime.now().replace(hour=12) - __import__("datetime").timedelta(hours=1), [], [], None, now=__import__("datetime").datetime.now().replace(hour=12), news=f, care="[Заботливая память] спроси про экзамен")
+ok(p2["tail"] == "", "есть вопрос «Заботливой памяти» — об обновлении в другой раз")
 ok("whatsnew.json" in (ROOT / "android/tools/www_assemble.sh").read_text(encoding="utf-8") and 'src="whatsnew.js"' in (ROOT / "android/assets/www/index.html").read_text(),
    "телефон: сборка кладёт whatsnew.js")
 

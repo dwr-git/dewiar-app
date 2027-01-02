@@ -920,6 +920,7 @@ class TaskManager(SchedMixin, PlanMixin, VerifyMixin, LoopMixin, ToolsMixin, Fil
                         else:
                             t.data["finish_checked"] = t.data["force_finish"] = True
                             t.data["force_why"] = "loop"
+                            t.data["loop_at"] = pd                  # сколько пунктов было сделано (№1380)
                             t.journal("🔁 Зациклился — прошу закончить с тем, что есть.")
                             r = f"{r}\n\n{Q.LOOP_FINISH}"
                     elif loop == "stop":                           # не послушала LOOP_FINISH — прерываем с ошибкой

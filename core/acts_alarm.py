@@ -598,7 +598,14 @@ class AlarmMixin:
     def _log_reminder(self, item, skipped=False):
         """Что сработало — в журнал (календарь: «прозвенело»). Опоздавшее — с назначенным временем (due): в календаре оно
         на своём месте, «прозвенело позже, в 08:56»; пропущенное дело — skipped."""
-        log_ = self._reminder_log()[-1999:]
+        log_ = self._reminder_log()
+        # хранится 2000 напоминаний и отдельно 2000 дел: частая проверка «каждые 10 минут» не вытесняет напоминания месяца
+        job = lambda x: x.get("kind") == "job"   # noqa: E731
+        for k in (True, False):
+            own = [i for i, x in enumerate(log_) if job(x) is k]
+            if len(own) > 1999:
+                cut = set(own[:-1999])
+                log_ = [x for i, x in enumerate(log_) if i not in cut]
         e = {"at": datetime.now().isoformat(timespec="seconds"), "text": item.get("text", ""),
              "kind": item.get("kind") or "reminder", "id": item.get("id")}
         if item.get("kind") == "job":

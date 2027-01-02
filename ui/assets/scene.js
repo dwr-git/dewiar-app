@@ -715,10 +715,11 @@
       }
     }
     try {
-      const phone = /Android|iPhone|iPad/i.test(navigator.userAgent || ""), big = Math.min(host.clientWidth, host.clientHeight) > 600;
-      stage = new root.Morph.Stage(cv, { count: opt.full ? (phone ? 60000 : 120000) : big ? 80000 : 42000, fps: phone ? 30 : 45, glow: 1,
+      const phone = /Android|iPhone|iPad/i.test(navigator.userAgent || ""), big = Math.min(host.clientWidth, host.clientHeight) > 600, hq = !phone && !!(root.Holo._fine && root.Holo._fine());
+      stage = new root.Morph.Stage(cv, { count: opt.full ? (phone ? 60000 : hq ? 90000 : 120000) : big ? (hq ? 64000 : 80000) : 42000, hq, fps: phone ? 30 : 45, glow: 1,
         autoRotate: 0.35, interactive: true, touch: false, zoom: false, bg: [0, 0, 0] });   // вертеть мышью и пальцем (владелец 01.12); масштаб — свой, ниже
     } catch (e) { cv.remove(); say.remove(); np.remove(); host.classList.remove("sc-host"); return null; }
+    stage.onSlow = root.Holo._slow;
     cv.classList.add("sc-st");
     // плазма не справилась с видеокартой (кадр чёрный) — кнопка уходит, вместо неё «Космос»
     const plzGone = () => { const b = np.querySelector('.sub[data-s="plasma"]'); if (b) b.hidden = true;

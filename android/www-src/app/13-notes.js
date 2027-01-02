@@ -642,7 +642,27 @@ function periodStart(p) { const d = new Date(); d.setHours(0, 0, 0, 0);
 /* «Мой месяц с Лирой» (0.61, как core/month.py): «как прошёл мой месяц?», «итоги октября» — дела и деньги месяца, модель рассказывает тепло */
 const MONTHS_NOM = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
 /* данные месяца: ym — «2026-10» -> { y, mo, ym, title, done: {n, days, streak, best, by: [по дням], top}, money: {cur, exp, inc, cats: [[имя, сумма]]}, empty } */
-function monthData(y, mo) {
+/* разовые дела: без того, что повторяется, — то же название или напоминание в другой день (как one_off в core/month.py; 02.01) */
+function monReal(items, a, b) {
+  const nr = t => String(t || "").toLowerCase().replace(/ё/g, "е").replace(/[^a-zа-я0-9]+/g, " ").trim(), days = new Map(), W = 45 * 864e5;
+  const add = (k, d) => { if (!days.has(k)) days.set(k, new Set()); days.get(k).add(d); };
+  doneList().forEach(x => { if (x.at < a - W || x.at >= b + W) return; const d = new Date(x.at).toDateString(); if (nr(x.title)) add("t" + nr(x.title), d); if (x.rid) add("r" + x.rid, d); });
+  // и то, что стоит повторяющимся напоминанием, — даже если отмечено один раз
+  let hab = new Set(); try { JSON.parse(D.alarms() || "[]").forEach(r => { if (r.repeat) { hab.add(nr(r.title)); hab.add("r" + r.id); } }); } catch (e) { hab = new Set(); }
+  return items.filter(x => !hab.has(nr(x.title)) && !hab.has("r" + x.rid) && ((days.get("t" + nr(x.title)) || { size: 0 }).size < 2) && !(x.rid && days.get("r" + x.rid).size > 1));
+}
+/* «Чем можно гордиться» — посчитано программой, как wins в core/month.py; нечего сказать — раздела нет */
+function monWins(d, p) {
+  const w = [], n = v => Math.round(v).toLocaleString("ru-RU"), m = d.money, q = p.money;
+  if (d.done.realBest[1] >= 3) w.push(`Больше всего успели ${d.done.realBest[0]} ${MONTHS_OF[d.mo]}: дел — ${d.done.realBest[1]}, не считая повседневных`);
+  if (p.done.real >= 5 && d.done.real - p.done.real >= 3) w.push(`Разовых дел закрыто больше, чем месяцем раньше: ${d.done.real} против ${p.done.real}`);
+  const over = Date.now() >= new Date(d.y, d.mo + 1, 1).getTime();   // месяц идёт — о деньгах судить рано
+  if (over && m && m.exp > 0 && m.inc > m.exp) w.push(`Пришло больше, чем потрачено: разница — ${n(m.inc - m.exp)} ${m.cur}`);
+  if (over && m && q && m.cur === q.cur && m.exp > 0 && q.exp * .95 > m.exp) w.push(`Потрачено меньше, чем месяцем раньше, на ${n(q.exp - m.exp)} ${m.cur}`);
+  return w;
+}
+const MONTHS_OF = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+function monthData(y, mo, one) {
   const a = new Date(y, mo, 1).getTime(), b = new Date(y, mo + 1, 1).getTime(), ym = `${y}-${pad(mo + 1)}`, nd = new Date(y, mo + 1, 0).getDate();
   const done = doneList().filter(x => x.at >= a && x.at < b).sort((p, q) => p.at - q.at), by = Array(nd).fill(0);
   done.forEach(x => { by[new Date(x.at).getDate() - 1]++; });
@@ -651,9 +671,12 @@ function monthData(y, mo) {
   const mm = money().filter(x => String(x.date || "").slice(0, 7) === ym), cur = {};
   mm.forEach(x => { const c = cur[x.currency] = cur[x.currency] || { inc: 0, exp: 0, cats: {} }; if (x.kind === "income") c.inc += x.amount; else { c.exp += x.amount; c.cats[x.category || "без категории"] = (c.cats[x.category || "без категории"] || 0) + x.amount; } });
   const main = Object.entries(cur).sort((p, q) => q[1].exp - p[1].exp)[0];
-  return { y, mo, ym, title: MONTHS_NOM[mo], done: { n: done.length, days: by.filter(Boolean).length, streak, best: done.length ? [bi + 1, by[bi]] : null, by, top: done.slice(-5).map(x => x.title) },
+  const real = monReal(done, a, b), rb = Array(nd).fill(0); real.forEach(x => { rb[new Date(x.at).getDate() - 1]++; });
+  const rm = Math.max(...rb), out = { y, mo, ym, title: MONTHS_NOM[mo], done: { n: done.length, days: by.filter(Boolean).length, streak, best: done.length ? [bi + 1, by[bi]] : null, by, real: real.length, realBest: [rb.indexOf(rm) + 1, rm], names: real.slice(-8).map(x => x.title) },
     money: main ? { cur: main[0], exp: main[1].exp, inc: main[1].inc, cats: monCats(main[1].cats) } : null, all: cur,
     empty: !done.length && !mm.length };
+  if (!one) out.wins = monWins(out, mo ? monthData(y, mo - 1, 1) : monthData(y - 1, 11, 1));
+  return out;
 }
 function monthSummary(m) {
   const now = new Date(); let y = now.getFullYear(), mo = now.getMonth();
@@ -663,10 +686,12 @@ function monthSummary(m) {
   else if (m && !/^(this|текущий|этот)$/i.test(m)) return "Ошибка: месяц — в виде 2026-10, или prev — прошлый.";
   const d = monthData(y, mo), dn = d.done;
   const L = [`[Мой месяц с Лирой — ${d.title} ${y}]`];
-  if (dn.n) L.push(`Сделано дел: ${dn.n} (дней с делами — ${dn.days}, лучший день — ${dn.best[0]}-е: ${dn.best[1]}). Последние: ` + dn.top.map(t => `«${t}»`).join("; ") + ".");
+  if (dn.n) L.push(`Сделано дел: ${dn.n} (дней с делами — ${dn.days}); из них разовых — ${dn.real}, остальные повторяются.`);
+  if (dn.names.length) L.push("Разовые дела месяца (для справки, не достижения): " + dn.names.map(t => `«${t}»`).join("; ") + ".");
+  if (d.wins.length) L.push("Чем можно гордиться (посчитано программой): " + d.wins.join("; ") + ".");
   Object.entries(d.all).forEach(([c, v]) => L.push(`Деньги (${c}): расходы ${+v.exp.toFixed(2)}, доходы ${+v.inc.toFixed(2)}; больше всего — ` + Object.entries(v.cats).sort((p, q) => q[1] - p[1]).slice(0, 3).map(([k, s]) => `${k} ${+s.toFixed(2)}`).join(", ") + "."));
   if (L.length === 1) return L[0] + " Записей за этот месяц почти нет: дел и трат не было. Скажи об этом мягко и предложи отмечать сделанное («я позвонил в банк»).";
-  return L.join("\n") + "\n\nРасскажи пользователю его месяц тепло и живо, своими словами, 4–6 предложений: главное число дел и чем он может гордиться (назови одно-два дела), куда ушли деньги (одной фразой, без нравоучений). В конце — одно доброе пожелание на следующий месяц. Без списков и без цифр подряд.";
+  return L.join("\n") + "\n\nРасскажи пользователю его месяц тепло и живо, своими словами, 4–6 предложений: главное число дел; чем гордиться — только из строки «Чем можно гордиться», нет её — о гордости не говори; отдельные мелкие дела и повседневные напоминания достижением не называй; куда ушли деньги (одной фразой, без нравоучений). В конце — одно доброе пожелание на следующий месяц. Без списков и без цифр подряд.";
 }
 /* Куда ушли деньги: четыре самые большие категории, остальные — одной строкой «Остальное», чтобы сумма строк сходилась
    с «потрачено» (отчёт №405, 29.10: «верх правильный, низ не добавлено» — показывались только три категории). */
@@ -681,7 +706,7 @@ const MON_N = (n, a, b, c) => { const x = n % 10, y = n % 100; return x === 1 &&
 function monthHtml(d) {
   const dn = d.done, m = d.money, max = Math.max(1, ...dn.by), first = (new Date(d.y, d.mo, 1).getDay() + 6) % 7;
   const st = [];
-  st.push([dn.n, MON_N(dn.n, "дело сделано", "дела сделано", "дел сделано"), dn.days ? `дней с делами — ${dn.days}` : ""]);   // №1437: без серий
+  st.push([dn.n, MON_N(dn.n, "дело сделано", "дела сделано", "дел сделано"), dn.days ? `дней с делами — ${dn.days}` + (dn.real < dn.n ? ` · разовых — ${dn.real}` : "") : ""]);   // №1437: без серий
   if (m && m.exp) st.push([Math.round(m.exp).toLocaleString("ru-RU"), `${esc(m.cur)} потрачено`, m.inc ? `пришло ${Math.round(m.inc).toLocaleString("ru-RU")}` : ""]);
   const tot = m ? m.cats.reduce((a, c) => a + c[1], 0) || 1 : 1, now = new Date(), isNow = d.y === now.getFullYear() && d.mo === now.getMonth();
   return `<div class="mon-nav"><button class="ib soft" id="mon-prev" aria-label="Прошлый месяц"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
@@ -689,7 +714,7 @@ function monthHtml(d) {
     ${d.empty ? `<div class="card"><p class="hint" style="margin:0">За ${d.title} записей нет. Говорите Лире «я позвонил в банк», «потратил 300 на продукты» — и здесь соберётся ваш месяц.</p></div>` : `
     <div class="mon-sts">${st.map(([v, l, s]) => `<div><b>${v}</b><span>${l}</span>${s ? `<small>${esc(s)}</small>` : ""}</div>`).join("")}</div>
     <h3>Дела по дням</h3><div class="mon-cal" role="img" aria-label="Дела по дням: дней с делами — ${dn.days}">${["пн", "вт", "ср", "чт", "пт", "сб", "вс"].map(w => `<u>${w}</u>`).join("")}${"<b></b>".repeat(first)}${dn.by.map((n, i) => `<i class="lv${n ? Math.min(4, 1 + Math.floor(n / max * 3.999)) : 0}">${i + 1}</i>`).join("")}</div>
-    ${dn.top.length ? `<h3>Чем можно гордиться</h3><ul class="mon-top">${dn.top.slice(-3).reverse().map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
+    ${d.wins.length ? `<h3>Чем можно гордиться</h3><ul class="mon-top">${d.wins.slice(0, 4).map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
     ${m && m.cats.length ? `<h3>Куда ушли деньги</h3><div class="mon-bar">${m.cats.map((c, i) => `<i class="${c[2] ? "co" : "c" + i}" style="flex:${c[1] / tot}"></i>`).join("")}</div><ul class="mon-cats">${m.cats.map((c, i) => `<li><i class="${c[2] ? "co" : "c" + i}"></i>${esc(c[0])}<b>${Math.round(c[1]).toLocaleString("ru-RU")}</b></li>`).join("")}</ul>` : ""}
     <button class="btn p w" id="mon-say">Рассказать голосом</button>`}`;
 }

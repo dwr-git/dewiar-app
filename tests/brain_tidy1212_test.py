@@ -78,6 +78,20 @@ with sync_playwright() as p:
     pg.click("#bn-test"); pg.wait_for_timeout(300)
     ok("LM Studio" in txt("#bn-name") and vis("#bn-warn") and "не ответила" in txt("#bn-warn-t") and txt("#bn-fix") == "Сменить мозг",
        f"своя модель не ответила на «Проверить» — так и сказано, с «Сменить мозг»: {txt('#bn-warn-t')}")
+    # №1649: у говорящего персонажа свой мозг — «Сейчас думает» он, а не общий
+    pg.evaluate("""() => { active = 'lira'; personas = [{ id: 'lira', name: 'Лира' }, { id: 'patrik', name: 'Патрик' }]; BN.test = null;
+      S.llm.active = 'l1'; S.llm.persona = { lira: 'c1' }; S.llm.persona_model = {}; brNow(); }"""); pg.wait_for_timeout(200)
+    ok("Модели Dewiar" in txt("#bn-name") and vis("#bn-own") and "«Лира»" in txt("#bn-own-t") and "Общий — LM Studio" in txt("#bn-own-t"),
+       f"№1649: мозг Лиры — сверху, об общем — строкой: {txt('#bn-name')} / {txt('#bn-own-t')}")
+    pg.evaluate("() => { __used.length = 0; }"); pg.click("#bn-test"); pg.wait_for_timeout(300)
+    ok([u[1]["profile"].get("cloud") for u in pg.evaluate("__used") if u[0] == "llm_test"] == [True], "«Проверить» проверяет тот же мозг, что показан")
+    pg.evaluate("() => { active = 'patrik'; brNow(); }")
+    ok("LM Studio" in txt("#bn-name") and not vis("#bn-own"), "говорит Патрик без своего мозга — общий, лишней строки нет")
+    pg.evaluate("() => { S.llm.persona = { patrik: 'l1' }; S.llm.persona_model = { patrik: 'gemma-3' }; brNow(); }")
+    ok("gemma-3" in txt("#bn-name") and "gemma-3" in txt("#bn-sub") and vis("#bn-own"), f"своя модель того же сервера — в названии: {txt('#bn-name')}")
+    pg.evaluate("() => { S.llm.persona = { lira: 'нет-такого' }; S.llm.persona_model = {}; active = 'lira'; brNow(); }")
+    ok("LM Studio" in txt("#bn-name") and not vis("#bn-own"), "выбранный мозг удалили — общий, как в ядре")
+    pg.evaluate("() => { S.llm.persona = {}; }")
     # кончились талеры
     pg.evaluate("() => { S.llm.active = 'c1'; renderProfiles(); window.__CL = Object.assign({}, __CL, { empty: true, percent: 0 }); cloudFill(__CL); brNow(); }"); pg.wait_for_timeout(200)
     ok(vis("#bn-warn") and "закончились" in txt("#bn-warn-t") and txt("#bn-fix") == "Пополнить", "талеры кончились — «Пополнить» сверху")

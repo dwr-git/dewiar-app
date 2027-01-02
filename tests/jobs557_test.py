@@ -153,40 +153,10 @@ ec = srctext.text(ROOT, "core/engine_commands.py")
 ok('P.job_text(pid, jid, fallback={"city": home_city(self)[0]})' in ec and '"title": P.job_label(pid, jid)' in ec,
    "дело «Дачи» заводится с городом из «Утра»/памяти и с именем для людей")
 
-# ---------- №559: снимок для жалобы — без виджета ----------
-os.environ.setdefault("DEWIAR_NO_GTK", "1")
-sys.path.insert(0, str(ROOT / "ui"))
-try:
-    import app as UI  # noqa: E402
-    imported = True
-except Exception as e:  # noqa: BLE001
-    imported = False
-    print("   (интерфейс не импортируется здесь:", e, ")")
-if imported:
-    log_ = []
-    a = UI.Api.__new__(UI.Api)
-    a.in_tray, a.mode = False, "card"
-    a._hide_now = lambda: log_.append("hide")
-    a.show = lambda: log_.append("show")
-    a.SHOT_WAIT, a.SHOT_BACK = 0.01, 0.3
-    ok(a.shot_hide(True) is True and log_ == ["hide"], "перед снимком виджет прячется")
-    ok(a.shot_hide(True) is False and log_ == ["hide"], "второй раз подряд — не прячем дважды")
-    ok(a.shot_hide(False) is True and log_ == ["hide", "show"], "после снимка — сразу обратно")
-    ok(a.shot_hide(False) is False and log_ == ["hide", "show"], "лишний «вернуть» — ничего не делает")
-    a.shot_hide(True); time.sleep(0.6)
-    ok(log_[-2:] == ["hide", "show"] and not a._shot_hid, "страница не вернула виджет (упала) — он возвращается сам")
-    a.in_tray = True; n = len(log_)
-    ok(a.shot_hide(True) is False and len(log_) == n, "виджет в трее — его и так нет на снимке, ничего не трогаем")
-    a.in_tray = False; a.shot_hide(True); a.in_tray = True; a.shot_hide(False)
-    ok(log_[-1] == "hide", "ушёл в трей, пока снимали, — не показываем")
-
-    def boom():
-        raise RuntimeError("нет окна")
-    a.in_tray, a._shot_hid = False, False
-    a._hide_now = boom
-    ok(a.shot_hide(True) is False and not a._shot_hid, "окно не спряталось — снимаем как есть, без ошибки")
+# ---------- снимок для жалобы — вместе с виджетом (№559 прятал его; владелец 01.12 и 02.01: «виджет пропадает») ----------
 js = (ROOT / "ui/assets/dewiar.js").read_text(encoding="utf-8")
-ok("async shot(args = {})" in js and "finally { if (hid)" in js, "core.shot: вернуть виджет — в finally (и при ошибке снимка)")
+ok("async shot(args = {})" in js and not any("shot_hide" in (ROOT / f).read_text(encoding="utf-8") for f in ("ui/app.py", "ui/assets/dewiar.js", "ui/hud.html", "ui/studio/icons.js", "ui/studio/links.js")),
+   "ни одна кнопка жука виджет не прячет: прятать нечем")
 # владелец 01.12: жучок самого виджета снимает экран вместе с виджетом и блокнотом («ошибка чаще всего в самом виджете,
 # а он исчезает») — без виджета снимают только жучки разделов студии
 hud = (ROOT / "ui/hud.html").read_text(encoding="utf-8")

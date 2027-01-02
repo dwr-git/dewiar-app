@@ -396,7 +396,9 @@ html .wtile.easy svg, html.st-light .wtile.easy svg, html.st-neu .wtile.easy svg
 .bn-act { display: flex; gap: 6px; flex-wrap: wrap; }
 .bn-warn { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; padding: 11px 14px; border-radius: 14px;
   background: rgba(255,201,120,.10); border: 1px solid rgba(255,201,120,.30); font-size: 13.5px; line-height: 1.45; }
-.bn-warn[hidden] { display: none; }
+.bn-warn[hidden], .bn-own[hidden] { display: none; }
+.bn-own { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.bn-own span { flex: 1 1 260px; }
 .bn-warn span { flex: 1 1 260px; }
 .br-change[hidden] { display: none; }
 .br-change .bc-h { margin-top: 4px; }

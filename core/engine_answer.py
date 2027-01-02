@@ -2067,6 +2067,12 @@ class AnswerMixin(PromptMixin, ModelsMixin, ReportMixin, DirectMixin, LookMixin)
                 if early:                                 # «Готово!» сразу после start_task — поправиться вслух и в тексте
                     turn.full = turn.full.rstrip() + " " + early
                     sentences.put(early)
+                gt = getattr(self, "_greet_tail", None)
+                if gt and gt[0] == text.strip():          # приветствие: «Dewiar обновился до …» — слова программы, а не пересказ модели
+                    self._greet_tail = None
+                    turn.full = turn.full.rstrip() + " " + gt[1]
+                    sentences.put(gt[1])
+                    self.s.update({"ui": {"news_said": __import__("version").VERSION}})
                 fake = self._fake_reminder(text, turn)
                 if fake:
                     turn.full = turn.full.rstrip() + " " + fake

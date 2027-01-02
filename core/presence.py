@@ -150,21 +150,22 @@ def plan(gone, since, tasks, upcoming, last_greet, now=None, night=(23, 7), day_
         facts.append("Ждёт ответа пользователя задача: " + "; ".join(f"«{t.get('title', '')}»" for t in wait[:2]) + ".")
     if upcoming:
         facts.append("Скоро: " + "; ".join(f"в {a} — {b}" for a, b in upcoming[:3]) + ".")
-    if news:                                             # обновились — сказать, что нового (news.say_fact), один раз
-        facts.append(news)
     if care:                                             # «Заботливая память» (0.61): событие прошло — спросить, как прошло
         facts.append(care)
+    # обновились (news.say_fact) — одной строкой после слов модели, дословно (engine_answer.py, _greet_tail); ждёт вопрос
+    # «Заботливой памяти» — в другой раз: после вопроса не продолжают
+    tail = "" if care else news
     if dstat and dstat.get("today") and now.hour >= 19 and eve_said != now.date():
         from done import dela                             # №1437 (11.12): без серий — только сделанное
         f = (f"Сегодня пользователь отметил сделанными {dstat['today']} {dela(dstat['today'])}: "
              + ", ".join(f"«{x['title']}»" for x in dstat.get("items", [])[-7:]) + ".")
-        return {"kind": "eve", "facts": [f] + facts, "gone": _hm(gone)}
+        return {"kind": "eve", "facts": [f] + facts, "gone": _hm(gone), "tail": tail}
     first_today = day_brief and (last_greet is None or last_greet.date() < now.date()) and gone >= 3 * 3600
     if first_today:
-        return {"kind": "day", "facts": facts, "gone": _hm(gone)}
-    if not facts:
+        return {"kind": "day", "facts": facts, "gone": _hm(gone), "tail": tail}
+    if not facts and not news:
         return None                                      # сказать нечего — не отвлекаем
-    return {"kind": "back", "facts": facts, "gone": _hm(gone)}
+    return {"kind": "back", "facts": facts, "gone": _hm(gone), "tail": tail}
 
 
 def prompt(p, brief_context=""):
@@ -188,6 +189,9 @@ def _prompt(p, brief_context=""):
                 "сегодня сделал, похвали тепло и конкретно (назови одно-два дела своими словами); если есть другие новости отсюда — "
                 "одной фразой. Дела — его, не твои: «ты проверил», не «проверила». Только эти факты: без догадок (про ужин, "
                 "обед, дорогу), без «всего дел». 2–3 коротких предложения, без списков, без вопросов в конце, без инструментов.")
+    if not p["facts"]:
+        return (f"[Пользователь вернулся к компьютеру, не было {p['gone']}] Поздоровайся одной короткой фразой, живо. Ничего больше не "
+                "сообщай и не спрашивай, без инструментов.")
     return ("\n".join(p["facts"]) +
             f"\n\n[Пользователь вернулся к компьютеру, не было {p['gone']}] Коротко поприветствуй его и скажи главное из "
             "этого — 1–2 коротких предложения, живо, без списков и без вопросов в конце, без инструментов. Названия задач "

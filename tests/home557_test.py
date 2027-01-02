@@ -85,8 +85,7 @@ with sync_playwright() as p:
     pg.click("#p-home .hm-hi h1 .hb-bug"); pg.wait_for_timeout(500)
     ok(any(c[0] == "bug_shot" for c in pg.evaluate("calls")) and pg.evaluate("document.querySelector('#rep-note').value") == "",
        "«жучок» на «Главной» снимает экран и открывает «Сообщить о проблеме» (без «Раздел «…»:» — это не раздел)")
-    ok(["shot_hide", True] in pg.evaluate("apiCalls") and ["shot_hide", False] in pg.evaluate("apiCalls"),
-       "№559: на время снимка виджет прячется и возвращается (shot_hide true → false)")
+    ok(not any("hide" in str(c[0]) for c in pg.evaluate("apiCalls")), f"02.01: виджет на время снимка не исчезает {pg.evaluate('apiCalls')}")
     pg.click('nav button[data-p="home"]'); pg.wait_for_timeout(300)
 
     # ---------- идея №142: город из памяти — «Запомнить» ----------

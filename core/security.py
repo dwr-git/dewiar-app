@@ -114,6 +114,8 @@ def state(eng):
     s = eng.s
     lo = bool(s.get("privacy", "local_only"))
     logged = bool(eng.account.logged_in())
+    cl = getattr(getattr(eng, "close", None), "st", None) or {}      # №1382: «Близкими» не пользуются — на схеме их нет
+    near = logged and bool(cl.get("people") or cl.get("groups"))
     brain = _brain(s)
     own = local_profiles(s)
     sync_on = bool(s.get("sync", "enabled")) and logged
@@ -124,7 +126,7 @@ def state(eng):
         "stt": _stt(s, lo),
         "tts": _tts(s, lo),
         "sync": {"on": sync_on, "e2e": bool(s.get("sync", "e2e")), "paused": lo and sync_on},
-        "close": {"on": logged, "paused": lo and logged},
+        "close": {"on": near, "paused": lo and near},
         "bots": {"on": tg or mx, "names": [n for n, v in (("Telegram", tg), ("MAX", mx)) if v], "paused": lo and (tg or mx)},
         "web": {"via_dewiar": s.get("net", "web_via") is not False, "paused": lo},
         "pulse": {"on": (s.get("report") or {}).get("pulse", True) is not False, "paused": lo},

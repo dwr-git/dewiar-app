@@ -29,7 +29,7 @@ function moRibbon(d) {
 }
 function moStats(d) {
   const st = [], dn = d.done || {}, m = d.money || {};
-  if (dn.n) st.push([dn.n, moN(dn.n, "дело сделано", "дела сделано", "дел сделано"), dn.days ? `дней с делами — ${dn.days}` : ""]);   // №1437: без серий
+  if (dn.n) st.push([dn.n, moN(dn.n, "дело сделано", "дела сделано", "дел сделано"), dn.days ? `дней с делами — ${dn.days}` + (dn.real != null && dn.real < dn.n ? ` · разовых — ${dn.real}` : "") : ""]);   // №1437: без серий
   if ((d.rem || {}).n) st.push([d.rem.n, moN(d.rem.n, "напоминание", "напоминания", "напоминаний"), "прозвенело"]);
   if (m.n && m.expense) st.push([moMoney(m.expense), `${moE(m.cur)} потрачено`, m.income ? `пришло ${moMoney(m.income)}` : ""]);
   if ((d.notes || {}).n) st.push([d.notes.n, moN(d.notes.n, "заметка", "заметки", "заметок"), "новые и изменённые"]);
@@ -43,12 +43,12 @@ function moRender(force) {
   const nm = typeof hmWho === "function" ? hmWho("") : "Лира", who = typeof mnWith === "function" ? mnWith(nm === "Ассистент" ? "Лира" : nm) : "Лирой";
   const m = d.money || {}, cats = (m.cats || []).filter(c => c.sum > 0);
   const tot = cats.reduce((a, c) => a + c.sum, 0) || 1;
-  const top = (d.done || {}).top || [];
+  const top = d.wins || [];                           // 02.01: итоги, посчитанные программой, а не названия последних дел
   box.hidden = false;
   box.innerHTML = `<div class="mo-head"><div><h2>Ваш ${moE(d.title)} с ${moE(who)}</h2><p>Итоги месяца, ${d.year}</p></div>`
     + `<button class="mn-x" id="mo-hide" title="Скрыть до следующего месяца" aria-label="Скрыть до следующего месяца">×</button></div>`
     + `<div class="mo-sts">${moStats(d)}</div>`
-    + `<div class="mo-grid">${moRibbon(d)}<div class="mo-right">${top.length ? `<h3>Чем можно гордиться</h3><ul class="mo-top">${top.slice(-3).reverse().map(t => `<li>${moE(t)}</li>`).join("")}</ul>` : ""}`
+    + `<div class="mo-grid">${moRibbon(d)}<div class="mo-right">${top.length ? `<h3>Чем можно гордиться</h3><ul class="mo-top">${top.slice(0, 4).map(t => `<li>${moE(t)}</li>`).join("")}</ul>` : ""}`
     + (cats.length ? `<h3>Куда ушли деньги</h3><div class="mo-bar" aria-hidden="true">${cats.map((c, i) => `<i class="${c.rest ? "co" : "c" + i}" style="flex:${c.sum / tot}"></i>`).join("")}</div>`
       + `<ul class="mo-cats">${cats.map((c, i) => `<li><i class="${c.rest ? "co" : "c" + i}"></i>${moE(c.name || "без категории")}<b>${moMoney(c.sum)}</b></li>`).join("")}</ul>` : "")
     + `</div></div><div class="mn-foot"><button class="btn primary" id="mo-say">Рассказать голосом</button>`

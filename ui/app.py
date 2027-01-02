@@ -2368,40 +2368,6 @@ class Api:
         self._gtk(lambda: self._gw(self.mode).hide())
         _notify("Dewiar продолжает слушать. Вернуть виджет — «Dewiar» в меню приложений.")
 
-    SHOT_WAIT = 0.35        # окну — погаснуть до снимка: у GNOME и Windows окно гаснет плавно, ~0,2 с
-    SHOT_BACK = 15.0        # страница так и не вернула виджет (упала, закрыли) — вернём сами
-
-    def shot_hide(self, on=True):
-        """№559 (05.11): «чтобы скриншот делался без окна персонажа». Перед снимком экрана для жалобы («Снять экран» в
-        «Сообщить о проблеме», «жучок» у разделов и в виджете) виджет прячется, после — сразу возвращается на место
-        (страница зовёт shot_hide(False) в finally; core.shot в assets/dewiar.js). Студию не трогаем — её и снимают.
-        Виджет в трее или уже спрятан для снимка — ничего не делаем. -> спрятали ли (True — потом вернуть)."""
-        import threading
-        if on:
-            if self.in_tray or getattr(self, "_shot_hid", False):
-                return False
-            try:
-                self._hide_now()
-            except Exception as e:  # noqa: BLE001 — не спрятался — снимем как есть
-                print(f"виджет перед снимком: {e}", file=sys.stderr)
-                return False
-            self._shot_hid = True
-            t = threading.Timer(self.SHOT_BACK, lambda: self.shot_hide(False))
-            t.daemon = True
-            t.start()
-            self._shot_t = t
-            time.sleep(self.SHOT_WAIT)
-            return True
-        if not getattr(self, "_shot_hid", False):
-            return False
-        self._shot_hid = False
-        t = getattr(self, "_shot_t", None)
-        if t is not None:
-            t.cancel()
-        if not self.in_tray:                   # пока снимали, ушёл в трей — так и оставить
-            self.show()
-        return True
-
     def save_file(self, content, filename):
         """Сохранение через системный диалог (в окне pywebview обычные загрузки не работают)."""
         import webview
@@ -4274,7 +4240,7 @@ JS_API = (
     "install_codec", "install_update", "move_to", "native_drag", "open_note", "open_prompter", "open_settings",
     "open_skills_folder", "open_url", "pad_flip", "pad_full", "pad_hide", "pad_mode_mark", "pad_resize", "pad_size",
     "pad_toggle", "pick_file", "pick_folder", "play_open", "quit_all", "resize_card", "rest_note", "rest_toggle", "restart",
-    "restart_core", "run_installer", "save_copy", "save_file", "save_file_b64", "remember_pos", "save_pos", "set_mode", "set_on_top", "set_zoom", "shot_hide",
+    "restart_core", "run_installer", "save_copy", "save_file", "save_file_b64", "remember_pos", "save_pos", "set_mode", "set_on_top", "set_zoom",
     "scene_close", "scene_open", "scene_pic", "scene_pic_get", "scene_show", "show", "show_alarm", "show_capture", "snip_close", "snip_open", "snip_show", "studio_close", "studio_max", "studio_min",
     "to_tray", "toggle_settings", "tray_back", "update_progress",
 )

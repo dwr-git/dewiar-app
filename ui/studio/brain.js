@@ -138,9 +138,18 @@ function renderProfiles() {
    ответило → заряд на исходе → своя модель не ответила на «Проверить». */
 const BN = { open: false, test: null };
 function bnHost(u) { return String(u || "").replace(/^\w+:\/\//, "").split("/")[0]; }
+/* №1649 (02.01): у Лиры свой мозг (Dewiar), а сверху «Сейчас думает: Google Gemini» — показывали общий. Думает мозг того, кто
+   говорит: его собственный (llm.persona, с его моделью), нет — общий. Тот же порядок, что persona_llm в ядре.
+   own — свой мозг есть и он не общий: об общем тогда отдельная строка */
+function bnBrain() {
+  const profs = S.llm.profiles || {}, all = S.llm.active, mine = brainOf(active), id = mine || all;
+  const m = mine ? String((S.llm.persona_model || {})[active] || "").trim() : "", base = profs[id];
+  const p = base && m && !base.cloud ? Object.assign({}, base, { model: m }) : base;
+  return { id, p, own: !!mine && (mine !== all || !!(p && p.model !== base.model)) };
+}
 function brNow() {
   const box = $("#br-now"); if (!box || !S || !S.llm) return;
-  const profs = S.llm.profiles || {}, id = S.llm.active, p = profs[id], n = Object.keys(profs).length;
+  const profs = S.llm.profiles || {}, { id, p, own } = bnBrain(), n = Object.keys(profs).length;
   const c = (typeof DW !== "undefined" && DW.cloud) || {}, a = (typeof DW !== "undefined" && DW.acc) || {};
   const on = !!(p && p.cloud && c.connected), byKey = on && !c.account && !c.site && c.tail;
   let name, sub, warn = "", fix = "", act = null, cls = "ok";
@@ -149,7 +158,7 @@ function brNow() {
     name = "Модели Dewiar" + (p.title ? " · " + p.title : "");
     sub = !c.connected ? "" : (c.site ? "счёт dewiar.pro" : c.account ? "по аккаунту dewiar.pro" : "по ключу …" + c.tail)
       + (c.balance_text || c.balance != null ? " · " + (c.site || c.account ? (c.balance_text || String(c.balance).replace(".", ",") + " тал.") : (c.percent ?? 0) + "%") : "");
-  } else { name = p.name || p.model || "Своя модель"; sub = [p.model, bnHost(p.base_url)].filter(Boolean).join(" · "); }
+  } else { name = (own && brainLabel(active)) || p.name || p.model || "Своя модель"; sub = [p.model, bnHost(p.base_url)].filter(Boolean).join(" · "); }
   const top = () => { const t = $("#cc-top"); if (t && $("#cc-pay").style.display === "none") t.click(); $("#cloud-card").scrollIntoView({ behavior: "smooth", block: "start" }); };
   if (!p) { warn = "Выберите ниже, где он будет думать. Проще всего — модели Dewiar, без регистрации."; fix = "Подключить"; act = () => { BN.open = true; brNowShow(); const t = $('#wz [data-w="dwkey"]'); if (t && !t.classList.contains("cur")) t.click(); }; }
   else if (on && c.frozen) { warn = "Доступ к моделям Dewiar приостановлен — напишите администратору."; cls = "bad"; }
@@ -164,6 +173,9 @@ function brNow() {
   if (BN.test && BN.test.id === id && BN.test.ok) sub = (sub ? sub + " · " : "") + BN.test.text;
   box.className = "br-now " + cls;
   $("#bn-name").textContent = name; $("#bn-sub").textContent = sub || "";
+  const who = ((personas || []).find(x => x.id === active) || {}).name || "этого персонажа", all = profs[S.llm.active];
+  $("#bn-own").hidden = !own;
+  $("#bn-own-t").textContent = own ? `Этот мозг выбран для персонажа «${who}». ` + (all ? `Общий — ${brainName(all, S.llm.active)}: им думают остальные и фоновые дела, например «Радар».` : "Общий мозг не выбран.") : "";
   $("#bn-warn").hidden = !warn; $("#bn-warn-t").textContent = warn;
   $("#bn-fix").hidden = !fix; $("#bn-fix").textContent = fix; $("#bn-fix").onclick = act;
   $("#bn-test").hidden = !p;
@@ -172,7 +184,7 @@ function brNow() {
   brNowShow();
 }
 function brNowShow() {
-  const has = !!(S && S.llm && (S.llm.profiles || {})[S.llm.active]), open = !has || BN.open || !!$(".wtile.cur");
+  const has = !!(S && S.llm && bnBrain().p), open = !has || BN.open || !!$(".wtile.cur");
   $("#br-change").hidden = !open;
   const b = $("#bn-change"); b.hidden = !has; b.textContent = open ? "Свернуть" : "Сменить мозг"; b.setAttribute("aria-expanded", String(open));
 }
@@ -183,7 +195,7 @@ if ($("#bn-change")) {
     brNowShow(); if (BN.open) $("#br-change").scrollIntoView({ behavior: "smooth", block: "start" });
   };
   $("#bn-test").onclick = async (ev) => {
-    const id = S.llm.active, p = (S.llm.profiles || {})[id]; if (!p) return;
+    const { id, p } = bnBrain(); if (!p) return;
     ev.target.disabled = true; $("#bn-sub").textContent = "проверяю…";
     try { const r = await core.call("llm_test", { profile: p });
       BN.test = { id, ok: !!r.ok, text: r.ok ? `ответила за ${(r.total_ms / 1000).toFixed(1).replace(".", ",")} с` : (r.error || "неизвестная ошибка") }; }
@@ -191,7 +203,8 @@ if ($("#bn-change")) {
     ev.target.disabled = false; brNow();
   };
   $("#bn-keep").onclick = async () => { try { await save({ cloud: { keep_key: true } }, true); S.cloud = Object.assign({}, S.cloud, { keep_key: true }); brNow(); toast("Модели Dewiar — по ключу этого компьютера, как сейчас"); } catch (e) { toast(e.message); } };
-  core.on("hello", () => setTimeout(brNow, 0)).on("settings", () => setTimeout(brNow, 0)).on("cloud", () => setTimeout(brNow, 0));
+  $("#bn-own-go").onclick = () => brOpen();
+  core.on("hello", () => setTimeout(brNow, 0)).on("persona", () => setTimeout(brNow, 0)).on("settings", () => setTimeout(brNow, 0)).on("cloud", () => setTimeout(brNow, 0));
 }
 
 /* «Если своя модель не отвечает — отвечать через Dewiar» (29.10): виден, когда главная — своя модель (этот компьютер или

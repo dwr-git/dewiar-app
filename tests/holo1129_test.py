@@ -150,6 +150,13 @@ try:
         pg.evaluate("() => { core.emit('heard', { text: 'Напомни завтра купить хлеб' }); core.emit('answer', { text: 'Поставила напоминание на завтра.', done: true }); }")
         pg.wait_for_timeout(1500)
         ok(not pg.evaluate("!!document.querySelector('.holo-host')"), "на команду — без показа")
+        lo = pg.evaluate("""() => { const P = WebGLRenderingContext.prototype, P2 = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype, was = P.getParameter, was2 = P2 && P2.getParameter, r = [];
+          for (const n of [16, 12, 11, 8]) { const f = w => function (k) { return k === 34921 ? n : w.call(this, k); }; P.getParameter = f(was); if (P2) P2.getParameter = f(was2);
+            const c = document.createElement('canvas'); c.style.cssText = 'width:90px;height:90px'; document.body.append(c);
+            try { const s = new Morph.Stage(c, { count: 3000, hq: true }); s.show(HOLO_LIB.find(x => x.id === 'saturn').shape); s._draw(true); let on = 0; for (const k in s.buf) if (s.buf[k].l >= 0) on++; r.push([n, on, s.gl.getError()]); s.destroy(); }
+            catch (e) { r.push([n, 99, String(e).slice(0, 80)]); } c.remove(); }
+          P.getParameter = was; if (P2) P2.getParameter = was2; return r; }""")
+        ok(all(x[1] <= x[0] and x[2] == 0 for x in lo), f"старые видеокарты и WebView: атрибутов не больше, чем они умеют {lo}")
         pg.evaluate("() => { core.emit('heard', { text: 'Почему у Сатурна кольца?' }); core.emit('answer', { text: 'Кольца Сатурна — это миллиарды кусочков льда и камня.', done: true }); }")
         pg.wait_for_timeout(3000)
         ok(pg.evaluate("!!document.querySelector('.holo-host.l-banner canvas')"), "на вопрос о Сатурне — экран во всю ширину с частицами")
