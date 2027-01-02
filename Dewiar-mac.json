@@ -1,0 +1,15 @@
+{
+ "version": "1.5.13",
+ "date": "2027-01-02",
+ "tag": "v1.5.13",
+ "arm64": {
+  "dmg": "Dewiar-1.5.13-mac.dmg",
+  "sha256": "abc7c1e8973b1501f591aea3d553c4d75be60207e848ed10ef7b2af3a0bf4af5",
+  "size": 150811315
+ },
+ "x86_64": {
+  "dmg": "Dewiar-1.5.13-mac-intel.dmg",
+  "sha256": "d2700ec3d1afae8787cbfbe98687f25eb74f78d1ddd8398954c856ff39e63527",
+  "size": 160530529
+ }
+}
