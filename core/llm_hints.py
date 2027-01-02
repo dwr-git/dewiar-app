@@ -18,15 +18,24 @@ _CJK = re.compile(r"[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-
 _CJK_ASK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]|китай|япон|корей|иероглиф|chinese|japanese|korean|mandarin|kanji|hanzi", re.I)
 
 
-def wants_cjk(messages):
-    """Последний вопрос человека — с иероглифами или про эти языки? (тогда иероглифы в ответе нужны)"""
+def last_ask(messages):
+    """Последний вопрос человека — без справки перед ним (04.11, рецензия: память «был в Китае» — не про китайский)."""
     for m in reversed(messages or []):
         if m.get("role") == "user":
             c = m.get("content")
-            t = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c if isinstance(x, dict)) if isinstance(c, list) else ""
-            # 04.11 (рецензия): только сам вопрос — в справке перед ним (память: «был в Китае») слова «китай» не в счёт
-            return bool(_CJK_ASK.search(ask_text(t)))
-    return False
+            return ask_text(c if isinstance(c, str) else " ".join(str(x.get("text") or "") for x in c if isinstance(x, dict)) if isinstance(c, list) else "")
+    return ""
+
+
+def last_pics(messages):
+    """В последнем вопросе — снимок или файл, а не один текст? (на нём может быть и английский)"""
+    c = next((m.get("content") for m in reversed(messages or []) if m.get("role") == "user"), None)
+    return isinstance(c, list) and any(isinstance(x, dict) and x.get("type") != "text" for x in c)
+
+
+def wants_cjk(messages):
+    """Последний вопрос человека — с иероглифами или про эти языки? (тогда иероглифы в ответе нужны)"""
+    return bool(_CJK_ASK.search(last_ask(messages)))
 
 
 def drop_cjk(t):

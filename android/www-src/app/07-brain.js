@@ -410,6 +410,28 @@ async function resolveModel() {
 }
 
 const REASON_START = /^\s*(okay|ok,|alright|so,|hmm|well,|let me|let's|let us|i need|i should|i'll|i will|i must|first,|we need|we have|we should|the user|user (asks|wants|is|said)|looking at|analy[sz]|thinking|reasoning|хорошо, пользовател[ьяю](?![а-яё])|итак, пользовател[ьяю](?![а-яё])|пользователь (спрашивает|просит|хочет|сказал|написал|пишет)|мне нужно (понять|разобраться|ответить|вызвать|сначала)|так, пользовател[ьяю](?![а-яё]))/i;   // «Итак, пользовательские данные…» — ответ, а не рассуждение
+/* №1314 (04.12, своя модель): размышления по-английски вместо ответа, и начинались они не со слов из REASON_START. Признак без списка
+   начал: спросили по-русски и не про английский, а ответ почти весь латиницей И говорит о человеке со стороны («the user…») или
+   называет действия программы (money_add…). Английская цитата, песня, код таких примет не имеют. Как aloud / aloud_tail в core/llm_text.py */
+const ALOUD_RX = /\b(?:(?:the )?user (?:is (?:asking|requesting|looking|saying|talking|telling|trying)|asks|asked|wants|wanted|said|says|wrote|seems|probably|might)|(?:the )?user's (?:question|message|request|query|input)|(?:respond|answer|reply) in russian)\b/i;
+// имя действия само по себе — не примета («какие у тебя инструменты?» — их перечень): рядом — «сейчас вызову»
+const ALOUD_DO = /\b(?:call|calling|use|using|invoke|check|checking|need|should|let me|i'll|i will|first|then)\b/i;
+const ASK_LATIN_RX = /англи|english|перев[её]д|перевод|переве[сд]|translate|латин|латын|(?:^|[^а-яё])код(?![а-яё]{3})|скрипт|програм|промпт|prompt|немец|француз|испан|итальян|(?:^|[^а-яё])(?:напиши|ответь|составь|прочитай|прочти)|письм|написано|надпис|ошибк|на экране|на картинк|на фото|на скрин|песн|спой|цитат|стих/i;
+function latinShare(t) { const l = String(t || "").match(/[A-Za-zА-Яа-яЁё]/g) || []; return l.filter(c => c < "\u0080").length / Math.max(1, l.length); }
+const askRu = (q) => { const t = String(q || "").split("\n\nВложения:")[0]; return /[а-яё]{2}/i.test(t) && latinShare(t) < 0.5 && !ASK_LATIN_RX.test(t); };
+function aloud(text, known) {
+  const t = String(text || "").slice(0, 1500);
+  if (/```|[<{]/.test(t) || latinShare(t) <= 0.85) return false;     // код, тег или JSON — там может быть вызов действия: не прячем
+  return ALOUD_RX.test(t) || !!(known && ALOUD_DO.test(t) && (t.match(/\b[a-z]+(?:_[a-z0-9]+)+\b/g) || []).some(w => known.has(w)));
+}
+/* размышление по-английски, а после него с новой строки — ответ по-русски: весь ответ, вместе с его латинскими строками (имя сети, ссылка).
+   Нет такого — "" (ход спросит ещё раз) */
+function aloudTail(text) {
+  const lines = String(text || "").split("\n"); let last = -1;
+  lines.forEach((ln, i) => { if (latinShare(ln) > 0.85 && (ln.match(/(?:^|[^\w/.:-])[A-Za-z']{2,}(?![\w/:-])/g) || []).length >= 5) last = i; });
+  for (let i = last + 1; i < lines.length; i++) if (/[а-яё]{2}/i.test(lines[i]) && latinShare(lines[i]) < 0.6) return lines.slice(i).join("\n").trim();
+  return "";
+}
 const FINAL_MARK = /<\/think>|<\|channel\|>final<\|message\|>|assistantfinal/i;
 /* вызов JSON-объектом: модели пишут имя и аргументы кто как ({"tool_name": …, "arguments": …} — Ollama с «chat») — как _call_parts в llm.py */
 const callName = (o) => (o.function && typeof o.function === "object" ? o.function.name : null) ||

@@ -79,7 +79,7 @@
     if (mode === "pic") { if (!go.pic) { go.pic = true; startPic(); } return; }
     if (!window.Scene || !Scene.ok()) { $("#none").hidden = false; showWin(); return; }
     try { await Scene.ready(); } catch (e) { $("#none").hidden = false; showWin(); return; }
-    run = Scene.start($("#view"), { mode, full: true, onOpen: openUrl, onMode: (m) => { mode = m; marks(); }, onState: (x) => { $("#read").hidden = mode !== "radar" || !x.item; } });
+    run = Scene.start($("#view"), { mode, full: true, onOpen: openUrl, onFile: (on) => { const a = A(); return a && a.scene_pick ? a.scene_pick(on) : null; }, onMode: (m) => { mode = m; marks(); }, onState: (x) => { $("#read").hidden = mode !== "radar" || !x.item; } });
     if (!run) $("#none").hidden = false;
     showWin();
   }

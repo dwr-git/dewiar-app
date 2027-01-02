@@ -97,7 +97,9 @@ function memSrc(f, said) {
   said = String(said || "").split("\n\nВложения:")[0].replace(/\s+/g, " ").trim().slice(0, 200);
   if (f && said) d[factId(f)] = { at: Date.now(), said };
 }
-function memAdd(f, said) { try { if (window.DewiarMemDates) f = window.DewiarMemDates.absolute(f); } catch (e) { } const m = memArr(); if (m.includes(f)) return false; m.push(f); memSrc(f, said || (typeof turnAsk === "string" ? turnAsk : "")); if (m.length > 300) m.splice(0, m.length - 300); saveS(); syncSoon(); return true; }
+// та же запись другими знаками: «Любит кофе.» и «Пользователь любит кофе» — одно (№1608)
+const memFlat = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/^\s*(?:пользователь|пользовательница)(?![а-я])\s*[—–:-]?\s*/, "").replace(/[!«»"']|[.,](?!\d)/g, "").replace(/\s+/g, " ").trim();
+function memAdd(f, said) { try { if (window.DewiarMemDates) f = window.DewiarMemDates.absolute(f); } catch (e) { } const m = memArr(), nf = memFlat(f); if (m.some(x => x === f || memFlat(x) === nf)) return false; m.push(f); memSrc(f, said || (typeof turnAsk === "string" ? turnAsk : "")); if (m.length > 300) m.splice(0, m.length - 300); saveS(); syncSoon(); return true; }
 const pmemId = (name, t) => "m" + sha1hex(String(name).trim().toLowerCase()).slice(0, 8) + "-" + (t ? factId(t) : "");
 function memPick(text, limit = 8) {
   const mem = memArr();

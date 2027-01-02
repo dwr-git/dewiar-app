@@ -52,7 +52,7 @@ from llm_base import (  # noqa: F401,E402 — прежние имена llm.* н
     LLMError, _flat, _llamacpp, _local_base, _LOCAL_HOST, log, _no_force, _no_kw, _no_tools, _no_usage, prompt_tools_mode, _REJECT,
     _usage)
 from llm_text import (  # noqa: F401,E402 — прежние имена llm.* на месте
-    _arg_value, _ARGS_KEYS, _BARE_CALL, BareCallCatcher, _BR_CALL, BR_MAX, _BR_OPEN, _br_place_ok, _BR_POS,
+    aloud, aloud_tail, ask_ru, _arg_value, _ARGS_KEYS, _BARE_CALL, BareCallCatcher, _BR_CALL, BR_MAX, _BR_OPEN, _br_place_ok, _BR_POS,
     _BR_WORDS, bracket_call, BracketCallFilter, _call_parts, _DB, _DC, _DO, dsml_calls, _DSML_END, _DSML_INVOKE,
     _DSML_OPEN, _DSML_PARAM, _dsml_part, _DSML_STRAY, _DSML_WORDS, DSMLFilter, _FINAL_MARK, _HARMONY, _loads_loose,
     _NAME_KEYS, parse_tool_call, _REASON_START, _REASON_WORDS, repair_json, ThinkStripper, tools_prompt,
@@ -62,7 +62,7 @@ from llm_messages import (  # noqa: F401,E402 — прежние имена llm.
     _has_tool_history, hist_mark, image_block, last_usage, _mark_last_block, PROFILE_END, PROFILE_HEAD, put_profile,
     take_profile, take_usage, tool_turn_messages, usage_line, _usage_ok, user_message, with_tail)
 from llm_hints import (  # noqa: F401,E402 — прежние имена llm.* на месте
-    BUSY_RX, _CJK, _CJK_ASK, CREATIVE_ASK, CREATIVE_TEMP, creative_temp, drop_cjk, HARD_ASK, POEM_ASK, POEM_NOTE,
+    BUSY_RX, _CJK, _CJK_ASK, CREATIVE_ASK, CREATIVE_TEMP, creative_temp, drop_cjk, HARD_ASK, last_ask, last_pics, POEM_ASK, POEM_NOTE,
     prof_temp, RATE_WAIT, READ_ASK, READ_AUTHORS, READ_NOTE, reading, RECO_ASK, RECO_NOTE, _WAIT, wait_hint,
     wait_info, _wait_track, _wait_untrack, wants_cjk, wants_think, WRITE_ASK)
 from llm_net import (  # noqa: F401,E402 — прежние имена llm.* на месте
@@ -1353,6 +1353,7 @@ def stream_events(p, system, messages, cancel=None, tools=None, _retry=0):
         col.tags.known = set(known_names)
         col.tags.no_bracket = turn_read                     # рецензия 0.86: в ходе уже читали внешнее — «[Вызов…]» не вызов
         col.no_cjk = not wants_cjk(messages)
+        col.strip.ru, col.strip.known = ask_ru(last_ask(messages)) and not last_pics(messages), col.tags.known      # №1314: размышление по-английски — не ответ
         net_buf = []
         flow_t, flow_n = 0.0, 0
         _net.v = False

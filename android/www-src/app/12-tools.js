@@ -873,7 +873,9 @@ async function runTool(name, a) {
     }
     case "remember": { const f = (window.DewiarMemRules ? DewiarMemRules.unmark(String(a.fact || a.text || a.content || "")) : String(a.fact || a.text || a.content || "")).trim();   // метка «Правило:» — только у программы
       if (!f) return "Ошибка: не пришло, что запомнить — вызови remember ещё раз с fact (сам факт одной фразой).";
-      memAdd(f); return "Запомнил."; }
+      // №1608: обрывок — не факт; уже известное — не «Запомнил» (как t_remember на компьютере)
+      if (window.DewiarMemRules && !/(?:^|[^а-яё])(?:запомни|запиши|зафиксируй|сохрани)|(?:^|[^a-z])remember(?![a-z])/i.test(String(turnAsk || "")) && DewiarMemRules.junk(f)) return DewiarMemRules.NOT_FACT;
+      return memAdd(f) ? "Запомнил." : "Это уже есть в памяти — ничего нового. Ответь на слова человека; не говори «запомнила» и «записала»."; }
     case "money_add": {
       if (isPlanMoney(`${a.category || ""} ${a.note || ""}`)) return "Не записано: это план (бюджет, лимит), а не трата или доход. Запомни его как факт (remember), например «Бюджет на мебель — 65 тысяч рублей».";
       // №549 / №1314 (04.12: «в среду получил зарплату» — calc узнал среду, а запись легла на сегодня): день — из date, как на компьютере

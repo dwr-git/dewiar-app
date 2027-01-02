@@ -78,10 +78,13 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     if (/^\s*<think>/.test(gbuf)) { gate = false; return feedInner(gbuf); }
     if (REASON_START.test(gbuf) && gbuf.length < 20000) return;
     if (gbuf.trim().length < 60 && !gbuf.trim().includes("\n")) return;
+    // №1314: по-русски спросили, а начало — латиницей: смотрим чуть дольше, не размышление ли это
+    if (ruAsk && gbuf.length < 20000 && !/```|[<{]/.test(gbuf) && latinShare(gbuf) > 0.85 && (gbuf.length < 160 || aloud(gbuf, known))) return;
     gate = false; feedInner(gbuf);
   };
   const gateEnd = () => {
     if (!gate) return; gate = false;
+    if (ruAsk && aloud(gbuf, known)) { const t = aloudTail(gbuf); if (t) feedInner(t); return; }
     const letters = gbuf.slice(0, 1500).match(/[A-Za-zА-Яа-яЁё]/g) || [], latin = letters.filter(c => c < "\u0080").length / Math.max(1, letters.length);
     if (REASON_START.test(gbuf) && gbuf.length > 400 && (latin > 0.5 || /пользовател[ьяю](?![а-яё])/i.test(gbuf.slice(0, 300)))) return;   // одно рассуждение без ответа
     feedInner(gbuf);
@@ -94,6 +97,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
   let lastTxt = lastUser ? (typeof lastUser.content === "string" ? lastUser.content : JSON.stringify(lastUser.content || "")) : "";
   // рецензия 04.11: только сам вопрос — в справке перед ним (память «был в Китае») слова «китай» не в счёт
   for (const mk of ["(Сообщение пользователя)\n", "(Дальше — разговор)\n"]) { const i = lastTxt.lastIndexOf(mk); if (i >= 0) { lastTxt = lastTxt.slice(i + mk.length); break; } }
+  const ruAsk = askRu(lastTxt) && !(lastUser && Array.isArray(lastUser.content) && lastUser.content.some(x => x && x.type !== "text"));   // снимок: на нём может быть и английский
   const noCjk = !/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]|китай|япон|корей|иероглиф|chinese|japanese|korean|mandarin|kanji|hanzi/i.test(lastTxt);
   let dsBuf = "", dsIn = false;
   // №348: и «<DSML calls>», «<DSML invoke …>» без «｜», все аргументы — одним JSON в parameter name="arguments"

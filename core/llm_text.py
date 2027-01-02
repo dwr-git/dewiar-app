@@ -27,6 +27,47 @@ _FINAL_MARK = re.compile(r"</think>|<\|channel\|>final<\|message\|>|(?<![a-z])as
 _HARMONY = re.compile(r"<\|[a-z_]+\|>")
 
 
+# №1314 (04.12, своя модель): размышления по-английски вместо ответа, и начинались они не со слов из _REASON_START. Признак без
+# списка начал: спросили по-русски и не про английский, а ответ почти весь латиницей И говорит о человеке со стороны («the user…»)
+# или называет действия программы (money_add…). Как aloud / aloudTail в android/www-src/app/07-brain.js (tests/aloud1314_test.py)
+_ALOUD = re.compile(r"\b(?:(?:the )?user (?:is (?:asking|requesting|looking|saying|talking|telling|trying)|asks|asked|wants|wanted|said|says|wrote|seems|"
+                    r"probably|might)|(?:the )?user's (?:question|message|request|query|input)|(?:respond|answer|reply) in russian)\b", re.I)
+# имя действия само по себе — не примета («какие у тебя инструменты?» — их перечень): рядом — «сейчас вызову»
+_ALOUD_DO = re.compile(r"\b(?:call|calling|use|using|invoke|check|checking|need|should|let me|i'll|i will|first|then)\b", re.I)
+_ASK_LATIN = re.compile(r"англи|english|перев[её]д|перевод|переве[сд]|translate|латин|латын|(?:^|[^а-яё])код(?![а-яё]{3})|скрипт|програм|"
+                        r"промпт|prompt|немец|француз|испан|итальян|(?:^|[^а-яё])(?:напиши|ответь|составь|прочитай|прочти)|письм|написано|надпис|ошибк|на экране|на картинк|на фото|на скрин|"
+                        r"песн|спой|цитат|стих", re.I)
+
+
+def latin_share(t):
+    letters = re.findall(r"[A-Za-zА-Яа-яЁё]", str(t or ""))
+    return sum(c.isascii() for c in letters) / max(1, len(letters))
+
+
+def ask_ru(q):
+    """Спросили по-русски и не про английский, перевод или код — ответ латиницей здесь подозрителен."""
+    t = str(q or "").split("\n\nВложения:")[0]
+    return bool(re.search(r"[а-яё]{2}", t, re.I)) and latin_share(t) < 0.5 and not _ASK_LATIN.search(t)
+
+
+def aloud(text, known=()):
+    t = str(text or "")[:1500]
+    if re.search(r"```|[<{]", t) or latin_share(t) <= 0.85:      # код, тег или JSON — там может быть вызов действия: не прячем
+        return False
+    return bool(_ALOUD.search(t)) or (bool(_ALOUD_DO.search(t)) and any(w in known for w in re.findall(r"\b[a-z]+(?:_[a-z0-9]+)+\b", t)))
+
+
+def aloud_tail(text):
+    """Размышление по-английски, а после него с новой строки — ответ по-русски -> весь ответ, вместе с его латинскими строками (имя сети,
+    ссылка). Нет такого — "" (ход спросит ещё раз)."""
+    lines = str(text or "").split("\n")
+    last = max((i for i, ln in enumerate(lines) if latin_share(ln) > 0.85 and len(re.findall(r"(?<![\w/.:-])[A-Za-z']{2,}(?![\w/:-])", ln)) >= 5), default=-1)
+    for i in range(last + 1, len(lines)):
+        if re.search(r"[а-яё]{2}", lines[i], re.I) and latin_share(lines[i]) < 0.6:
+            return "\n".join(lines[i:]).strip()
+    return ""
+
+
 class ThinkStripper:
     """Вырезает размышления «думающих» моделей прямо из потока: <think>…</think>, а также рассуждение без
     открывающего тега (…</think> ответ) и формат gpt-oss (analysis… assistantfinal ответ).
@@ -38,6 +79,8 @@ class ThinkStripper:
     def __init__(self):
         self.buf, self.inside = "", False
         self.gate = True     # начало ответа ещё не отдано
+        self.ru = False      # спросили по-русски и не про английский (ask_ru) — начало латиницей проверяем на размышление
+        self.known = ()      # имена действий хода
         self.dropped = 0     # сколько символов рассуждений выброшено (для «модель только думала»)
 
     def _gate(self):
@@ -59,6 +102,8 @@ class ThinkStripper:
                 return ""                                 # похоже на рассуждение — ждём метку конца
             self.gate = False                             # слишком долго — отдаём как есть
             return None
+        if self.ru and not re.search(r"```|[<{]", lead) and len(b) < self.CAP and latin_share(lead) > 0.85 and (len(lead) < 160 or aloud(lead, self.known)):
+            return ""
         w = re.match(r"([^\W\d_]+)[\W\d_]", lead)
         if w and w.group(1).lower() not in _REASON_WORDS:  # первое слово — не начало рассуждения: отдаём сразу
             self.gate = False
@@ -113,6 +158,10 @@ class ThinkStripper:
             if m:
                 self.dropped += m.start()
                 return self._clean(b[m.end():].strip())
+            if self.ru and aloud(b, self.known):
+                t = aloud_tail(b)
+                self.dropped += len(b) - len(t)
+                return self._clean(t)
             letters = re.findall(r"[A-Za-zА-Яа-яЁё]", b[:1500])
             latin = sum(c.isascii() for c in letters) / max(1, len(letters))
             if _REASON_START.match(b.lstrip()) and len(b) > 400 and (latin > 0.5 or re.search(r"пользовател[ьяю](?![а-яё])", b[:300], re.I)):

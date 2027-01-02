@@ -576,8 +576,16 @@
       if (!pickBtn) {
         pickBtn = document.createElement("button"); pickBtn.type = "button"; pickBtn.className = "sc-mine";
         file = document.createElement("input"); file.type = "file"; file.accept = "image/*"; file.hidden = true;
-        pickBtn.onclick = (e) => { e.stopPropagation(); file.click(); };
-        file.onchange = () => { if (file.files && file.files[0]) take(file.files[0]); file.value = ""; };
+        // №1379: во весь экран окно поверх всех — на время выбора файла отпускаем (opt.onFile). «Отмена» событием приходит не
+        // везде, поэтому возвращаем и тогда, когда окно снова в фокусе
+        let picking = 0;
+        const done = () => { if (!picking) return; picking = 0; if (opt.onFile) opt.onFile(false); };
+        pickBtn.onclick = async (e) => { e.stopPropagation(); if (opt.onFile) { picking = 1; const p = opt.onFile(true);
+          // ждём ответа окна только в Windows и не дольше полусекунды: в Linux и Mac выбор файла разрешён лишь сразу по щелчку
+          if (/Windows/i.test(navigator.userAgent)) await Promise.race([Promise.resolve(p).catch(() => 0), new Promise(r => setTimeout(r, 500))]); } file.click(); };
+        file.onchange = () => { done(); if (file.files && file.files[0]) take(file.files[0]); file.value = ""; };
+        file.addEventListener("cancel", done);
+        if (opt.onFile) { root.addEventListener("blur", () => { if (picking) picking = 2; }); root.addEventListener("focus", () => { if (picking === 2) setTimeout(done, 400); }); }
         host.append(pickBtn, file);
       }
       const has = !!stored();

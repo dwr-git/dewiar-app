@@ -601,8 +601,17 @@ def _find_notes(a, ctx):
     return (one or "\n".join(f"{r['path']}: {r['snippet']}" for r in res) + "\n\nЭто отрывки. Целиком — read_file с путём.") + tail
 
 
+REMEMBER_RX = re.compile(r"(?<![а-яё])(?:запомни|запиши|запишите|зафиксируй|сохрани)|(?<![a-z])remember(?![a-z])", re.I)
+
+
 def t_remember(a, ctx):
     rep = a.get("replace")                    # №919: только когда исправляют — иначе вызов как раньше (и у подмен в проверках)
+    # №1608: обрывок распознавания — не факт. Исправление и явное «запомни…», «запиши себе…» — всегда пишем
+    said = str((ctx.get("turn_text") or (lambda: ""))() or "")
+    if not rep and str(a.get("fact") or "").strip() and not REMEMBER_RX.search(said):
+        import memrules
+        if memrules.junk(a["fact"]):
+            return memrules.NOT_FACT
     r = _ws_call(lambda: _ws(ctx).remember(a.get("fact", ""), replace=rep) if rep else _ws(ctx).remember(a.get("fact", "")))
     if r == "Это я уже знаю.":                 # экзамен 13.10: на вопрос «сколько раз я менял бюджет?» — «Запомнила» вместо ответа
         return ("Это уже есть в памяти — ничего нового. Если пользователь задал вопрос, ответь на него по памяти (с прежними "

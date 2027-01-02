@@ -1239,7 +1239,9 @@ function memSrc(f, said) {
   said = String(said || "").split("\n\nВложения:")[0].replace(/\s+/g, " ").trim().slice(0, 200);
   if (f && said) d[factId(f)] = { at: Date.now(), said };
 }
-function memAdd(f, said) { try { if (window.DewiarMemDates) f = window.DewiarMemDates.absolute(f); } catch (e) { } const m = memArr(); if (m.includes(f)) return false; m.push(f); memSrc(f, said || (typeof turnAsk === "string" ? turnAsk : "")); if (m.length > 300) m.splice(0, m.length - 300); saveS(); syncSoon(); return true; }
+// та же запись другими знаками: «Любит кофе.» и «Пользователь любит кофе» — одно (№1608)
+const memFlat = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/^\s*(?:пользователь|пользовательница)(?![а-я])\s*[—–:-]?\s*/, "").replace(/[!«»"']|[.,](?!\d)/g, "").replace(/\s+/g, " ").trim();
+function memAdd(f, said) { try { if (window.DewiarMemDates) f = window.DewiarMemDates.absolute(f); } catch (e) { } const m = memArr(), nf = memFlat(f); if (m.some(x => x === f || memFlat(x) === nf)) return false; m.push(f); memSrc(f, said || (typeof turnAsk === "string" ? turnAsk : "")); if (m.length > 300) m.splice(0, m.length - 300); saveS(); syncSoon(); return true; }
 const pmemId = (name, t) => "m" + sha1hex(String(name).trim().toLowerCase()).slice(0, 8) + "-" + (t ? factId(t) : "");
 function memPick(text, limit = 8) {
   const mem = memArr();
@@ -2684,6 +2686,28 @@ async function resolveModel() {
 }
 
 const REASON_START = /^\s*(okay|ok,|alright|so,|hmm|well,|let me|let's|let us|i need|i should|i'll|i will|i must|first,|we need|we have|we should|the user|user (asks|wants|is|said)|looking at|analy[sz]|thinking|reasoning|хорошо, пользовател[ьяю](?![а-яё])|итак, пользовател[ьяю](?![а-яё])|пользователь (спрашивает|просит|хочет|сказал|написал|пишет)|мне нужно (понять|разобраться|ответить|вызвать|сначала)|так, пользовател[ьяю](?![а-яё]))/i;   // «Итак, пользовательские данные…» — ответ, а не рассуждение
+/* №1314 (04.12, своя модель): размышления по-английски вместо ответа, и начинались они не со слов из REASON_START. Признак без списка
+   начал: спросили по-русски и не про английский, а ответ почти весь латиницей И говорит о человеке со стороны («the user…») или
+   называет действия программы (money_add…). Английская цитата, песня, код таких примет не имеют. Как aloud / aloud_tail в core/llm_text.py */
+const ALOUD_RX = /\b(?:(?:the )?user (?:is (?:asking|requesting|looking|saying|talking|telling|trying)|asks|asked|wants|wanted|said|says|wrote|seems|probably|might)|(?:the )?user's (?:question|message|request|query|input)|(?:respond|answer|reply) in russian)\b/i;
+// имя действия само по себе — не примета («какие у тебя инструменты?» — их перечень): рядом — «сейчас вызову»
+const ALOUD_DO = /\b(?:call|calling|use|using|invoke|check|checking|need|should|let me|i'll|i will|first|then)\b/i;
+const ASK_LATIN_RX = /англи|english|перев[её]д|перевод|переве[сд]|translate|латин|латын|(?:^|[^а-яё])код(?![а-яё]{3})|скрипт|програм|промпт|prompt|немец|француз|испан|итальян|(?:^|[^а-яё])(?:напиши|ответь|составь|прочитай|прочти)|письм|написано|надпис|ошибк|на экране|на картинк|на фото|на скрин|песн|спой|цитат|стих/i;
+function latinShare(t) { const l = String(t || "").match(/[A-Za-zА-Яа-яЁё]/g) || []; return l.filter(c => c < "\u0080").length / Math.max(1, l.length); }
+const askRu = (q) => { const t = String(q || "").split("\n\nВложения:")[0]; return /[а-яё]{2}/i.test(t) && latinShare(t) < 0.5 && !ASK_LATIN_RX.test(t); };
+function aloud(text, known) {
+  const t = String(text || "").slice(0, 1500);
+  if (/```|[<{]/.test(t) || latinShare(t) <= 0.85) return false;     // код, тег или JSON — там может быть вызов действия: не прячем
+  return ALOUD_RX.test(t) || !!(known && ALOUD_DO.test(t) && (t.match(/\b[a-z]+(?:_[a-z0-9]+)+\b/g) || []).some(w => known.has(w)));
+}
+/* размышление по-английски, а после него с новой строки — ответ по-русски: весь ответ, вместе с его латинскими строками (имя сети, ссылка).
+   Нет такого — "" (ход спросит ещё раз) */
+function aloudTail(text) {
+  const lines = String(text || "").split("\n"); let last = -1;
+  lines.forEach((ln, i) => { if (latinShare(ln) > 0.85 && (ln.match(/(?:^|[^\w/.:-])[A-Za-z']{2,}(?![\w/:-])/g) || []).length >= 5) last = i; });
+  for (let i = last + 1; i < lines.length; i++) if (/[а-яё]{2}/i.test(lines[i]) && latinShare(lines[i]) < 0.6) return lines.slice(i).join("\n").trim();
+  return "";
+}
 const FINAL_MARK = /<\/think>|<\|channel\|>final<\|message\|>|assistantfinal/i;
 /* вызов JSON-объектом: модели пишут имя и аргументы кто как ({"tool_name": …, "arguments": …} — Ollama с «chat») — как _call_parts в llm.py */
 const callName = (o) => (o.function && typeof o.function === "object" ? o.function.name : null) ||
@@ -2950,10 +2974,13 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
     if (/^\s*<think>/.test(gbuf)) { gate = false; return feedInner(gbuf); }
     if (REASON_START.test(gbuf) && gbuf.length < 20000) return;
     if (gbuf.trim().length < 60 && !gbuf.trim().includes("\n")) return;
+    // №1314: по-русски спросили, а начало — латиницей: смотрим чуть дольше, не размышление ли это
+    if (ruAsk && gbuf.length < 20000 && !/```|[<{]/.test(gbuf) && latinShare(gbuf) > 0.85 && (gbuf.length < 160 || aloud(gbuf, known))) return;
     gate = false; feedInner(gbuf);
   };
   const gateEnd = () => {
     if (!gate) return; gate = false;
+    if (ruAsk && aloud(gbuf, known)) { const t = aloudTail(gbuf); if (t) feedInner(t); return; }
     const letters = gbuf.slice(0, 1500).match(/[A-Za-zА-Яа-яЁё]/g) || [], latin = letters.filter(c => c < "\u0080").length / Math.max(1, letters.length);
     if (REASON_START.test(gbuf) && gbuf.length > 400 && (latin > 0.5 || /пользовател[ьяю](?![а-яё])/i.test(gbuf.slice(0, 300)))) return;   // одно рассуждение без ответа
     feedInner(gbuf);
@@ -2966,6 +2993,7 @@ async function llmStream(messages, tools, onText, signal, opt = {}) {
   let lastTxt = lastUser ? (typeof lastUser.content === "string" ? lastUser.content : JSON.stringify(lastUser.content || "")) : "";
   // рецензия 04.11: только сам вопрос — в справке перед ним (память «был в Китае») слова «китай» не в счёт
   for (const mk of ["(Сообщение пользователя)\n", "(Дальше — разговор)\n"]) { const i = lastTxt.lastIndexOf(mk); if (i >= 0) { lastTxt = lastTxt.slice(i + mk.length); break; } }
+  const ruAsk = askRu(lastTxt) && !(lastUser && Array.isArray(lastUser.content) && lastUser.content.some(x => x && x.type !== "text"));   // снимок: на нём может быть и английский
   const noCjk = !/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]|китай|япон|корей|иероглиф|chinese|japanese|korean|mandarin|kanji|hanzi/i.test(lastTxt);
   let dsBuf = "", dsIn = false;
   // №348: и «<DSML calls>», «<DSML invoke …>» без «｜», все аргументы — одним JSON в parameter name="arguments"
@@ -6952,7 +6980,9 @@ async function runTool(name, a) {
     }
     case "remember": { const f = (window.DewiarMemRules ? DewiarMemRules.unmark(String(a.fact || a.text || a.content || "")) : String(a.fact || a.text || a.content || "")).trim();   // метка «Правило:» — только у программы
       if (!f) return "Ошибка: не пришло, что запомнить — вызови remember ещё раз с fact (сам факт одной фразой).";
-      memAdd(f); return "Запомнил."; }
+      // №1608: обрывок — не факт; уже известное — не «Запомнил» (как t_remember на компьютере)
+      if (window.DewiarMemRules && !/(?:^|[^а-яё])(?:запомни|запиши|зафиксируй|сохрани)|(?:^|[^a-z])remember(?![a-z])/i.test(String(turnAsk || "")) && DewiarMemRules.junk(f)) return DewiarMemRules.NOT_FACT;
+      return memAdd(f) ? "Запомнил." : "Это уже есть в памяти — ничего нового. Ответь на слова человека; не говори «запомнила» и «записала»."; }
     case "money_add": {
       if (isPlanMoney(`${a.category || ""} ${a.note || ""}`)) return "Не записано: это план (бюджет, лимит), а не трата или доход. Запомни его как факт (remember), например «Бюджет на мебель — 65 тысяч рублей».";
       // №549 / №1314 (04.12: «в среду получил зарплату» — calc узнал среду, а запись легла на сегодня): день — из date, как на компьютере

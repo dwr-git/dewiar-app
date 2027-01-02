@@ -3401,6 +3401,20 @@ class Api:
             print(f"Окно «Образы»: {e}", file=sys.stderr)
             return False
 
+    def scene_pick(self, on=False):
+        """№1379 (07.12, Windows; «во весь экран кнопка „выбрать файл“…»): окно образов — поверх всех, и системное окно выбора
+        картинки могло открыться под ним. Пока выбирают — не поверх всех; выбрали, отменили или вернулись — снова поверх."""
+        win = getattr(self, "_scene", None)
+        if win is None or win == "opening":
+            return False
+        try:
+            if not (WIN and _topmost_ui(win, not on)):    # №438: в Windows — только из потока окна, иначе оно повисает
+                win.on_top = not on
+        except Exception as e:  # noqa: BLE001
+            print(f"Окно «Образы», выбор картинки: {e}", file=sys.stderr)
+            return False
+        return True
+
     def scene_close(self):
         """Esc, двойной щелчок или ✕ — окно убрать (вкладка блокнота оживёт сама, когда он снова в фокусе)."""
         win, self._scene = getattr(self, "_scene", None), None
@@ -4241,7 +4255,7 @@ JS_API = (
     "open_skills_folder", "open_url", "pad_flip", "pad_full", "pad_hide", "pad_mode_mark", "pad_resize", "pad_size",
     "pad_toggle", "pick_file", "pick_folder", "play_open", "quit_all", "resize_card", "rest_note", "rest_toggle", "restart",
     "restart_core", "run_installer", "save_copy", "save_file", "save_file_b64", "remember_pos", "save_pos", "set_mode", "set_on_top", "set_zoom",
-    "scene_close", "scene_open", "scene_pic", "scene_pic_get", "scene_show", "show", "show_alarm", "show_capture", "snip_close", "snip_open", "snip_show", "studio_close", "studio_max", "studio_min",
+    "scene_close", "scene_open", "scene_pic", "scene_pick", "scene_pic_get", "scene_show", "show", "show_alarm", "show_capture", "snip_close", "snip_open", "snip_show", "studio_close", "studio_max", "studio_min",
     "to_tray", "toggle_settings", "tray_back", "update_progress",
 )
 _BRIDGE_OWN = frozenset({"pywebviewMoveWindow", "pywebviewAsyncCallback"})   # служебные вызовы pywebview (без ключа)
